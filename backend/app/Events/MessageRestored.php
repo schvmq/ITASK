@@ -20,11 +20,22 @@ class MessageRestored implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        $chatId = $this->message->chat_id ?? $this->message->conversation_id;
+        $channels = [];
 
-        return [
-            new PrivateChannel('chat.' . $chatId),
-        ];
+        try {
+            $chatId = $this->message->chat_id ?? $this->message->conversation_id;
+            $chat = $this->message->chat ?? \App\Models\Chat::find($chatId);
+            if ($chat) {
+                $service = app(\App\Services\Chat\ChatAuthorizationService::class);
+                foreach ($service->getEligibleParticipants($chat) as $participant) {
+                    $channels[] = new PrivateChannel('user.' . $participant->id);
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $channels;
     }
 
     public function broadcastAs(): string

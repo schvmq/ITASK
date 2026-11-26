@@ -34,15 +34,37 @@ class ProjectRoleAssignment extends Model
 
     protected static function booted(): void
     {
-        static::saved(function () {
+        static::saved(function ($assignment) {
             if (class_exists(\Illuminate\Support\Once::class)) {
                 \Illuminate\Support\Once::flush();
             }
+
+            try {
+                if ($assignment->user_id && $assignment->project_id) {
+                    app(\App\Services\Chat\ChatAuthorizationService::class)->syncAndRevokeInaccessibleConversations(
+                        $assignment->user_id,
+                        $assignment->project_id
+                    );
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
         });
 
-        static::deleted(function () {
+        static::deleted(function ($assignment) {
             if (class_exists(\Illuminate\Support\Once::class)) {
                 \Illuminate\Support\Once::flush();
+            }
+
+            try {
+                if ($assignment->user_id && $assignment->project_id) {
+                    app(\App\Services\Chat\ChatAuthorizationService::class)->syncAndRevokeInaccessibleConversations(
+                        $assignment->user_id,
+                        $assignment->project_id
+                    );
+                }
+            } catch (\Throwable $e) {
+                report($e);
             }
         });
     }
