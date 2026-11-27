@@ -46,6 +46,15 @@ import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { getProgressBarGradient, calculateProgressPercentage } from '@/lib/progress';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 
+export interface PendingLeadershipInvitation {
+    id: number;
+    project_id: number;
+    project_title?: string;
+    initiator_name?: string;
+    reason?: string;
+    created_at?: string;
+}
+
 interface DashboardPageProps {
     primaryRole?: string;
     stats?: DashboardStats;
@@ -54,6 +63,7 @@ interface DashboardPageProps {
     assignedTasks?: DashboardTask[];
     pendingReviews?: PendingReviewItem[];
     recentNotifications?: NotificationItem[];
+    pendingLeadershipInvitations?: PendingLeadershipInvitation[];
     unreadNotificationsCount?: number;
 }
 
@@ -73,6 +83,7 @@ export default function Welcome({
     assignedTasks = [],
     pendingReviews = [],
     recentNotifications = [],
+    pendingLeadershipInvitations = [],
     unreadNotificationsCount = 0,
 }: DashboardPageProps) {
     const page = usePage<PageProps>();
@@ -501,6 +512,58 @@ export default function Welcome({
             <Head title={`Hello, ${firstName} — ITASK`} />
 
             <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="space-y-6">
+                {/* ══ Pending Leadership Invitations (Overall Chair Transfer FR15) ══ */}
+                {pendingLeadershipInvitations.length > 0 && (
+                    <motion.div variants={cardVariant} className="space-y-3">
+                        {pendingLeadershipInvitations.map((inv) => (
+                            <div
+                                key={inv.id}
+                                className="p-4 sm:p-5 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+                            >
+                                <div className="flex items-start gap-3.5">
+                                    <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
+                                        <Users className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                                Overall Chair Leadership Invitation
+                                            </span>
+                                            <Badge variant="accent">Response Required</Badge>
+                                        </div>
+                                        <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
+                                            <strong>{inv.initiator_name}</strong> has invited you to take over as the <strong>Overall Chair</strong> for the event <strong>"{inv.project_title}"</strong>.
+                                        </p>
+                                        {inv.reason && (
+                                            <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                                Note: "{inv.reason}"
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <Button
+                                        size="sm"
+                                        variant="default"
+                                        className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
+                                        onClick={() => router.post(`/projects/${inv.project_id}/transfers/${inv.id}/accept`)}
+                                    >
+                                        Accept Leadership
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        className="text-[13px]"
+                                        onClick={() => router.post(`/projects/${inv.project_id}/transfers/${inv.id}/decline`)}
+                                    >
+                                        Decline
+                                    </Button>
+                                </div>
+                            </div>
+                        ))}
+                    </motion.div>
+                )}
+
                 {/* ══ 1. Page Title, Summary, Search, and Primary Actions ══ */}
                 <motion.div variants={cardVariant} className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[color:var(--border)]">
                     <div>

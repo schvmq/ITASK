@@ -229,6 +229,18 @@ class AuthorizationService
     }
 
     /**
+     * Determine whether the user can initiate an Overall Chair transfer for the project.
+     */
+    public function canInitiateLeaderTransfer(?User $user, Project $project): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $this->canUpdateProject($user, $project);
+    }
+
+    /**
      * Determine whether the user can archive the project.
      */
     public function canArchiveProject(?User $user, Project $project): bool

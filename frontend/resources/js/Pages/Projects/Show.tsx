@@ -47,6 +47,7 @@ import {
     Paperclip,
     ListTodo,
     UserCheck,
+    ArrowRightLeft,
 } from 'lucide-react';
 import { CreateProjectTaskModal } from '@/Components/CreateProjectTaskModal';
 import { ProjectTaskDetailsModal, ProjectTaskDetail } from '@/Components/ProjectTaskDetailsModal';
@@ -249,6 +250,20 @@ export interface ProjectData {
     activities?: ProjectActivityItem[];
     tasks?: ProjectTaskItem[];
     timeline?: ProjectTimelineData | null;
+    pendingTransfer?: {
+        id: number;
+        initiated_by: number;
+        initiator_name?: string;
+        recipient_id: number;
+        recipient_name?: string;
+        recipient_email?: string;
+        reason?: string;
+        created_at?: string;
+        can_accept_or_decline: boolean;
+        can_cancel: boolean;
+    } | null;
+    canTransferLeadership?: boolean;
+    transferCandidates?: PersonnelItem[];
 }
 
 export interface ProjectShowProps {
@@ -315,6 +330,14 @@ export default function ProjectShow({
     const [selectedCoChairUserId, setSelectedCoChairUserId] = useState<string>('');
     const [coChairProcessing, setCoChairProcessing] = useState(false);
     const [coChairError, setCoChairError] = useState<string | null>(null);
+
+    // Overall Chair Transfer (FR15)
+    const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+    const [transferRecipientId, setTransferRecipientId] = useState<string>('');
+    const [transferReason, setTransferReason] = useState<string>('');
+    const [isTransferSubmitting, setIsTransferSubmitting] = useState(false);
+    const [transferError, setTransferError] = useState<string | null>(null);
+    const [isTransferResponding, setIsTransferResponding] = useState(false);
 
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
     const [newMemberUserId, setNewMemberUserId] = useState<string>('');
@@ -662,6 +685,72 @@ export default function ProjectShow({
         );
     };
 
+    const handleInitiateTransfer = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!transferRecipientId) return;
+        setIsTransferSubmitting(true);
+        setTransferError(null);
+        router.post(
+            `/projects/${initialProject.id}/transfers`,
+            {
+                recipient_id: Number(transferRecipientId),
+                reason: transferReason || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsTransferModalOpen(false);
+                    setTransferRecipientId('');
+                    setTransferReason('');
+                },
+                onError: (errs) => {
+                    setTransferError((Object.values(errs)[0] as string) || 'Failed to send transfer invitation.');
+                },
+                onFinish: () => setIsTransferSubmitting(false),
+            }
+        );
+    };
+
+    const handleCancelTransfer = () => {
+        if (!initialProject.pendingTransfer) return;
+        if (!confirm('Are you sure you want to cancel this Overall Chair transfer invitation?')) return;
+        setIsTransferResponding(true);
+        router.post(
+            `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/cancel`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsTransferResponding(false),
+            }
+        );
+    };
+
+    const handleAcceptTransfer = () => {
+        if (!initialProject.pendingTransfer) return;
+        setIsTransferResponding(true);
+        router.post(
+            `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/accept`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsTransferResponding(false),
+            }
+        );
+    };
+
+    const handleDeclineTransfer = () => {
+        if (!initialProject.pendingTransfer) return;
+        setIsTransferResponding(true);
+        router.post(
+            `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/decline`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsTransferResponding(false),
+            }
+        );
+    };
+
     const handleCreateCommitteeSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         submitCommittee(`/projects/${initialProject.id}/committees`, {
@@ -882,6 +971,73 @@ export default function ProjectShow({
             <Head title={initialProject.title} />
 
             <div className="space-y-6">
+                {/* ══ Pending Overall Chair Transfer Banners (FR15) ══ */}
+                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
+                    <motion.div variants={cardVariant} className="p-4 sm:p-5 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                        <div className="flex items-start gap-3.5">
+                            <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
+                                <ArrowRightLeft className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                        Overall Chair Leadership Invitation
+                                    </span>
+                                    <Badge variant="accent">Action Required</Badge>
+                                </div>
+                                <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
+                                    <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Overall Chair</strong> for this event.
+                                </p>
+                                {initialProject.pendingTransfer.reason && (
+                                    <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                        Note: "{initialProject.pendingTransfer.reason}"
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                                size="sm"
+                                variant="default"
+                                className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
+                                disabled={isTransferResponding}
+                                onClick={handleAcceptTransfer}
+                            >
+                                Accept Leadership
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                className="text-[13px]"
+                                disabled={isTransferResponding}
+                                onClick={handleDeclineTransfer}
+                            >
+                                Decline
+                            </Button>
+                        </div>
+                    </motion.div>
+                )}
+
+                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_cancel && (
+                    <motion.div variants={cardVariant} className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 text-[13px] text-amber-900 dark:text-amber-200">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>
+                                Pending Leadership Transfer invitation to <strong>{initialProject.pendingTransfer.recipient_name}</strong> ({initialProject.pendingTransfer.recipient_email}). Awaiting acceptance.
+                            </span>
+                        </div>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-[12px] h-8 shrink-0"
+                            disabled={isTransferResponding}
+                            onClick={handleCancelTransfer}
+                        >
+                            Cancel Invitation
+                        </Button>
+                    </motion.div>
+                )}
+
                 {/* ══ Project Header (with progress and members) ══ */}
                 <motion.div variants={cardVariant} whileHover={{ y: -2 }}>
                     <Card className="p-5 sm:p-6 space-y-5">
@@ -1023,6 +1179,18 @@ export default function ProjectShow({
                                         {isLeader && (
                                             <>
                                                 <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                <DropdownMenuItem
+                                                    onClick={() => {
+                                                        setTransferRecipientId('');
+                                                        setTransferReason('');
+                                                        setTransferError(null);
+                                                        setIsTransferModalOpen(true);
+                                                    }}
+                                                    className="text-[13px] text-blue-600 dark:text-blue-400 cursor-pointer"
+                                                >
+                                                    <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
+                                                    Transfer Overall Chair
+                                                </DropdownMenuItem>
                                                 <DropdownMenuItem
                                                     onClick={() => {
                                                         setEditData({
@@ -1631,6 +1799,86 @@ export default function ProjectShow({
                         </Button>
                     </div>
                 </div>
+            </Modal>
+
+            {/* ── Transfer Overall Chair Modal (FR15) ── */}
+            <Modal
+                isOpen={isTransferModalOpen}
+                onClose={() => !isTransferSubmitting && setIsTransferModalOpen(false)}
+                title="Transfer Overall Chair Designation"
+                maxWidth="md"
+            >
+                <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
+                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                        Transfer event leadership to an eligible registered user. Per FR15, you retain full authority until the recipient explicitly accepts the invitation.
+                    </p>
+
+                    {transferError && (
+                        <div className="p-3 text-[13px] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
+                            {transferError}
+                        </div>
+                    )}
+
+                    <div className="space-y-1">
+                        <Label htmlFor="transfer-recipient-select">Select New Overall Chair</Label>
+                        <select
+                            id="transfer-recipient-select"
+                            value={transferRecipientId}
+                            onChange={(e) => setTransferRecipientId(e.target.value)}
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                            required
+                        >
+                            <option value="">-- Choose a registered user --</option>
+                            {(initialProject.transferCandidates || []).map((u) => (
+                                <option key={u.id} value={u.id}>
+                                    {u.name} ({u.email})
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-[11px] text-[color:var(--muted)] mt-1">
+                            Only registered accounts with verified institutional emails are eligible.
+                        </p>
+                    </div>
+
+                    <div className="space-y-1">
+                        <Label htmlFor="transfer-reason-input">Reason / Remarks (Optional)</Label>
+                        <textarea
+                            id="transfer-reason-input"
+                            value={transferReason}
+                            onChange={(e) => setTransferReason(e.target.value)}
+                            placeholder="e.g. As appointed in University Special Order No. 755, s. 2025..."
+                            rows={3}
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] resize-none"
+                        />
+                    </div>
+
+                    <div className="p-3 text-[12px] rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
+                        <p className="font-semibold text-[color:var(--text)]">Governance & Access Note:</p>
+                        <p>• You retain all Overall Chair permissions until the recipient accepts.</p>
+                        <p>• Any specific committee roles you hold (Chairperson, Co-Chair, Member) remain preserved.</p>
+                        <p>• The transfer does not alter historical audit logs or accreditation records.</p>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={isTransferSubmitting}
+                            onClick={() => setIsTransferModalOpen(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            disabled={isTransferSubmitting || !transferRecipientId}
+                            isLoading={isTransferSubmitting}
+                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                            Send Transfer Invitation
+                        </Button>
+                    </div>
+                </form>
             </Modal>
 
             {/* Create Committee Modal */}

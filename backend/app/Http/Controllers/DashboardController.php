@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Activity;
 use App\Models\Committee;
 use App\Models\Project;
+use App\Models\ProjectLeaderTransfer;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Services\ProjectProgressService;
@@ -303,6 +304,22 @@ class DashboardController extends Controller
             'approachingTasksCount' => $assignedTasks->where('is_approaching', true)->count(),
         ];
 
+        // 8. Pending Leadership Invitations (Overall Chair Transfer FR15)
+        $pendingLeadershipInvitations = ProjectLeaderTransfer::with(['project', 'initiator'])
+            ->where('recipient_id', $userId)
+            ->where('status', ProjectLeaderTransfer::STATUS_PENDING)
+            ->get()
+            ->map(fn ($t) => [
+                'id' => $t->id,
+                'project_id' => $t->project_id,
+                'project_title' => $t->project?->title,
+                'initiator_name' => $t->initiator?->name,
+                'reason' => $t->reason,
+                'created_at' => $t->created_at?->diffForHumans(),
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('Welcome', [
             'primaryRole' => $primaryRole,
             'stats' => $stats,
@@ -311,6 +328,7 @@ class DashboardController extends Controller
             'assignedTasks' => $assignedTasks,
             'pendingReviews' => $pendingReviews,
             'recentNotifications' => $recentNotifications,
+            'pendingLeadershipInvitations' => $pendingLeadershipInvitations,
             'unreadNotificationsCount' => $user->unreadNotifications()->count(),
         ]);
     }

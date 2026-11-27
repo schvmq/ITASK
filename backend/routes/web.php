@@ -133,6 +133,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/co-chairs', [\App\Http\Controllers\CoChairDesignationController::class, 'storeEvent'])->name('projects.co-chairs.store');
     Route::delete('/projects/{project}/co-chairs/{user}', [\App\Http\Controllers\CoChairDesignationController::class, 'destroyEvent'])->name('projects.co-chairs.destroy');
 
+    // Overall Chair Transfer (FR15)
+    Route::post('/projects/{project}/transfers', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'initiate'])->name('projects.transfers.initiate');
+    Route::post('/projects/{project}/transfers/{transfer}/cancel', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'cancel'])->name('projects.transfers.cancel');
+    Route::post('/projects/{project}/transfers/{transfer}/accept', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'accept'])->name('projects.transfers.accept');
+    Route::post('/projects/{project}/transfers/{transfer}/decline', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'decline'])->name('projects.transfers.decline');
+
     // Committees
     Route::post('/projects/{project}/committees', [CommitteeController::class, 'store'])->name('projects.committees.store');
     Route::get('/projects/{project}/committees/{committee}', [CommitteeController::class, 'show'])->name('projects.committees.show');

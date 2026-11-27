@@ -33,3 +33,11 @@ Thumbs.db
 .worktrees/
 .claude/
 *.tmp
+
+# genOS Framework & Project Brain (strictly local)
+genOS/
+
+# AI IDE Harness & Discovery Files (strictly local)
+.agents/
+.cursor/
+CLAUDE.md
