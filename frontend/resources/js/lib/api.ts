@@ -252,20 +252,40 @@ export interface NotificationItem {
 
 export interface ChatItem {
     id: number;
-    chat_id: number;
-    conversation_id: number;
+    chat_id?: number;
+    conversation_id?: number;
     project_id: number;
-    title: string;
+    title?: string;
     name: string;
     type: string;
-    is_archived: boolean;
+    committee_id?: number | null;
+    is_archived?: boolean;
     is_pinned: boolean;
     is_muted: boolean;
-    member_count: number;
+    member_count?: number;
     unread_count: number;
-    preview: string;
-    preview_time: string | null;
-    updated_at: string;
+    preview?: string;
+    preview_time?: string | null;
+    updated_at?: string;
+    latest_message?: {
+        id: number;
+        body: string;
+        attachment_name?: string | null;
+        created_at: string;
+        sender?: { id: number; name: string } | null;
+    } | null;
+}
+
+export interface EventConversationsGroup {
+    event_chat: ChatItem | null;
+    committee_chats: ChatItem[];
+    direct_chats: ChatItem[];
+}
+
+export interface EligibleDirectUser {
+    id: number;
+    name: string;
+    email: string;
 }
 
 export interface ChatMessage {
@@ -586,6 +606,34 @@ export const api = {
     },
 
     chat: {
+        async getConversations(projectId: string | number): Promise<EventConversationsGroup> {
+            const response = await apiClient.get<EventConversationsGroup>(`/chat/${projectId}/conversations`);
+            return response.data;
+        },
+        async provisionEventChat(projectId: string | number): Promise<{ success: boolean; chat: any }> {
+            const response = await apiClient.post<{ success: boolean; chat: any }>(`/chat/${projectId}/event`);
+            return response.data;
+        },
+        async provisionCommitteeChat(projectId: string | number, committeeId: string | number): Promise<{ success: boolean; chat: any }> {
+            const response = await apiClient.post<{ success: boolean; chat: any }>(`/chat/${projectId}/committees/${committeeId}`);
+            return response.data;
+        },
+        async getEligibleDirectUsers(projectId: string | number): Promise<EligibleDirectUser[]> {
+            const response = await apiClient.get<EligibleDirectUser[]>(`/chat/${projectId}/eligible-direct-users`);
+            return response.data;
+        },
+        async provisionDirectChat(projectId: string | number, targetUserId: number): Promise<{ success: boolean; chat: any }> {
+            const response = await apiClient.post<{ success: boolean; chat: any }>(`/chat/${projectId}/direct`, {
+                target_user_id: targetUserId,
+            });
+            return response.data;
+        },
+        async getMessages(chatId: string | number, page: number = 1, perPage: number = 50): Promise<any> {
+            const response = await apiClient.get(`/chat/${chatId}/messages`, {
+                params: { page, per_page: perPage },
+            });
+            return response.data;
+        },
         async getChats(projectId?: string | number): Promise<ChatIndexData> {
             const url = projectId ? `/chat/${projectId}` : '/chat';
             const response = await apiClient.get<ChatIndexData>(url);
