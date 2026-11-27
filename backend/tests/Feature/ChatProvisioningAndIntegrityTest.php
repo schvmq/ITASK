@@ -330,7 +330,7 @@ class ChatProvisioningAndIntegrityTest extends TestCase
         $phpBinary = PHP_BINARY;
         $artisan = base_path('artisan');
 
-        $tinkerScript = "app(\\App\\Services\\Chat\\ChatProvisioningService::class)->getOrCreateCommitteeChat(\\App\\Models\\Project::find({$project->id}), \\App\\Models\\Committee::find({$committee->id}));";
+        $tinkerScript = "if (config('database.connections.pgsql.database') !== 'itask_testing') { throw new \\RuntimeException('Child process connection is not itask_testing: ' . config('database.connections.pgsql.database')); } app(\\App\\Services\\Chat\\ChatProvisioningService::class)->getOrCreateCommitteeChat(\\App\\Models\\Project::find({$project->id}), \\App\\Models\\Committee::find({$committee->id}));";
 
         $env = [
             'APP_ENV' => 'testing',
@@ -340,9 +340,9 @@ class ChatProvisioningAndIntegrityTest extends TestCase
             'PATH' => getenv('PATH') ?: '',
         ];
 
-        // Launch two separate child processes simultaneously
-        $p1 = new \Symfony\Component\Process\Process([$phpBinary, $artisan, 'tinker', '--execute=' . $tinkerScript], base_path(), $env);
-        $p2 = new \Symfony\Component\Process\Process([$phpBinary, $artisan, 'tinker', '--execute=' . $tinkerScript], base_path(), $env);
+        // Launch two separate child processes simultaneously with explicit testing environment
+        $p1 = new \Symfony\Component\Process\Process([$phpBinary, $artisan, 'tinker', '--env=testing', '--execute=' . $tinkerScript], base_path(), $env);
+        $p2 = new \Symfony\Component\Process\Process([$phpBinary, $artisan, 'tinker', '--env=testing', '--execute=' . $tinkerScript], base_path(), $env);
 
         $p1->start();
         $p2->start();
