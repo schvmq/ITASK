@@ -100,4 +100,14 @@ class Project extends Model
             ->wherePivotNull('committee_id')
             ->withTimestamps();
     }
+
+    public function leaderTransfers(): HasMany
+    {
+        return $this->hasMany(ProjectLeaderTransfer::class);
+    }
+
+    public function pendingLeaderTransfer(): HasOne
+    {
+        return $this->hasOne(ProjectLeaderTransfer::class)->where('status', ProjectLeaderTransfer::STATUS_PENDING);
+    }
 }

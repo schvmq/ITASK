@@ -501,6 +501,83 @@ class DevTestDataSeeder extends Seeder
                 ]
             );
         }
+
+        // ---------------------------------------------------------------------
+        // 9. SAMPLE NOTIFICATIONS FOR OVERALL CHAIR (Notification Center Demo)
+        // ---------------------------------------------------------------------
+        if ($leader->notifications()->count() === 0) {
+            $leader->notifications()->createMany([
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskSubmittedForReviewNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_submitted_for_review',
+                        'title' => 'Task Submitted for Review',
+                        'message' => "{$member1->name} submitted deliverable 'Draft Master Program & Script' (program_flow_draft_v1.pdf) for review.",
+                        'task_id' => $task21->id,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity2->id, 'title' => $activity2->title],
+                        'task' => ['id' => $task21->id, 'title' => $task21->title],
+                    ],
+                    'read_at' => null,
+                    'created_at' => now()->subMinutes(15),
+                    'updated_at' => now()->subMinutes(15),
+                ],
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskDeadlineApproachingNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_deadline_approaching',
+                        'title' => 'Deadline Approaching',
+                        'message' => "Task '{$task11->title}' in {$committee->name} is due in 2 days.",
+                        'task_id' => $task11->id,
+                        'days_remaining' => 2,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity1->id, 'title' => $activity1->title],
+                        'task' => ['id' => $task11->id, 'title' => $task11->title],
+                    ],
+                    'read_at' => null,
+                    'created_at' => now()->subHours(2),
+                    'updated_at' => now()->subHours(2),
+                ],
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskAssignedNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_assigned',
+                        'title' => 'Task Assigned to Committee',
+                        'message' => "{$staff->name} assigned '{$task13->title}' to {$member3->name}.",
+                        'task_id' => $task13->id,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity1->id, 'title' => $activity1->title],
+                        'task' => ['id' => $task13->id, 'title' => $task13->title],
+                    ],
+                    'read_at' => null,
+                    'created_at' => now()->subHours(5),
+                    'updated_at' => now()->subHours(5),
+                ],
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskReviewedNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_reviewed',
+                        'title' => 'Deliverable Approved & Completed',
+                        'message' => "Task '{$task12->title}' was marked Completed with verified MOV evidence.",
+                        'task_id' => $task12->id,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity1->id, 'title' => $activity1->title],
+                        'task' => ['id' => $task12->id, 'title' => $task12->title],
+                    ],
+                    'read_at' => now()->subHours(18),
+                    'created_at' => now()->subDay(),
+                    'updated_at' => now()->subDay(),
+                ],
+            ]);
+        }
     }
 
     /**

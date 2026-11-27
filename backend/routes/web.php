@@ -133,12 +133,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/co-chairs', [\App\Http\Controllers\CoChairDesignationController::class, 'storeEvent'])->name('projects.co-chairs.store');
     Route::delete('/projects/{project}/co-chairs/{user}', [\App\Http\Controllers\CoChairDesignationController::class, 'destroyEvent'])->name('projects.co-chairs.destroy');
 
+    // Overall Chair Transfer (FR15)
+    Route::post('/projects/{project}/transfers', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'initiate'])->name('projects.transfers.initiate');
+    Route::post('/projects/{project}/transfers/{transfer}/cancel', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'cancel'])->name('projects.transfers.cancel');
+    Route::post('/projects/{project}/transfers/{transfer}/accept', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'accept'])->name('projects.transfers.accept');
+    Route::post('/projects/{project}/transfers/{transfer}/decline', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'decline'])->name('projects.transfers.decline');
+
     // Committees
     Route::post('/projects/{project}/committees', [CommitteeController::class, 'store'])->name('projects.committees.store');
     Route::get('/projects/{project}/committees/{committee}', [CommitteeController::class, 'show'])->name('projects.committees.show');
     Route::match(['put', 'patch'], '/projects/{project}/committees/{committee}', [CommitteeController::class, 'update'])->name('projects.committees.update');
     Route::post('/projects/{project}/committees/{committee}/staff', [CommitteeController::class, 'assignStaff'])->name('projects.committees.staff.store');
     Route::delete('/projects/{project}/committees/{committee}', [CommitteeController::class, 'destroy'])->name('projects.committees.destroy');
+
+    // Member Eligibility & Strengths Profile (Questionnaire + CV OCR)
+    Route::get('/eligibility-profile', [\App\Http\Controllers\MemberResumeController::class, 'profile'])->name('eligibility-profile.index');
+    Route::post('/eligibility-profile', [\App\Http\Controllers\MemberResumeController::class, 'storeQuestionnaire'])->name('eligibility-profile.store');
 
     // Committee Members
     Route::post('/projects/{project}/committees/{committee}/members', [CommitteeController::class, 'assignMember'])->name('projects.committees.members.store');
@@ -162,6 +172,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Tasks
     Route::post('/projects/{project}/tasks', [\App\Http\Controllers\TaskController::class, 'storeProjectTask'])->name('projects.tasks.store');
+    Route::post('/projects/{project}/tasks/recommend-assignees', [\App\Http\Controllers\TaskController::class, 'recommendAssignees'])->name('projects.tasks.recommend-assignees');
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks', [\App\Http\Controllers\TaskController::class, 'store'])->name('projects.committees.activities.tasks.store');
     Route::match(['put', 'patch'], '/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}', [\App\Http\Controllers\TaskController::class, 'update'])->name('projects.committees.activities.tasks.update');
     Route::delete('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}', [\App\Http\Controllers\TaskController::class, 'destroy'])->name('projects.committees.activities.tasks.destroy');

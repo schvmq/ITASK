@@ -205,6 +205,8 @@ class ProjectController extends Controller
             ? Project::with([
                 'creator',
                 'leaderAssignment.user',
+                'pendingLeaderTransfer.recipient',
+                'pendingLeaderTransfer.initiator',
                 'approvalDocuments.uploader',
                 'committees.roleAssignments.user',
                 'committees.coChairDesignations.user',
@@ -550,6 +552,31 @@ class ProjectController extends Controller
                     ]),
                 ];
             })->values()->all(),
+            'pendingTransfer' => $projectModel->pendingLeaderTransfer ? [
+                'id' => $projectModel->pendingLeaderTransfer->id,
+                'initiated_by' => $projectModel->pendingLeaderTransfer->initiated_by,
+                'initiator_name' => $projectModel->pendingLeaderTransfer->initiator?->name,
+                'recipient_id' => $projectModel->pendingLeaderTransfer->recipient_id,
+                'recipient_name' => $projectModel->pendingLeaderTransfer->recipient?->name,
+                'recipient_email' => $projectModel->pendingLeaderTransfer->recipient?->email,
+                'reason' => $projectModel->pendingLeaderTransfer->reason,
+                'created_at' => $projectModel->pendingLeaderTransfer->created_at?->diffForHumans(),
+                'can_accept_or_decline' => (int) $user?->id === (int) $projectModel->pendingLeaderTransfer->recipient_id,
+                'can_cancel' => (int) $user?->id === (int) $projectModel->pendingLeaderTransfer->initiated_by,
+            ] : null,
+            'canTransferLeadership' => (bool) $isLeader,
+            'transferCandidates' => ($user && $isLeader)
+                ? User::whereNotNull('email_verified_at')
+                    ->where('id', '!=', $projectModel->created_by)
+                    ->select(['id', 'name', 'email'])
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn ($u) => [
+                        'id' => $u->id,
+                        'name' => $u->name,
+                        'email' => $u->email,
+                    ])->values()->all()
+                : [],
         ] : null;
 
         return Inertia::render('Projects/Show', [

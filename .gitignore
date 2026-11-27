@@ -27,3 +27,17 @@ storage/pail
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Ephemeral AI execution scratch & diff packages (NEVER commit)
+.superpowers/
+.worktrees/
+.claude/
+*.tmp
+
+# genOS Framework & Project Brain (strictly local)
+genOS/
+
+# AI IDE Harness & Discovery Files (strictly local)
+.agents/
+.cursor/
+CLAUDE.md

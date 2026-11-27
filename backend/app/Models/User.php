@@ -94,6 +94,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(CoChairDesignation::class);
     }
 
+    public function receivedLeaderTransfers(): HasMany
+    {
+        return $this->hasMany(ProjectLeaderTransfer::class, 'recipient_id');
+    }
+
+    public function initiatedLeaderTransfers(): HasMany
+    {
+        return $this->hasMany(ProjectLeaderTransfer::class, 'initiated_by');
+    }
+
     public function chats()
     {
         return Chat::query()

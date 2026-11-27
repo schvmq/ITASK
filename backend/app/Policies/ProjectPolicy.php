@@ -45,6 +45,14 @@ class ProjectPolicy
     }
 
     /**
+     * Determine whether the user can initiate an Overall Chair transfer.
+     */
+    public function transferLeadership(User $user, Project $project): bool
+    {
+        return $this->authService->canInitiateLeaderTransfer($user, $project);
+    }
+
+    /**
      * Determine whether the user can download the project's approval document.
      */
     public function downloadDocument(User $user, Project $project): bool
