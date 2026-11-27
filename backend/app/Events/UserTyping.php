@@ -21,9 +21,23 @@ class UserTyping implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('chat.' . $this->chatId),
-        ];
+        $channels = [];
+
+        try {
+            $chat = \App\Models\Chat::find($this->chatId);
+            if ($chat) {
+                $service = app(\App\Services\Chat\ChatAuthorizationService::class);
+                foreach ($service->getEligibleParticipants($chat) as $participant) {
+                    if ((int) $participant->id !== (int) $this->userId) {
+                        $channels[] = new PrivateChannel('user.' . $participant->id);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $channels;
     }
 
     public function broadcastAs(): string
@@ -34,7 +48,10 @@ class UserTyping implements ShouldBroadcastNow
     public function broadcastWith(): array
     {
         return [
+            'chat_id' => $this->chatId,
+            'conversation_id' => $this->chatId,
             'id' => $this->userId,
+            'user_id' => $this->userId,
             'name' => $this->userName,
             'is_typing' => $this->isTyping,
         ];

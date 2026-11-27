@@ -76,7 +76,12 @@ class Project extends Model
 
     public function chat(): HasOne
     {
-        return $this->hasOne(Chat::class);
+        return $this->hasOne(Chat::class)->where('type', Chat::TYPE_EVENT);
+    }
+
+    public function chats(): HasMany
+    {
+        return $this->hasMany(Chat::class);
     }
 
     public function users(): BelongsToMany

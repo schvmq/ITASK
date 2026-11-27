@@ -44,14 +44,14 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             'status' => 'Planning',
         ]);
 
-        $this->project->roleAssignments()->createMany([
-            ['user_id' => $this->leader->id, 'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER],
-            ['user_id' => $this->member1->id, 'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER],
-            ['user_id' => $this->member2->id, 'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER],
-        ]);
-
         $this->committee = $this->project->committees()->create([
             'name' => 'Development Committee',
+        ]);
+
+        $this->project->roleAssignments()->createMany([
+            ['user_id' => $this->leader->id, 'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER, 'committee_id' => null],
+            ['user_id' => $this->member1->id, 'role' => ProjectRoleAssignment::ROLE_PROJECT_COMMITTEE, 'committee_id' => $this->committee->id],
+            ['user_id' => $this->member2->id, 'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER, 'committee_id' => $this->committee->id],
         ]);
 
         $this->activity = $this->committee->activities()->create([
@@ -100,12 +100,16 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
      */
     public function test_membership_access_rules_and_permission_denial(): void
     {
-        // Active members have access
+        // Overall Chair and Committee Chairperson have access
         $this->actingAs($this->leader);
         $this->get("/messages/{$this->project->id}")->assertStatus(200);
 
         $this->actingAs($this->member1);
         $this->get("/messages/{$this->project->id}")->assertStatus(200);
+
+        // Regular Member without Chairperson designation is denied access to Event Group Chat under FR13
+        $this->actingAs($this->member2);
+        $this->get("/messages/{$this->project->id}")->assertStatus(404);
 
         // Non-member gets 404 with no information leaked
         $outsider = User::factory()->create(['name' => 'Outsider User']);
@@ -127,7 +131,7 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
         $this->actingAs($this->leader);
         $response = $this->post("/projects/{$this->project->id}/personnel", [
             'user_id' => $newMember->id,
-            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_STAFF,
         ]);
         $response->assertStatus(302);
 
@@ -183,11 +187,11 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
         ]);
         $deletedMsg->delete();
 
-        // New member joins
+        // New member joins as Project Staff
         $newMember = User::factory()->create(['name' => 'Paolo Rejoin', 'email' => 'paolo@itask.test']);
         $this->project->roleAssignments()->create([
             'user_id' => $newMember->id,
-            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_STAFF,
         ]);
 
         // New member can see the earlier messages

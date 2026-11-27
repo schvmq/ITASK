@@ -97,18 +97,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/notifications/{notification}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::post('/notifications/mark-all-read', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
 
-    // Chat / Messaging System (Project Group Chats Only)
+    // Chat / Messaging System (FR13 Multi-Conversation Architecture)
     Route::get('/chat/{projectId?}', [ChatController::class, 'index'])->name('chat.index');
     Route::get('/messages/{projectId?}', [ChatController::class, 'index'])->name('messages.index');
+    Route::get('/chat/{project}/conversations', [ChatController::class, 'conversations'])->name('chat.conversations');
+    Route::post('/chat/{project}/event', [ChatController::class, 'provisionEvent'])->name('chat.event.provision');
+    Route::post('/chat/{project}/provision/event', [ChatController::class, 'provisionEvent']);
+    Route::post('/chat/{project}/committees/{committee}', [ChatController::class, 'provisionCommittee'])->name('chat.committee.provision');
+    Route::post('/chat/{project}/committees/{committee}/provision', [ChatController::class, 'provisionCommittee']);
+    Route::get('/chat/{project}/eligible-direct-users', [ChatController::class, 'eligibleDirectUsers'])->name('chat.direct.eligible');
+    Route::post('/chat/{project}/direct', [ChatController::class, 'provisionDirect'])->name('chat.direct.provision');
+    Route::post('/chat/{project}/provision/direct', [ChatController::class, 'provisionDirect']);
+    Route::get('/chat/{chat}/messages', [ChatController::class, 'messages'])->name('chat.messages.index');
     Route::post('/chat/{chat}/messages', [ChatController::class, 'store'])->name('chat.messages.store');
     Route::post('/chat/{chat}/messages/{message}/delete', [ChatController::class, 'destroyMessage'])->name('chat.messages.destroy');
+    Route::delete('/chat/messages/{message}', [ChatController::class, 'destroyMessage']);
     Route::post('/chat/{chat}/messages/{messageId}/restore', [ChatController::class, 'restoreMessage'])->name('chat.messages.restore');
+    Route::post('/chat/messages/{message}/restore', [ChatController::class, 'restoreMessage']);
     Route::post('/chat/{chat}/tasks', [ChatController::class, 'createTask'])->name('chat.tasks.store');
     Route::post('/chat/{chat}/read', [ChatController::class, 'markAsRead'])->name('chat.markAsRead');
     Route::post('/chat/{chat}/typing', [ChatController::class, 'typing'])->name('chat.typing');
     Route::post('/chat/{chat}/pin', [ChatController::class, 'togglePin'])->name('chat.pin');
     Route::post('/chat/{chat}/mute', [ChatController::class, 'toggleMute'])->name('chat.mute');
     Route::get('/chat/attachments/{message}', [ChatController::class, 'downloadAttachment'])->name('chat.attachments.download');
+    Route::get('/chat/messages/{message}/attachment', [ChatController::class, 'downloadAttachment']);
 
     // Smart S.O. Import (Special Order Document Parsing & Event Structure Generator)
     Route::get('/projects/smart-import', [SpecialOrderImportController::class, 'create'])->name('projects.smart-import.create');
