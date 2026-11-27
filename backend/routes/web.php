@@ -8,6 +8,7 @@ use App\Http\Controllers\CommitteeController;
 use App\Http\Controllers\MyTasksController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectPersonnelController;
+use App\Http\Controllers\SpecialOrderImportController;
 use App\Http\Controllers\TimelineIndexController;
 use App\Models\User;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
@@ -48,7 +49,14 @@ Route::get('/verify-email', function (Request $request) {
 Route::get('/verify-email/{id}/{hash}', function (
     EmailVerificationRequest $request
 ) {
+    $user = $request->user();
+    $wasAlreadyVerified = $user ? $user->hasVerifiedEmail() : false;
+
     $request->fulfill();
+
+    if ($user && ! $wasAlreadyVerified && ! $user->hasAcknowledgedSkillOnboarding()) {
+        return redirect()->route('onboarding.skills');
+    }
 
     return redirect()->route('dashboard');
 })->middleware(['auth', 'signed'])->name('verification.verify');
@@ -66,6 +74,14 @@ Route::post('/email/verification-notification', function (Request $request) {
 // Authenticated Application / Dashboard Route
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard', [\App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
+
+    // Post-Verification Skill Onboarding
+    Route::get('/onboarding/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showOnboarding'])->name('onboarding.skills');
+    Route::post('/onboarding/skills/complete-later', [\App\Http\Controllers\UserSkillProfileController::class, 'completeLater'])->name('onboarding.skills.complete-later');
+
+    // Account Skill Profile Management
+    Route::get('/profile/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showProfile'])->name('profile.skills');
+    Route::post('/profile/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'update'])->name('profile.skills.update');
 
     // My Tasks (cross-project task hub, role-scoped)
     Route::get('/my-tasks', [MyTasksController::class, 'index'])->name('my-tasks.index');
@@ -93,6 +109,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/chat/{chat}/pin', [ChatController::class, 'togglePin'])->name('chat.pin');
     Route::post('/chat/{chat}/mute', [ChatController::class, 'toggleMute'])->name('chat.mute');
     Route::get('/chat/attachments/{message}', [ChatController::class, 'downloadAttachment'])->name('chat.attachments.download');
+
+    // Smart S.O. Import (Special Order Document Parsing & Event Structure Generator)
+    Route::get('/projects/smart-import', [SpecialOrderImportController::class, 'create'])->name('projects.smart-import.create');
+    Route::post('/projects/smart-import/parse', [SpecialOrderImportController::class, 'parse'])->name('projects.smart-import.parse');
+    Route::post('/projects/smart-import/confirm', [SpecialOrderImportController::class, 'confirm'])->name('projects.smart-import.confirm');
 
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
     Route::post('/projects', [ProjectController::class, 'store'])->name('projects.store');
@@ -124,6 +145,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/projects/{project}/committees/{committee}/members/{user}', [CommitteeController::class, 'removeMember'])->name('projects.committees.members.destroy');
     Route::post('/projects/{project}/committees/{committee}/co-chairs', [\App\Http\Controllers\CoChairDesignationController::class, 'storeCommittee'])->name('projects.committees.co-chairs.store');
     Route::delete('/projects/{project}/committees/{committee}/co-chairs/{user}', [\App\Http\Controllers\CoChairDesignationController::class, 'destroyCommittee'])->name('projects.committees.co-chairs.destroy');
+    Route::post('/projects/{project}/committees/{committee}/recommend-members', [CommitteeController::class, 'recommendMembers'])->name('projects.committees.members.recommend');
+    Route::post('/users/{user}/resume', [\App\Http\Controllers\MemberResumeController::class, 'upload'])->name('users.resume.upload');
+    Route::get('/users/{user}/resume', [\App\Http\Controllers\MemberResumeController::class, 'show'])->name('users.resume.show');
 
     // Activities
     Route::post('/projects/{project}/committees/{committee}/activities', [\App\Http\Controllers\ActivityController::class, 'store'])->name('projects.committees.activities.store');
