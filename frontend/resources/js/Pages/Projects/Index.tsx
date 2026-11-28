@@ -9,6 +9,7 @@ import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import { JoinProjectModal } from '@/Components/JoinProjectModal';
+import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     FolderOpen,
@@ -24,6 +25,7 @@ import {
     CheckCircle2,
     Calendar,
     Sparkles,
+    Trash2,
 } from 'lucide-react';
 
 export interface ProjectItem {
@@ -32,6 +34,7 @@ export interface ProjectItem {
     description: string;
     status: string;
     join_code?: string | null;
+    can_delete?: boolean;
     role: string;
     progress: number;
     deadline: string;
@@ -56,6 +59,7 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
     const { auth } = usePage<any>().props;
     const isAdmin = Boolean(auth?.user?.is_admin);
     const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<ProjectItem | null>(null);
     const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
     // ── URL Synchronization for Filters & Pagination ──
@@ -433,6 +437,18 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                                                         </button>
                                                                     )}
 
+                                                                    {project.can_delete && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setDeleteTarget(project)}
+                                                                            title="Delete event"
+                                                                            className="p-1.5 rounded-[6px] text-[color:var(--muted)] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                                                            aria-label={`Delete ${project.title}`}
+                                                                        >
+                                                                            <Trash2 className="w-4 h-4 stroke-[2]" />
+                                                                        </button>
+                                                                    )}
+
                                                                     <Link href={`/projects/${project.id}`}>
                                                                         <Button variant="outline" size="sm">
                                                                             Open
@@ -575,6 +591,12 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
             <JoinProjectModal
                 isOpen={isJoinCodeOpen}
                 onClose={() => setIsJoinCodeOpen(false)}
+            />
+
+            <DeleteEventModal
+                isOpen={Boolean(deleteTarget)}
+                onClose={() => setDeleteTarget(null)}
+                event={deleteTarget}
             />
         </AppLayout>
     );
