@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Cache\TabCache;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -16,9 +17,26 @@ use Illuminate\Support\Facades\Gate;
 
 class ProjectTimelineService
 {
+    private const CACHE_TTL_SECONDS = 60;
+
     public function __construct(
         protected ProjectProgressService $progressService
     ) {}
+
+    /**
+     * Build and cache the global Timeline tab payload (all accessible projects + timelines).
+     *
+     * @return array{projects: array<int, array<string, mixed>>, timelines: array<int, array<string, mixed>>}
+     */
+    public function getGlobalTimelinePayload(User $user): array
+    {
+        return TabCache::rememberUser(
+            TabCache::TIMELINE,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->buildGlobalTimelinePayload($user)
+        );
+    }
 
     /**
      * Build the authoritative timeline data structure for a given project and user.
@@ -35,6 +53,91 @@ class ProjectTimelineService
             throw new AuthorizationException('You are not authorized to access timeline data for this project.');
         }
 
+        return TabCache::rememberUser(
+            TabCache::TIMELINE,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->computeTimelineData($project, $user),
+            "project:{$project->id}"
+        );
+    }
+
+    public static function forgetTimelineCache(int|string $projectId, int|string $userId): void
+    {
+        TabCache::forgetUser(TabCache::TIMELINE, $userId);
+        TabCache::forgetUser(TabCache::TIMELINE, $userId, "project:{$projectId}");
+    }
+
+    public static function forgetForUser(int|string $userId): void
+    {
+        TabCache::forgetUser(TabCache::TIMELINE, $userId);
+    }
+
+    /**
+     * @return array{projects: array<int, array<string, mixed>>, timelines: array<int, array<string, mixed>>}
+     */
+    protected function buildGlobalTimelinePayload(User $user): array
+    {
+        $userId = $user->id;
+
+        $projects = Project::query()
+            ->where(function ($query) use ($userId) {
+                $query->where('created_by', $userId)
+                    ->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId))
+                    ->orWhereHas('coChairDesignations', fn ($q) => $q->where('user_id', $userId));
+            })
+            ->with([
+                'roleAssignments',
+                'coChairDesignations',
+                'committees.roleAssignments',
+                'committees.coChairDesignations',
+                'committees.activities.tasks.assignee:id,name,email',
+            ])
+            ->latest()
+            ->get();
+
+        $timelines = $projects->map(function (Project $project) use ($user) {
+            try {
+                return $this->getTimelineData($project, $user);
+            } catch (\Throwable $e) {
+                return null;
+            }
+        })->filter()->values();
+
+        $projectsById = $projects->keyBy('id');
+        $projectSummaries = $timelines->map(function (array $timeline) use ($projectsById, $userId) {
+            $project = $projectsById->get((int) $timeline['id']);
+            $userAssignment = $project?->roleAssignments->firstWhere('user_id', $userId);
+            $role = $userAssignment?->role
+                ?? ($project && (int) $project->created_by === (int) $userId
+                    ? ProjectRoleAssignment::ROLE_PROJECT_LEADER
+                    : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+
+            return [
+                'id'               => $timeline['id'],
+                'title'            => $timeline['title'],
+                'description'      => $timeline['description'],
+                'status'           => $timeline['status'],
+                'role'             => $role,
+                'start_date'       => $timeline['start_date'],
+                'end_date'         => $timeline['end_date'],
+                'progress'         => $timeline['progress'],
+                'total_tasks'      => $timeline['total_tasks'],
+                'completed_tasks'  => $timeline['completed_tasks'],
+                'committees_count' => $timeline['total_committees'],
+                'timeline_url'     => route('projects.timeline', $timeline['id']),
+                'project_url'      => route('projects.show', $timeline['id']),
+            ];
+        })->values();
+
+        return [
+            'projects'  => $projectSummaries->all(),
+            'timelines' => $timelines->all(),
+        ];
+    }
+
+    protected function computeTimelineData(Project $project, User $user): array
+    {
         // 2. Load necessary relationships with proper scoping
         $project->loadMissing([
             'roleAssignments',

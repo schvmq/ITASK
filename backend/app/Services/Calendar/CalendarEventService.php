@@ -8,15 +8,33 @@ use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Cache\TabCache;
 use Illuminate\Support\Collection;
 
 class CalendarEventService
 {
+    private const CACHE_TTL_SECONDS = 60;
+
     /**
      * Build scoped deadline events (project deadlines, deliverable due dates, task due dates)
-     * for the authenticated user's Calendar view.
+     * for the authenticated user's Calendar view (cached 60s across requests).
      */
     public function getDeadlineEventsForUser(User $user): Collection
+    {
+        return TabCache::rememberUser(
+            TabCache::CALENDAR,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->computeDeadlineEventsForUser($user)
+        );
+    }
+
+    public static function forgetCalendarCache(int|string $userId): void
+    {
+        TabCache::forgetUser(TabCache::CALENDAR, $userId);
+    }
+
+    private function computeDeadlineEventsForUser(User $user): Collection
     {
         $userId = $user->id;
 

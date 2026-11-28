@@ -5,22 +5,48 @@ namespace App\Services\Tasks;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Authorization\AuthorizationService;
+use App\Services\Cache\TabCache;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
 class MyTasksService
 {
+    private const CACHE_TTL_SECONDS = 60;
+
     public function __construct(
         protected AuthorizationService $authService
     ) {}
 
     /**
-     * Retrieve role-scoped tasks, summary stats, and role context for the user.
+     * Retrieve cached role-scoped tasks, summary stats, and role context for the user.
      *
-     * @return array{tasks: Collection, stats: array<string, int>, roleContext: string}
+     * @return array{tasks: array<int, array<string, mixed>>, stats: array<string, int>, roleContext: string}
      */
     public function getDashboardData(User $user): array
+    {
+        return TabCache::rememberUser(
+            TabCache::MY_TASKS,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->buildDashboardData($user)
+        );
+    }
+
+    /**
+     * Invalidate the My Tasks cache for a specific user.
+     */
+    public static function forgetForUser(int|string $userId): void
+    {
+        TabCache::forgetUser(TabCache::MY_TASKS, $userId);
+    }
+
+    /**
+     * Compute role-scoped tasks, summary stats, and role context for the user.
+     *
+     * @return array{tasks: array<int, array<string, mixed>>, stats: array<string, int>, roleContext: string}
+     */
+    protected function buildDashboardData(User $user): array
     {
         $userId = $user->id;
         $today = now()->startOfDay();
@@ -158,7 +184,7 @@ class MyTasksService
         ];
 
         return [
-            'tasks' => $tasks,
+            'tasks' => $tasks->values()->all(),
             'stats' => $stats,
             'roleContext' => $roleContext,
         ];

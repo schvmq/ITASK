@@ -8,14 +8,41 @@ use App\Models\ChatUserPreference;
 use App\Models\Message;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\Cache\TabCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ChatConversationListService
 {
+    private const CACHE_TTL_SECONDS = 30;
+
     public function __construct(
         protected ChatAuthorizationService $authService
     ) {}
+
+    /**
+     * Retrieve cached grouped conversations across all user projects for the Messages sidebar.
+     *
+     * @param  Collection<int, Project>  $userProjects
+     * @return Collection<int, array{project: array{id: int, title: string}, conversations: array}>
+     */
+    public function getCachedAllEventConversationsPayload(User $user, Collection $userProjects): Collection
+    {
+        return TabCache::rememberUser(
+            TabCache::MESSAGES,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->buildAllEventConversationsPayload($user, $userProjects)
+        );
+    }
+
+    /**
+     * Invalidate the cached Messages sidebar conversation list for a specific user.
+     */
+    public static function forgetForUser(int|string $userId): void
+    {
+        TabCache::forgetUser(TabCache::MESSAGES, $userId);
+    }
 
     /**
      * Build grouped conversations for a single project (reuses batch loader).

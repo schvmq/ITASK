@@ -7,24 +7,59 @@ use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Cache\TabCache;
 use App\Services\SharedPropsService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ProjectListingService
 {
+    private const CACHE_TTL_SECONDS = 60;
+
     public function __construct(
         protected SharedPropsService $sharedPropsService
     ) {}
 
     /**
-     * Retrieve optimized project listing and available verified users for the Events tab.
+     * Retrieve cached project listing and available verified users for the Events tab.
      *
-     * @return array{projects: Collection, availableUsers: array<int, array{id: int, name: string, email: string}>}
+     * @return array{projects: array<int, array<string, mixed>>, availableUsers: array<int, array{id: int, name: string, email: string}>}
      */
     public function getListingData(?User $user): array
     {
-        $userId = $user?->id;
+        if (! $user) {
+            return [
+                'projects' => [],
+                'availableUsers' => [],
+            ];
+        }
+
+        $projects = TabCache::rememberUser(
+            TabCache::EVENTS,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->buildProjectsForUser($user->id)
+        );
+
+        return [
+            'projects' => $projects,
+            'availableUsers' => $this->sharedPropsService->availableUsers($user),
+        ];
+    }
+
+    /**
+     * Invalidate the Events listing cache for a specific user.
+     */
+    public static function forgetForUser(int|string $userId): void
+    {
+        TabCache::forgetUser(TabCache::EVENTS, $userId);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildProjectsForUser(int|string $userId): array
+    {
 
         $projectModels = Project::query()
             ->with([
@@ -80,11 +115,6 @@ class ProjectListingService
             ];
         });
 
-        $availableUsers = $user ? $this->sharedPropsService->availableUsers($user) : [];
-
-        return [
-            'projects' => $projects,
-            'availableUsers' => $availableUsers,
-        ];
+        return $projects->values()->all();
     }
 }

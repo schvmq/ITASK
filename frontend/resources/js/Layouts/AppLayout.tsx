@@ -477,7 +477,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     // Role & identity
     const userRole: ProjectRole = (primaryRole as ProjectRole) || 'Project Member';
     const isAdmin = Boolean(auth?.user?.is_admin);
-    const user = auth?.user ? { name: auth.user.name, email: auth.user.email } : null;
+    const user = auth?.user
+        ? {
+              name: auth.user.name,
+              email: auth.user.email,
+              avatar_url: auth.user.avatar_url ?? null,
+          }
+        : null;
+    const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+    useEffect(() => {
+        setAvatarLoadError(false);
+    }, [user?.avatar_url]);
 
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
@@ -689,12 +700,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--primary)] transition-colors cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 shrink-0 min-h-[36px]"
                                         aria-label="User account menu"
                                     >
-                                        <Avatar size="sm" className="shrink-0 w-7 h-7">
-                                            <AvatarImage src={user.avatar_url ?? undefined} alt={user.name} />
-                                            <AvatarFallback className="text-[11px] font-bold bg-[color:var(--primary)] text-white">
+                                        {user.avatar_url && !avatarLoadError ? (
+                                            <img
+                                                src={user.avatar_url}
+                                                alt={user.name}
+                                                onError={() => setAvatarLoadError(true)}
+                                                className="w-7 h-7 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
+                                            />
+                                        ) : (
+                                            <div className="w-7 h-7 rounded-full bg-[color:var(--primary)] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                                                 {getInitials(user.name) || 'BJ'}
-                                            </AvatarFallback>
-                                        </Avatar>
+                                            </div>
+                                        )}
                                         <div className="hidden sm:flex items-center gap-1.5 text-left text-[12px] leading-tight">
                                             <span className="font-semibold text-[color:var(--text)] truncate max-w-[130px]">
                                                 {user.name}

@@ -276,6 +276,7 @@ interface ActiveChat {
     is_muted?: boolean;
     is_leader?: boolean;
     can_moderate?: boolean;
+    can_create_task?: boolean;
     direct_user?: { id: number; name: string; email?: string; role?: string } | null;
     project?: ProjectInfo | null;
     participants: Participant[];
@@ -377,6 +378,9 @@ export default function ChatIndex({
 
     // Conversation switching in progress (prevents flickering and preserves UI)
     const [isSwitchingChat, setIsSwitchingChat] = useState(false);
+    const chatThreadCacheRef = useRef<
+        Map<number, { activeChat: ActiveChat; messages: MessageItem[]; participants: Participant[] }>
+    >(new Map());
     const switchingProjectIdRef = useRef<number | null>(null);
 
     // Composer State
@@ -698,6 +702,16 @@ export default function ChatIndex({
             }
         }
     }, [initialMessages, activeChat?.id]);
+
+    useEffect(() => {
+        if (activeChat && !isSwitchingChat) {
+            chatThreadCacheRef.current.set(Number(activeChat.id), {
+                activeChat,
+                messages,
+                participants,
+            });
+        }
+    }, [activeChat, messages, participants, isSwitchingChat]);
 
     // Lock page scroll so only internal panes scroll
     useEffect(() => {
@@ -1326,7 +1340,17 @@ export default function ChatIndex({
         }
 
         switchingProjectIdRef.current = chat.id;
-        setIsSwitchingChat(true);
+        const cachedThread = chatThreadCacheRef.current.get(Number(chat.id));
+
+        if (cachedThread) {
+            setActiveChat(cachedThread.activeChat);
+            setMessages(cachedThread.messages);
+            setParticipants(cachedThread.participants);
+            setShowMobileThread(true);
+            setIsSwitchingChat(false);
+        } else {
+            setIsSwitchingChat(true);
+        }
 
         // Reset conversation-specific drafts & transient UI states
         setMessageText('');
@@ -1344,7 +1368,7 @@ export default function ChatIndex({
         setRevocationNotice(null);
 
         router.visit(`/messages/${chat.id}`, {
-            only: ['activeChat', 'activeConversation', 'messages', 'projectMembers', 'eventConversations', 'allEventConversations', 'currentProject'],
+            only: ['activeChat', 'activeConversation', 'messages', 'projectMembers', 'currentProject'],
             preserveState: true,
             preserveScroll: true,
             onSuccess: () => {
@@ -1852,7 +1876,7 @@ export default function ChatIndex({
                     setFilterTab={setFilterTab}
                     totalUnreadCount={totalUnreadCount}
                     showMobileThread={showMobileThread}
-                    isLoading={isSwitchingChat}
+                    isLoading={false}
                 />
 
                     {/* ─────────────────────────────────────────────────────────────
@@ -2242,7 +2266,7 @@ export default function ChatIndex({
                                                                                     }`}
                                                                                 >
                                                                                     {/* Quick direct create task button */}
-                                                                                    {msg.body && !msg.task_id && (
+                                                                                    {Boolean(activeChat?.can_create_task) && msg.body && !msg.task_id && (
                                                                                         <button
                                                                                             type="button"
                                                                                             onClick={() => {
@@ -2258,7 +2282,7 @@ export default function ChatIndex({
                                                                                     )}
 
                                                                                     {/* Three dots menu button for current user */}
-                                                                                    {(canDelete || (msg.body && !msg.task_id)) && (
+                                                                                    {(canDelete || (Boolean(activeChat?.can_create_task) && msg.body && !msg.task_id)) && (
                                                                                         <div className="relative">
                                                                                             <button
                                                                                                 type="button"
@@ -2425,7 +2449,7 @@ export default function ChatIndex({
                                                                                     }`}
                                                                                 >
                                                                                     {/* Quick direct create task button */}
-                                                                                    {msg.body && !msg.task_id && (
+                                                                                    {Boolean(activeChat?.can_create_task) && msg.body && !msg.task_id && (
                                                                                         <button
                                                                                             type="button"
                                                                                             onClick={() => {
@@ -2441,7 +2465,7 @@ export default function ChatIndex({
                                                                                     )}
 
                                                                                     {/* Three dots menu for other senders */}
-                                                                                    {(canDelete || (msg.body && !msg.task_id)) && (
+                                                                                    {(canDelete || (Boolean(activeChat?.can_create_task) && msg.body && !msg.task_id)) && (
                                                                                         <div className="relative">
                                                                                             <button
                                                                                                 type="button"
@@ -2596,17 +2620,19 @@ export default function ChatIndex({
                                     {/* Dashed pill quick actions */}
                                     {!activeChat.is_archived && (
                                         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setTaskPrefillText(messageText);
-                                                    setIsCreateTaskModalOpen(true);
-                                                }}
-                                                className="px-3 py-1 rounded-full border border-dashed border-[color:var(--primary)] text-[color:var(--primary)] bg-[color:var(--status-primary-bg)] hover:opacity-90 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 msg-interactive"
-                                            >
-                                                <CheckSquare className="w-3.5 h-3.5" />
-                                                <span>Create task from message</span>
-                                            </button>
+                                            {Boolean(activeChat?.can_create_task) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setTaskPrefillText(messageText);
+                                                        setIsCreateTaskModalOpen(true);
+                                                    }}
+                                                    className="px-3 py-1 rounded-full border border-dashed border-[color:var(--primary)] text-[color:var(--primary)] bg-[color:var(--status-primary-bg)] hover:opacity-90 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 msg-interactive"
+                                                >
+                                                    <CheckSquare className="w-3.5 h-3.5" />
+                                                    <span>Create task from message</span>
+                                                </button>
+                                            )}
 
                                             <button
                                                 type="button"
