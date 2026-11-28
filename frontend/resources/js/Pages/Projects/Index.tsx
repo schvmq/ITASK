@@ -333,7 +333,6 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                             <thead>
                                                 <tr className="border-b border-[color:var(--border)] text-[12px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
                                                     <th className="pt-1 pb-3.5 pr-4">Event</th>
-                                                    <th className="pt-1 pb-3.5 px-3">Status</th>
                                                     <th className="pt-1 pb-3.5 px-3">Event Progress</th>
                                                     <th className="pt-1 pb-3.5 px-3">Committees</th>
                                                     <th className="pt-1 pb-3.5 px-3">Deliverables</th>
@@ -354,28 +353,23 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                                             }`}
                                                         >
                                                             {/* Project */}
-                                                            <td className="py-4 pr-4 min-w-[220px]">
-                                                                <div className="flex items-center gap-2">
+                                                            <td className="py-4 pr-4 min-w-[240px] max-w-md xl:max-w-lg">
+                                                                <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap">
                                                                     <Link
                                                                         href={`/projects/${project.id}`}
-                                                                        className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                        className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors break-words leading-snug"
                                                                     >
                                                                         {project.title}
                                                                     </Link>
-                                                                    <ProjectRoleBadge role={project.role} />
+                                                                    <div className="shrink-0 mt-0.5">
+                                                                        <ProjectRoleBadge role={project.role} />
+                                                                    </div>
                                                                 </div>
                                                                 {project.description && (
-                                                                    <p className="text-[12px] text-[color:var(--muted)] truncate max-w-sm mt-0.5">
+                                                                    <p className="text-[12px] text-[color:var(--muted)] line-clamp-2 mt-1 leading-relaxed break-words">
                                                                         {project.description}
                                                                     </p>
                                                                 )}
-                                                            </td>
-
-                                                            {/* Status */}
-                                                            <td className="py-4 px-3 whitespace-nowrap">
-                                                                <Badge variant={isArchived ? 'soft' : project.progress >= 60 || project.status === 'Completed' ? 'accent' : 'secondary'}>
-                                                                    {project.status}
-                                                                </Badge>
                                                             </td>
 
                                                             {/* Highlighted Progress */}
@@ -485,15 +479,12 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                                             <div className="min-w-0 flex-1">
                                                                 <Link
                                                                     href={`/projects/${project.id}`}
-                                                                    className="font-bold text-[16px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
+                                                                    className="font-bold text-[16px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors break-words leading-snug line-clamp-2 block"
                                                                 >
                                                                     {project.title}
                                                                 </Link>
                                                                 <div className="flex items-center gap-2 mt-1">
                                                                     <ProjectRoleBadge role={project.role} />
-                                                                    <Badge variant={isArchived ? 'soft' : project.progress >= 60 || project.status === 'Completed' ? 'accent' : 'secondary'}>
-                                                                        {project.status}
-                                                                    </Badge>
                                                                 </div>
                                                             </div>
 

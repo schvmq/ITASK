@@ -984,29 +984,29 @@ export default function Welcome({
 
                     {/* Item 3: Progress Bar & Interactive Checklist Card */}
                     <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="h-full">
-                        <Card className="p-5 h-full flex flex-col justify-between space-y-4">
+                        <Card className="p-5 sm:p-6 h-full flex flex-col justify-between space-y-5">
                             <div className="space-y-4">
                                 {/* Card Header & Percentage */}
-                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[color:var(--border)]">
-                                    <div>
+                                <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-[color:var(--border)]">
+                                    <div className="min-w-0">
                                         <h2 className="text-[16px] font-bold text-[color:var(--text)]">
                                             Weekly Deliverables
                                         </h2>
-                                        <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
+                                        <p className="text-[12px] text-[color:var(--muted)] mt-0.5 leading-snug">
                                             Check off tasks to advance your progress
                                         </p>
                                     </div>
-                                    <div className="text-right shrink-0">
+                                    <div className="text-right shrink-0 flex flex-col items-end gap-0.5">
                                         <motion.span
                                             key={percentDone}
                                             initial={{ scale: 1.15 }}
                                             animate={{ scale: 1 }}
                                             transition={{ type: 'spring', damping: 15 }}
-                                            className="text-[16px] font-bold text-[color:var(--text)] tabular-nums block inline-block"
+                                            className="text-[18px] font-bold text-[color:var(--text)] tabular-nums leading-tight block"
                                         >
                                             {totalTasksCount === 0 ? '0%' : `${percentDone}% done`}
                                         </motion.span>
-                                        <span className="text-[11px] font-medium text-[color:var(--muted)] tabular-nums">
+                                        <span className="text-[11px] font-medium text-[color:var(--muted)] tabular-nums block">
                                             {completedTasksCount} of {totalTasksCount} completed
                                         </span>
                                     </div>
@@ -1034,32 +1034,32 @@ export default function Welcome({
                                 </div>
 
                                 {/* Dense Metric Pills by Hierarchy of Importance */}
-                                <div className="grid grid-cols-3 gap-2">
-                                    <div className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                                <div className="grid grid-cols-3 gap-2.5">
+                                    <div className="p-2.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center space-y-0.5">
                                         <span className="text-[11px] text-[color:var(--muted)] block">Overdue</span>
-                                        <span className="text-[13px] font-bold text-[color:var(--status-danger-text)] tabular-nums">
+                                        <span className="text-[14px] font-bold text-[color:var(--status-danger-text)] tabular-nums block">
                                             {overdueCount}
                                         </span>
                                     </div>
 
-                                    <div className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                                    <div className="p-2.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center space-y-0.5">
                                         <span className="text-[11px] text-[color:var(--muted)] block">This week</span>
-                                        <span className="text-[13px] font-bold text-[color:var(--text)] tabular-nums">
+                                        <span className="text-[14px] font-bold text-[color:var(--text)] tabular-nums block">
                                             {dueThisWeekCount}
                                         </span>
                                     </div>
 
-                                    <div className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                                    <div className="p-2.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center space-y-0.5">
                                         <span className="text-[11px] text-[color:var(--muted)] block">Completed</span>
-                                        <span className="text-[13px] font-bold text-[color:var(--status-success-text)] tabular-nums">
+                                        <span className="text-[14px] font-bold text-[color:var(--status-success-text)] tabular-nums block">
                                             {completedTasksCount}
                                         </span>
                                     </div>
                                 </div>
 
                                 {/* ── Progress Bar Checklist (Ordered by Hierarchy of Importance) ── */}
-                                <div className="pt-2 border-t border-[color:var(--border)] space-y-2.5">
-                                    <div className="flex items-center justify-between">
+                                <div className="pt-3.5 border-t border-[color:var(--border)] space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-1.5">
                                             <ClipboardCheck className="w-3.5 h-3.5 text-[color:var(--primary)]" />
                                             <h3 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--text)]">
@@ -1255,18 +1255,20 @@ export default function Welcome({
                                                     className="hover:bg-[color:var(--soft-surface)] transition-colors group"
                                                 >
                                                     {/* Project */}
-                                                    <td className="py-3.5 pr-4 min-w-[200px]">
-                                                        <div className="flex items-center gap-2">
+                                                    <td className="py-3.5 pr-4 min-w-[240px] max-w-md xl:max-w-lg">
+                                                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap">
                                                             <Link
                                                                 href={`/projects/${project.id}`}
-                                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors break-words leading-snug"
                                                             >
                                                                 {project.title}
                                                             </Link>
-                                                            <ProjectRoleBadge role={project.role} />
+                                                            <div className="shrink-0 mt-0.5">
+                                                                <ProjectRoleBadge role={project.role} />
+                                                            </div>
                                                         </div>
                                                         {project.description && (
-                                                            <p className="text-[12px] text-[color:var(--muted)] truncate max-w-sm mt-0.5">
+                                                            <p className="text-[12px] text-[color:var(--muted)] line-clamp-2 mt-1 leading-relaxed break-words">
                                                                 {project.description}
                                                             </p>
                                                         )}

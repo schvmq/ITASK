@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateSkillProfileRequest;
+use App\Services\AI\OllamaResumeScreeningService;
 use App\Services\Skills\SkillProfileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -13,17 +14,20 @@ use Inertia\Response;
 class UserSkillProfileController extends Controller
 {
     public function __construct(
-        protected SkillProfileService $profileService
+        protected SkillProfileService $profileService,
+        protected OllamaResumeScreeningService $screeningService
     ) {}
 
     /**
-     * Render the account-level skill profile page.
+     * Render the unified skill & eligibility profile page.
      */
     public function showProfile(Request $request): Response
     {
-        $profileData = $this->profileService->getProfileData($request->user());
+        $user = $request->user();
+        $profileData = $this->profileService->getProfileData($user);
+        $eligibilityData = $this->screeningService->getProfileWorkspaceData($user);
 
-        return Inertia::render('Profile/Skills', $profileData);
+        return Inertia::render('Profile/Skills', array_merge($profileData, $eligibilityData));
     }
 
     /**

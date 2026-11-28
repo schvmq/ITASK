@@ -107,6 +107,7 @@ class ActivityController extends Controller
         ]);
 
         $user = Auth::user();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         // Eligible assignees for tasks: members and staff assigned to this committee
         $eligibleAssignees = $committee->roleAssignments()
@@ -205,6 +206,13 @@ class ActivityController extends Controller
                 ])->values()->all(),
                 'can' => [
                     'update'          => $user ? Gate::forUser($user)->allows('update', $task) : false,
+                    'editDetails'     => $user ? (
+                        $authService->isAdmin($user)
+                        || $authService->isProjectLeader($user, $project)
+                        || $authService->isEventCoChair($user, $project)
+                        || $authService->isStaffInCommittee($user, $committee)
+                        || $authService->isCommitteeCoChair($user, $committee)
+                    ) : false,
                     'delete'          => $user ? Gate::forUser($user)->allows('delete', $task) : false,
                     'updateStatus'    => $user ? Gate::forUser($user)->allows('updateStatus', $task) : false,
                     'manageChecklist' => $user ? Gate::forUser($user)->allows('create', [ChecklistItem::class, $task]) : false,

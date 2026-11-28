@@ -7,6 +7,8 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -64,9 +66,12 @@ class MyTasksController extends Controller
                 'activity.committee.project',
                 'activity.committee.staffAssignment.user',
                 'checklistItems',
+                'evidences.uploader',
             ]);
 
-        $tasks = $taskQuery->get()->map(function (Task $task) use ($userId, $today) {
+        $user = Auth::user();
+
+        $tasks = $taskQuery->get()->map(function (Task $task) use ($userId, $user, $today) {
             $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
             $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
             $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
@@ -117,6 +122,28 @@ class MyTasksController extends Controller
                     'is_completed' => (bool) $item->is_completed,
                     'order' => (int) $item->order,
                 ])->values(),
+                'evidences' => $task->evidences->map(fn ($ev) => [
+                    'id' => (string) $ev->id,
+                    'original_name' => $ev->original_name,
+                    'file_size_formatted' => $ev->file_size >= 1048576
+                        ? round($ev->file_size / 1048576, 1) . ' MB'
+                        : ($ev->file_size >= 1024 ? round($ev->file_size / 1024, 1) . ' KB' : $ev->file_size . ' B'),
+                    'remarks' => $ev->remarks,
+                    'uploaded_at' => $ev->created_at?->format('M d, Y, g:i A'),
+                    'download_url' => route('projects.committees.activities.tasks.evidence.download', [
+                        'project' => $task->activity->project_id,
+                        'committee' => $task->activity->committee_id,
+                        'activity' => $task->activity->id,
+                        'task' => $task->id,
+                        'evidence' => $ev->id,
+                    ]),
+                    'can' => [
+                        'delete' => $user ? Gate::forUser($user)->allows('deleteEvidence', [$task, $ev]) : false,
+                    ],
+                ])->values(),
+                'can' => [
+                    'uploadEvidence' => $user ? Gate::forUser($user)->allows('uploadEvidence', $task) : false,
+                ],
                 'action_url' => route('projects.committees.activities.show', [
                     'project' => $task->activity->project_id,
                     'committee' => $task->activity->committee_id,

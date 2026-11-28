@@ -8,6 +8,7 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Authorization\AuthorizationService;
+use App\Services\Chat\ChatAuthorizationService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -81,16 +82,33 @@ class SharedPropsService
      */
     public function unreadMessageCount(User $user): int
     {
-        // 1. Gather chat IDs the user belongs to (via project membership).
-        $chatIds = Chat::query()
-            ->whereHas('project', function ($q) use ($user) {
-                $q->whereNull('deleted_at')
-                    ->where(function ($pq) use ($user) {
-                        $pq->where('created_by', $user->id)
-                           ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id));
-                    });
+        $chatAuth = app(ChatAuthorizationService::class);
+
+        // 1. Gather ONLY conversation IDs the user is actually authorized to access
+        //    (Event Leadership if Overall Chair/Chairperson, own Committee chats, own Direct chats).
+        $projects = Project::query()
+            ->whereNull('deleted_at')
+            ->where(function ($pq) use ($user) {
+                $pq->where('created_by', $user->id)
+                    ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                    ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id));
             })
-            ->pluck('id');
+            ->get();
+
+        $chatIds = collect();
+        foreach ($projects as $project) {
+            $grouped = $chatAuth->getAccessibleConversationsForUser($user, $project);
+            if ($grouped['event_chat']) {
+                $chatIds->push($grouped['event_chat']->id);
+            }
+            foreach ($grouped['committee_chats'] as $committeeChat) {
+                $chatIds->push($committeeChat->id);
+            }
+            foreach ($grouped['direct_chats'] as $directChat) {
+                $chatIds->push($directChat->id);
+            }
+        }
+        $chatIds = $chatIds->unique()->values();
 
         if ($chatIds->isEmpty()) {
             return 0;

@@ -362,9 +362,7 @@ class ProjectController extends Controller
                         'title' => $act->title,
                     ])->values()->all(),
                     'leadName' => $canView
-                        ? ($committee->staffAssignment?->user?->name
-                            ? $committee->staffAssignment->user->name . ' (Project Staff)'
-                            : 'Unassigned Staff')
+                        ? ($committee->staffAssignment?->user?->name ?? 'Unassigned')
                         : null,
                     'head' => ($canView && $committee->staffAssignment?->user) ? [
                         'id' => $committee->staffAssignment->user->id,

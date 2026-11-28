@@ -9,6 +9,7 @@ use App\Models\ChecklistItem;
 use App\Models\Committee;
 use App\Models\Project;
 use App\Models\Task;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,7 +24,7 @@ class ChecklistItemController extends Controller
         Committee $committee,
         Activity $activity,
         Task $task
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         // 1. Strict hierarchy parentage checks
         if ((int) $committee->project_id !== (int) $project->id) {
             abort(404, 'Committee not found in this project.');
@@ -40,11 +41,23 @@ class ChecklistItemController extends Controller
         // 2. Authorize
         Gate::authorize('create', [ChecklistItem::class, $task]);
 
-        $task->checklistItems()->create([
+        $checklistItem = $task->checklistItems()->create([
             'content'      => $request->validated('content'),
             'is_completed' => $request->validated('is_completed', false),
             'order'        => $request->validated('order', 0),
         ]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => 'Checklist item added successfully.',
+                'item'    => [
+                    'id'           => (string) $checklistItem->id,
+                    'content'      => $checklistItem->content,
+                    'is_completed' => (bool) $checklistItem->is_completed,
+                    'order'        => (int) $checklistItem->order,
+                ],
+            ], 201);
+        }
 
         return $this->redirectAfterChecklistAction($request, $project, $committee, $activity, 'Checklist item added successfully.');
     }
@@ -59,7 +72,7 @@ class ChecklistItemController extends Controller
         Activity $activity,
         Task $task,
         ChecklistItem $checklistItem
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         // 1. Strict hierarchy parentage checks
         if ((int) $committee->project_id !== (int) $project->id) {
             abort(404, 'Committee not found in this project.');
@@ -82,6 +95,18 @@ class ChecklistItemController extends Controller
 
         $checklistItem->update($request->validated());
 
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => 'Checklist item updated successfully.',
+                'item'    => [
+                    'id'           => (string) $checklistItem->id,
+                    'content'      => $checklistItem->content,
+                    'is_completed' => (bool) $checklistItem->is_completed,
+                    'order'        => (int) $checklistItem->order,
+                ],
+            ]);
+        }
+
         return $this->redirectAfterChecklistAction($request, $project, $committee, $activity, 'Checklist item updated successfully.');
     }
 
@@ -94,7 +119,7 @@ class ChecklistItemController extends Controller
         Activity $activity,
         Task $task,
         ChecklistItem $checklistItem
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         // 1. Strict hierarchy parentage checks
         if ((int) $committee->project_id !== (int) $project->id) {
             abort(404, 'Committee not found in this project.');
@@ -116,6 +141,12 @@ class ChecklistItemController extends Controller
         Gate::authorize('delete', $checklistItem);
 
         $checklistItem->delete();
+
+        if (request()->wantsJson()) {
+            return response()->json([
+                'message' => 'Checklist item deleted successfully.',
+            ]);
+        }
 
         return $this->redirectAfterChecklistAction(request(), $project, $committee, $activity, 'Checklist item deleted successfully.');
     }

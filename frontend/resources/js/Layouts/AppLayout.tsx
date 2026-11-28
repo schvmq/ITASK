@@ -325,7 +325,7 @@ function SidebarContent({
                         const isMessages = item.name === 'Messages' || item.name.includes('Messages');
                         const isNotifications = item.name === 'Notifications';
                         const isDashboard = item.name === 'Home' || item.name === 'Dashboard' || item.href === '/dashboard' || item.name === 'Dashboard Overview';
-                        const isEligibility = item.href === '/eligibility-profile';
+                        const isEligibility = item.href === '/profile/skills' || item.href === '/eligibility-profile';
                         const isEvents = item.href === '/projects';
                         const isActive =
                             item.href.includes('?')
@@ -339,7 +339,7 @@ function SidebarContent({
                                         : isNotifications
                                             ? currentPathname.startsWith('/notifications')
                                             : isEligibility
-                                                ? currentPathname === '/eligibility-profile' || currentPathname.startsWith('/eligibility-profile/')
+                                                ? currentPathname === '/profile/skills' || currentPathname.startsWith('/profile/skills/') || currentPathname === '/eligibility-profile' || currentPathname.startsWith('/eligibility-profile/')
                                                 : isEvents
                                                     ? currentPathname === '/projects' || currentPathname === '/projects/smart-import' || currentPathname.startsWith('/projects/')
                                                     : currentPathname === item.href || currentPathname.startsWith(`${item.href}/`);
@@ -667,16 +667,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         </button>
                     </div>
 
-                    {/* Right: Current Role Label, Theme Toggle, Notifications, User Identity Badge */}
+                    {/* Right: Theme Toggle, Notifications, User Identity Badge */}
                     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-
-                        {/* Current Role Label (Visible on all pages for all 3 roles) */}
-                        <span
-                            data-testid="topbar-role-label"
-                            className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] select-none shrink-0"
-                        >
-                            {isAdmin ? 'System Admin' : formatRole(userRole)}
-                        </span>
 
                         {/* Theme Switch */}
                         <ThemeToggle />
@@ -698,7 +690,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         aria-label="User account menu"
                                     >
                                         <Avatar size="sm" className="shrink-0 w-7 h-7">
-                                            <AvatarImage src={undefined} />
+                                            <AvatarImage src={user.avatar_url ?? undefined} alt={user.name} />
                                             <AvatarFallback className="text-[11px] font-bold bg-[color:var(--primary)] text-white">
                                                 {getInitials(user.name) || 'BJ'}
                                             </AvatarFallback>
@@ -733,16 +725,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                     <span>Admin</span>
                                                 </span>
                                             )}
-                                            <span
-                                                className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border"
-                                                style={{
-                                                    backgroundColor: ROLE_CONFIGS[userRole]?.badgeBg || 'rgba(79, 70, 229, 0.12)',
-                                                    borderColor: ROLE_CONFIGS[userRole]?.badgeBorder || 'rgba(79, 70, 229, 0.35)',
-                                                    color: ROLE_CONFIGS[userRole]?.accentColor || '#4F46E5',
-                                                }}
-                                            >
-                                                <span>{formatRole(userRole)}</span>
-                                            </span>
                                             <span className="text-[10px] font-bold text-[color:var(--primary)] bg-[color:var(--soft-surface)] px-1.5 py-0.5 rounded border border-[color:var(--border)]">
                                                 CCIS
                                             </span>
@@ -789,16 +771,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                 Events
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
-                                                onClick={() => router.visit('/eligibility-profile')}
-                                                className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${currentPathname === '/eligibility-profile' || currentPathname.startsWith('/eligibility-profile/')
-                                                    ? 'bg-[color:var(--soft-surface)] font-semibold'
-                                                    : 'font-medium'
-                                                    }`}
-                                            >
-                                                <UserCheck className={`w-3.5 h-3.5 mr-2 stroke-[2px] ${currentPathname === '/eligibility-profile' || currentPathname.startsWith('/eligibility-profile/') ? 'text-[color:var(--primary)]' : ''}`} />
-                                                Eligibility & Strengths
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
                                                 onClick={() => router.visit('/projects/smart-import')}
                                                 className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${currentPathname === '/projects/smart-import'
                                                     ? 'bg-[color:var(--soft-surface)] font-semibold'
@@ -811,15 +783,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         </>
                                     )}
                                     <DropdownMenuItem
-                                        onClick={() => router.visit('/profile/skills')}
+                                        onClick={() => router.visit('/profile')}
                                         className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${
-                                            currentPathname === '/profile/skills' || currentPathname.startsWith('/profile/skills/')
+                                            currentPathname === '/profile' ||
+                                            currentPathname === '/profile/skills' ||
+                                            currentPathname.startsWith('/profile/skills/') ||
+                                            currentPathname === '/eligibility-profile' ||
+                                            currentPathname.startsWith('/eligibility-profile/')
                                                 ? 'bg-[color:var(--soft-surface)] font-semibold'
                                                 : 'font-medium'
                                         }`}
                                     >
-                                        <Sparkles className="w-3.5 h-3.5 mr-2 stroke-[2px] text-amber-500" />
-                                        My Skill Profile
+                                        <UserCheck className={`w-3.5 h-3.5 mr-2 stroke-[2px] ${
+                                            currentPathname === '/profile' ||
+                                            currentPathname === '/profile/skills' ||
+                                            currentPathname.startsWith('/profile/skills/') ||
+                                            currentPathname === '/eligibility-profile' ||
+                                            currentPathname.startsWith('/eligibility-profile/')
+                                                ? 'text-[color:var(--primary)]'
+                                                : ''
+                                        }`} />
+                                        Profile &amp; Settings
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                     <DropdownMenuItem

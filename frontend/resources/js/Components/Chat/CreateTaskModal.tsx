@@ -66,6 +66,7 @@ export function CreateTaskModal({
     const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<number[]>([]);
     const [dueDate, setDueDate] = useState('');
     const [priority, setPriority] = useState<'Low' | 'Medium' | 'High'>('Medium');
+    const [requiresReview, setRequiresReview] = useState(false);
     const [selectedProjectId, setSelectedProjectId] = useState<number | null>(
         conversationProjectId ?? (userProjects[0]?.id ?? null)
     );
@@ -115,6 +116,7 @@ export function CreateTaskModal({
             // Default due date: tomorrow or today
             setDueDate(todayStr);
             setPriority('Medium');
+            setRequiresReview(false);
             setSelectedAssigneeIds([]);
             setErrors({});
             setErrorSummary(null);
@@ -250,6 +252,7 @@ export function CreateTaskModal({
                 assignee_ids: selectedAssigneeIds,
                 due_date: dueDate,
                 priority,
+                requires_review: requiresReview,
                 project_id: targetProjectId,
                 idempotency_key: idempotencyKey,
             }, {
@@ -547,6 +550,27 @@ export function CreateTaskModal({
                             </div>
                         </div>
                     </div>
+
+                    {/* 6. Requires Staff Review & Evidence (MOV) */}
+                    <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 cursor-pointer hover:border-[color:var(--primary)]/50 transition-colors">
+                        <input
+                            type="checkbox"
+                            checked={requiresReview}
+                            onChange={(e) => {
+                                setRequiresReview(e.target.checked);
+                                handleFieldChange();
+                            }}
+                            className="mt-0.5 rounded border-[color:var(--border)] text-[color:var(--primary)] focus:ring-[color:var(--primary)] cursor-pointer"
+                        />
+                        <div className="space-y-0.5">
+                            <span className="font-bold text-[color:var(--text)] block">
+                                Require Staff Review &amp; Evidence (MOV)
+                            </span>
+                            <span className="text-[11px] text-[color:var(--muted)] block leading-snug">
+                                Assignee must attach at least 1 Evidence / MOV file and submit for Chairperson approval.
+                            </span>
+                        </div>
+                    </label>
 
                     {/* ── Modal Footer ── */}
                     <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[color:var(--border)] shrink-0">

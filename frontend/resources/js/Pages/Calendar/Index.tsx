@@ -175,103 +175,45 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                             Event, deliverable, and task deadlines at a glance.
                         </p>
                     </div>
-
-                    {/* Month Navigator Controls */}
-                    <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={handleTodayClick}
-                        >
-                            Today
-                        </Button>
-                        <div className="flex items-center gap-1 border border-[color:var(--border)] rounded-[8px] p-0.5 bg-[color:var(--card)]">
-                            <button
-                                type="button"
-                                onClick={handlePrevMonth}
-                                className="p-1 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                                aria-label="Previous month"
-                            >
-                                <ChevronLeft className="w-4 h-4" />
-                            </button>
-                            <span className="text-[13px] font-bold text-[color:var(--text)] px-2.5 tabular-nums min-w-[130px] text-center">
-                                {MONTH_NAMES[viewMonth]} {viewYear}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={handleNextMonth}
-                                className="p-1 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                                aria-label="Next month"
-                            >
-                                <ChevronRight className="w-4 h-4" />
-                            </button>
-                        </div>
-                    </div>
                 </div>
 
                 {/* ══ 2. Filters & Legend ══ */}
                 <Card className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Filter:
                         </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => setFilterType('all')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
-                                    filterType === 'all'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
-                                }`}
-                            >
-                                All deadlines
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setFilterType('task_due')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
-                                    filterType === 'task_due'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
-                                }`}
-                            >
-                                Task due
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setFilterType('activity_due')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
-                                    filterType === 'activity_due'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
-                                }`}
-                            >
-                                Deliverable due
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setFilterType('project_deadline')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
-                                    filterType === 'project_deadline'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
-                                }`}
-                            >
-                                Event deadline
-                            </button>
+                        <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[color:var(--soft-surface)] border border-[color:var(--border)]">
+                            {[
+                                { key: 'all' as const, label: 'All deadlines', dotClass: null },
+                                { key: 'task_due' as const, label: 'Task due', dotClass: 'bg-blue-500' },
+                                { key: 'activity_due' as const, label: 'Deliverable due', dotClass: 'bg-purple-500' },
+                                { key: 'project_deadline' as const, label: 'Event deadline', dotClass: 'bg-orange-500' },
+                            ].map((tab) => {
+                                const isActive = filterType === tab.key;
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setFilterType(tab.key)}
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                            isActive
+                                                ? 'bg-[color:var(--primary)] text-white shadow-xs'
+                                                : 'bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--primary)]/60 hover:bg-[color:var(--soft-surface)]'
+                                        }`}
+                                    >
+                                        {tab.dotClass && (
+                                            <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                                    isActive ? 'bg-white' : tab.dotClass
+                                                }`}
+                                            />
+                                        )}
+                                        <span>{tab.label}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
-                    </div>
-
-                    <div className="flex items-center gap-4 text-[12px] text-[color:var(--muted)] shrink-0">
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[color:var(--primary)]" />
-                            Task / Event deadline
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[color:var(--secondary)]" />
-                            Deliverable due
-                        </span>
                     </div>
                 </Card>
 
@@ -279,6 +221,39 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                 <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-5">
                     {/* Calendar Month Grid */}
                     <Card className="p-4 sm:p-5 overflow-hidden">
+                        {/* Calendar Header: Month & Year + Navigation */}
+                        <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-[color:var(--border)]">
+                            <h2 className="text-[16px] font-bold text-[color:var(--text)] tabular-nums">
+                                {MONTH_NAMES[viewMonth]} {viewYear}
+                            </h2>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={handleTodayClick}
+                                >
+                                    Today
+                                </Button>
+                                <div className="flex items-center gap-1 border border-[color:var(--border)] rounded-[8px] p-0.5 bg-[color:var(--soft-surface)]">
+                                    <button
+                                        type="button"
+                                        onClick={handlePrevMonth}
+                                        className="p-1.5 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--card)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                        aria-label="Previous month"
+                                    >
+                                        <ChevronLeft className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleNextMonth}
+                                        className="p-1.5 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--card)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                        aria-label="Next month"
+                                    >
+                                        <ChevronRight className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                         {/* Day of Week Headers */}
                         <div className="grid grid-cols-7 gap-1 pb-2 border-b border-[color:var(--border)] text-center">
                             {WEEKDAYS.map((w, idx) => (
@@ -346,15 +321,23 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
 
                                         {/* Day Events preview */}
                                         <div className="space-y-1 w-full overflow-hidden mt-1">
-                                            {dayEvents.slice(0, 2).map((ev) => (
-                                                <div
-                                                    key={ev.id}
-                                                    className="text-[10px] truncate px-1 py-0.5 rounded-[4px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
-                                                    title={ev.title}
-                                                >
-                                                    {ev.title}
-                                                </div>
-                                            ))}
+                                            {dayEvents.slice(0, 2).map((ev) => {
+                                                const evStyle =
+                                                    ev.type === 'task_due'
+                                                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                                                        : ev.type === 'activity_due'
+                                                        ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+                                                        : 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60';
+                                                return (
+                                                    <div
+                                                        key={ev.id}
+                                                        className={`text-[10px] font-medium truncate px-1.5 py-0.5 rounded-[4px] border ${evStyle}`}
+                                                        title={`${ev.label}: ${ev.title}`}
+                                                    >
+                                                        {ev.title}
+                                                    </div>
+                                                );
+                                            })}
                                             {dayEvents.length > 2 && (
                                                 <span className="text-[10px] text-[color:var(--muted)] font-semibold tabular-nums block">
                                                     +{dayEvents.length - 2} more
@@ -403,31 +386,46 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                                 </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
-                                    {selectedEvents.map((ev) => (
-                                        <div key={ev.id} className="py-3 first:pt-1 last:pb-1 space-y-1.5">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <Badge variant={getEventBadgeVariant(ev.type)}>
-                                                    {ev.label}
-                                                </Badge>
-                                                <span className="text-[11px] text-[color:var(--muted)]">
-                                                    {ev.status}
-                                                </span>
+                                    {selectedEvents.map((ev) => {
+                                        const tagClass =
+                                            ev.type === 'task_due'
+                                                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                                                : ev.type === 'activity_due'
+                                                ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+                                                : 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60';
+                                        const dotClass =
+                                            ev.type === 'task_due'
+                                                ? 'bg-blue-500'
+                                                : ev.type === 'activity_due'
+                                                ? 'bg-purple-500'
+                                                : 'bg-orange-500';
+                                        return (
+                                            <div key={ev.id} className="py-3 first:pt-1 last:pb-1 space-y-1.5">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${tagClass}`}>
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
+                                                        {ev.label}
+                                                    </span>
+                                                    <span className="text-[11px] text-[color:var(--muted)]">
+                                                        {ev.status}
+                                                    </span>
+                                                </div>
+
+                                                <Link
+                                                    href={ev.url}
+                                                    className="font-semibold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
+                                                >
+                                                    {ev.title}
+                                                </Link>
+
+                                                <p className="text-[11px] text-[color:var(--muted)] truncate">
+                                                    {ev.project?.title}
+                                                    {ev.committee && ` · ${ev.committee.name}`}
+                                                    {ev.activity && ` · ${ev.activity.title}`}
+                                                </p>
                                             </div>
-
-                                            <Link
-                                                href={ev.url}
-                                                className="font-semibold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
-                                            >
-                                                {ev.title}
-                                            </Link>
-
-                                            <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                                {ev.project?.title}
-                                                {ev.committee && ` · ${ev.committee.name}`}
-                                                {ev.activity && ` · ${ev.activity.title}`}
-                                            </p>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -438,27 +436,38 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                                 Next upcoming deadlines
                             </h3>
                             <div className="space-y-2">
-                                {upcomingDeadlines.slice(0, 3).map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] text-[12px] flex items-center justify-between gap-2"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <Link
-                                                href={item.url}
-                                                className="font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] truncate block"
-                                            >
-                                                {item.title}
-                                            </Link>
-                                            <span className="text-[10px] text-[color:var(--muted)] truncate block">
-                                                {item.project?.title}
+                                {upcomingDeadlines.slice(0, 3).map((item) => {
+                                    const dotClass =
+                                        item.type === 'task_due'
+                                            ? 'bg-blue-500'
+                                            : item.type === 'activity_due'
+                                            ? 'bg-purple-500'
+                                            : 'bg-orange-500';
+                                    return (
+                                        <div
+                                            key={item.id}
+                                            className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] text-[12px] flex items-center justify-between gap-2"
+                                        >
+                                            <div className="min-w-0 flex-1 flex items-start gap-2">
+                                                <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotClass}`} title={item.label} />
+                                                <div className="min-w-0 flex-1">
+                                                    <Link
+                                                        href={item.url}
+                                                        className="font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] truncate block"
+                                                    >
+                                                        {item.title}
+                                                    </Link>
+                                                    <span className="text-[10px] text-[color:var(--muted)] truncate block">
+                                                        {item.label} · {item.project?.title}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <span className="text-[11px] text-[color:var(--muted)] tabular-nums shrink-0">
+                                                {item.date_formatted}
                                             </span>
                                         </div>
-                                        <span className="text-[11px] text-[color:var(--muted)] tabular-nums shrink-0">
-                                            {item.date_formatted}
-                                        </span>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
                     </Card>

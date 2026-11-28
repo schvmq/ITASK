@@ -62,7 +62,7 @@ class StoreTaskRequest extends FormRequest
             'checklist' => ['nullable', 'array'],
             'checklist.*' => ['required', 'string', 'max:500'],
             'assigned_to' => [
-                'nullable',
+                'required',
                 'integer',
                 'exists:users,id',
                 function ($attribute, $value, $fail) use ($projectId) {
@@ -81,7 +81,7 @@ class StoreTaskRequest extends FormRequest
                             ->where('user_id', $value)
                             ->exists();
 
-                        if (! $isProjectPersonnel) {
+                        if (! $isProjectPersonnel && ! $this->boolean('from_deliberation', false)) {
                             $fail('The assigned user must belong to this project.');
                         }
                     }

@@ -24,6 +24,11 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $fillable = [
         'name',
         'email',
+        'avatar_path',
+        'position_title',
+        'department',
+        'phone',
+        'bio',
         'password',
         'is_admin',
     ];
@@ -57,6 +62,17 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isAdmin(): bool
     {
         return (bool) $this->is_admin;
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        $version = $this->updated_at?->timestamp ?? time();
+
+        return route('profile.avatar', ['user' => $this->id]) . '?v=' . $version;
     }
 
     public function createdProjects(): HasMany

@@ -208,78 +208,72 @@ class ChatController extends Controller
             return $sidebarData;
         };
 
-        // 3. Determine Selected / Active Chat
-        $targetProjectId = $projectId ?? $request->query('project') ?? $request->query('conversation');
+        // 3. Determine Selected / Active Chat and User Projects
+        $userProjects = Project::query()
+            ->whereNull('deleted_at')
+            ->where(function ($q) use ($user) {
+                $q->where('created_by', $user->id)
+                    ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                    ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id));
+            })
+            ->with('committees')
+            ->orderByDesc('updated_at')
+            ->get();
+
+        // Ensure active event & committee chats are provisioned for user's events
+        foreach ($userProjects as $proj) {
+            $this->provisioningService->getOrCreateEventChat($proj);
+            foreach ($proj->committees as $committee) {
+                $this->provisioningService->getOrCreateCommitteeChat($proj, $committee);
+            }
+        }
+
+        $explicitConversationParam = $request->query('conversation');
+        $targetProjectParam = $projectId ?? $request->query('project');
         $selectedChat = null;
 
-        if ($targetProjectId) {
-            // Find chat by project_id first, then chat_id
+        if ($explicitConversationParam) {
             $candidateChat = Chat::query()
-                ->where('project_id', $targetProjectId)
-                ->with(['project.creator', 'project.roleAssignments.user'])
+                ->where('id', $explicitConversationParam)
+                ->with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
+                ->first();
+
+            if (!$candidateChat || !$this->authService->canAccessChat($user, $candidateChat)) {
+                abort(404, "This chat isn't available. You may have been removed from the project.");
+            }
+
+            $selectedChat = $candidateChat;
+        } elseif ($targetProjectParam) {
+            $candidateChat = Chat::query()
+                ->where('project_id', $targetProjectParam)
+                ->where('type', Chat::TYPE_EVENT)
+                ->with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
                 ->first();
 
             if (!$candidateChat) {
                 $candidateChat = Chat::query()
-                    ->where('id', $targetProjectId)
-                    ->with(['project.creator', 'project.roleAssignments.user'])
+                    ->where('id', $targetProjectParam)
+                    ->with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
                     ->first();
             }
 
-            if (!$candidateChat) {
-                $proj = Project::where('id', $targetProjectId)
-                    ->whereNull('deleted_at')
-                    ->where(function ($q) use ($user) {
-                        $q->where('created_by', $user->id)
-                            ->orWhereHas('roleAssignments', fn($rq) => $rq->where('user_id', $user->id));
-                    })
-                    ->first();
-
-                if ($proj) {
-                    $candidateChat = Chat::firstOrCreate([
-                        'project_id' => $proj->id,
-                    ], [
-                        'archived_at' => $proj->status === Project::STATUS_ARCHIVED ? now() : null,
-                    ]);
-                    $candidateChat->load(['project.creator', 'project.roleAssignments.user']);
-                }
-            }
-
-            // If not found or soft-deleted or user is not a member, abort 404 with no info leaked
-            if (!$candidateChat || !$candidateChat->hasActiveMember($user->id)) {
+            if (!$candidateChat || !$this->authService->canAccessChat($user, $candidateChat)) {
                 abort(404, "This chat isn't available. You may have been removed from the project.");
             }
 
             $selectedChat = $candidateChat;
         } else {
             // Find the first accessible chat for the user across their active events
-            $firstAccessible = null;
-            $projects = Project::query()
-                ->whereNull('deleted_at')
-                ->where(function ($q) use ($user) {
-                    $q->where('created_by', $user->id)
-                        ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id));
-                })
-                ->get();
-
-            foreach ($projects as $proj) {
+            foreach ($userProjects as $proj) {
                 $grouped = $this->authService->getAccessibleConversationsForUser($user, $proj);
-                if ($grouped['event_chat'] && $this->authService->canAccessChat($user, $grouped['event_chat'])) {
-                    $firstAccessible = $grouped['event_chat'];
+                $firstAccessible = $grouped['event_chat']
+                    ?? $grouped['committee_chats']->first()
+                    ?? $grouped['direct_chats']->first();
+                if ($firstAccessible) {
+                    $selectedChat = Chat::with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
+                        ->find($firstAccessible->id);
                     break;
                 }
-                if ($grouped['committee_chats']->isNotEmpty()) {
-                    $firstAccessible = $grouped['committee_chats']->first();
-                    break;
-                }
-                if ($grouped['direct_chats']->isNotEmpty()) {
-                    $firstAccessible = $grouped['direct_chats']->first();
-                    break;
-                }
-            }
-
-            if ($firstAccessible) {
-                $selectedChat = Chat::with(['project.creator', 'project.roleAssignments.user'])->find($firstAccessible->id);
             }
         }
 
@@ -357,6 +351,7 @@ class ChatController extends Controller
                         'id' => $m->sender->id,
                         'name' => $m->sender->name,
                         'email' => $m->sender->email,
+                        'avatar_url' => $m->sender->avatar_url,
                     ] : null,
                 ];
             });
@@ -433,6 +428,7 @@ class ChatController extends Controller
                     'id' => $u->id,
                     'name' => $u->name,
                     'email' => $u->email,
+                    'avatar_url' => $u->avatar_url,
                     'role' => $role,
                     'role_label' => $roleLabel,
                     'role_type' => $roleType,
@@ -490,19 +486,30 @@ class ChatController extends Controller
             ];
 
             $pref = ChatUserPreference::where('chat_id', $selectedChat->id)->where('user_id', $user->id)->first();
+            $defaultTitle = match ($selectedChat->type) {
+                Chat::TYPE_EVENT => "{$project->title} — Event Leadership",
+                Chat::TYPE_COMMITTEE => $selectedChat->committee?->name ?? 'Committee',
+                Chat::TYPE_DIRECT => $selectedChat->getOtherDirectUser($user->id)?->name ?? 'Direct Message',
+                default => $project->title,
+            };
+            $chatTitle = $selectedChat->name ?: $defaultTitle;
 
             $activeChatData = [
                 'id' => $selectedChat->id,
                 'chat_id' => $selectedChat->id,
                 'conversation_id' => $selectedChat->id,
                 'project_id' => $project->id,
-                'title' => $project->title,
-                'name' => $project->title,
-                'type' => 'project',
+                'committee_id' => $selectedChat->committee_id,
+                'title' => $chatTitle,
+                'name' => $chatTitle,
+                'custom_name' => $selectedChat->name,
+                'avatar_url' => $selectedChat->avatar_url,
+                'type' => $selectedChat->type ?? Chat::TYPE_EVENT,
                 'is_archived' => $selectedChat->isArchived(),
                 'is_pinned' => $pref?->is_pinned ?? false,
                 'is_muted' => $pref?->is_muted ?? false,
                 'is_leader' => $selectedChat->isLeader($user->id),
+                'can_create_task' => $this->canCreateTaskInChat($user, $selectedChat),
                 'project' => $projectInfo,
                 'participants' => $participants,
                 'shared_files' => $sharedFiles,
@@ -512,6 +519,30 @@ class ChatController extends Controller
 
         // Current event members for @mentions and task assignment (with roles)
         $projectMembers = $participants ?? [];
+
+        $activeProject = $selectedChat?->project ?? $userProjects->first();
+        $currentProjectData = $activeProject ? [
+            'id' => $activeProject->id,
+            'title' => $activeProject->title,
+        ] : null;
+        $userProjectsData = $userProjects->map(fn (Project $p) => [
+            'id' => $p->id,
+            'title' => $p->title,
+        ])->values();
+        $eventConversationsData = $activeProject
+            ? $this->buildEventConversationsPayload($user, $activeProject)
+            : null;
+        $allEventConversationsData = $userProjects->map(function (Project $p) use ($user, $activeProject, $eventConversationsData) {
+            return [
+                'project' => [
+                    'id' => $p->id,
+                    'title' => $p->title,
+                ],
+                'conversations' => ($activeProject && (int) $p->id === (int) $activeProject->id && $eventConversationsData)
+                    ? $eventConversationsData
+                    : $this->buildEventConversationsPayload($user, $p),
+            ];
+        })->values();
 
         if ($request->wantsJson() && !$request->header('X-Inertia')) {
             $sidebar = $getSidebarData();
@@ -523,6 +554,10 @@ class ChatController extends Controller
                 'project_members' => $projectMembers,
                 'auth_user_id' => $user->id,
                 'total_unread_count' => $sidebar['totalUnreadCount'],
+                'current_project' => $currentProjectData,
+                'user_projects' => $userProjectsData,
+                'event_conversations' => $eventConversationsData,
+                'all_event_conversations' => $allEventConversationsData,
             ]);
         }
 
@@ -536,7 +571,43 @@ class ChatController extends Controller
             'projectMembers' => $projectMembers,
             'authUserId' => $user->id,
             'totalUnreadCount' => fn() => $getSidebarData()['totalUnreadCount'],
+            'currentProject' => $currentProjectData,
+            'userProjects' => $userProjectsData,
+            'eventConversations' => $eventConversationsData,
+            'allEventConversations' => $allEventConversationsData,
         ]);
+    }
+
+    /**
+     * Determine whether the user can create tasks from messages in this chat
+     * (Admins, Overall Chairs, Event Co-Chairs, and Committee Chairpersons / Co-Chairs).
+     */
+    protected function canCreateTaskInChat(User $user, Chat $chat): bool
+    {
+        $project = $chat->relationLoaded('project') ? $chat->project : $chat->project()->first();
+        if (! $project) {
+            return false;
+        }
+
+        $taskAuth = app(\App\Services\Authorization\AuthorizationService::class);
+
+        if ($taskAuth->isAdmin($user) || $taskAuth->isProjectLeader($user, $project) || $taskAuth->isEventCoChair($user, $project)) {
+            return true;
+        }
+
+        if ($chat->type === Chat::TYPE_COMMITTEE) {
+            $committee = $chat->relationLoaded('committee') ? $chat->committee : $chat->committee()->first();
+            if ($committee) {
+                return $taskAuth->isStaffInCommittee($user, $committee)
+                    || $taskAuth->isCommitteeCoChair($user, $committee);
+            }
+        }
+
+        if ($chat->type === Chat::TYPE_EVENT) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -835,9 +906,13 @@ class ChatController extends Controller
         $user = $request->user();
         $chat = $this->resolveChat($chat);
 
-        // 1. Authorize member
+        // 1. Authorize member & chairperson/co-chair permission
         if (!$chat->hasActiveMember($user->id)) {
             abort(403, 'You are not a member of this project.');
+        }
+
+        if (!$this->canCreateTaskInChat($user, $chat)) {
+            abort(403, 'Only chairpersons and co-chairs can create tasks from messages.');
         }
 
         if ($chat->isArchived()) {
@@ -852,6 +927,7 @@ class ChatController extends Controller
             'assignee_ids.*' => ['integer', 'exists:users,id'],
             'due_date' => ['required', 'date'],
             'priority' => ['required', 'string', 'in:Low,Medium,High'],
+            'requires_review' => ['nullable', 'boolean'],
             'idempotency_key' => ['nullable', 'string', 'max:64'],
         ]);
 
@@ -888,7 +964,9 @@ class ChatController extends Controller
         // 6. Atomic DB Transaction: Task -> Assignments -> Chat Message -> Notifications
         try {
             $result = DB::transaction(function () use ($chat, $project, $user, $validated, $assigneeIds, $dueDate) {
-                $committee = $project->committees()->first();
+                $committee = ($chat->type === Chat::TYPE_COMMITTEE && $chat->committee)
+                    ? $chat->committee
+                    : $project->committees()->first();
                 if (!$committee) {
                     $committee = $project->committees()->create([
                         'name' => 'General Committee',
@@ -916,7 +994,7 @@ class ChatController extends Controller
                     'due_date' => $dueDate->toDateString(),
                     'priority' => $validated['priority'],
                     'status' => Task::STATUS_TO_DO,
-                    'requires_review' => false,
+                    'requires_review' => (bool) ($validated['requires_review'] ?? false),
                 ]);
 
                 // 6b. Create task_assignees records for all assignees
@@ -1130,31 +1208,72 @@ class ChatController extends Controller
             abort(403, 'You do not hold an active designation in this event.');
         }
 
+        return response()->json($this->buildEventConversationsPayload($user, $project));
+    }
+
+    /**
+     * Build the grouped event/committee/direct conversations payload for a user in a project.
+     */
+    protected function buildEventConversationsPayload(User $user, Project $project): array
+    {
         $grouped = $this->authService->getAccessibleConversationsForUser($user, $project);
 
-        $formatChat = function (?Chat $c) use ($user) {
+        $formatChat = function (?Chat $c) use ($user, $project) {
             if (!$c) {
                 return null;
             }
 
             $readState = ChatReadState::where('chat_id', $c->id)->where('user_id', $user->id)->first();
             $lastReadMsgId = $readState?->last_read_message_id;
+            $lastReadAt = $readState?->read_at;
 
             $unreadCount = $c->messages()
                 ->where(function ($mq) use ($user) {
                     $mq->where('sender_id', '!=', $user->id)->orWhereNull('sender_id');
                 })
-                ->when($lastReadMsgId, fn($q) => $q->where('id', '>', $lastReadMsgId))
+                ->when($lastReadMsgId, function ($q) use ($lastReadMsgId) {
+                    return $q->where('id', '>', $lastReadMsgId);
+                }, function ($q) use ($lastReadAt) {
+                    return $q->when($lastReadAt, fn ($iq) => $iq->where('created_at', '>', $lastReadAt));
+                })
                 ->count();
 
             $pref = ChatUserPreference::where('chat_id', $c->id)->where('user_id', $user->id)->first();
 
-            $name = match ($c->type) {
-                Chat::TYPE_EVENT => 'Event Coordination',
-                Chat::TYPE_COMMITTEE => $c->committee?->name ?? 'Committee Chat',
+            $defaultName = match ($c->type) {
+                Chat::TYPE_EVENT => "{$project->title} — Event Leadership",
+                Chat::TYPE_COMMITTEE => $c->committee?->name ?? 'Committee',
                 Chat::TYPE_DIRECT => $c->getOtherDirectUser($user->id)?->name ?? 'Direct Message',
                 default => 'Chat',
             };
+            $sidebarName = $c->name ?: match ($c->type) {
+                Chat::TYPE_EVENT => 'Event Leadership',
+                Chat::TYPE_COMMITTEE => $c->committee?->name ?? 'Committee',
+                Chat::TYPE_DIRECT => $c->getOtherDirectUser($user->id)?->name ?? 'Direct Message',
+                default => 'Chat',
+            };
+            $name = $c->name ?: $defaultName;
+
+            $latestMsg = $c->latestMessage;
+            $preview = 'No messages yet';
+            $previewTime = null;
+            if ($latestMsg) {
+                $previewTime = $latestMsg->created_at?->toISOString();
+                if ($latestMsg->trashed()) {
+                    $preview = 'This message was deleted';
+                } elseif ($latestMsg->type === Message::TYPE_SYSTEM || !$latestMsg->sender_id) {
+                    $preview = $latestMsg->body;
+                } elseif ($latestMsg->type === Message::TYPE_TASK || $latestMsg->task_id) {
+                    $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
+                    $preview = "{$senderName} assigned a task";
+                } elseif ($latestMsg->attachment_name) {
+                    $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
+                    $preview = "{$senderName} shared a file: {$latestMsg->attachment_name}";
+                } else {
+                    $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
+                    $preview = "{$senderName}: {$latestMsg->body}";
+                }
+            }
 
             return [
                 'id' => $c->id,
@@ -1162,27 +1281,33 @@ class ChatController extends Controller
                 'type' => $c->type,
                 'committee_id' => $c->committee_id,
                 'name' => $name,
+                'sidebar_name' => $sidebarName,
+                'avatar_url' => $c->type === Chat::TYPE_DIRECT
+                    ? $c->getOtherDirectUser($user->id)?->avatar_url
+                    : $c->avatar_url,
                 'is_pinned' => (bool) $pref?->is_pinned,
                 'is_muted' => (bool) $pref?->is_muted,
                 'unread_count' => $unreadCount,
-                'latest_message' => $c->latestMessage ? [
-                    'id' => $c->latestMessage->id,
-                    'body' => $c->latestMessage->body,
-                    'attachment_name' => $c->latestMessage->attachment_name,
-                    'created_at' => $c->latestMessage->created_at?->toISOString(),
-                    'sender' => $c->latestMessage->sender ? [
-                        'id' => $c->latestMessage->sender->id,
-                        'name' => $c->latestMessage->sender->name,
+                'preview' => $preview,
+                'preview_time' => $previewTime,
+                'latest_message' => $latestMsg ? [
+                    'id' => $latestMsg->id,
+                    'body' => $latestMsg->body,
+                    'attachment_name' => $latestMsg->attachment_name,
+                    'created_at' => $previewTime,
+                    'sender' => $latestMsg->sender ? [
+                        'id' => $latestMsg->sender->id,
+                        'name' => $latestMsg->sender->name,
                     ] : null,
                 ] : null,
             ];
         };
 
-        return response()->json([
+        return [
             'event_chat' => $formatChat($grouped['event_chat']),
             'committee_chats' => $grouped['committee_chats']->map($formatChat)->filter()->values(),
             'direct_chats' => $grouped['direct_chats']->map($formatChat)->filter()->values(),
-        ]);
+        ];
     }
 
     /**
@@ -1297,5 +1422,100 @@ class ChatController extends Controller
         });
 
         return response()->json($messages);
+    }
+
+    /**
+     * Update a group chat's custom display name.
+     */
+    public function updateSettings(Request $request, Chat $chat): JsonResponse
+    {
+        $user = $request->user();
+        if ($chat->isDirect()) {
+            abort(422, 'Direct conversations cannot be renamed.');
+        }
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You are not authorized to edit this group chat.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $trimmed = isset($validated['name']) ? trim($validated['name']) : '';
+        $chat->update(['name' => $trimmed !== '' ? $trimmed : null]);
+
+        return response()->json([
+            'success' => true,
+            'name' => $chat->name,
+        ]);
+    }
+
+    /**
+     * Upload or replace a group chat's photo.
+     */
+    public function updateAvatar(Request $request, Chat $chat): JsonResponse
+    {
+        $user = $request->user();
+        if ($chat->isDirect()) {
+            abort(422, 'Direct conversations cannot have a group photo.');
+        }
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You are not authorized to update this group chat photo.');
+        }
+
+        $request->validate([
+            'avatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $oldPath = $chat->avatar_path;
+        $path = $request->file('avatar')->store("chat-avatars/{$chat->id}", 'local');
+        $chat->update(['avatar_path' => $path]);
+
+        if ($oldPath && $oldPath !== $path && Storage::disk('local')->exists($oldPath)) {
+            Storage::disk('local')->delete($oldPath);
+        }
+
+        return response()->json([
+            'success' => true,
+            'avatar_url' => $chat->fresh()->avatar_url,
+        ]);
+    }
+
+    /**
+     * Remove a group chat's photo.
+     */
+    public function destroyAvatar(Request $request, Chat $chat): JsonResponse
+    {
+        $user = $request->user();
+        if ($chat->isDirect()) {
+            abort(422, 'Direct conversations do not have a group photo.');
+        }
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You are not authorized to remove this group chat photo.');
+        }
+
+        $oldPath = $chat->avatar_path;
+        $chat->update(['avatar_path' => null]);
+
+        if ($oldPath && Storage::disk('local')->exists($oldPath)) {
+            Storage::disk('local')->delete($oldPath);
+        }
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Stream a group chat's photo.
+     */
+    public function showAvatar(Request $request, Chat $chat): StreamedResponse
+    {
+        if (!$this->authService->canAccessChat($request->user(), $chat)) {
+            abort(403);
+        }
+        if (!$chat->avatar_path || !Storage::disk('local')->exists($chat->avatar_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->response($chat->avatar_path);
     }
 }
