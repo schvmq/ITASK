@@ -8,6 +8,7 @@ import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import {
+    getNotificationCategory,
     NOTIFICATION_CATEGORIES,
     NotificationCategory,
     NotificationRow,
@@ -71,31 +72,22 @@ export default function NotificationsIndex({
 
     const items = notifications.data || [];
 
-    const visitWithFilters = useCallback(
-        (category: NotificationCategory, unread: boolean, page = 1) => {
-            const params: Record<string, string | number | boolean> = {};
-            if (category !== 'All') params.category = category;
-            if (unread) params.unread_only = 1;
-            if (page > 1) params.page = page;
-
-            router.get('/notifications', params, {
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-            });
-        },
-        []
-    );
+    const filteredItems = useMemo(() => {
+        return items.filter((item) => {
+            if (unreadOnly && item.read_at) return false;
+            if (selectedCategory !== 'All' && getNotificationCategory(item) !== selectedCategory) {
+                return false;
+            }
+            return true;
+        });
+    }, [items, selectedCategory, unreadOnly]);
 
     const handleCategoryChange = (cat: NotificationCategory) => {
         setSelectedCategory(cat);
-        visitWithFilters(cat, unreadOnly, 1);
     };
 
     const handleUnreadToggle = () => {
-        const next = !unreadOnly;
-        setUnreadOnly(next);
-        visitWithFilters(selectedCategory, next, 1);
+        setUnreadOnly((prev) => !prev);
     };
 
     const handleMarkAsRead = useCallback((id: string, actionUrl?: string) => {
@@ -134,7 +126,7 @@ export default function NotificationsIndex({
             Older: [],
         };
 
-        items.forEach((item) => {
+        filteredItems.forEach((item) => {
             const groupKey = getDayGroup(item.created_at);
             groups[groupKey].push(item);
         });
@@ -145,10 +137,14 @@ export default function NotificationsIndex({
                 items: groups[key],
             }))
             .filter((g) => g.items.length > 0);
-    }, [items]);
+    }, [filteredItems]);
 
     const handlePageChange = (page: number) => {
-        visitWithFilters(selectedCategory, unreadOnly, page);
+        router.get(
+            '/notifications',
+            { page },
+            { preserveState: true, preserveScroll: true }
+        );
     };
 
     return (
@@ -222,7 +218,7 @@ export default function NotificationsIndex({
                 </Card>
 
                 {/* ══ 3. Notifications Grouped by Day ══ */}
-                {items.length === 0 ? (
+                {filteredItems.length === 0 ? (
                     <EmptyState
                         title="No notifications"
                         description={
@@ -238,7 +234,6 @@ export default function NotificationsIndex({
                                 ? () => {
                                       setSelectedCategory('All');
                                       setUnreadOnly(false);
-                                      visitWithFilters('All', false, 1);
                                   }
                                 : undefined
                         }

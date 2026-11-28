@@ -20,9 +20,11 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Services\Cache\TabCache;
 use App\Services\ProjectProgressService;
 use App\Services\ProjectTimelineService;
 use App\Services\Projects\ProjectListingService;
+use App\Services\SharedPropsService;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -112,6 +114,9 @@ class ProjectController extends Controller
                 ]);
             }
         });
+
+        TabCache::forgetUserTabs($user->id, [TabCache::HOME, TabCache::EVENTS, TabCache::CALENDAR]);
+        SharedPropsService::forgetWorkCountsCache($user->id);
 
         return redirect()->route('projects.show', $project)
             ->with('status', "Successfully joined {$project->title}!");
@@ -208,6 +213,9 @@ class ProjectController extends Controller
 
                 return $project;
             });
+
+            TabCache::forgetUserTabs($request->user()->id, [TabCache::HOME, TabCache::EVENTS, TabCache::CALENDAR]);
+            SharedPropsService::forgetWorkCountsCache($request->user()->id);
         } catch (Throwable $e) {
             // Clean up stored file if database transaction fails after file storage
             if ($storedFilePath && Storage::disk('local')->exists($storedFilePath)) {

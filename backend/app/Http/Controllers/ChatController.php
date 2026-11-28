@@ -21,7 +21,9 @@ use App\Notifications\TaskAssignedNotification;
 use App\Services\Chat\ChatAuthorizationService;
 use App\Services\Chat\ChatConversationListService;
 use App\Services\Chat\ChatProvisioningService;
+use App\Services\Notifications\NotificationService;
 use App\Services\ProjectProgressService;
+use App\Services\SharedPropsService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -541,7 +543,7 @@ class ChatController extends Controller
             'id' => $p->id,
             'title' => $p->title,
         ])->values();
-        $allEventConversationsData = $this->conversationListService->buildAllEventConversationsPayload($user, $userProjects);
+        $allEventConversationsData = $this->conversationListService->getCachedAllEventConversationsPayload($user, $userProjects);
         $eventConversationsData = $activeProject
             ? ($allEventConversationsData->firstWhere('project.id', $activeProject->id)['conversations']
                 ?? $this->conversationListService->buildEventConversationsPayload($user, $activeProject))
@@ -607,7 +609,16 @@ class ChatController extends Controller
         }
 
         if ($chat->type === Chat::TYPE_EVENT) {
-            return true;
+            return $user->roleAssignments()
+                ->where('project_id', $project->id)
+                ->whereIn('role', [
+                    ProjectRoleAssignment::ROLE_PROJECT_LEADER,
+                    ProjectRoleAssignment::ROLE_PROJECT_STAFF,
+                ])
+                ->exists()
+                || $project->coChairDesignations()
+                    ->where('user_id', $user->id)
+                    ->exists();
         }
 
         return false;
@@ -733,15 +744,19 @@ class ChatController extends Controller
             report($e);
         }
 
-        // 6. Dispatch notifications to eligible participants (DM always; group chats only when @mentioned)
+        // 6. Dispatch notifications & invalidate sidebar/unread caches for eligible participants
         try {
+            ChatConversationListService::forgetForUser($user->id);
             $participants = $this->authService->getEligibleParticipants($chat);
             foreach ($participants as $participant) {
                 if ((int) $participant->id === (int) $user->id) {
                     continue;
                 }
+                SharedPropsService::forgetMessageCountCache($participant->id);
+                ChatConversationListService::forgetForUser($participant->id);
                 if ($this->shouldNotifyParticipant($chat, $message, $participant)) {
                     $participant->notify(new NewChatMessageNotification($message, $chat));
+                    NotificationService::forgetForUser($participant->id);
                 }
             }
         } catch (\Throwable $e) {
@@ -826,6 +841,9 @@ class ChatController extends Controller
             report($e);
         }
 
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
+
         return response()->json([
             'success' => true,
             'last_read_message_id' => $readState->fresh()->last_read_message_id,
@@ -865,6 +883,9 @@ class ChatController extends Controller
             report($e);
         }
 
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
+
         return response()->json([
             'success' => true,
             'message_id' => $message->id,
@@ -896,6 +917,9 @@ class ChatController extends Controller
         } catch (\Throwable $e) {
             report($e);
         }
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         return response()->json([
             'success' => true,
@@ -1115,6 +1139,9 @@ class ChatController extends Controller
         $newPinned = !$pref->is_pinned;
         $pref->update(['is_pinned' => $newPinned]);
 
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
+
         return response()->json([
             'success' => true,
             'is_pinned' => $newPinned,
@@ -1139,6 +1166,9 @@ class ChatController extends Controller
 
         $newMuted = !$pref->is_muted;
         $pref->update(['is_muted' => $newMuted]);
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         return response()->json([
             'success' => true,
@@ -1197,6 +1227,9 @@ class ChatController extends Controller
             report($e);
         }
 
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
+
         return response()->json([
             'success' => true,
             'is_typing' => $isTyping,
@@ -1237,6 +1270,9 @@ class ChatController extends Controller
 
         $chat = $this->provisioningService->getOrCreateEventChat($project);
 
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
+
         return response()->json([
             'success' => true,
             'chat' => $chat->load(['project', 'latestMessage.sender']),
@@ -1259,6 +1295,9 @@ class ChatController extends Controller
         }
 
         $chat = $this->provisioningService->getOrCreateCommitteeChat($project, $committee);
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         return response()->json([
             'success' => true,
@@ -1301,6 +1340,9 @@ class ChatController extends Controller
         }
 
         $chat = $this->provisioningService->getOrCreateDirectChat($project, $user, $targetUser);
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         return response()->json([
             'success' => true,
@@ -1359,6 +1401,9 @@ class ChatController extends Controller
         $trimmed = isset($validated['name']) ? trim($validated['name']) : '';
         $chat->update(['name' => $trimmed !== '' ? $trimmed : null]);
 
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
+
         return response()->json([
             'success' => true,
             'name' => $chat->name,
@@ -1389,6 +1434,9 @@ class ChatController extends Controller
         if ($oldPath && $oldPath !== $path && Storage::disk('local')->exists($oldPath)) {
             Storage::disk('local')->delete($oldPath);
         }
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         return response()->json([
             'success' => true,
