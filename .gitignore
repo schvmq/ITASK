@@ -41,3 +41,7 @@ genOS/
 .agents/
 .cursor/
 CLAUDE.md
+
+# Capstone Manuscript Drafts & Figures (strictly local)
+CHAPTER_*.md
+manuscript_figures/
