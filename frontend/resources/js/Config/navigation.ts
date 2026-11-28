@@ -257,12 +257,6 @@ export const GLOBAL_NAV_ITEMS: NavItem[] = [
         description: 'Personal task assignments and checklists',
     },
     {
-        name: 'Eligibility & Strengths',
-        href: '/eligibility-profile',
-        icon: UserCheck,
-        description: 'Strengths questionnaire, CV screening, and task suitability',
-    },
-    {
         name: 'Events',
         href: '/projects',
         icon: FolderOpen,

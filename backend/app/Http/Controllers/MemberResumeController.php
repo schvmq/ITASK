@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AI\OllamaResumeScreeningService;
 use App\Services\Authorization\AuthorizationService;
 use App\Services\Authorization\RoleRegistry;
+use App\Services\Skills\SkillProfileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,22 +20,20 @@ use Inertia\Response;
 class MemberResumeController extends Controller
 {
     public function __construct(
-        protected OllamaResumeScreeningService $screeningService
+        protected OllamaResumeScreeningService $screeningService,
+        protected SkillProfileService $skillProfileService
     ) {}
 
     /**
-     * Render the member's structured eligibility & strengths profile workspace.
+     * Render the member's unified skill & eligibility profile workspace.
      */
     public function profile(Request $request): Response
     {
-        $resume = MemberResume::where('user_id', $request->user()->id)->first();
+        $user = $request->user();
+        $eligibilityData = $this->screeningService->getProfileWorkspaceData($user);
+        $skillProfileData = $this->skillProfileService->getProfileData($user);
 
-        return Inertia::render('Profile/EligibilityProfile', [
-            'profile' => $this->formatProfile($resume),
-            'framework' => $this->screeningService->getCompetencyFramework(),
-            'sampleDeliberationTasks' => $this->getSampleDeliberationTasks(),
-            'ollamaActive' => $this->screeningService->isAvailable(),
-        ]);
+        return Inertia::render('Profile/EligibilityProfile', array_merge($eligibilityData, $skillProfileData));
     }
 
     /**
@@ -277,75 +276,17 @@ class MemberResumeController extends Controller
 
     protected function formatProfile(?MemberResume $resume): array
     {
-        return [
-            'has_resume' => (bool) ($resume?->original_name),
-            'has_questionnaire' => (bool) ($resume?->assessment_completed_at),
-            'original_name' => $resume?->original_name,
-            'extracted_skills' => $resume?->extracted_skills ?? [],
-            'certifications' => $resume?->certifications ?? [],
-            'cv_certifications' => $this->extractCvCertifications($resume),
-            'experience_summary' => $resume?->experience_summary,
-            'eligibility_status' => $resume?->eligibility_status,
-            'strengths_assessment' => $resume?->strengths_assessment ?? [],
-            'preferred_task_categories' => $resume?->preferred_task_categories ?? [],
-            'leadership_readiness' => $resume?->leadership_readiness,
-            'availability_hours' => $resume?->availability_hours,
-            'deliberation_notes' => $resume?->deliberation_notes,
-            'assessment_completed_at' => $resume?->assessment_completed_at?->toIso8601String(),
-        ];
+        return $this->screeningService->formatEligibilityProfile($resume);
     }
 
     protected function extractCvCertifications(?MemberResume $resume): array
     {
-        if (!$resume) {
-            return [];
-        }
-
-        $rawAnalysis = is_array($resume->raw_ai_analysis) ? $resume->raw_ai_analysis : [];
-
-        if (is_array($rawAnalysis['cv_certifications'] ?? null)) {
-            return $this->screeningService->normalizeStringList($rawAnalysis['cv_certifications']);
-        }
-
-        if (is_array($rawAnalysis['certifications'] ?? null)) {
-            return $this->screeningService->normalizeStringList($rawAnalysis['certifications']);
-        }
-
-        if ($resume->original_name && $resume->assessment_completed_at === null) {
-            return $this->screeningService->normalizeStringList($resume->certifications ?? []);
-        }
-
-        return [];
+        return $this->screeningService->extractCvCertifications($resume);
     }
 
     protected function getSampleDeliberationTasks(): array
     {
-        return [
-            [
-                'title' => 'Draft Criteria Alignment Report',
-                'committee' => 'Documentation & Secretariat Committee',
-                'description' => 'Compile PACUCOA narrative reports, minutes of meeting, and verify MOV alignment checklists.',
-                'domains' => ['documentation_secretariat', 'quality_assurance'],
-            ],
-            [
-                'title' => 'Develop Automated Attendance Tool',
-                'committee' => 'Technical & Systems Committee',
-                'description' => 'Build web portal dashboard, API endpoints, and database integration for event registration.',
-                'domains' => ['technical_engineering', 'quality_assurance'],
-            ],
-            [
-                'title' => 'Direct Committee Logistics',
-                'committee' => 'Logistics & Operations Committee',
-                'description' => 'Coordinate venue setup, equipment inventory, scheduling, and stakeholder facilitation.',
-                'domains' => ['logistics_operations', 'leadership_facilitation'],
-            ],
-            [
-                'title' => 'Produce Audio-Visual Brief',
-                'committee' => 'Media & Communications Committee',
-                'description' => 'Design event graphics, edit promotional video presentation, and draft publicity announcements.',
-                'domains' => ['media_creative', 'documentation_secretariat'],
-            ],
-        ];
+        return $this->screeningService->getSampleDeliberationTasks();
     }
 }
 

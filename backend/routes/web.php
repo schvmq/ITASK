@@ -79,6 +79,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/onboarding/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showOnboarding'])->name('onboarding.skills');
     Route::post('/onboarding/skills/complete-later', [\App\Http\Controllers\UserSkillProfileController::class, 'completeLater'])->name('onboarding.skills.complete-later');
 
+    // Member Profile Directory (event-scoped task & deliverable visibility)
+    Route::get('/users/{user}', [\App\Http\Controllers\MemberProfileController::class, 'show'])->name('users.show');
+
+    // User Profile & Settings (Account + Skills & Eligibility)
+    Route::get('/profile', [\App\Http\Controllers\ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [\App\Http\Controllers\ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
+    Route::delete('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
+    Route::get('/profile/avatar/{user}', [\App\Http\Controllers\ProfileController::class, 'showAvatar'])->name('profile.avatar');
+    Route::put('/profile/password', [\App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profile.password.update');
+
     // Account Skill Profile Management
     Route::get('/profile/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showProfile'])->name('profile.skills');
     Route::post('/profile/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'update'])->name('profile.skills.update');
@@ -103,6 +114,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/chat/{project}/conversations', [ChatController::class, 'conversations'])->name('chat.conversations');
     Route::post('/chat/{project}/event', [ChatController::class, 'provisionEvent'])->name('chat.event.provision');
     Route::post('/chat/{project}/provision/event', [ChatController::class, 'provisionEvent']);
+    Route::patch('/chat/{chat}/settings', [ChatController::class, 'updateSettings'])->name('chat.settings.update');
+    Route::post('/chat/{chat}/avatar', [ChatController::class, 'updateAvatar'])->name('chat.avatar.update');
+    Route::delete('/chat/{chat}/avatar', [ChatController::class, 'destroyAvatar'])->name('chat.avatar.destroy');
+    Route::get('/chat/{chat}/avatar', [ChatController::class, 'showAvatar'])->name('chat.avatar');
     Route::post('/chat/{project}/committees/{committee}', [ChatController::class, 'provisionCommittee'])->name('chat.committee.provision');
     Route::post('/chat/{project}/committees/{committee}/provision', [ChatController::class, 'provisionCommittee']);
     Route::get('/chat/{project}/eligible-direct-users', [ChatController::class, 'eligibleDirectUsers'])->name('chat.direct.eligible');

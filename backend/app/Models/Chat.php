@@ -38,6 +38,8 @@ class Chat extends Model
     protected $fillable = [
         'project_id',
         'type',
+        'name',
+        'avatar_path',
         'committee_id',
         'direct_user1_id',
         'direct_user2_id',
@@ -107,6 +109,17 @@ class Chat extends Model
     public function isDirect(): bool
     {
         return $this->type === self::TYPE_DIRECT;
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        $version = $this->updated_at?->timestamp ?? time();
+
+        return route('chat.avatar', ['chat' => $this->id]) . '?v=' . $version;
     }
 
     /**

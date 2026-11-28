@@ -276,13 +276,46 @@ class OllamaResumeScreeningService
     }
 
     /**
-     * Rank available candidate members against the committee's functional scope.
+     * Rank available candidate members against the committee's functional scope,
+     * including deliverable (activity) titles and task titles for richer context.
      */
     public function rankCandidatesForCommittee(Committee $committee, Collection $candidates): Collection
     {
+        // Build enriched scope description from committee description + all deliverable/task titles
+        $deliverableContext = '';
+        $committee->loadMissing('activities.tasks');
+        $activities = $committee->activities;
+
+        if ($activities->isNotEmpty()) {
+            $activityParts = $activities->map(function ($activity) {
+                $parts = [trim($activity->title ?? '')];
+                if (!empty(trim($activity->description ?? ''))) {
+                    $parts[] = trim($activity->description);
+                }
+                // Also include task titles under each deliverable for the most specific keyword context
+                if ($activity->tasks && $activity->tasks->isNotEmpty()) {
+                    $taskTitles = $activity->tasks->pluck('title')->filter()->map(fn($t) => trim($t))->filter()->values()->all();
+                    if (!empty($taskTitles)) {
+                        $parts[] = implode('. ', $taskTitles);
+                    }
+                }
+                return implode('. ', array_filter($parts));
+            })->filter()->values()->implode('. ');
+
+            if (!empty(trim($activityParts))) {
+                $deliverableContext = $activityParts;
+            }
+        }
+
+        // Merge committee description with deliverable context for the full scope description
+        $baseDescription = trim($committee->description ?? '');
+        $enrichedDescription = $baseDescription !== ''
+            ? $baseDescription . '. Deliverables: ' . $deliverableContext
+            : ($deliverableContext !== '' ? 'Deliverables: ' . $deliverableContext : null);
+
         return $this->rankCandidatesForScope(
             $committee->name,
-            $committee->description,
+            $enrichedDescription,
             'committee',
             $candidates,
             true
@@ -962,5 +995,102 @@ class OllamaResumeScreeningService
         }
 
         return count($matched);
+    }
+
+    /**
+     * Build the full eligibility & strengths workspace payload for a user.
+     */
+    public function getProfileWorkspaceData(User $user): array
+    {
+        $resume = MemberResume::where('user_id', $user->id)->first();
+
+        return [
+            'profile' => $this->formatEligibilityProfile($resume),
+            'framework' => $this->getCompetencyFramework(),
+            'sampleDeliberationTasks' => $this->getSampleDeliberationTasks(),
+            'ollamaActive' => $this->isAvailable(),
+        ];
+    }
+
+    /**
+     * Format a MemberResume model into the frontend eligibility profile shape.
+     */
+    public function formatEligibilityProfile(?MemberResume $resume): array
+    {
+        return [
+            'has_resume' => (bool) ($resume?->original_name),
+            'has_questionnaire' => (bool) ($resume?->assessment_completed_at),
+            'original_name' => $resume?->original_name,
+            'extracted_skills' => $resume?->extracted_skills ?? [],
+            'certifications' => $resume?->certifications ?? [],
+            'cv_certifications' => $this->extractCvCertifications($resume),
+            'experience_summary' => $resume?->experience_summary,
+            'eligibility_status' => $resume?->eligibility_status,
+            'strengths_assessment' => $resume?->strengths_assessment ?? [],
+            'preferred_task_categories' => $resume?->preferred_task_categories ?? [],
+            'leadership_readiness' => $resume?->leadership_readiness,
+            'availability_hours' => $resume?->availability_hours,
+            'deliberation_notes' => $resume?->deliberation_notes,
+            'assessment_completed_at' => $resume?->assessment_completed_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Extract CV-only certifications without mixing self-entered items.
+     */
+    public function extractCvCertifications(?MemberResume $resume): array
+    {
+        if (!$resume) {
+            return [];
+        }
+
+        $rawAnalysis = is_array($resume->raw_ai_analysis) ? $resume->raw_ai_analysis : [];
+
+        if (is_array($rawAnalysis['cv_certifications'] ?? null)) {
+            return $this->normalizeStringList($rawAnalysis['cv_certifications']);
+        }
+
+        if (is_array($rawAnalysis['certifications'] ?? null)) {
+            return $this->normalizeStringList($rawAnalysis['certifications']);
+        }
+
+        if ($resume->original_name && $resume->assessment_completed_at === null) {
+            return $this->normalizeStringList($resume->certifications ?? []);
+        }
+
+        return [];
+    }
+
+    /**
+     * Return sample deliberation tasks used for live suitability preview.
+     */
+    public function getSampleDeliberationTasks(): array
+    {
+        return [
+            [
+                'title' => 'Draft Criteria Alignment Report',
+                'committee' => 'Documentation & Secretariat Committee',
+                'description' => 'Compile PACUCOA narrative reports, minutes of meeting, and verify MOV alignment checklists.',
+                'domains' => ['documentation_secretariat', 'quality_assurance'],
+            ],
+            [
+                'title' => 'Develop Automated Attendance Tool',
+                'committee' => 'Technical & Systems Committee',
+                'description' => 'Build web portal dashboard, API endpoints, and database integration for event registration.',
+                'domains' => ['technical_engineering', 'quality_assurance'],
+            ],
+            [
+                'title' => 'Direct Committee Logistics',
+                'committee' => 'Logistics & Operations Committee',
+                'description' => 'Coordinate venue setup, equipment inventory, scheduling, and stakeholder facilitation.',
+                'domains' => ['logistics_operations', 'leadership_facilitation'],
+            ],
+            [
+                'title' => 'Produce Audio-Visual Brief',
+                'committee' => 'Media & Communications Committee',
+                'description' => 'Design event graphics, edit promotional video presentation, and draft publicity announcements.',
+                'domains' => ['media_creative', 'documentation_secretariat'],
+            ],
+        ];
     }
 }

@@ -106,6 +106,15 @@ class AssignCommitteeMemberRequest extends FormRequest
                 return;
             }
 
+            $isStaff = ProjectRoleAssignment::where('project_id', $projectId)
+                ->where('user_id', $id)
+                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->exists();
+            if ($isStaff) {
+                $fail('A Project Staff cannot be assigned as a committee member.');
+                return;
+            }
+
             $isParticipant = ProjectRoleAssignment::where('project_id', $projectId)
                 ->where('user_id', $id)
                 ->exists()

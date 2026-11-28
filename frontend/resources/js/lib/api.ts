@@ -257,6 +257,8 @@ export interface ChatItem {
     project_id: number;
     title?: string;
     name: string;
+    sidebar_name?: string;
+    avatar_url?: string | null;
     type: string;
     committee_id?: number | null;
     is_archived?: boolean;
@@ -619,8 +621,14 @@ export const api = {
             return response.data;
         },
         async getEligibleDirectUsers(projectId: string | number): Promise<EligibleDirectUser[]> {
-            const response = await apiClient.get<EligibleDirectUser[]>(`/chat/${projectId}/eligible-direct-users`);
-            return response.data;
+            const response = await apiClient.get<{ users?: EligibleDirectUser[] } | EligibleDirectUser[]>(
+                `/chat/${projectId}/eligible-direct-users`
+            );
+            const payload = response.data;
+            if (Array.isArray(payload)) {
+                return payload;
+            }
+            return Array.isArray(payload?.users) ? payload.users : [];
         },
         async provisionDirectChat(projectId: string | number, targetUserId: number): Promise<{ success: boolean; chat: any }> {
             const response = await apiClient.post<{ success: boolean; chat: any }>(`/chat/${projectId}/direct`, {

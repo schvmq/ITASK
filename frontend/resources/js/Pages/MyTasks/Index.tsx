@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
 import { staggerContainer, cardVariant, rowVariant } from '@/animations';
@@ -23,11 +23,16 @@ import {
     Tag,
     ChevronRight,
     Plus,
+    Paperclip,
+    UploadCloud,
+    Download,
+    Trash2,
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Checkbox } from '@/Components/Checkbox';
+import { Modal } from '@/Components/Modal';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { getProgressBarGradient, calculateProgressPercentage } from '@/lib/progress';
@@ -66,6 +71,18 @@ interface ChecklistItem {
     order: number;
 }
 
+interface TaskEvidenceItem {
+    id: string;
+    original_name: string;
+    file_size_formatted: string;
+    remarks?: string | null;
+    uploaded_at?: string | null;
+    download_url: string;
+    can?: {
+        delete?: boolean;
+    };
+}
+
 interface MyTask {
     id: string;
     title: string;
@@ -85,6 +102,10 @@ interface MyTask {
     checklist_total: number;
     checklist_completed: number;
     checklist_items?: ChecklistItem[];
+    evidences?: TaskEvidenceItem[];
+    can?: {
+        uploadEvidence?: boolean;
+    };
     action_url: string;
 }
 
@@ -208,11 +229,64 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
 
     // Selected task for slide-over detail Sheet
     const [selectedTask, setSelectedTask] = useState<MyTask | null>(null);
+    const [isUploadingEvidence, setIsUploadingEvidence] = useState(false);
+    const [evidenceRemarks, setEvidenceRemarks] = useState('');
+    const [evidenceError, setEvidenceError] = useState<string | null>(null);
+    const [statusGateError, setStatusGateError] = useState<string | null>(null);
+    const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const activeSelectedTask = useMemo(() => {
+        if (!selectedTask) return null;
+        return tasks.find((t) => t.id === selectedTask.id) ?? selectedTask;
+    }, [selectedTask, tasks]);
+
+    const handleUploadTaskEvidence = (task: MyTask, file: File) => {
+        if (!file || isUploadingEvidence) return;
+        setIsUploadingEvidence(true);
+        setEvidenceError(null);
+        setStatusGateError(null);
+        router.post(
+            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence`,
+            {
+                file,
+                remarks: evidenceRemarks.trim() || null,
+            },
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    setEvidenceRemarks('');
+                },
+                onError: (errors) => {
+                    const first = Object.values(errors)[0];
+                    setEvidenceError(first ? String(first) : 'Failed to upload evidence.');
+                },
+                onFinish: () => {
+                    setIsUploadingEvidence(false);
+                    if (evidenceFileInputRef.current) {
+                        evidenceFileInputRef.current.value = '';
+                    }
+                },
+            }
+        );
+    };
+
+    const handleDeleteTaskEvidence = (task: MyTask, evidenceId: string) => {
+        setEvidenceError(null);
+        router.delete(
+            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence/${evidenceId}`,
+            {
+                preserveScroll: true,
+            }
+        );
+    };
 
     // Track locally completing tasks for optimistic UI
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
     const [locallyCompletedTaskIds, setLocallyCompletedTaskIds] = useState<Set<string>>(new Set());
     const [locallyUncompletedTaskIds, setLocallyUncompletedTaskIds] = useState<Set<string>>(new Set());
+    const [listGateError, setListGateError] = useState<{ task: MyTask; message: string } | null>(null);
+    const [taskPendingUncomplete, setTaskPendingUncomplete] = useState<MyTask | null>(null);
 
     // Local checklist status map: checklistId -> boolean
     const [checklistLocalState, setChecklistLocalState] = useState<Record<string, boolean>>({});
@@ -301,13 +375,33 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     }, [tasks]);
 
     // Universal Task Completion Toggle
-    const handleToggleTaskCompletion = (task: MyTask) => {
+    const handleToggleTaskCompletion = (task: MyTask, confirmedUncomplete = false) => {
         if (!task.is_mine) {
             router.visit(task.action_url);
             return;
         }
 
         const isDone = isTaskCompleted(task.id, task.status);
+        setListGateError(null);
+
+        if (!isDone && task.requires_review && (task.evidences?.length ?? 0) === 0) {
+            setListGateError({
+                task,
+                message: `Cannot check off "${task.title}" yet — attach at least 1 Evidence / MOV file in Details before submitting for review.`,
+            });
+            return;
+        }
+        if (task.status === 'Under Review') {
+            setListGateError({
+                task,
+                message: `"${task.title}" is currently under Chairperson review and cannot be checked off until reviewed.`,
+            });
+            return;
+        }
+        if (isDone && !confirmedUncomplete) {
+            setTaskPendingUncomplete(task);
+            return;
+        }
 
         if (isDone) {
             setLocallyCompletedTaskIds((prev) => {
@@ -391,6 +485,14 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     // Change task status directly (used in slide-over Sheet)
     const handleChangeTaskStatus = (task: MyTask, newStatus: string) => {
         if (!task.is_mine) return;
+        setStatusGateError(null);
+
+        if (task.requires_review && (newStatus === 'Under Review' || newStatus === 'Completed')) {
+            if ((task.evidences?.length ?? 0) === 0) {
+                setStatusGateError('Please attach at least one Evidence / MOV file below before submitting this task for review.');
+                return;
+            }
+        }
 
         if (newStatus === 'Under Review' || (newStatus === 'Completed' && task.requires_review)) {
             router.post(
@@ -402,6 +504,10 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                         if (selectedTask?.id === task.id) {
                             setSelectedTask({ ...selectedTask, status: 'Under Review' });
                         }
+                    },
+                    onError: (errors) => {
+                        const first = Object.values(errors)[0];
+                        if (first) setStatusGateError(String(first));
                     },
                 }
             );
@@ -415,6 +521,10 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                         if (selectedTask?.id === task.id) {
                             setSelectedTask({ ...selectedTask, status: newStatus });
                         }
+                    },
+                    onError: (errors) => {
+                        const first = Object.values(errors)[0];
+                        if (first) setStatusGateError(String(first));
                     },
                 }
             );
@@ -1096,7 +1206,38 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                         </div>
                     ) : (
                         /* ══════ LIST VIEW ══════ */
-                        <div className="space-y-6">
+                        <div className="space-y-6 pt-4">
+                            {listGateError && (
+                                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex items-start gap-2.5">
+                                        <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                                        <p className="text-[13px] font-medium text-rose-800 dark:text-rose-200">
+                                            {listGateError.message}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() => {
+                                                setSelectedTask(listGateError.task);
+                                                setListGateError(null);
+                                            }}
+                                        >
+                                            Open Details
+                                        </Button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setListGateError(null)}
+                                            className="p-1 text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
+                                            aria-label="Dismiss error"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                             {groupedListTasks.map((group) => (
                                 <div key={group.id} className="space-y-2">
                                     {/* Group Header */}
@@ -1122,6 +1263,12 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                             {group.tasks.map((task) => {
                                                 const isCompleting = completingTaskIds.has(task.id);
                                                 const isCompleted = isTaskCompleted(task.id, task.status);
+                                                const missingRequiredEvidence =
+                                                    !isCompleted &&
+                                                    task.requires_review &&
+                                                    (task.evidences?.length ?? 0) === 0;
+                                                const isLockedForReview = task.status === 'Under Review';
+                                                const isCheckboxDisabled = !task.is_mine;
 
                                                 return (
                                                     <motion.div
@@ -1134,12 +1281,23 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                                         }`}
                                                     >
                                                         {/* Inline Completion Checkbox */}
-                                                        <div className="pt-0.5 shrink-0" title={!task.is_mine ? `Assigned to ${task.assignee?.name || 'team member'} — view details to manage` : undefined}>
+                                                        <div
+                                                            className={`pt-0.5 shrink-0 ${missingRequiredEvidence || isLockedForReview ? 'opacity-60' : ''}`}
+                                                            title={
+                                                                !task.is_mine
+                                                                    ? `Assigned to ${task.assignee?.name || 'team member'} — view details to manage`
+                                                                    : missingRequiredEvidence
+                                                                    ? 'Attach Evidence / MOV in Details before checking off this task'
+                                                                    : isLockedForReview
+                                                                    ? 'Task is currently under review'
+                                                                    : undefined
+                                                            }
+                                                        >
                                                             <Checkbox
                                                                 checked={isCompleted}
-                                                                disabled={!task.is_mine}
+                                                                disabled={isCheckboxDisabled}
                                                                 onChange={() => {
-                                                                    if (task.is_mine) {
+                                                                    if (!isCheckboxDisabled) {
                                                                         handleToggleTaskCompletion(task);
                                                                     }
                                                                 }}
@@ -1162,14 +1320,14 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
 
                                                                 <div className="flex items-center gap-2 shrink-0">
                                                                     {renderPriorityBadge(task.priority)}
-                                                                    {renderDaysBadge(task, isCompleted)}
+                                                                    {!isCompleted && renderDaysBadge(task, isCompleted)}
                                                                     <Badge variant={isCompleted ? 'accent' : task.status === 'Under Review' ? 'secondary' : task.status === 'Returned' ? 'danger' : 'soft'}>
                                                                         {isCompleted ? 'Completed' : task.status}
                                                                     </Badge>
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setSelectedTask(task)}
-                                                                        className="px-2 py-1 text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] rounded border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:bg-[color:var(--surface)] transition-colors cursor-pointer"
+                                                                        className="px-2.5 py-1 text-[11px] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)]/50 transition-colors cursor-pointer"
                                                                     >
                                                                         Details
                                                                     </button>
@@ -1226,28 +1384,38 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
             </div>
 
             {/* ══ 5. Slide-Over Task Detail Panel (Sheet) ══ */}
-            <Sheet open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
+            <Sheet
+                open={!!activeSelectedTask}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setSelectedTask(null);
+                        setEvidenceError(null);
+                        setStatusGateError(null);
+                        setEvidenceRemarks('');
+                    }
+                }}
+            >
                 <SheetContent
                     side="right"
                     className="sm:max-w-lg w-full bg-[color:var(--surface)] text-[color:var(--text)] border-l border-[color:var(--border)] p-6 overflow-y-auto space-y-6 shadow-2xl"
                 >
-                    {selectedTask && (
+                    {activeSelectedTask && (
                         <>
                             <SheetHeader className="p-0 border-b border-[color:var(--border)] pb-4 space-y-2">
-                                <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)]">
-                                    <span className="font-semibold text-[color:var(--primary)]">{selectedTask.project.title}</span>
+                                <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)] flex-wrap">
+                                    <span className="font-semibold text-[color:var(--primary)]">{activeSelectedTask.project.title}</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
-                                    <span>{selectedTask.committee.name}</span>
+                                    <span>{activeSelectedTask.committee.name}</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
-                                    <span>{selectedTask.activity.title}</span>
+                                    <span>{activeSelectedTask.activity.title}</span>
                                 </div>
                                 <SheetTitle className="text-[20px] font-bold text-[color:var(--text)] leading-snug">
-                                    {selectedTask.title}
+                                    {activeSelectedTask.title}
                                 </SheetTitle>
                                 <SheetDescription className="text-[12px] text-[color:var(--muted)] flex items-center gap-2 pt-1">
-                                    <span>Status: <strong className="text-[color:var(--text)]">{selectedTask.status}</strong></span>
+                                    <span>Status: <strong className="text-[color:var(--text)]">{activeSelectedTask.status}</strong></span>
                                     <span>·</span>
-                                    <span>Priority: <strong className="text-[color:var(--text)]">{selectedTask.priority || 'Medium'}</strong></span>
+                                    <span>Priority: <strong className="text-[color:var(--text)]">{activeSelectedTask.priority || 'Medium'}</strong></span>
                                 </SheetDescription>
                             </SheetHeader>
 
@@ -1257,39 +1425,68 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                     <label className="text-[13px] font-semibold text-[color:var(--text)]">
                                         Update Task Status
                                     </label>
-                                    {selectedTask.requires_review && (
+                                    {activeSelectedTask.requires_review && (
                                         <Badge variant="secondary">Requires Review</Badge>
                                     )}
                                 </div>
 
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    {['To Do', 'In Progress', 'Completed'].map((st) => (
-                                        <button
-                                            key={st}
-                                            type="button"
-                                            disabled={!selectedTask.is_mine}
-                                            onClick={() => handleChangeTaskStatus(selectedTask, st)}
-                                            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
-                                                selectedTask.status === st
-                                                    ? 'bg-[color:var(--primary)] text-white shadow-xs'
-                                                    : 'bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)]'
-                                            } ${!selectedTask.is_mine ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                        >
-                                            {st}
-                                        </button>
-                                    ))}
+                                {activeSelectedTask.status === 'Under Review' ? (
+                                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+                                        <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                        <span>
+                                            <strong>Under Chairperson Review</strong> — awaiting approval or revision feedback.
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            {(activeSelectedTask.requires_review
+                                                ? ['To Do', 'In Progress']
+                                                : ['To Do', 'In Progress', 'Completed']
+                                            ).map((st) => (
+                                                <button
+                                                    key={st}
+                                                    type="button"
+                                                    disabled={!activeSelectedTask.is_mine}
+                                                    onClick={() => handleChangeTaskStatus(activeSelectedTask, st)}
+                                                    className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+                                                        activeSelectedTask.status === st
+                                                            ? 'bg-[color:var(--primary)] text-white shadow-xs'
+                                                            : 'bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)]'
+                                                    } ${!activeSelectedTask.is_mine ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                >
+                                                    {st}
+                                                </button>
+                                            ))}
 
-                                    {selectedTask.requires_review && selectedTask.status !== 'Under Review' && (
-                                        <button
-                                            type="button"
-                                            disabled={!selectedTask.is_mine}
-                                            onClick={() => handleChangeTaskStatus(selectedTask, 'Under Review')}
-                                            className="px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-600 text-white hover:bg-purple-700 transition-colors cursor-pointer"
-                                        >
-                                            Submit for Review
-                                        </button>
-                                    )}
-                                </div>
+                                            {activeSelectedTask.requires_review && (
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        !activeSelectedTask.is_mine ||
+                                                        (activeSelectedTask.evidences?.length ?? 0) === 0
+                                                    }
+                                                    onClick={() => handleChangeTaskStatus(activeSelectedTask, 'Under Review')}
+                                                    className="px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-600 text-white hover:bg-purple-700 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                                >
+                                                    Submit for Review
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {activeSelectedTask.requires_review && (activeSelectedTask.evidences?.length ?? 0) === 0 && (
+                                            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                                Attach at least one Evidence / MOV file below before submitting for review.
+                                            </p>
+                                        )}
+
+                                        {statusGateError && (
+                                            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                                {statusGateError}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Task Metadata */}
@@ -1297,14 +1494,14 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                 <div className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
                                     <span className="text-[11px] font-medium text-[color:var(--muted)] block">Due Date</span>
                                     <span className="font-semibold text-[color:var(--text)] mt-0.5 block">
-                                        {selectedTask.due_date_formatted || 'No deadline'}
+                                        {activeSelectedTask.due_date_formatted || 'No deadline'}
                                     </span>
                                 </div>
 
                                 <div className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
                                     <span className="text-[11px] font-medium text-[color:var(--muted)] block">Assignee</span>
                                     <span className="font-semibold text-[color:var(--text)] mt-0.5 block">
-                                        {selectedTask.assignee?.name || 'Assigned to you'}
+                                        {activeSelectedTask.assignee?.name || 'Assigned to you'}
                                     </span>
                                 </div>
                             </div>
@@ -1313,8 +1510,8 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                             <div className="space-y-2">
                                 <h4 className="text-[13px] font-bold text-[color:var(--text)]">Description</h4>
                                 <div className="p-3.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[13px] text-[color:var(--text)] leading-relaxed">
-                                    {selectedTask.description ? (
-                                        selectedTask.description
+                                    {activeSelectedTask.description ? (
+                                        activeSelectedTask.description
                                     ) : (
                                         <span className="text-[color:var(--muted)] italic">No description provided for this task.</span>
                                     )}
@@ -1329,17 +1526,17 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                         <span>Checklist & Subtasks</span>
                                     </h4>
                                     <span className="text-[11px] font-medium text-[color:var(--muted)]">
-                                        {(selectedTask.checklist_items || []).filter((it) => checklistLocalState[it.id] !== undefined ? checklistLocalState[it.id] : it.is_completed).length} of {(selectedTask.checklist_items || []).length} completed
+                                        {(activeSelectedTask.checklist_items || []).filter((it) => checklistLocalState[it.id] !== undefined ? checklistLocalState[it.id] : it.is_completed).length} of {(activeSelectedTask.checklist_items || []).length} completed
                                     </span>
                                 </div>
 
-                                {(selectedTask.checklist_items || []).length === 0 ? (
+                                {(activeSelectedTask.checklist_items || []).length === 0 ? (
                                     <div className="py-4 text-center text-[12px] text-[color:var(--muted)] border border-dashed border-[color:var(--border)] rounded-lg">
                                         No checklist items on this task.
                                     </div>
                                 ) : (
                                     <div className="space-y-2">
-                                        {(selectedTask.checklist_items || []).map((item) => {
+                                        {(activeSelectedTask.checklist_items || []).map((item) => {
                                             const isChecked = checklistLocalState[item.id] !== undefined ? checklistLocalState[item.id] : item.is_completed;
                                             return (
                                                 <div
@@ -1348,7 +1545,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                                 >
                                                     <Checkbox
                                                         checked={isChecked}
-                                                        onChange={() => handleToggleChecklistItem(selectedTask, item)}
+                                                        onChange={() => handleToggleChecklistItem(activeSelectedTask, item)}
                                                         aria-label={item.content}
                                                     />
                                                     <span className={`flex-1 text-[color:var(--text)] ${isChecked ? 'line-through text-[color:var(--muted)]' : ''}`}>
@@ -1361,10 +1558,127 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                 )}
                             </div>
 
+                            {/* Evidence / MOV Section */}
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h4 className="text-[13px] font-bold text-[color:var(--text)] flex items-center gap-1.5 flex-wrap">
+                                        <Paperclip className="w-4 h-4 text-[color:var(--primary)]" />
+                                        <span>Evidence / MOV</span>
+                                        {activeSelectedTask.requires_review ? (
+                                            <>
+                                                <span className="text-rose-500 font-bold">*</span>
+                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                                    Required
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <span className="text-[12px] font-medium text-[color:var(--muted)]">(Optional)</span>
+                                        )}
+                                    </h4>
+                                    <span className="text-[11px] font-medium text-[color:var(--muted)] tabular-nums shrink-0">
+                                        {(activeSelectedTask.evidences || []).length}{' '}
+                                        {(activeSelectedTask.evidences || []).length === 1 ? 'file' : 'files'}
+                                    </span>
+                                </div>
+
+                                {activeSelectedTask.can?.uploadEvidence && activeSelectedTask.status !== 'Under Review' && (
+                                    <div
+                                        className={`p-3 rounded-xl border space-y-2 ${
+                                            activeSelectedTask.requires_review && (activeSelectedTask.evidences || []).length === 0
+                                                ? 'border-2 border-dashed border-[color:var(--primary)]/45 bg-[color:var(--primary)]/5'
+                                                : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/50'
+                                        }`}
+                                    >
+                                        <p className="text-[12px] font-semibold text-[color:var(--text)]">
+                                            Upload Supporting Evidence{' '}
+                                            {activeSelectedTask.requires_review ? (
+                                                <span className="text-rose-500 font-bold">*</span>
+                                            ) : (
+                                                <span className="text-[color:var(--muted)] font-normal">(Optional)</span>
+                                            )}
+                                        </p>
+                                        <input
+                                            type="text"
+                                            value={evidenceRemarks}
+                                            onChange={(e) => setEvidenceRemarks(e.target.value)}
+                                            placeholder="Optional remarks for this evidence..."
+                                            className="w-full px-2.5 py-1.5 rounded-md text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)]"
+                                        />
+                                        <input
+                                            ref={evidenceFileInputRef}
+                                            type="file"
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0];
+                                                if (f) handleUploadTaskEvidence(activeSelectedTask, f);
+                                            }}
+                                            className="hidden"
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={isUploadingEvidence}
+                                            onClick={() => evidenceFileInputRef.current?.click()}
+                                            className="w-full justify-center"
+                                        >
+                                            <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
+                                            <span>{isUploadingEvidence ? 'Uploading Evidence...' : 'Upload Evidence / MOV'}</span>
+                                        </Button>
+                                        {evidenceError && (
+                                            <p className="text-[11px] text-rose-600 dark:text-rose-400">{evidenceError}</p>
+                                        )}
+                                    </div>
+                                )}
+
+                                {(activeSelectedTask.evidences || []).length > 0 ? (
+                                    <div className="space-y-2">
+                                        {(activeSelectedTask.evidences || []).map((ev) => (
+                                            <div
+                                                key={ev.id}
+                                                className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 text-xs"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="font-semibold text-[color:var(--text)] truncate">
+                                                        {ev.original_name}
+                                                    </p>
+                                                    <p className="text-[11px] text-[color:var(--muted)]">
+                                                        {ev.file_size_formatted}
+                                                        {ev.remarks ? ` · "${ev.remarks}"` : ''}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <a
+                                                        href={ev.download_url}
+                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[11px] font-medium text-[color:var(--text)] hover:border-[color:var(--primary)]"
+                                                    >
+                                                        <Download className="w-3 h-3" />
+                                                        <span>Download</span>
+                                                    </a>
+                                                    {ev.can?.delete && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteTaskEvidence(activeSelectedTask, ev.id)}
+                                                            className="p-1 rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                                                            title="Remove evidence"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="py-3.5 text-center text-[12px] text-[color:var(--muted)] border border-dashed border-[color:var(--border)] rounded-lg">
+                                        No evidence uploaded yet.
+                                    </div>
+                                )}
+                            </div>
+
                             {/* Full Activity Link */}
                             <div className="pt-4 border-t border-[color:var(--border)] flex items-center justify-between">
                                 <Link
-                                    href={selectedTask.action_url}
+                                    href={activeSelectedTask.action_url}
                                     className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[color:var(--primary)] hover:underline"
                                 >
                                     <span>Open Deliverable Workspace</span>
@@ -1383,6 +1697,47 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                     )}
                 </SheetContent>
             </Sheet>
+
+            {/* Uncheck / Reopen Completed Task Confirmation Modal */}
+            <Modal
+                isOpen={Boolean(taskPendingUncomplete)}
+                onClose={() => setTaskPendingUncomplete(null)}
+                title="Reopen Completed Task?"
+                description="Confirm moving this completed task back to In Progress."
+                maxWidth="md"
+            >
+                {taskPendingUncomplete && (
+                    <div className="space-y-4 pt-1">
+                        <p className="text-[13px] text-[color:var(--text)] leading-relaxed">
+                            Are you sure you want to uncheck{' '}
+                            <span className="font-semibold">"{taskPendingUncomplete.title}"</span>{' '}
+                            and mark it as <span className="font-semibold">In Progress</span>?
+                        </p>
+                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[color:var(--border)]">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setTaskPendingUncomplete(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => {
+                                    const targetTask = taskPendingUncomplete;
+                                    setTaskPendingUncomplete(null);
+                                    handleToggleTaskCompletion(targetTask, true);
+                                }}
+                            >
+                                Yes, Reopen Task
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
         </AppLayout>
     );
 }

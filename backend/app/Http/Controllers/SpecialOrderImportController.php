@@ -48,6 +48,8 @@ class SpecialOrderImportController extends Controller
      */
     public function parse(Request $request): JsonResponse
     {
+        @set_time_limit(120);
+
         try {
             if ($request->boolean('sample') || ! $request->hasFile('file')) {
                 $parsedData = $this->parserService->getSampleSO755Data();
@@ -77,19 +79,20 @@ class SpecialOrderImportController extends Controller
                 'temp_file_path' => $tempPath,
                 'original_name' => $originalName,
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?: 'Invalid Special Order file.',
+            ], 422);
         } catch (\Throwable $e) {
             Log::error('Smart S.O. Parse error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
             ]);
 
-            // Graceful fallback to sample data so the user is never blocked
-            $sample = $this->parserService->getSampleSO755Data();
             return response()->json([
-                'success' => true,
-                'data' => $sample,
-                'warning' => 'Automated parser encountered a formatting issue. S.O. No. 755 sample structure loaded for review.',
-                'temp_file_token' => null,
-            ]);
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Failed to parse the uploaded Special Order document.',
+            ], 422);
         }
     }
 

@@ -512,14 +512,18 @@ export default function ProjectShow({
             }
         });
         (initialProject.committees || []).forEach((c) => {
-            if (c.head && !seen.has(c.head.id)) {
-                seen.add(c.head.id);
-                list.push({ ...c.head, role: `${c.name} Head` });
+            if (c.head) {
+                const key = `${c.id}-${c.head.id}`;
+                if (!seen.has(key as any)) {
+                    seen.add(key as any);
+                    list.push({ ...c.head, role: `${c.name} Head`, committee_id: String(c.id) });
+                }
             }
             (c.members || []).forEach((m) => {
-                if (!seen.has(m.id)) {
-                    seen.add(m.id);
-                    list.push({ ...m, role: `${c.name} Member` });
+                const key = `${c.id}-${m.id}`;
+                if (!seen.has(key as any)) {
+                    seen.add(key as any);
+                    list.push({ ...m, role: `${c.name} Member`, committee_id: String(c.id) });
                 }
             });
         });
@@ -1042,77 +1046,60 @@ export default function ProjectShow({
                 <motion.div variants={cardVariant} whileHover={{ y: -2 }}>
                     <Card className="p-5 sm:p-6 space-y-5">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="space-y-2 min-w-0 flex-1">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                                <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[color:var(--text)]">
-                                    {initialProject.title}
-                                </h1>
-                                <Badge variant={initialProject.progress && initialProject.progress >= 60 || initialProject.status === 'Completed' ? 'accent' : 'secondary'}>
-                                    {initialProject.status}
-                                </Badge>
-                                {initialProject.role && (
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                                {initialProject.title}
+                            </h1>
+
+                            {initialProject.role && (
+                                <div>
                                     <ProjectRoleBadge role={initialProject.role} />
-                                )}
-                            </div>
+                                </div>
+                            )}
 
                             {initialProject.description && (
-                                <p className="text-[14px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
+                                <p className="text-[13px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
                                     {initialProject.description}
                                 </p>
                             )}
 
-                            {/* Metadata row */}
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[color:var(--muted)] pt-1">
-                                <div>
-                                    <span>Overall Chair: </span>
+                            <div className="text-[13px] text-[color:var(--muted)]">
+                                <span>Overall Chair: </span>
+                                <span className="font-semibold text-[color:var(--text)]">
+                                    {initialProject.leader?.name || 'Unassigned'}
+                                </span>
+                            </div>
+
+                            {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
+                                <div className="text-[13px] text-[color:var(--muted)]">
+                                    <span>Event Co-Chair(s): </span>
                                     <span className="font-semibold text-[color:var(--text)]">
-                                        {initialProject.leader?.name || 'Unassigned'}
+                                        {initialProject.eventCoChairs.map((cc) => cc.name).join(', ')}
                                     </span>
                                 </div>
-                                {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span>Event Co-Chair(s): </span>
-                                        {initialProject.eventCoChairs.map((cc) => (
-                                            <span
-                                                key={cc.id}
-                                                className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
-                                                title={`Supporting Overall Chair · Designated ${cc.designated_at || ''}`}
-                                            >
-                                                <UserCheck className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                                                <span>{cc.name}</span>
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[color:var(--muted)] pb-2">
                                 {initialProject.end_date && (
-                                    <div className="flex items-center gap-1.5 tabular-nums">
-                                        <Clock className="w-3.5 h-3.5" />
-                                        <span>Deadline: {initialProject.end_date}</span>
+                                    <div className="flex items-center gap-1.5">
+                                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                                        <span>Deadline: </span>
+                                        <span className="font-semibold text-[color:var(--text)]">
+                                            {initialProject.end_date}
+                                        </span>
                                     </div>
                                 )}
                                 <div>
                                     <span>Committees: </span>
-                                    <span className="font-semibold text-[color:var(--text)] tabular-nums">
+                                    <span className="font-semibold text-[color:var(--text)]">
                                         {allCommittees.length}
                                     </span>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center flex-wrap">
-                            {/* Highlighted View in Timeline Button */}
-                            <Link href={`/projects/${initialProject.id}/timeline`}>
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    className="bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white font-bold shadow-xs flex items-center gap-1.5"
-                                >
-                                    <Calendar className="w-4 h-4 text-white" />
-                                    <span>View in Timeline</span>
-                                </Button>
-                            </Link>
-
+                        {/* Actions (aligned top-right with title) */}
+                        <div className="flex items-center gap-2.5 shrink-0 self-start pt-0.5 flex-wrap">
                             {/* Highlighted Send Reminders Button (For Leader, Staff & Event Co-Chairs) */}
                             {(isLeader || isStaff || initialProject.is_event_co_chair) && reminderTargetUrl && (
                                 <Link href={reminderTargetUrl}>
@@ -2297,7 +2284,12 @@ export default function ProjectShow({
                                     >
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="font-bold text-[color:var(--text)]">{p.name}</span>
+                                                <Link
+                                                    href={`/users/${p.id}`}
+                                                    className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline"
+                                                >
+                                                    {p.name}
+                                                </Link>
                                                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
                                                     {p.roleLabel}
                                                 </span>

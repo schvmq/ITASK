@@ -143,10 +143,11 @@ class UpdateTaskRequest extends FormRequest
             $rules['priority'] = ['nullable', 'string', 'max:50'];
             $rules['requires_review'] = ['sometimes', 'boolean'];
             $rules['assigned_to'] = [
-                'nullable',
+                'sometimes',
+                'required',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($projectId) {
+                function ($attribute, $value, $fail) {
                     if (! $value) {
                         return;
                     }
@@ -154,18 +155,6 @@ class UpdateTaskRequest extends FormRequest
                     $user = User::find($value);
                     if (! $user || ! $user->hasVerifiedEmail()) {
                         $fail('The assigned user must have a verified institutional email address.');
-
-                        return;
-                    }
-
-                    if ($projectId) {
-                        $isProjectPersonnel = ProjectRoleAssignment::where('project_id', $projectId)
-                            ->where('user_id', $value)
-                            ->exists();
-
-                        if (! $isProjectPersonnel) {
-                            $fail('The assigned user must belong to this project.');
-                        }
                     }
                 },
             ];

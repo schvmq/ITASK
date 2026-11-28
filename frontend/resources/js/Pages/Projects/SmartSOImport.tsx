@@ -86,6 +86,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         0: true,
         1: true,
     });
+    const [allowDuplicateAssignments, setAllowDuplicateAssignments] = useState(false);
 
     const candidateList = parsedData?.all_candidates && parsedData.all_candidates.length > 0
         ? parsedData.all_candidates
@@ -119,12 +120,13 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 setTempFilePath(result.temp_file_path || null);
                 setOriginalFileName(result.original_name || file.name);
             } else {
-                setErrorMsg(result.error || 'Unable to parse document. Please try again.');
+                setErrorMsg(result.message || result.error || 'Unable to parse document. Please try again.');
             }
         } catch (err: any) {
             setErrorMsg(err.message || 'Error uploading Special Order document.');
         } finally {
             setIsParsing(false);
+            e.target.value = '';
         }
     };
 
@@ -168,97 +170,72 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         }));
     };
 
+    const normalizePersonName = (name?: string | null) =>
+        (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    const propagatePersonMatch = (personName: string, userId: number) => {
+        if (!parsedData) return;
+        const targetName = normalizePersonName(personName);
+        const matchedUser = candidateList.find((u) => u.id === userId);
+        const applyMatch = (p: MatchedPersonnel): MatchedPersonnel => {
+            if (normalizePersonName(p.name) !== targetName) {
+                return p;
+            }
+            return {
+                ...p,
+                user_id: userId || null,
+                matched_name: matchedUser?.name ?? null,
+                matched_email: matchedUser?.email ?? null,
+                matched: Boolean(userId),
+                confidence: userId ? 'high' : 'unmatched',
+            };
+        };
+
+        setParsedData({
+            ...parsedData,
+            overall_chair: applyMatch(parsedData.overall_chair),
+            event_co_chairs: parsedData.event_co_chairs.map(applyMatch),
+            committees: parsedData.committees.map((comm) => ({
+                ...comm,
+                chairperson: applyMatch(comm.chairperson),
+                co_chairs: comm.co_chairs.map(applyMatch),
+                members: comm.members.map(applyMatch),
+            })),
+        });
+    };
+
     // Update Overall Chair User ID
     const handleOverallChairChange = (userId: number) => {
         if (!parsedData) return;
-        const matchedUser = candidateList.find(u => u.id === userId);
-        setParsedData({
-            ...parsedData,
-            overall_chair: {
-                ...parsedData.overall_chair,
-                user_id: userId,
-                matched_name: matchedUser?.name,
-                matched_email: matchedUser?.email,
-                matched: true,
-                confidence: 'high',
-            },
-        });
+        propagatePersonMatch(parsedData.overall_chair.name, userId);
     };
 
     // Update Event Co-Chair User ID
     const handleEventCoChairChange = (index: number, userId: number) => {
         if (!parsedData) return;
-        const updated = [...parsedData.event_co_chairs];
-        const matchedUser = candidateList.find(u => u.id === userId);
-        updated[index] = {
-            ...updated[index],
-            user_id: userId,
-            matched_name: matchedUser?.name,
-            matched_email: matchedUser?.email,
-            matched: true,
-            confidence: 'high',
-        };
-        setParsedData({
-            ...parsedData,
-            event_co_chairs: updated,
-        });
+        const target = parsedData.event_co_chairs[index];
+        if (target) propagatePersonMatch(target.name, userId);
     };
 
     // Update Committee Chairperson User ID
     const handleCommitteeChairChange = (cIndex: number, userId: number) => {
         if (!parsedData) return;
-        const updatedCommittees = [...parsedData.committees];
-        const matchedUser = candidateList.find(u => u.id === userId);
-        updatedCommittees[cIndex].chairperson = {
-            ...updatedCommittees[cIndex].chairperson,
-            user_id: userId,
-            matched_name: matchedUser?.name,
-            matched_email: matchedUser?.email,
-            matched: true,
-            confidence: 'high',
-        };
-        setParsedData({
-            ...parsedData,
-            committees: updatedCommittees,
-        });
+        const target = parsedData.committees[cIndex]?.chairperson;
+        if (target) propagatePersonMatch(target.name, userId);
     };
 
     // Update Committee Co-Chair User ID
     const handleCommitteeCoChairChange = (cIndex: number, coChairIndex: number, userId: number) => {
         if (!parsedData) return;
-        const updatedCommittees = [...parsedData.committees];
-        const matchedUser = candidateList.find(u => u.id === userId);
-        updatedCommittees[cIndex].co_chairs[coChairIndex] = {
-            ...updatedCommittees[cIndex].co_chairs[coChairIndex],
-            user_id: userId,
-            matched_name: matchedUser?.name,
-            matched_email: matchedUser?.email,
-            matched: true,
-            confidence: 'high',
-        };
-        setParsedData({
-            ...parsedData,
-            committees: updatedCommittees,
-        });
+        const target = parsedData.committees[cIndex]?.co_chairs[coChairIndex];
+        if (target) propagatePersonMatch(target.name, userId);
     };
 
     // Update Committee Member User ID
     const handleCommitteeMemberChange = (cIndex: number, memberIndex: number, userId: number) => {
         if (!parsedData) return;
-        const updatedCommittees = [...parsedData.committees];
-        const matchedUser = candidateList.find(u => u.id === userId);
-        updatedCommittees[cIndex].members[memberIndex] = {
-            ...updatedCommittees[cIndex].members[memberIndex],
-            user_id: userId,
-            matched_name: matchedUser?.name,
-            matched_email: matchedUser?.email,
-            matched: true,
-            confidence: 'high',
-        };
-        setParsedData({
-            ...parsedData,
-            committees: updatedCommittees,
-        });
+        const target = parsedData.committees[cIndex]?.members[memberIndex];
+        if (target) propagatePersonMatch(target.name, userId);
     };
 
     // Toggle Deliverable Selection for Committee
@@ -286,6 +263,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         // Validation safeguard: Overall Chair must have an assigned account
         if (!parsedData.overall_chair.user_id) {
             setErrorMsg('Please select a registered account for the Overall Chair before continuing.');
+            return;
+        }
+
+        if (duplicateConflicts.length > 0 && !allowDuplicateAssignments) {
+            const first = duplicateConflicts[0];
+            setErrorMsg(
+                `${first.userName} is assigned to multiple different S.O. names (${first.personNames.join(', ')}). Please resolve the duplicate or check "Allow assigning the same account to multiple S.O. names" below.`
+            );
             return;
         }
 
@@ -366,6 +351,51 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             unmatched: total - matched,
         };
     }, [parsedData]);
+
+    // Detect if the same registered user account is assigned to 2+ different S.O. person names
+    const { userToNamesMap, duplicateConflicts } = React.useMemo(() => {
+        const map = new Map<number, string[]>();
+        if (!parsedData) return { userToNamesMap: map, duplicateConflicts: [] as Array<{ userId: number; userName: string; personNames: string[] }> };
+
+        const record = (p?: MatchedPersonnel) => {
+            if (!p?.user_id || !p.name) return;
+            const existing = map.get(p.user_id) || [];
+            const norm = normalizePersonName(p.name);
+            if (!existing.some((n) => normalizePersonName(n) === norm)) {
+                map.set(p.user_id, [...existing, p.name]);
+            }
+        };
+
+        record(parsedData.overall_chair);
+        parsedData.event_co_chairs.forEach(record);
+        parsedData.committees.forEach((comm) => {
+            record(comm.chairperson);
+            comm.co_chairs.forEach(record);
+            comm.members.forEach(record);
+        });
+
+        const conflicts: Array<{ userId: number; userName: string; personNames: string[] }> = [];
+        map.forEach((personNames, userId) => {
+            if (personNames.length > 1) {
+                const u = candidateList.find((c) => c.id === userId);
+                conflicts.push({
+                    userId,
+                    userName: u?.name || `User #${userId}`,
+                    personNames,
+                });
+            }
+        });
+
+        return { userToNamesMap: map, duplicateConflicts: conflicts };
+    }, [parsedData, candidateList]);
+
+    const getOtherAssignedName = (userId: number, currentPersonName: string): string | null => {
+        const names = userToNamesMap.get(userId);
+        if (!names) return null;
+        const currNorm = normalizePersonName(currentPersonName);
+        const other = names.find((n) => normalizePersonName(n) !== currNorm);
+        return other || null;
+    };
 
     return (
         <AppLayout
@@ -872,11 +902,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                                         className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] text-[11px] truncate focus:outline-none"
                                                                     >
                                                                         <option value="">-- Assign Member --</option>
-                                                                        {candidateList.map(u => (
-                                                                            <option key={u.id} value={u.id}>
-                                                                                {u.name}
-                                                                            </option>
-                                                                        ))}
+                                                                        {candidateList.map(u => {
+                                                                            const otherName = getOtherAssignedName(u.id, member.name);
+                                                                            return (
+                                                                                <option key={u.id} value={u.id}>
+                                                                                    {otherName ? `${u.name} (assigned to ${otherName})` : u.name}
+                                                                                </option>
+                                                                            );
+                                                                        })}
                                                                     </select>
                                                                 </div>
                                                             ))}
@@ -926,6 +959,39 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 })}
                             </div>
                         </div>
+
+                        {/* ── Duplicate Account Assignment Warning (Fallback Safeguard) ── */}
+                        {duplicateConflicts.length > 0 && (
+                            <Card className="p-4 border-amber-500/40 bg-amber-500/5 space-y-2.5">
+                                <div className="flex items-start gap-2.5">
+                                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                    <div className="space-y-1 text-xs">
+                                        <p className="font-bold text-amber-800 dark:text-amber-300">
+                                            Same User Account Assigned to Multiple Different Names
+                                        </p>
+                                        <ul className="list-disc pl-4 space-y-0.5 text-amber-700 dark:text-amber-400">
+                                            {duplicateConflicts.map((c) => (
+                                                <li key={c.userId}>
+                                                    <strong>{c.userName}</strong> is assigned to: {c.personNames.join(', ')}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <label className="inline-flex items-center gap-2 pt-1 cursor-pointer select-none font-medium text-[color:var(--text)]">
+                                            <input
+                                                type="checkbox"
+                                                checked={allowDuplicateAssignments}
+                                                onChange={(e) => {
+                                                    setAllowDuplicateAssignments(e.target.checked);
+                                                    if (e.target.checked) setErrorMsg(null);
+                                                }}
+                                                className="rounded border-[color:var(--border)] text-amber-600 focus:ring-amber-500"
+                                            />
+                                            <span>Allow assigning the same account to multiple S.O. names</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </Card>
+                        )}
 
                         {/* ── Action & Confirmation Bar ── */}
                         <Card className="p-6 border-[color:var(--border)] bg-gradient-to-r from-emerald-500/5 via-[color:var(--card)] to-[color:var(--primary)]/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

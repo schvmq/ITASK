@@ -21,6 +21,7 @@ import {
     UserCheck,
     UserMinus,
     UserPlus,
+    UserX,
     ArrowLeft,
     ChevronRight,
     Edit3,
@@ -63,6 +64,7 @@ interface MemberRecommendation {
     top_strengths?: string[];
     availability?: string | null;
     certifications?: string[];
+    is_event_participant?: boolean;
 }
 
 interface MemberItem {
@@ -71,6 +73,7 @@ interface MemberItem {
     email: string;
     assigned_at?: string;
     context?: string | null;
+    is_event_participant?: boolean;
     other_committees_count?: number;
     tasks_count?: number;
     completed_tasks_count?: number;
@@ -155,6 +158,14 @@ export interface CommitteeShowProps {
     committee: CommitteeData;
     availableMembers: MemberItem[];
     availableStaff: StaffItem[];
+}
+
+function formatShortContext(ctx?: string | null): string {
+    if (!ctx) return '';
+    return ctx
+        .replace(/^Already assigned to /i, 'Assigned: ')
+        .replace(/^Currently assigned to (\d+) other committees/i, '$1 Committees')
+        .replace(/^Event Co-Chair • Already assigned to /i, 'Co-Chair • In: ');
 }
 
 export default function CommitteeShow({
@@ -408,6 +419,34 @@ export default function CommitteeShow({
             (m) => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)
         );
     }, [eligibleMembers, memberSearchQuery]);
+
+    // Ensure best fit candidate always shows up first when recommendations are present
+    const sortedEligibleMembers = React.useMemo(() => {
+        const base = [...filteredEligibleMembers];
+        if (!recommendations || recommendations.length === 0) {
+            return base;
+        }
+
+        const recMap = new Map<number, MemberRecommendation>();
+        recommendations.forEach((r) => recMap.set(r.user_id, r));
+
+        return base.sort((a, b) => {
+            const scoreA = recMap.get(a.id)?.suitability_score ?? -1;
+            const scoreB = recMap.get(b.id)?.suitability_score ?? -1;
+
+            if (scoreB !== scoreA) {
+                return scoreB - scoreA; // Best fit (highest score) shows up first!
+            }
+
+            const hasResumeA = recMap.get(a.id)?.has_resume ?? a.has_resume;
+            const hasResumeB = recMap.get(b.id)?.has_resume ?? b.has_resume;
+            if (hasResumeA !== hasResumeB) {
+                return hasResumeA ? -1 : 1;
+            }
+
+            return a.name.localeCompare(b.name);
+        });
+    }, [filteredEligibleMembers, recommendations]);
 
     const handleOpenStaffModal = () => {
         setStaffData('user_id', committee.head?.id ? String(committee.head.id) : '');
@@ -857,7 +896,7 @@ export default function CommitteeShow({
                                         const assignedName =
                                             act.assignee_names && act.assignee_names.length > 0
                                                 ? act.assignee_names.join(', ')
-                                                : act.creator?.name ?? committee.head?.name ?? 'Unassigned';
+                                                : 'Unassigned';
 
                                         return (
                                             <div
@@ -1034,9 +1073,12 @@ export default function CommitteeShow({
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                                                        <Link
+                                                            href={`/users/${member.id}`}
+                                                            className="text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-[color:var(--primary)] hover:underline truncate"
+                                                        >
                                                             {member.name}
-                                                        </p>
+                                                        </Link>
                                                         {member.is_co_chair && (
                                                             <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
                                                                 <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
@@ -1133,7 +1175,7 @@ export default function CommitteeShow({
                 onClose={() => !assignProcessing && setIsAssignModalOpen(false)}
                 title="Assign Committee Members"
                 description={`Select eligible Members from ${project.title} to assign to ${committee.name}.`}
-                maxWidth="lg"
+                maxWidth="2xl"
             >
                 <form onSubmit={handleAssignMemberSubmit} className="space-y-4 pt-1">
                     {eligibleMembers.length > 0 ? (
@@ -1155,13 +1197,7 @@ export default function CommitteeShow({
                                                 )}
                                             </h4>
                                             <p className="text-[11px] text-[color:var(--muted)]">
-                                                Ranks candidates against <strong>{committee.name}</strong> deliverables by combining questionnaire strengths and CV credentials.{' '}
-                                                <Link
-                                                    href="/eligibility-profile"
-                                                    className="text-[color:var(--primary)] underline hover:no-underline font-medium"
-                                                >
-                                                    Update questionnaire &rarr;
-                                                </Link>
+                                                Ranks candidates against <strong>{committee.name}</strong> deliverables by combining questionnaire strengths and CV credentials.
                                             </p>
                                         </div>
                                     </div>
@@ -1221,10 +1257,10 @@ export default function CommitteeShow({
                                 <div className="flex items-center gap-2 text-xs">
                                     <button
                                         type="button"
-                                        onClick={() => handleSelectAll(filteredEligibleMembers)}
+                                        onClick={() => handleSelectAll(sortedEligibleMembers)}
                                         className="text-[color:var(--color-brand-action-orange)] hover:underline font-semibold cursor-pointer"
                                     >
-                                        Select All ({filteredEligibleMembers.length})
+                                        Select All ({sortedEligibleMembers.length})
                                     </button>
                                     {assignData.user_ids.length > 0 && (
                                         <>
@@ -1243,120 +1279,93 @@ export default function CommitteeShow({
 
                             {/* Member List */}
                             <div className="max-h-80 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-xl">
-                                {filteredEligibleMembers.map((member) => {
+                                {sortedEligibleMembers.map((member) => {
                                     const isSelected = assignData.user_ids.includes(member.id);
                                     const rec = recommendations?.find((r) => r.user_id === member.id);
-                                    const hasResume = rec ? rec.has_resume : member.has_resume;
                                     const skills = rec?.extracted_skills || member.resume?.skills || [];
                                     const score = rec?.suitability_score;
                                     const status = rec?.eligibility_status || member.resume?.eligibility_status;
+                                    const isOutsideEvent = member.is_event_participant === false || rec?.is_event_participant === false;
+                                    const shortContext = formatShortContext(member.context);
 
                                     return (
                                         <div
                                             key={member.id}
                                             onClick={() => toggleMemberSelection(member.id)}
-                                            className={`p-3 flex flex-col gap-2 transition-colors cursor-pointer select-none ${isSelected ? 'bg-orange-50/50 dark:bg-orange-950/20' : 'bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)]'
+                                            className={`p-3 flex items-start gap-3 transition-colors cursor-pointer select-none ${isSelected ? 'bg-orange-50/70 dark:bg-orange-950/25' : 'bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)]'
                                                 }`}
                                         >
-                                            <div className="flex items-center justify-between gap-3">
-                                                <div className="flex items-center gap-3 min-w-0">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isSelected}
-                                                        onChange={() => { }} // parent onClick handles toggle
-                                                        className="w-4 h-4 rounded text-[color:var(--primary)] border-[color:var(--border)] bg-[color:var(--card)] focus:ring-[color:var(--primary)]/20 cursor-pointer shrink-0"
-                                                    />
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-center gap-2 flex-wrap">
-                                                            <p className="text-xs font-semibold text-[color:var(--text)] truncate">
-                                                                {member.name}
-                                                            </p>
-                                                            {score !== undefined && (
-                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${score >= 85
-                                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                                                                    : score >= 75
-                                                                        ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
-                                                                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                                                                    }`}>
-                                                                    {score}% Match • {status || 'Eligible'}
-                                                                </span>
-                                                            )}
-                                                            {rec?.has_questionnaire && (
-                                                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium">
-                                                                    Questionnaire
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                                            {member.email}
-                                                        </p>
-                                                    </div>
-                                                </div>
+                                            <input
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                onChange={() => { }} // parent onClick handles toggle
+                                                className="w-4 h-4 mt-0.5 rounded text-[color:var(--primary)] border-[color:var(--border)] bg-[color:var(--card)] focus:ring-[color:var(--primary)]/20 cursor-pointer shrink-0"
+                                            />
+                                            <div className="min-w-0 flex-1 space-y-1.5">
+                                                {/* Row 1: Name (left) | Assigned to / Not part of event (right) */}
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <p className="text-xs font-semibold text-[color:var(--text)] truncate">
+                                                        {member.name}
+                                                    </p>
 
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    {member.context && (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40">
-                                                            <Info className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                                                            <span>{member.context}</span>
+                                                    {isOutsideEvent ? (
+                                                        <span
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0 whitespace-nowrap"
+                                                            title="User is not currently part of this event"
+                                                        >
+                                                            <UserX className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
+                                                            <span>Outside Event</span>
                                                         </span>
-                                                    )}
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => handleOpenUploadResume(member, e)}
-                                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium border transition-colors cursor-pointer ${hasResume
-                                                            ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                                                            : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border-[color:var(--border)] hover:border-[color:var(--primary)]/50'
-                                                            }`}
-                                                        title={hasResume ? 'Update candidate resume / CV' : 'Attach resume / CV for AI screening'}
-                                                    >
-                                                        <FileText className="w-3 h-3 shrink-0" />
-                                                        <span>{hasResume ? 'CV Attached' : 'Attach CV'}</span>
-                                                    </button>
+                                                    ) : shortContext ? (
+                                                        <span
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 shrink-0 max-w-[210px]"
+                                                            title={member.context ?? undefined}
+                                                        >
+                                                            <Info className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                                                            <span className="truncate">{shortContext}</span>
+                                                        </span>
+                                                    ) : null}
                                                 </div>
+
+                                                {/* Row 2: Match eligibility */}
+                                                {score !== undefined && (
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${score >= 85
+                                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                                            : score >= 75
+                                                                ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
+                                                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                                            }`}>
+                                                            {score}% Match • {status || 'Eligible'}
+                                                        </span>
+                                                        {rec?.has_questionnaire && (
+                                                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap shrink-0">
+                                                                Profile Verified
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Row 3: CV Skills (left blank if no cv skills) */}
+                                                {skills.length > 0 && (
+                                                    <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                                                        <span className="text-[10px] text-[color:var(--muted)] font-medium shrink-0">CV Skills:</span>
+                                                        {skills.map((s, idx) => (
+                                                            <span
+                                                                key={idx}
+                                                                className="px-1.5 py-0.5 rounded text-[10px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
+                                                            >
+                                                                {s}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
-
-                                            {/* Candidate Extracted Skills, Questionnaire Strengths & Justification */}
-                                            {(skills.length > 0 || (rec?.top_strengths && rec.top_strengths.length > 0) || rec?.recommendation_reason) && (
-                                                <div className="pl-7 pt-1 flex flex-col gap-1">
-                                                    {skills.length > 0 && (
-                                                        <div className="flex items-center gap-1 flex-wrap">
-                                                            <span className="text-[10px] text-[color:var(--muted)] font-medium">CV Skills:</span>
-                                                            {skills.map((s, idx) => (
-                                                                <span
-                                                                    key={idx}
-                                                                    className="px-1.5 py-0.2 rounded text-[10px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
-                                                                >
-                                                                    {s}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                    {rec?.top_strengths && rec.top_strengths.length > 0 && (
-                                                        <div className="flex items-center gap-1 flex-wrap">
-                                                            <span className="text-[10px] text-[color:var(--muted)] font-medium">Strengths:</span>
-                                                            {rec.top_strengths.map((st, sIdx) => (
-                                                                <span
-                                                                    key={sIdx}
-                                                                    className="px-1.5 py-0.2 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium"
-                                                                >
-                                                                    {st}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                    {rec?.recommendation_reason && (
-                                                        <p className="text-[10px] text-[color:var(--muted)] italic">
-                                                            "{rec.recommendation_reason}"
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            )}
                                         </div>
                                     );
                                 })}
 
-                                {filteredEligibleMembers.length === 0 && (
+                                {sortedEligibleMembers.length === 0 && (
                                     <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                                         No members match "{memberSearchQuery}".
                                     </div>
