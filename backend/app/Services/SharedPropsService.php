@@ -8,6 +8,8 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Authorization\AuthorizationService;
+use App\Services\Chat\ChatAuthorizationService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,33 +34,48 @@ class SharedPropsService
     ) {}
 
     /**
-     * Compute unread notification count for the given user.
+     * Compute unread notification count for the given user (cached 30s across requests).
      */
     public function unreadNotificationCount(User $user): int
     {
-        return $user->unreadNotifications()->count();
+        return $this->getNotificationSummary($user)['unread_count'];
     }
 
     /**
-     * Return the five most recent notifications for the given user.
+     * Return the five most recent notifications for the given user (cached 30s across requests).
      *
      * @return array<int, array<string, mixed>>
      */
     public function recentNotifications(User $user): array
     {
-        return $user->notifications()
-            ->latest()
-            ->take(5)
-            ->get()
-            ->map(fn ($notif) => [
-                'id'               => $notif->id,
-                'type'             => $notif->type,
-                'data'             => $notif->data,
-                'read_at'          => $notif->read_at?->toISOString(),
-                'created_at'       => $notif->created_at?->toISOString(),
-                'created_at_human' => $notif->created_at?->diffForHumans(),
-            ])
-            ->all();
+        return $this->getNotificationSummary($user)['recent'];
+    }
+
+    /**
+     * @return array{unread_count: int, recent: array<int, array<string, mixed>>}
+     */
+    private function getNotificationSummary(User $user): array
+    {
+        return once(fn () => Cache::remember(
+            "shared_notifs_user_{$user->id}",
+            30,
+            fn () => [
+                'unread_count' => $user->unreadNotifications()->count(),
+                'recent' => $user->notifications()
+                    ->latest()
+                    ->take(5)
+                    ->get()
+                    ->map(fn ($notif) => [
+                        'id'               => $notif->id,
+                        'type'             => $notif->type,
+                        'data'             => $notif->data,
+                        'read_at'          => $notif->read_at?->toISOString(),
+                        'created_at'       => $notif->created_at?->toISOString(),
+                        'created_at_human' => $notif->created_at?->diffForHumans(),
+                    ])
+                    ->all(),
+            ]
+        ));
     }
 
     /**
@@ -81,16 +98,42 @@ class SharedPropsService
      */
     public function unreadMessageCount(User $user): int
     {
-        // 1. Gather chat IDs the user belongs to (via project membership).
-        $chatIds = Chat::query()
-            ->whereHas('project', function ($q) use ($user) {
-                $q->whereNull('deleted_at')
-                    ->where(function ($pq) use ($user) {
-                        $pq->where('created_by', $user->id)
-                           ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id));
-                    });
+        return once(fn () => Cache::remember(
+            "shared_unread_msgs_user_{$user->id}",
+            30,
+            fn () => $this->computeUnreadMessageCount($user)
+        ));
+    }
+
+    private function computeUnreadMessageCount(User $user): int
+    {
+        $chatAuth = app(ChatAuthorizationService::class);
+
+        // 1. Gather ONLY conversation IDs the user is actually authorized to access
+        //    (Event Leadership if Overall Chair/Chairperson, own Committee chats, own Direct chats).
+        $projects = Project::query()
+            ->whereNull('deleted_at')
+            ->where(function ($pq) use ($user) {
+                $pq->where('created_by', $user->id)
+                    ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                    ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id));
             })
-            ->pluck('id');
+            ->get();
+
+        $chatIds = collect();
+        foreach ($projects as $project) {
+            $grouped = $chatAuth->getAccessibleConversationsForUser($user, $project);
+            if ($grouped['event_chat']) {
+                $chatIds->push($grouped['event_chat']->id);
+            }
+            foreach ($grouped['committee_chats'] as $committeeChat) {
+                $chatIds->push($committeeChat->id);
+            }
+            foreach ($grouped['direct_chats'] as $directChat) {
+                $chatIds->push($directChat->id);
+            }
+        }
+        $chatIds = $chatIds->unique()->values();
 
         if ($chatIds->isEmpty()) {
             return 0;
@@ -136,18 +179,11 @@ class SharedPropsService
     }
 
     /**
-     * Count incomplete tasks assigned to the given user.
+     * Count incomplete tasks assigned to the given user (cached 30s across requests).
      */
     public function myTasksCount(User $user): int
     {
-        return Task::query()
-            ->whereHas('activity.project')
-            ->where(function ($q) use ($user) {
-                $q->where('assigned_to', $user->id)
-                  ->orWhereHas('assignees', fn ($uq) => $uq->where('user_id', $user->id));
-            })
-            ->where('status', '!=', Task::STATUS_COMPLETED)
-            ->count();
+        return $this->getWorkCountsSummary($user)['my_tasks_count'];
     }
 
     /**
@@ -169,41 +205,86 @@ class SharedPropsService
     }
 
     /**
-     * Count active (non-completed) projects the user is involved in.
+     * Count active (non-completed) projects the user is involved in (cached 30s across requests).
      */
     public function activeProjectsCount(User $user): int
     {
-        return Project::query()
-            ->where(function ($q) use ($user) {
-                $q->where('created_by', $user->id)
-                  ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id));
-            })
-            ->where('status', '!=', Project::STATUS_COMPLETED)
-            ->count();
+        return $this->getWorkCountsSummary($user)['active_projects_count'];
     }
 
     /**
      * Count tasks under review in committees where the user is a Chairperson or
-     * Overall Chair, so they know how many deliverables need their attention.
+     * Overall Chair (cached 30s across requests).
      */
     public function pendingReviewsCount(User $user): int
     {
-        return Task::query()
-            ->where('status', Task::STATUS_UNDER_REVIEW)
-            ->whereHas('activity.committee', function ($q) use ($user) {
-                $q->whereHas('roleAssignments', fn ($rq) =>
-                      $rq->where('user_id', $user->id)
-                         ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
-                  )
-                  ->orWhereHas('project', fn ($pq) =>
-                      $pq->where('created_by', $user->id)
-                         ->orWhereHas('roleAssignments', fn ($rq) =>
-                             $rq->where('user_id', $user->id)
-                                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                         )
-                  );
-            })
-            ->count();
+        return $this->getWorkCountsSummary($user)['pending_reviews_count'];
+    }
+
+    /**
+     * @return array{my_tasks_count: int, active_projects_count: int, pending_reviews_count: int}
+     */
+    private function getWorkCountsSummary(User $user): array
+    {
+        return once(fn () => Cache::remember(
+            "shared_work_counts_user_{$user->id}",
+            30,
+            fn () => [
+                'my_tasks_count' => Task::query()
+                    ->whereHas('activity.project')
+                    ->where(function ($q) use ($user) {
+                        $q->where('assigned_to', $user->id)
+                          ->orWhereHas('assignees', fn ($uq) => $uq->where('user_id', $user->id));
+                    })
+                    ->where('status', '!=', Task::STATUS_COMPLETED)
+                    ->count(),
+                'active_projects_count' => Project::query()
+                    ->where(function ($q) use ($user) {
+                        $q->where('created_by', $user->id)
+                          ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id));
+                    })
+                    ->where('status', '!=', Project::STATUS_COMPLETED)
+                    ->count(),
+                'pending_reviews_count' => Task::query()
+                    ->where('status', Task::STATUS_UNDER_REVIEW)
+                    ->whereHas('activity.committee', function ($q) use ($user) {
+                        $q->whereHas('roleAssignments', fn ($rq) =>
+                              $rq->where('user_id', $user->id)
+                                 ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                          )
+                          ->orWhereHas('project', fn ($pq) =>
+                              $pq->where('created_by', $user->id)
+                                 ->orWhereHas('roleAssignments', fn ($rq) =>
+                                     $rq->where('user_id', $user->id)
+                                        ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                                 )
+                          );
+                    })
+                    ->count(),
+            ]
+        ));
+    }
+
+    public static function forgetNotificationCache(int|string $userId): void
+    {
+        Cache::forget("shared_notifs_user_{$userId}");
+    }
+
+    public static function forgetMessageCountCache(int|string $userId): void
+    {
+        Cache::forget("shared_unread_msgs_user_{$userId}");
+    }
+
+    public static function forgetWorkCountsCache(int|string $userId): void
+    {
+        Cache::forget("shared_work_counts_user_{$userId}");
+    }
+
+    public static function forgetAllForUser(int|string $userId): void
+    {
+        self::forgetNotificationCache($userId);
+        self::forgetMessageCountCache($userId);
+        self::forgetWorkCountsCache($userId);
     }
 
     /**

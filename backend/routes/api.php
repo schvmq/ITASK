@@ -90,17 +90,29 @@ Route::middleware(['web'])->group(function () {
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('api.notifications.read');
         Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('api.notifications.mark-all-read');
 
-        // Chat Endpoints
+        // Chat Endpoints (FR13 Multi-Conversation Architecture)
         Route::get('/chat/{projectId?}', [ChatController::class, 'index'])->name('api.chat.index');
+        Route::get('/chat/{project}/conversations', [ChatController::class, 'conversations'])->name('api.chat.conversations');
+        Route::post('/chat/{project}/event', [ChatController::class, 'provisionEvent'])->name('api.chat.event.provision');
+        Route::post('/chat/{project}/provision/event', [ChatController::class, 'provisionEvent']);
+        Route::post('/chat/{project}/committees/{committee}', [ChatController::class, 'provisionCommittee'])->name('api.chat.committee.provision');
+        Route::post('/chat/{project}/committees/{committee}/provision', [ChatController::class, 'provisionCommittee']);
+        Route::get('/chat/{project}/eligible-direct-users', [ChatController::class, 'eligibleDirectUsers'])->name('api.chat.direct.eligible');
+        Route::post('/chat/{project}/direct', [ChatController::class, 'provisionDirect'])->name('api.chat.direct.provision');
+        Route::post('/chat/{project}/provision/direct', [ChatController::class, 'provisionDirect']);
+        Route::get('/chat/{chat}/messages', [ChatController::class, 'messages'])->name('api.chat.messages.index');
         Route::post('/chat/{chat}/messages', [ChatController::class, 'store'])->name('api.chat.messages.store');
         Route::post('/chat/{chat}/messages/{message}/delete', [ChatController::class, 'destroyMessage'])->name('api.chat.messages.destroy');
+        Route::delete('/chat/messages/{message}', [ChatController::class, 'destroyMessage']);
         Route::post('/chat/{chat}/messages/{messageId}/restore', [ChatController::class, 'restoreMessage'])->name('api.chat.messages.restore');
+        Route::post('/chat/messages/{message}/restore', [ChatController::class, 'restoreMessage']);
         Route::post('/chat/{chat}/tasks', [ChatController::class, 'createTask'])->name('api.chat.tasks.store');
         Route::post('/chat/{chat}/read', [ChatController::class, 'markAsRead'])->name('api.chat.read');
         Route::post('/chat/{chat}/typing', [ChatController::class, 'typing'])->name('api.chat.typing');
         Route::post('/chat/{chat}/pin', [ChatController::class, 'togglePin'])->name('api.chat.pin');
         Route::post('/chat/{chat}/mute', [ChatController::class, 'toggleMute'])->name('api.chat.mute');
         Route::get('/chat/attachments/{message}', [ChatController::class, 'downloadAttachment'])->name('api.chat.attachments.download');
+        Route::get('/chat/messages/{message}/attachment', [ChatController::class, 'downloadAttachment']);
 
         // Administration Endpoints (Admin Only)
         Route::middleware('admin')->prefix('admin')->name('api.admin.')->group(function () {

@@ -47,6 +47,10 @@ import {
     Paperclip,
     ListTodo,
     UserCheck,
+    ArrowRightLeft,
+    KeyRound,
+    Copy,
+    Check,
 } from 'lucide-react';
 import { CreateProjectTaskModal } from '@/Components/CreateProjectTaskModal';
 import { ProjectTaskDetailsModal, ProjectTaskDetail } from '@/Components/ProjectTaskDetailsModal';
@@ -194,6 +198,7 @@ export interface ProjectData {
     title: string;
     description: string | null;
     status: string;
+    join_code?: string | null;
     role?: ProjectRole | string | null;
     userRole?: ProjectRole | string | null;
     progress?: number;
@@ -249,6 +254,20 @@ export interface ProjectData {
     activities?: ProjectActivityItem[];
     tasks?: ProjectTaskItem[];
     timeline?: ProjectTimelineData | null;
+    pendingTransfer?: {
+        id: number;
+        initiated_by: number;
+        initiator_name?: string;
+        recipient_id: number;
+        recipient_name?: string;
+        recipient_email?: string;
+        reason?: string;
+        created_at?: string;
+        can_accept_or_decline: boolean;
+        can_cancel: boolean;
+    } | null;
+    canTransferLeadership?: boolean;
+    transferCandidates?: PersonnelItem[];
 }
 
 export interface ProjectShowProps {
@@ -316,11 +335,20 @@ export default function ProjectShow({
     const [coChairProcessing, setCoChairProcessing] = useState(false);
     const [coChairError, setCoChairError] = useState<string | null>(null);
 
+    // Overall Chair Transfer (FR15)
+    const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+    const [transferRecipientId, setTransferRecipientId] = useState<string>('');
+    const [transferReason, setTransferReason] = useState<string>('');
+    const [isTransferSubmitting, setIsTransferSubmitting] = useState(false);
+    const [transferError, setTransferError] = useState<string | null>(null);
+    const [isTransferResponding, setIsTransferResponding] = useState(false);
+
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
     const [newMemberUserId, setNewMemberUserId] = useState<string>('');
     const [newMemberRole, setNewMemberRole] = useState<'Project Member' | 'Project Staff'>('Project Member');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
+    const [copiedJoinCode, setCopiedJoinCode] = useState(false);
 
     const docFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -489,14 +517,18 @@ export default function ProjectShow({
             }
         });
         (initialProject.committees || []).forEach((c) => {
-            if (c.head && !seen.has(c.head.id)) {
-                seen.add(c.head.id);
-                list.push({ ...c.head, role: `${c.name} Head` });
+            if (c.head) {
+                const key = `${c.id}-${c.head.id}`;
+                if (!seen.has(key as any)) {
+                    seen.add(key as any);
+                    list.push({ ...c.head, role: `${c.name} Head`, committee_id: String(c.id) });
+                }
             }
             (c.members || []).forEach((m) => {
-                if (!seen.has(m.id)) {
-                    seen.add(m.id);
-                    list.push({ ...m, role: `${c.name} Member` });
+                const key = `${c.id}-${m.id}`;
+                if (!seen.has(key as any)) {
+                    seen.add(key as any);
+                    list.push({ ...m, role: `${c.name} Member`, committee_id: String(c.id) });
                 }
             });
         });
@@ -658,6 +690,72 @@ export default function ProjectShow({
                 preserveScroll: true,
                 onFinish: () => setArchiveProcessing(false),
                 onSuccess: () => setIsArchiveModalOpen(false),
+            }
+        );
+    };
+
+    const handleInitiateTransfer = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!transferRecipientId) return;
+        setIsTransferSubmitting(true);
+        setTransferError(null);
+        router.post(
+            `/projects/${initialProject.id}/transfers`,
+            {
+                recipient_id: Number(transferRecipientId),
+                reason: transferReason || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsTransferModalOpen(false);
+                    setTransferRecipientId('');
+                    setTransferReason('');
+                },
+                onError: (errs) => {
+                    setTransferError((Object.values(errs)[0] as string) || 'Failed to send transfer invitation.');
+                },
+                onFinish: () => setIsTransferSubmitting(false),
+            }
+        );
+    };
+
+    const handleCancelTransfer = () => {
+        if (!initialProject.pendingTransfer) return;
+        if (!confirm('Are you sure you want to cancel this Overall Chair transfer invitation?')) return;
+        setIsTransferResponding(true);
+        router.post(
+            `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/cancel`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsTransferResponding(false),
+            }
+        );
+    };
+
+    const handleAcceptTransfer = () => {
+        if (!initialProject.pendingTransfer) return;
+        setIsTransferResponding(true);
+        router.post(
+            `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/accept`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsTransferResponding(false),
+            }
+        );
+    };
+
+    const handleDeclineTransfer = () => {
+        if (!initialProject.pendingTransfer) return;
+        setIsTransferResponding(true);
+        router.post(
+            `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/decline`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsTransferResponding(false),
             }
         );
     };
@@ -882,81 +980,131 @@ export default function ProjectShow({
             <Head title={initialProject.title} />
 
             <div className="space-y-6">
+                {/* ══ Pending Overall Chair Transfer Banners (FR15) ══ */}
+                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
+                    <motion.div variants={cardVariant} className="p-4 sm:p-5 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                        <div className="flex items-start gap-3.5">
+                            <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
+                                <ArrowRightLeft className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                        Overall Chair Leadership Invitation
+                                    </span>
+                                    <Badge variant="accent">Action Required</Badge>
+                                </div>
+                                <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
+                                    <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Overall Chair</strong> for this event.
+                                </p>
+                                {initialProject.pendingTransfer.reason && (
+                                    <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                        Note: "{initialProject.pendingTransfer.reason}"
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                                size="sm"
+                                variant="default"
+                                className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
+                                disabled={isTransferResponding}
+                                onClick={handleAcceptTransfer}
+                            >
+                                Accept Leadership
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                className="text-[13px]"
+                                disabled={isTransferResponding}
+                                onClick={handleDeclineTransfer}
+                            >
+                                Decline
+                            </Button>
+                        </div>
+                    </motion.div>
+                )}
+
+                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_cancel && (
+                    <motion.div variants={cardVariant} className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 text-[13px] text-amber-900 dark:text-amber-200">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>
+                                Pending Leadership Transfer invitation to <strong>{initialProject.pendingTransfer.recipient_name}</strong> ({initialProject.pendingTransfer.recipient_email}). Awaiting acceptance.
+                            </span>
+                        </div>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-[12px] h-8 shrink-0"
+                            disabled={isTransferResponding}
+                            onClick={handleCancelTransfer}
+                        >
+                            Cancel Invitation
+                        </Button>
+                    </motion.div>
+                )}
+
                 {/* ══ Project Header (with progress and members) ══ */}
                 <motion.div variants={cardVariant} whileHover={{ y: -2 }}>
                     <Card className="p-5 sm:p-6 space-y-5">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="space-y-2 min-w-0 flex-1">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                                <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[color:var(--text)]">
-                                    {initialProject.title}
-                                </h1>
-                                <Badge variant={initialProject.progress && initialProject.progress >= 60 || initialProject.status === 'Completed' ? 'accent' : 'secondary'}>
-                                    {initialProject.status}
-                                </Badge>
-                                {initialProject.role && (
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                                {initialProject.title}
+                            </h1>
+
+                            {initialProject.role && (
+                                <div>
                                     <ProjectRoleBadge role={initialProject.role} />
-                                )}
-                            </div>
+                                </div>
+                            )}
 
                             {initialProject.description && (
-                                <p className="text-[14px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
+                                <p className="text-[13px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
                                     {initialProject.description}
                                 </p>
                             )}
 
-                            {/* Metadata row */}
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[color:var(--muted)] pt-1">
-                                <div>
-                                    <span>Overall Chair: </span>
+                            <div className="text-[13px] text-[color:var(--muted)]">
+                                <span>Overall Chair: </span>
+                                <span className="font-semibold text-[color:var(--text)]">
+                                    {initialProject.leader?.name || 'Unassigned'}
+                                </span>
+                            </div>
+
+                            {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
+                                <div className="text-[13px] text-[color:var(--muted)]">
+                                    <span>Event Co-Chair(s): </span>
                                     <span className="font-semibold text-[color:var(--text)]">
-                                        {initialProject.leader?.name || 'Unassigned'}
+                                        {initialProject.eventCoChairs.map((cc) => cc.name).join(', ')}
                                     </span>
                                 </div>
-                                {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span>Event Co-Chair(s): </span>
-                                        {initialProject.eventCoChairs.map((cc) => (
-                                            <span
-                                                key={cc.id}
-                                                className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
-                                                title={`Supporting Overall Chair · Designated ${cc.designated_at || ''}`}
-                                            >
-                                                <UserCheck className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                                                <span>{cc.name}</span>
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[color:var(--muted)] pb-2">
                                 {initialProject.end_date && (
-                                    <div className="flex items-center gap-1.5 tabular-nums">
-                                        <Clock className="w-3.5 h-3.5" />
-                                        <span>Deadline: {initialProject.end_date}</span>
+                                    <div className="flex items-center gap-1.5">
+                                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                                        <span>Deadline: </span>
+                                        <span className="font-semibold text-[color:var(--text)]">
+                                            {initialProject.end_date}
+                                        </span>
                                     </div>
                                 )}
                                 <div>
                                     <span>Committees: </span>
-                                    <span className="font-semibold text-[color:var(--text)] tabular-nums">
+                                    <span className="font-semibold text-[color:var(--text)]">
                                         {allCommittees.length}
                                     </span>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center flex-wrap">
-                            {/* Highlighted View in Timeline Button */}
-                            <Link href={`/projects/${initialProject.id}/timeline`}>
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    className="bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white font-bold shadow-xs flex items-center gap-1.5"
-                                >
-                                    <Calendar className="w-4 h-4 text-white" />
-                                    <span>View in Timeline</span>
-                                </Button>
-                            </Link>
-
+                        {/* Actions (aligned top-right with title) */}
+                        <div className="flex items-center gap-2.5 shrink-0 self-start pt-0.5 flex-wrap">
                             {/* Highlighted Send Reminders Button (For Leader, Staff & Event Co-Chairs) */}
                             {(isLeader || isStaff || initialProject.is_event_co_chair) && reminderTargetUrl && (
                                 <Link href={reminderTargetUrl}>
@@ -972,14 +1120,40 @@ export default function ProjectShow({
                             )}
 
                             {/* Three Dots Menu for Event Options */}
-                            {(isLeader || canCreateCommittee || initialProject.can?.designateCoChair) && (
+                            {(isLeader || canCreateCommittee || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More options">
                                             <MoreHorizontal className="w-4 h-4" />
                                         </Button>
                                     </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-52 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                    <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                        {initialProject.join_code && (
+                                            <>
+                                                <DropdownMenuItem
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        navigator.clipboard?.writeText(initialProject.join_code!);
+                                                        setCopiedJoinCode(true);
+                                                        setTimeout(() => setCopiedJoinCode(false), 1800);
+                                                    }}
+                                                    className="text-[13px] cursor-pointer flex items-center justify-between gap-2"
+                                                >
+                                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                                        <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                                        <span className="font-mono font-semibold truncate">{initialProject.join_code}</span>
+                                                    </span>
+                                                    {copiedJoinCode ? (
+                                                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                                    ) : (
+                                                        <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                    )}
+                                                </DropdownMenuItem>
+                                                {(canCreateCommittee || isLeader || initialProject.can?.designateCoChair) && (
+                                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                )}
+                                            </>
+                                        )}
                                         {canCreateCommittee && (
                                             <DropdownMenuItem
                                                 onClick={() => {
@@ -1025,6 +1199,18 @@ export default function ProjectShow({
                                                 <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                                 <DropdownMenuItem
                                                     onClick={() => {
+                                                        setTransferRecipientId('');
+                                                        setTransferReason('');
+                                                        setTransferError(null);
+                                                        setIsTransferModalOpen(true);
+                                                    }}
+                                                    className="text-[13px] text-blue-600 dark:text-blue-400 cursor-pointer"
+                                                >
+                                                    <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
+                                                    Transfer Overall Chair
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    onClick={() => {
                                                         setEditData({
                                                             title: initialProject.title,
                                                             description: initialProject.description ?? '',
@@ -1065,7 +1251,7 @@ export default function ProjectShow({
                                             : 'bg-[color:var(--primary)] animate-pulse ring-2 ring-[color:var(--primary)]/20'
                                     }`}
                                 />
-                                <span className="font-semibold text-[color:var(--muted)]">Overall event progress</span>
+                                <span className="font-semibold text-[color:var(--muted)]">Overall Deliverable Progress</span>
                             </div>
                             {(() => {
                                 const progVal = Math.round(initialProject.progress ?? 0);
@@ -1633,6 +1819,86 @@ export default function ProjectShow({
                 </div>
             </Modal>
 
+            {/* ── Transfer Overall Chair Modal (FR15) ── */}
+            <Modal
+                isOpen={isTransferModalOpen}
+                onClose={() => !isTransferSubmitting && setIsTransferModalOpen(false)}
+                title="Transfer Overall Chair Designation"
+                maxWidth="md"
+            >
+                <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
+                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                        Transfer event leadership to an eligible registered user. Per FR15, you retain full authority until the recipient explicitly accepts the invitation.
+                    </p>
+
+                    {transferError && (
+                        <div className="p-3 text-[13px] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
+                            {transferError}
+                        </div>
+                    )}
+
+                    <div className="space-y-1">
+                        <Label htmlFor="transfer-recipient-select">Select New Overall Chair</Label>
+                        <select
+                            id="transfer-recipient-select"
+                            value={transferRecipientId}
+                            onChange={(e) => setTransferRecipientId(e.target.value)}
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                            required
+                        >
+                            <option value="">-- Choose a registered user --</option>
+                            {(initialProject.transferCandidates || []).map((u) => (
+                                <option key={u.id} value={u.id}>
+                                    {u.name} ({u.email})
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-[11px] text-[color:var(--muted)] mt-1">
+                            Only registered accounts with verified institutional emails are eligible.
+                        </p>
+                    </div>
+
+                    <div className="space-y-1">
+                        <Label htmlFor="transfer-reason-input">Reason / Remarks (Optional)</Label>
+                        <textarea
+                            id="transfer-reason-input"
+                            value={transferReason}
+                            onChange={(e) => setTransferReason(e.target.value)}
+                            placeholder="e.g. As appointed in University Special Order No. 755, s. 2025..."
+                            rows={3}
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] resize-none"
+                        />
+                    </div>
+
+                    <div className="p-3 text-[12px] rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
+                        <p className="font-semibold text-[color:var(--text)]">Governance & Access Note:</p>
+                        <p>• You retain all Overall Chair permissions until the recipient accepts.</p>
+                        <p>• Any specific committee roles you hold (Chairperson, Co-Chair, Member) remain preserved.</p>
+                        <p>• The transfer does not alter historical audit logs or accreditation records.</p>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={isTransferSubmitting}
+                            onClick={() => setIsTransferModalOpen(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            disabled={isTransferSubmitting || !transferRecipientId}
+                            isLoading={isTransferSubmitting}
+                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                            Send Transfer Invitation
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
             {/* Create Committee Modal */}
             <Modal
                 isOpen={isCreateCommitteeModalOpen}
@@ -2049,7 +2315,12 @@ export default function ProjectShow({
                                     >
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="font-bold text-[color:var(--text)]">{p.name}</span>
+                                                <Link
+                                                    href={`/users/${p.id}`}
+                                                    className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline"
+                                                >
+                                                    {p.name}
+                                                </Link>
                                                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
                                                     {p.roleLabel}
                                                 </span>

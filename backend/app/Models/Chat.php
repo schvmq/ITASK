@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,16 @@ use Illuminate\Support\Collection;
 class Chat extends Model
 {
     use HasFactory, SoftDeletes;
+
+    public const TYPE_EVENT = 'event';
+    public const TYPE_COMMITTEE = 'committee';
+    public const TYPE_DIRECT = 'direct';
+
+    public const TYPES = [
+        self::TYPE_EVENT,
+        self::TYPE_COMMITTEE,
+        self::TYPE_DIRECT,
+    ];
 
     /**
      * Requirement 1.3: New members see full history toggle.
@@ -26,6 +37,12 @@ class Chat extends Model
 
     protected $fillable = [
         'project_id',
+        'type',
+        'name',
+        'avatar_path',
+        'committee_id',
+        'direct_user1_id',
+        'direct_user2_id',
         'archived_at',
     ];
 
@@ -34,12 +51,29 @@ class Chat extends Model
         return [
             'archived_at' => 'datetime',
             'deleted_at' => 'datetime',
+            'direct_user1_id' => 'integer',
+            'direct_user2_id' => 'integer',
         ];
     }
 
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function committee(): BelongsTo
+    {
+        return $this->belongsTo(Committee::class);
+    }
+
+    public function directUser1(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'direct_user1_id');
+    }
+
+    public function directUser2(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'direct_user2_id');
     }
 
     public function messages(): HasMany
@@ -62,48 +96,83 @@ class Chat extends Model
         return $this->hasMany(ChatUserPreference::class);
     }
 
-    /**
-     * Single source of truth: Active project members only.
-     * Creator + active role assignments.
-     */
-    public function hasActiveMember(int $userId): bool
+    public function isEvent(): bool
     {
-        if (! $this->project_id) {
-            return false;
+        return $this->type === self::TYPE_EVENT;
+    }
+
+    public function isCommittee(): bool
+    {
+        return $this->type === self::TYPE_COMMITTEE;
+    }
+
+    public function isDirect(): bool
+    {
+        return $this->type === self::TYPE_DIRECT;
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if (! $this->avatar_path) {
+            return null;
         }
 
-        $project = $this->relationLoaded('project') ? $this->project : $this->project()->first();
+        $version = $this->updated_at?->timestamp ?? time();
 
-        if (! $project || $project->trashed()) {
-            return false;
-        }
-
-        if ((int) $project->created_by === $userId) {
-            return true;
-        }
-
-        return $project->roleAssignments()->where('user_id', $userId)->exists();
+        return route('chat.avatar', ['chat' => $this->id]) . '?v=' . $version;
     }
 
     /**
-     * Check if user is a Project Leader (creator or assigned leader role).
+     * Scope to find the active Event Group Chat for a project.
      */
-    public function isLeader(int $userId): bool
+    public function scopeForEvent(Builder $query, int $projectId): Builder
     {
-        $project = $this->relationLoaded('project') ? $this->project : $this->project()->first();
+        return $query->where('project_id', $projectId)
+            ->where('type', self::TYPE_EVENT);
+    }
 
-        if (! $project) {
-            return false;
+    /**
+     * Scope to find the active Committee Group Chat for a committee.
+     */
+    public function scopeForCommittee(Builder $query, int $projectId, int $committeeId): Builder
+    {
+        return $query->where('project_id', $projectId)
+            ->where('committee_id', $committeeId)
+            ->where('type', self::TYPE_COMMITTEE);
+    }
+
+    /**
+     * Scope to find a direct conversation between two users in a project.
+     */
+    public function scopeDirectBetween(Builder $query, int $projectId, int $userA, int $userB): Builder
+    {
+        $min = min($userA, $userB);
+        $max = max($userA, $userB);
+
+        return $query->where('project_id', $projectId)
+            ->where('type', self::TYPE_DIRECT)
+            ->where('direct_user1_id', $min)
+            ->where('direct_user2_id', $max);
+    }
+
+    /**
+     * Get the other user in a direct conversation.
+     */
+    public function getOtherDirectUser(int $currentUserId): ?User
+    {
+        if (! $this->isDirect()) {
+            return null;
         }
 
-        if ((int) $project->created_by === $userId) {
-            return true;
+        if ((int) $this->direct_user1_id === $currentUserId) {
+            return $this->relationLoaded('directUser2') ? $this->directUser2 : $this->directUser2()->first();
         }
 
-        return $project->roleAssignments()
-            ->where('user_id', $userId)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-            ->exists();
+        if ((int) $this->direct_user2_id === $currentUserId) {
+            return $this->relationLoaded('directUser1') ? $this->directUser1 : $this->directUser1()->first();
+        }
+
+        return null;
     }
 
     /**
@@ -121,35 +190,44 @@ class Chat extends Model
     }
 
     /**
-     * Get all active members for this chat derived from project memberships.
+     * Check if user is the effective Overall Chair of the conversation's project.
      */
-    public function getActiveMembers(): Collection
+    public function isLeader(int $userId): bool
     {
         $project = $this->relationLoaded('project') ? $this->project : $this->project()->first();
 
         if (! $project) {
-            return collect();
+            return false;
         }
 
-        $members = collect();
-
-        if ($project->creator) {
-            $members->push($project->creator);
-        } else {
-            $creator = User::find($project->created_by);
-            if ($creator) {
-                $members->push($creator);
-            }
+        $user = User::find($userId);
+        if (! $user) {
+            return false;
         }
 
-        $assignedUsers = User::query()
-            ->whereIn('id', $project->roleAssignments()->pluck('user_id'))
-            ->get();
+        return app(\App\Services\Chat\ChatAuthorizationService::class)->isEffectiveOverallChair($user, $project);
+    }
 
-        foreach ($assignedUsers as $u) {
-            $members->push($u);
+    /**
+     * Get all currently eligible participants for this specific conversation.
+     * Delegates to centralized ChatAuthorizationService to maintain single source of truth.
+     */
+    public function getActiveMembers(): Collection
+    {
+        return app(\App\Services\Chat\ChatAuthorizationService::class)->getEligibleParticipants($this);
+    }
+
+    /**
+     * Check whether a user is an authorized active participant of this conversation.
+     * Delegates to centralized ChatAuthorizationService to maintain single source of truth.
+     */
+    public function hasActiveMember(int $userId): bool
+    {
+        $user = User::find($userId);
+        if (! $user) {
+            return false;
         }
 
-        return $members->unique('id')->values();
+        return app(\App\Services\Chat\ChatAuthorizationService::class)->canAccessChat($user, $this);
     }
 }

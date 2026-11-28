@@ -61,4 +61,36 @@ class Committee extends Model
         return $this->belongsToMany(User::class, 'co_chair_designations', 'committee_id', 'user_id')
             ->withTimestamps();
     }
+
+    public function chat(): HasOne
+    {
+        return $this->hasOne(Chat::class)->where('type', Chat::TYPE_COMMITTEE);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleted(function (Committee $committee) {
+            $chat = Chat::where('committee_id', $committee->id)->where('type', Chat::TYPE_COMMITTEE)->first();
+            if ($chat) {
+                $service = app(\App\Services\Chat\ChatAuthorizationService::class);
+                $participants = $service->getEligibleParticipants($chat);
+                $chat->delete();
+
+                foreach ($participants as $participant) {
+                    $event = new \App\Events\ConversationAccessRevoked(
+                        $chat->id,
+                        $participant->id,
+                        $committee->project_id,
+                        'committee_deleted'
+                    );
+
+                    if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+                        \Illuminate\Support\Facades\DB::afterCommit(fn () => broadcast($event));
+                    } else {
+                        broadcast($event);
+                    }
+                }
+            }
+        });
+    }
 }

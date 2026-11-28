@@ -28,9 +28,20 @@ class CoChairDesignation extends Model
             }
         });
 
-        static::deleted(function () {
+        static::deleted(function ($designation) {
             if (class_exists(\Illuminate\Support\Once::class)) {
                 \Illuminate\Support\Once::flush();
+            }
+
+            try {
+                if ($designation->user_id && $designation->project_id) {
+                    app(\App\Services\Chat\ChatAuthorizationService::class)->syncAndRevokeInaccessibleConversations(
+                        $designation->user_id,
+                        $designation->project_id
+                    );
+                }
+            } catch (\Throwable $e) {
+                report($e);
             }
         });
     }

@@ -2,6 +2,11 @@ export interface User {
     id: number;
     name: string;
     email: string;
+    avatar_url?: string | null;
+    position_title?: string | null;
+    department?: string | null;
+    phone?: string | null;
+    bio?: string | null;
     email_verified_at: string | null;
     is_admin?: boolean;
     created_at?: string;
@@ -38,10 +43,14 @@ export type AlertVariant = 'info' | 'success' | 'warning' | 'danger';
 export type BadgeVariant = 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'neutral' | 'accent' | 'soft';
 
 export interface NotificationData {
-    notification_type: string;
+    notification_type?: string;
+    type?: string;
     title: string;
-    message: string;
+    message?: string;
+    body?: string;
     action_url?: string;
+    url?: string;
+    sender_name?: string;
     task_id?: number;
     activity_id?: number;
     project?: { id: number | string; title: string };

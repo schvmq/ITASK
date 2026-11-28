@@ -8,12 +8,14 @@ use App\Http\Controllers\CommitteeController;
 use App\Http\Controllers\MyTasksController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectPersonnelController;
+use App\Http\Controllers\SpecialOrderImportController;
 use App\Http\Controllers\TimelineIndexController;
 use App\Models\User;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -47,7 +49,14 @@ Route::get('/verify-email', function (Request $request) {
 Route::get('/verify-email/{id}/{hash}', function (
     EmailVerificationRequest $request
 ) {
+    $user = $request->user();
+    $wasAlreadyVerified = $user ? $user->hasVerifiedEmail() : false;
+
     $request->fulfill();
+
+    if ($user && ! $wasAlreadyVerified && ! $user->hasAcknowledgedSkillOnboarding()) {
+        return redirect()->route('onboarding.skills');
+    }
 
     return redirect()->route('dashboard');
 })->middleware(['auth', 'signed'])->name('verification.verify');
@@ -66,6 +75,25 @@ Route::post('/email/verification-notification', function (Request $request) {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard', [\App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
 
+    // Post-Verification Skill Onboarding
+    Route::get('/onboarding/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showOnboarding'])->name('onboarding.skills');
+    Route::post('/onboarding/skills/complete-later', [\App\Http\Controllers\UserSkillProfileController::class, 'completeLater'])->name('onboarding.skills.complete-later');
+
+    // Member Profile Directory (event-scoped task & deliverable visibility)
+    Route::get('/users/{user}', [\App\Http\Controllers\MemberProfileController::class, 'show'])->name('users.show');
+
+    // User Profile & Settings (Account + Skills & Eligibility)
+    Route::get('/profile', [\App\Http\Controllers\ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [\App\Http\Controllers\ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
+    Route::delete('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
+    Route::get('/profile/avatar/{user}', [\App\Http\Controllers\ProfileController::class, 'showAvatar'])->name('profile.avatar');
+    Route::put('/profile/password', [\App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profile.password.update');
+
+    // Account Skill Profile Management
+    Route::get('/profile/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showProfile'])->name('profile.skills');
+    Route::post('/profile/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'update'])->name('profile.skills.update');
+
     // My Tasks (cross-project task hub, role-scoped)
     Route::get('/my-tasks', [MyTasksController::class, 'index'])->name('my-tasks.index');
 
@@ -80,21 +108,43 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/notifications/{notification}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::post('/notifications/mark-all-read', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
 
-    // Chat / Messaging System (Project Group Chats Only)
+    // Chat / Messaging System (FR13 Multi-Conversation Architecture)
     Route::get('/chat/{projectId?}', [ChatController::class, 'index'])->name('chat.index');
     Route::get('/messages/{projectId?}', [ChatController::class, 'index'])->name('messages.index');
+    Route::get('/chat/{project}/conversations', [ChatController::class, 'conversations'])->name('chat.conversations');
+    Route::post('/chat/{project}/event', [ChatController::class, 'provisionEvent'])->name('chat.event.provision');
+    Route::post('/chat/{project}/provision/event', [ChatController::class, 'provisionEvent']);
+    Route::patch('/chat/{chat}/settings', [ChatController::class, 'updateSettings'])->name('chat.settings.update');
+    Route::post('/chat/{chat}/avatar', [ChatController::class, 'updateAvatar'])->name('chat.avatar.update');
+    Route::delete('/chat/{chat}/avatar', [ChatController::class, 'destroyAvatar'])->name('chat.avatar.destroy');
+    Route::get('/chat/{chat}/avatar', [ChatController::class, 'showAvatar'])->name('chat.avatar');
+    Route::post('/chat/{project}/committees/{committee}', [ChatController::class, 'provisionCommittee'])->name('chat.committee.provision');
+    Route::post('/chat/{project}/committees/{committee}/provision', [ChatController::class, 'provisionCommittee']);
+    Route::get('/chat/{project}/eligible-direct-users', [ChatController::class, 'eligibleDirectUsers'])->name('chat.direct.eligible');
+    Route::post('/chat/{project}/direct', [ChatController::class, 'provisionDirect'])->name('chat.direct.provision');
+    Route::post('/chat/{project}/provision/direct', [ChatController::class, 'provisionDirect']);
+    Route::get('/chat/{chat}/messages', [ChatController::class, 'messages'])->name('chat.messages.index');
     Route::post('/chat/{chat}/messages', [ChatController::class, 'store'])->name('chat.messages.store');
     Route::post('/chat/{chat}/messages/{message}/delete', [ChatController::class, 'destroyMessage'])->name('chat.messages.destroy');
+    Route::delete('/chat/messages/{message}', [ChatController::class, 'destroyMessage']);
     Route::post('/chat/{chat}/messages/{messageId}/restore', [ChatController::class, 'restoreMessage'])->name('chat.messages.restore');
+    Route::post('/chat/messages/{message}/restore', [ChatController::class, 'restoreMessage']);
     Route::post('/chat/{chat}/tasks', [ChatController::class, 'createTask'])->name('chat.tasks.store');
     Route::post('/chat/{chat}/read', [ChatController::class, 'markAsRead'])->name('chat.markAsRead');
     Route::post('/chat/{chat}/typing', [ChatController::class, 'typing'])->name('chat.typing');
     Route::post('/chat/{chat}/pin', [ChatController::class, 'togglePin'])->name('chat.pin');
     Route::post('/chat/{chat}/mute', [ChatController::class, 'toggleMute'])->name('chat.mute');
     Route::get('/chat/attachments/{message}', [ChatController::class, 'downloadAttachment'])->name('chat.attachments.download');
+    Route::get('/chat/messages/{message}/attachment', [ChatController::class, 'downloadAttachment']);
+
+    // Smart S.O. Import (Special Order Document Parsing & Event Structure Generator)
+    Route::get('/projects/smart-import', [SpecialOrderImportController::class, 'create'])->name('projects.smart-import.create');
+    Route::post('/projects/smart-import/parse', [SpecialOrderImportController::class, 'parse'])->name('projects.smart-import.parse');
+    Route::post('/projects/smart-import/confirm', [SpecialOrderImportController::class, 'confirm'])->name('projects.smart-import.confirm');
 
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
     Route::post('/projects', [ProjectController::class, 'store'])->name('projects.store');
+    Route::post('/projects/join-by-code', [ProjectController::class, 'joinByCode'])->name('projects.join-by-code');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
     Route::get('/projects/{project}/timeline', [\App\Http\Controllers\ProjectTimelineController::class, 'show'])->name('projects.timeline');
     Route::match(['put', 'patch'], '/projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
@@ -111,6 +161,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/co-chairs', [\App\Http\Controllers\CoChairDesignationController::class, 'storeEvent'])->name('projects.co-chairs.store');
     Route::delete('/projects/{project}/co-chairs/{user}', [\App\Http\Controllers\CoChairDesignationController::class, 'destroyEvent'])->name('projects.co-chairs.destroy');
 
+    // Overall Chair Transfer (FR15)
+    Route::post('/projects/{project}/transfers', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'initiate'])->name('projects.transfers.initiate');
+    Route::post('/projects/{project}/transfers/{transfer}/cancel', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'cancel'])->name('projects.transfers.cancel');
+    Route::post('/projects/{project}/transfers/{transfer}/accept', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'accept'])->name('projects.transfers.accept');
+    Route::post('/projects/{project}/transfers/{transfer}/decline', [\App\Http\Controllers\ProjectLeaderTransferController::class, 'decline'])->name('projects.transfers.decline');
+
     // Committees
     Route::post('/projects/{project}/committees', [CommitteeController::class, 'store'])->name('projects.committees.store');
     Route::get('/projects/{project}/committees/{committee}', [CommitteeController::class, 'show'])->name('projects.committees.show');
@@ -118,11 +174,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/committees/{committee}/staff', [CommitteeController::class, 'assignStaff'])->name('projects.committees.staff.store');
     Route::delete('/projects/{project}/committees/{committee}', [CommitteeController::class, 'destroy'])->name('projects.committees.destroy');
 
+    // Member Eligibility & Strengths Profile (Questionnaire + CV OCR)
+    Route::get('/eligibility-profile', [\App\Http\Controllers\MemberResumeController::class, 'profile'])->name('eligibility-profile.index');
+    Route::post('/eligibility-profile', [\App\Http\Controllers\MemberResumeController::class, 'storeQuestionnaire'])->name('eligibility-profile.store');
+
     // Committee Members
     Route::post('/projects/{project}/committees/{committee}/members', [CommitteeController::class, 'assignMember'])->name('projects.committees.members.store');
     Route::delete('/projects/{project}/committees/{committee}/members/{user}', [CommitteeController::class, 'removeMember'])->name('projects.committees.members.destroy');
     Route::post('/projects/{project}/committees/{committee}/co-chairs', [\App\Http\Controllers\CoChairDesignationController::class, 'storeCommittee'])->name('projects.committees.co-chairs.store');
     Route::delete('/projects/{project}/committees/{committee}/co-chairs/{user}', [\App\Http\Controllers\CoChairDesignationController::class, 'destroyCommittee'])->name('projects.committees.co-chairs.destroy');
+    Route::post('/projects/{project}/committees/{committee}/recommend-members', [CommitteeController::class, 'recommendMembers'])->name('projects.committees.members.recommend');
+    Route::post('/users/{user}/resume', [\App\Http\Controllers\MemberResumeController::class, 'upload'])->name('users.resume.upload');
+    Route::get('/users/{user}/resume', [\App\Http\Controllers\MemberResumeController::class, 'show'])->name('users.resume.show');
 
     // Activities
     Route::post('/projects/{project}/committees/{committee}/activities', [\App\Http\Controllers\ActivityController::class, 'store'])->name('projects.committees.activities.store');
@@ -137,6 +200,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Tasks
     Route::post('/projects/{project}/tasks', [\App\Http\Controllers\TaskController::class, 'storeProjectTask'])->name('projects.tasks.store');
+    Route::post('/projects/{project}/tasks/recommend-assignees', [\App\Http\Controllers\TaskController::class, 'recommendAssignees'])->name('projects.tasks.recommend-assignees');
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks', [\App\Http\Controllers\TaskController::class, 'store'])->name('projects.committees.activities.tasks.store');
     Route::match(['put', 'patch'], '/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}', [\App\Http\Controllers\TaskController::class, 'update'])->name('projects.committees.activities.tasks.update');
     Route::delete('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}', [\App\Http\Controllers\TaskController::class, 'destroy'])->name('projects.committees.activities.tasks.destroy');
@@ -172,6 +236,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // Logout
 Route::match(['get', 'post'], '/logout', function (Request $request) {
+    if ($user = Auth::user()) {
+        Cache::forget("user_online_{$user->id}");
+    }
     Auth::logout();
 
     $request->session()->invalidate();

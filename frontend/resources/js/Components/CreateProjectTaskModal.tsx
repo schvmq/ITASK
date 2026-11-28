@@ -17,12 +17,14 @@ import {
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
+import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
 
 export interface AssigneeOption {
     id: number;
     name: string;
     email: string;
     role?: string;
+    committee_id?: string;
 }
 
 export interface CommitteeOption {
@@ -80,10 +82,19 @@ export function CreateProjectTaskModal({
         requires_review: true, // Default to true so tasks have deliverables for members to submit
         deliverable_guidelines: '',
         checklist: [] as string[],
+        from_deliberation: false,
     });
 
     const [newChecklistText, setNewChecklistText] = useState('');
+    const [deliberatedCandidate, setDeliberatedCandidate] = useState<{ id: number; name: string; email: string } | null>(null);
     const checklistInputRef = useRef<HTMLInputElement>(null);
+
+    const filteredAssignees = useMemo(() => {
+        if (!data.committee_id) {
+            return assignees;
+        }
+        return assignees.filter((a) => !a.committee_id || a.committee_id === String(data.committee_id));
+    }, [assignees, data.committee_id]);
 
     // Filter activities based on selected committee
     const availableActivities = useMemo(() => {
@@ -148,10 +159,15 @@ export function CreateProjectTaskModal({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!data.assigned_to) {
+            setError('assigned_to', 'Please select an assigned member for this task.');
+            return;
+        }
         post(`/projects/${projectId}/tasks`, {
             preserveScroll: true,
             onSuccess: () => {
                 reset();
+                setDeliberatedCandidate(null);
                 onClose();
             },
         });
@@ -299,22 +315,44 @@ export function CreateProjectTaskModal({
                         )}
                     </div>
 
+                    {/* AI Deliberation Panel (Strengths, Questionnaire & CV) */}
+                    <TaskAssigneeDeliberationPanel
+                        projectId={projectId}
+                        committeeId={data.committee_id}
+                        taskTitle={data.title}
+                        taskDescription={data.description}
+                        selectedUserId={data.assigned_to}
+                        onSelectAssignee={(userId, candidate) => {
+                            setData('assigned_to', userId);
+                            setData('from_deliberation', Boolean(candidate));
+                            if (candidate) {
+                                setDeliberatedCandidate(candidate);
+                            }
+                        }}
+                    />
+
                     {/* Assignee & Due Date Row */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         {/* Assignee */}
                         <div className="space-y-1.5">
                             <label className="block text-[13px] font-semibold text-[color:var(--text)] flex items-center gap-1.5">
                                 <User className="w-3.5 h-3.5 text-[color:var(--primary)] stroke-[2]" />
-                                <span>Assign to Member</span>
+                                <span>Assign to Member *</span>
                             </label>
                             <select
                                 value={data.assigned_to}
                                 onChange={(e) => setData('assigned_to', e.target.value)}
+                                required
                                 className="w-full px-3 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[13px] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] transition"
                             >
-                                <option value="">Select an assignee (or Unassigned)...</option>
-                                {assignees.map((member) => (
-                                    <option key={member.id} value={member.id}>
+                                <option value="" disabled>Select an assignee...</option>
+                                {deliberatedCandidate && !filteredAssignees.some((m) => String(m.id) === String(deliberatedCandidate.id)) && (
+                                    <option value={deliberatedCandidate.id}>
+                                        {deliberatedCandidate.name} (Deliberated Match)
+                                    </option>
+                                )}
+                                {filteredAssignees.map((member) => (
+                                    <option key={`${member.committee_id || ''}-${member.id}`} value={member.id}>
                                         {member.name} {member.role ? `(${member.role})` : ''} - {member.email}
                                     </option>
                                 ))}

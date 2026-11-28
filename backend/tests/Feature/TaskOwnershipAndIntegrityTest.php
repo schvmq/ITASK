@@ -244,6 +244,14 @@ class TaskOwnershipAndIntegrityTest extends TestCase
     public function test_7_assigned_personnel_can_submit_review_required_task(): void
     {
         $task = $this->createTask(['assigned_to' => $this->member1->id, 'status' => Task::STATUS_IN_PROGRESS, 'requires_review' => true]);
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'file_path' => 'evidence/test.pdf',
+            'original_name' => 'test.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
 
         $this->actingAs($this->member1)
             ->post(route('projects.committees.activities.tasks.submit', [
@@ -308,7 +316,15 @@ class TaskOwnershipAndIntegrityTest extends TestCase
 
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'status' => Task::STATUS_IN_PROGRESS]);
 
-        // Member can then submit again once revised
+        // Member can then submit again once revised (with evidence attached)
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'file_path' => 'evidence/revised.pdf',
+            'original_name' => 'revised.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
         $this->actingAs($this->member1)
             ->post(route('projects.committees.activities.tasks.submit', [
                 'project' => $this->project->id,

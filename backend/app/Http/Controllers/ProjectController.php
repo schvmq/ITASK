@@ -20,8 +20,12 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Services\Cache\TabCache;
 use App\Services\ProjectProgressService;
 use App\Services\ProjectTimelineService;
+use App\Services\Projects\ProjectListingService;
+use App\Services\SharedPropsService;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -30,7 +34,8 @@ class ProjectController extends Controller
     public function __construct(
         protected ProjectProgressService $progressService,
         protected ProjectTimelineService $timelineService,
-        protected \App\Services\Authorization\AuthorizationService $authService
+        protected \App\Services\Authorization\AuthorizationService $authService,
+        protected ProjectListingService $listingService
     ) {}
 
     /**
@@ -38,59 +43,83 @@ class ProjectController extends Controller
      */
     public function index(Request $request): Response
     {
-        $userId = $request->user()?->id;
+        return Inertia::render(
+            'Projects/Index',
+            $this->listingService->getListingData($request->user())
+        );
+    }
 
-        $projects = Project::query()
-            ->with(['roleAssignments', 'leaderAssignment.user'])
-            ->where(function ($query) use ($userId) {
-                $query->where('created_by', $userId)
-                    ->orWhereHas('roleAssignments', function ($q) use ($userId) {
-                        $q->where('user_id', $userId);
-                    });
-            })
-            ->latest()
-            ->get()
-            ->map(function (Project $project) use ($userId) {
-                $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
+    /**
+     * Join an event as a Project Member using its invitation code.
+     */
+    public function joinByCode(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            abort(401);
+        }
 
-                $role = $userAssignment?->role
-                    ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : 'Project Member');
+        if ($user->isAdmin()) {
+            abort(403, 'Administrators cannot join events as members.');
+        }
 
-                $projectProgress = $this->progressService->calculateProjectProgress($project);
-
-                return [
-                    'id' => (string) $project->id,
-                    'title' => $project->title,
-                    'description' => $project->description ?? '',
-                    'status' => $project->status,
-                    'role' => $role,
-                    'progress' => $projectProgress['progress'],
-                    'deadline' => $project->end_date ? $project->end_date->format('F d, Y') : 'No deadline',
-                    'startDate' => $project->start_date ? $project->start_date->format('F d, Y') : null,
-                    'committeesCount' => $project->committees()->count(),
-                    'tasksCount' => $projectProgress['total_tasks'],
-                    'activitiesCount' => $project->activities()->count(),
-                ];
-            });
-
-        $availableUsers = $userId ? User::query()
-            ->where('id', '!=', $userId)
-            ->whereNotNull('email_verified_at')
-            ->select(['id', 'name', 'email'])
-            ->orderBy('name')
-            ->get()
-            ->map(fn ($u) => [
-                'id' => $u->id,
-                'name' => $u->name,
-                'email' => $u->email,
-            ])
-            ->values()
-            ->all() : [];
-
-        return Inertia::render('Projects/Index', [
-            'projects' => $projects,
-            'availableUsers' => $availableUsers,
+        $validated = $request->validate([
+            'join_code' => ['required', 'string', 'max:32'],
         ]);
+
+        $normalizedCode = strtoupper(trim($validated['join_code']));
+
+        $project = Project::query()
+            ->whereRaw('UPPER(join_code) = ?', [$normalizedCode])
+            ->first();
+
+        if (! $project) {
+            throw ValidationException::withMessages([
+                'join_code' => 'No event found with that invitation code.',
+            ]);
+        }
+
+        if ($project->status === Project::STATUS_ARCHIVED) {
+            throw ValidationException::withMessages([
+                'join_code' => 'This event is archived and no longer accepting new members.',
+            ]);
+        }
+
+        $alreadyMember = (int) $project->created_by === (int) $user->id
+            || ProjectRoleAssignment::where('project_id', $project->id)
+                ->where('user_id', $user->id)
+                ->exists()
+            || $project->coChairDesignations()
+                ->where('user_id', $user->id)
+                ->exists();
+
+        if ($alreadyMember) {
+            return redirect()->route('projects.show', $project)
+                ->with('status', "You are already a participant in {$project->title}.");
+        }
+
+        DB::transaction(function () use ($project, $user) {
+            ProjectRoleAssignment::create([
+                'project_id' => $project->id,
+                'user_id' => $user->id,
+                'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                'committee_id' => null,
+            ]);
+
+            if ($project->chat) {
+                $project->chat->messages()->create([
+                    'sender_id' => null,
+                    'type' => Message::TYPE_SYSTEM,
+                    'body' => "{$user->name} joined the event via invitation code",
+                ]);
+            }
+        });
+
+        TabCache::forgetUserTabs($user->id, [TabCache::HOME, TabCache::EVENTS, TabCache::CALENDAR]);
+        SharedPropsService::forgetWorkCountsCache($user->id);
+
+        return redirect()->route('projects.show', $project)
+            ->with('status', "Successfully joined {$project->title}!");
     }
 
     /**
@@ -184,6 +213,9 @@ class ProjectController extends Controller
 
                 return $project;
             });
+
+            TabCache::forgetUserTabs($request->user()->id, [TabCache::HOME, TabCache::EVENTS, TabCache::CALENDAR]);
+            SharedPropsService::forgetWorkCountsCache($request->user()->id);
         } catch (Throwable $e) {
             // Clean up stored file if database transaction fails after file storage
             if ($storedFilePath && Storage::disk('local')->exists($storedFilePath)) {
@@ -205,6 +237,8 @@ class ProjectController extends Controller
             ? Project::with([
                 'creator',
                 'leaderAssignment.user',
+                'pendingLeaderTransfer.recipient',
+                'pendingLeaderTransfer.initiator',
                 'approvalDocuments.uploader',
                 'committees.roleAssignments.user',
                 'committees.coChairDesignations.user',
@@ -312,6 +346,7 @@ class ProjectController extends Controller
             'start_date_raw' => $projectModel->start_date?->format('Y-m-d'),
             'end_date_raw' => $projectModel->end_date?->format('Y-m-d'),
             'created_at' => $projectModel->created_at?->toISOString(),
+            'join_code' => $projectModel->join_code,
             'role' => $userRole,
             'userCommittee' => $userCommittee,
             'eventCoChairs' => $eventCoChairs,
@@ -360,9 +395,7 @@ class ProjectController extends Controller
                         'title' => $act->title,
                     ])->values()->all(),
                     'leadName' => $canView
-                        ? ($committee->staffAssignment?->user?->name
-                            ? $committee->staffAssignment->user->name . ' (Project Staff)'
-                            : 'Unassigned Staff')
+                        ? ($committee->staffAssignment?->user?->name ?? 'Unassigned')
                         : null,
                     'head' => ($canView && $committee->staffAssignment?->user) ? [
                         'id' => $committee->staffAssignment->user->id,
@@ -550,6 +583,31 @@ class ProjectController extends Controller
                     ]),
                 ];
             })->values()->all(),
+            'pendingTransfer' => $projectModel->pendingLeaderTransfer ? [
+                'id' => $projectModel->pendingLeaderTransfer->id,
+                'initiated_by' => $projectModel->pendingLeaderTransfer->initiated_by,
+                'initiator_name' => $projectModel->pendingLeaderTransfer->initiator?->name,
+                'recipient_id' => $projectModel->pendingLeaderTransfer->recipient_id,
+                'recipient_name' => $projectModel->pendingLeaderTransfer->recipient?->name,
+                'recipient_email' => $projectModel->pendingLeaderTransfer->recipient?->email,
+                'reason' => $projectModel->pendingLeaderTransfer->reason,
+                'created_at' => $projectModel->pendingLeaderTransfer->created_at?->diffForHumans(),
+                'can_accept_or_decline' => (int) $user?->id === (int) $projectModel->pendingLeaderTransfer->recipient_id,
+                'can_cancel' => (int) $user?->id === (int) $projectModel->pendingLeaderTransfer->initiated_by,
+            ] : null,
+            'canTransferLeadership' => (bool) $isLeader,
+            'transferCandidates' => ($user && $isLeader)
+                ? User::whereNotNull('email_verified_at')
+                    ->where('id', '!=', $projectModel->created_by)
+                    ->select(['id', 'name', 'email'])
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn ($u) => [
+                        'id' => $u->id,
+                        'name' => $u->name,
+                        'email' => $u->email,
+                    ])->values()->all()
+                : [],
         ] : null;
 
         return Inertia::render('Projects/Show', [

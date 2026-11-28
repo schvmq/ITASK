@@ -300,9 +300,9 @@ div.messaging-root.messaging-shell {
 
 .messaging-root .msg-pane-details {
     display: none;
-    width: 300px !important;
-    min-width: 300px !important;
-    max-width: 300px !important;
+    width: 320px !important;
+    min-width: 320px !important;
+    max-width: 320px !important;
     height: 100% !important;
     flex-direction: column !important;
     flex-shrink: 0 !important;

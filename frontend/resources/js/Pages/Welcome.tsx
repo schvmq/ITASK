@@ -43,8 +43,17 @@ import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import { JoinProjectModal } from '@/Components/JoinProjectModal';
-import { getProgressBarGradient } from '@/lib/progress';
+import { getProgressBarGradient, calculateProgressPercentage } from '@/lib/progress';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+
+export interface PendingLeadershipInvitation {
+    id: number;
+    project_id: number;
+    project_title?: string;
+    initiator_name?: string;
+    reason?: string;
+    created_at?: string;
+}
 
 interface DashboardPageProps {
     primaryRole?: string;
@@ -54,6 +63,7 @@ interface DashboardPageProps {
     assignedTasks?: DashboardTask[];
     pendingReviews?: PendingReviewItem[];
     recentNotifications?: NotificationItem[];
+    pendingLeadershipInvitations?: PendingLeadershipInvitation[];
     unreadNotificationsCount?: number;
 }
 
@@ -73,6 +83,7 @@ export default function Welcome({
     assignedTasks = [],
     pendingReviews = [],
     recentNotifications = [],
+    pendingLeadershipInvitations = [],
     unreadNotificationsCount = 0,
 }: DashboardPageProps) {
     const page = usePage<PageProps>();
@@ -356,7 +367,7 @@ export default function Welcome({
 
     const completedTasksCount = computedCompletedTasks.length;
     const totalTasksCount = assignedTasks.length;
-    const percentDone = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 100;
+    const percentDone = calculateProgressPercentage(completedTasksCount, totalTasksCount);
 
     // ── Tasks Ordered by Strict Hierarchy of Importance ──
     // Tier 1: Overdue -> Tier 2: Revision Required -> Tier 3: Due Today -> Tier 4: In Review -> Tier 5: Due Soon -> Tier 6: Other Active -> Tier 7: Completed
@@ -409,8 +420,8 @@ export default function Welcome({
     const totalProjects = filteredProjects.length;
     const totalPages = Math.max(1, Math.ceil(totalProjects / pageSize));
 
-    // Handle shrinking last page after deletions/filter changes, allowing navigation across tabs 1..5
-    const safePage = Math.min(currentPage, Math.max(5, totalPages));
+    // Handle shrinking last page after deletions/filter changes, bounded by actual total pages with data
+    const safePage = Math.min(Math.max(1, currentPage), totalPages);
     const paginatedProjects = useMemo(() => {
         const startIndex = (safePage - 1) * pageSize;
         return filteredProjects.slice(startIndex, startIndex + pageSize);
@@ -501,6 +512,58 @@ export default function Welcome({
             <Head title={`Hello, ${firstName} — ITASK`} />
 
             <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="space-y-6">
+                {/* ══ Pending Leadership Invitations (Overall Chair Transfer FR15) ══ */}
+                {pendingLeadershipInvitations.length > 0 && (
+                    <motion.div variants={cardVariant} className="space-y-3">
+                        {pendingLeadershipInvitations.map((inv) => (
+                            <div
+                                key={inv.id}
+                                className="p-4 sm:p-5 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+                            >
+                                <div className="flex items-start gap-3.5">
+                                    <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
+                                        <Users className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                                Overall Chair Leadership Invitation
+                                            </span>
+                                            <Badge variant="accent">Response Required</Badge>
+                                        </div>
+                                        <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
+                                            <strong>{inv.initiator_name}</strong> has invited you to take over as the <strong>Overall Chair</strong> for the event <strong>"{inv.project_title}"</strong>.
+                                        </p>
+                                        {inv.reason && (
+                                            <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                                Note: "{inv.reason}"
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <Button
+                                        size="sm"
+                                        variant="default"
+                                        className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
+                                        onClick={() => router.post(`/projects/${inv.project_id}/transfers/${inv.id}/accept`)}
+                                    >
+                                        Accept Leadership
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        className="text-[13px]"
+                                        onClick={() => router.post(`/projects/${inv.project_id}/transfers/${inv.id}/decline`)}
+                                    >
+                                        Decline
+                                    </Button>
+                                </div>
+                            </div>
+                        ))}
+                    </motion.div>
+                )}
+
                 {/* ══ 1. Page Title, Summary, Search, and Primary Actions ══ */}
                 <motion.div variants={cardVariant} className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[color:var(--border)]">
                     <div>
@@ -921,29 +984,29 @@ export default function Welcome({
 
                     {/* Item 3: Progress Bar & Interactive Checklist Card */}
                     <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="h-full">
-                        <Card className="p-5 h-full flex flex-col justify-between space-y-4">
+                        <Card className="p-5 sm:p-6 h-full flex flex-col justify-between space-y-5">
                             <div className="space-y-4">
                                 {/* Card Header & Percentage */}
-                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[color:var(--border)]">
-                                    <div>
+                                <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-[color:var(--border)]">
+                                    <div className="min-w-0">
                                         <h2 className="text-[16px] font-bold text-[color:var(--text)]">
                                             Weekly Deliverables
                                         </h2>
-                                        <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
+                                        <p className="text-[12px] text-[color:var(--muted)] mt-0.5 leading-snug">
                                             Check off tasks to advance your progress
                                         </p>
                                     </div>
-                                    <div className="text-right shrink-0">
+                                    <div className="text-right shrink-0 flex flex-col items-end gap-0.5">
                                         <motion.span
                                             key={percentDone}
                                             initial={{ scale: 1.15 }}
                                             animate={{ scale: 1 }}
                                             transition={{ type: 'spring', damping: 15 }}
-                                            className="text-[16px] font-bold text-[color:var(--text)] tabular-nums block inline-block"
+                                            className="text-[18px] font-bold text-[color:var(--text)] tabular-nums leading-tight block"
                                         >
-                                            {percentDone}% done
+                                            {totalTasksCount === 0 ? '0%' : `${percentDone}% done`}
                                         </motion.span>
-                                        <span className="text-[11px] font-medium text-[color:var(--muted)] tabular-nums">
+                                        <span className="text-[11px] font-medium text-[color:var(--muted)] tabular-nums block">
                                             {completedTasksCount} of {totalTasksCount} completed
                                         </span>
                                     </div>
@@ -952,7 +1015,7 @@ export default function Welcome({
                                 {/* ── Dynamic Progress Bar (10-30% Red, 40-70% Yellow, Green Complete) ── */}
                                 <div className="space-y-1.5">
                                     {(() => {
-                                        const overallStyles = getProgressBarGradient(percentDone, percentDone >= 100);
+                                        const overallStyles = getProgressBarGradient(percentDone, totalTasksCount > 0 && percentDone >= 100);
                                         return (
                                             <div className="w-full h-3 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner p-[1px]">
                                                 <motion.div
@@ -971,32 +1034,32 @@ export default function Welcome({
                                 </div>
 
                                 {/* Dense Metric Pills by Hierarchy of Importance */}
-                                <div className="grid grid-cols-3 gap-2">
-                                    <div className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                                <div className="grid grid-cols-3 gap-2.5">
+                                    <div className="p-2.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center space-y-0.5">
                                         <span className="text-[11px] text-[color:var(--muted)] block">Overdue</span>
-                                        <span className="text-[13px] font-bold text-[color:var(--status-danger-text)] tabular-nums">
+                                        <span className="text-[14px] font-bold text-[color:var(--status-danger-text)] tabular-nums block">
                                             {overdueCount}
                                         </span>
                                     </div>
 
-                                    <div className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                                    <div className="p-2.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center space-y-0.5">
                                         <span className="text-[11px] text-[color:var(--muted)] block">This week</span>
-                                        <span className="text-[13px] font-bold text-[color:var(--text)] tabular-nums">
+                                        <span className="text-[14px] font-bold text-[color:var(--text)] tabular-nums block">
                                             {dueThisWeekCount}
                                         </span>
                                     </div>
 
-                                    <div className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                                    <div className="p-2.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center space-y-0.5">
                                         <span className="text-[11px] text-[color:var(--muted)] block">Completed</span>
-                                        <span className="text-[13px] font-bold text-[color:var(--status-success-text)] tabular-nums">
+                                        <span className="text-[14px] font-bold text-[color:var(--status-success-text)] tabular-nums block">
                                             {completedTasksCount}
                                         </span>
                                     </div>
                                 </div>
 
                                 {/* ── Progress Bar Checklist (Ordered by Hierarchy of Importance) ── */}
-                                <div className="pt-2 border-t border-[color:var(--border)] space-y-2.5">
-                                    <div className="flex items-center justify-between">
+                                <div className="pt-3.5 border-t border-[color:var(--border)] space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-1.5">
                                             <ClipboardCheck className="w-3.5 h-3.5 text-[color:var(--primary)]" />
                                             <h3 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--text)]">
@@ -1192,18 +1255,20 @@ export default function Welcome({
                                                     className="hover:bg-[color:var(--soft-surface)] transition-colors group"
                                                 >
                                                     {/* Project */}
-                                                    <td className="py-3.5 pr-4 min-w-[200px]">
-                                                        <div className="flex items-center gap-2">
+                                                    <td className="py-3.5 pr-4 min-w-[240px] max-w-md xl:max-w-lg">
+                                                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap">
                                                             <Link
                                                                 href={`/projects/${project.id}`}
-                                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors break-words leading-snug"
                                                             >
                                                                 {project.title}
                                                             </Link>
-                                                            <ProjectRoleBadge role={project.role} />
+                                                            <div className="shrink-0 mt-0.5">
+                                                                <ProjectRoleBadge role={project.role} />
+                                                            </div>
                                                         </div>
                                                         {project.description && (
-                                                            <p className="text-[12px] text-[color:var(--muted)] truncate max-w-sm mt-0.5">
+                                                            <p className="text-[12px] text-[color:var(--muted)] line-clamp-2 mt-1 leading-relaxed break-words">
                                                                 {project.description}
                                                             </p>
                                                         )}

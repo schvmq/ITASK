@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Notifications\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -11,38 +12,30 @@ use Inertia\Response;
 
 class NotificationController extends Controller
 {
+    public function __construct(
+        protected NotificationService $notificationService
+    ) {}
+
     /**
      * Display a listing of the user's notifications.
      */
     public function index(Request $request): Response|JsonResponse
     {
-        $user = $request->user();
-
-        $notifications = $user->notifications()
-            ->latest()
-            ->paginate(15)
-            ->through(function (DatabaseNotification $notification) {
-                return [
-                    'id' => $notification->id,
-                    'type' => $notification->type,
-                    'data' => $notification->data,
-                    'read_at' => $notification->read_at?->toISOString(),
-                    'created_at' => $notification->created_at?->toISOString(),
-                    'created_at_human' => $notification->created_at?->diffForHumans(),
-                ];
-            });
+        $payload = $this->notificationService->getNotificationsPayload(
+            $request->user(),
+            $request->string('category')->toString() ?: 'All',
+            $request->boolean('unread_only'),
+            max(1, $request->integer('page', 1))
+        );
 
         if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
-                'notifications' => $notifications,
-                'unread_count' => $user->unreadNotifications()->count(),
+                'notifications' => $payload['notifications'],
+                'unread_count' => $payload['unreadCount'],
             ]);
         }
 
-        return Inertia::render('Notifications/Index', [
-            'notifications' => $notifications,
-            'unreadCount' => $user->unreadNotifications()->count(),
-        ]);
+        return Inertia::render('Notifications/Index', $payload);
     }
 
     /**
@@ -60,6 +53,7 @@ class NotificationController extends Controller
         }
 
         $notification->markAsRead();
+        NotificationService::forgetForUser($user->id);
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -79,6 +73,7 @@ class NotificationController extends Controller
         $user = $request->user();
 
         $user->unreadNotifications()->update(['read_at' => now()]);
+        NotificationService::forgetForUser($user->id);
 
         if ($request->wantsJson()) {
             return response()->json([

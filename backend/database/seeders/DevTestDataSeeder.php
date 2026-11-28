@@ -34,12 +34,8 @@ class DevTestDataSeeder extends Seeder
         );
         $admin->forceFill(['email_verified_at' => now(), 'is_admin' => true])->save();
 
-        // Ensure bryanjay.oja@carsu.edu.ph is non-admin and can log in with 'password'
-        User::where('email', 'bryanjay.oja@carsu.edu.ph')->update([
-            'is_admin' => false,
-            'password' => Hash::make('password'),
-            'email_verified_at' => now(),
-        ]);
+        // Isolated test accounts are strictly namespaced under *.itask@carsu.edu.ph
+        // Real user accounts (e.g., faculty/staff personal emails) are never modified by test seeders.
 
         $leader = User::updateOrCreate(
             ['email' => 'leader.itask@carsu.edu.ph'],
@@ -85,6 +81,301 @@ class DevTestDataSeeder extends Seeder
                 'email_verified_at' => now(),
             ]
         );
+
+        // Seed Sample Member Resumes / CVs with diverse skills & eligibility profiles
+        $dummyProfiles = [
+            // 1. ITASK Test Member 01 - Documentation & Secretariat Specialist
+            [
+                'user' => $member1,
+                'resume' => [
+                    'original_name' => 'Member01_Documentation_CV.pdf',
+                    'file_path' => 'resumes/samples/member01_cv.pdf',
+                    'file_size' => 145020,
+                    'mime_type' => 'application/pdf',
+                    'extracted_skills' => ['Technical Writing', 'Minutes Preparation', 'Accreditation Narrative', 'Archiving', 'Secretariat'],
+                    'certifications' => ['PACUCOA Accreditation Secretariat Training', 'Technical Communication Specialist'],
+                    'experience_summary' => '3 years serving as College Student Council head secretariat and lead documentation specialist.',
+                    'eligibility_status' => 'Highly Recommended',
+                    'strengths_assessment' => [
+                        'documentation_secretariat' => 5,
+                        'quality_assurance' => 4,
+                        'technical_engineering' => 2,
+                        'logistics_operations' => 2,
+                        'leadership_facilitation' => 3,
+                        'media_creative' => 1,
+                    ],
+                    'preferred_task_categories' => ['Documentation & Minutes', 'Quality & Evidence Audit'],
+                    'leadership_readiness' => 'Lead or Independent',
+                    'availability_hours' => '10+ hrs/week',
+                    'deliberation_notes' => 'Highly organized documentation specialist with proven track record in university accreditation.',
+                    'assessment_completed_at' => now(),
+                ],
+            ],
+            // 2. ITASK Test Member 02 - Event Logistics & Operations Coordinator
+            [
+                'user' => $member2,
+                'resume' => [
+                    'original_name' => 'Member02_Logistics_CV.pdf',
+                    'file_path' => 'resumes/samples/member02_cv.pdf',
+                    'file_size' => 162100,
+                    'mime_type' => 'application/pdf',
+                    'extracted_skills' => ['Event Logistics', 'Venue Preparation', 'Audio Visual', 'Equipment Inventory', 'Procurement'],
+                    'certifications' => ['Campus Event Safety & Logistics Protocol', 'AV Equipment Handling Certification'],
+                    'experience_summary' => 'Experienced in campus event operations, stage sound management, and logistics inventory.',
+                    'eligibility_status' => 'Highly Recommended',
+                    'strengths_assessment' => [
+                        'logistics_operations' => 5,
+                        'leadership_facilitation' => 4,
+                        'technical_engineering' => 3,
+                        'documentation_secretariat' => 2,
+                        'quality_assurance' => 2,
+                        'media_creative' => 2,
+                    ],
+                    'preferred_task_categories' => ['Event Logistics', 'Committee Coordination'],
+                    'leadership_readiness' => 'Co-Lead / Active Contributor',
+                    'availability_hours' => '6-10 hrs/week',
+                    'deliberation_notes' => 'Reliable field logistics lead capable of coordinating multi-stage equipment setup.',
+                    'assessment_completed_at' => now(),
+                ],
+            ],
+            // 3. ITASK Test Member 03 - Media, Design & Creative Public Relations
+            [
+                'user' => $member3,
+                'resume' => [
+                    'original_name' => 'Member03_Creative_CV.pdf',
+                    'file_path' => 'resumes/samples/member03_cv.pdf',
+                    'file_size' => 189400,
+                    'mime_type' => 'application/pdf',
+                    'extracted_skills' => ['Graphic Design', 'Public Relations', 'Canva', 'Social Media Management', 'Video Editing'],
+                    'certifications' => ['Adobe Certified Professional - Visual Design', 'Social Media Strategy Workshop'],
+                    'experience_summary' => 'Lead public information officer for departmental organization; handles branding, poster design, and announcements.',
+                    'eligibility_status' => 'Eligible',
+                    'strengths_assessment' => [
+                        'media_creative' => 5,
+                        'documentation_secretariat' => 3,
+                        'leadership_facilitation' => 3,
+                        'logistics_operations' => 2,
+                        'technical_engineering' => 2,
+                        'quality_assurance' => 1,
+                    ],
+                    'preferred_task_categories' => ['Media & Visual Production'],
+                    'leadership_readiness' => 'Co-Lead / Active Contributor',
+                    'availability_hours' => '6-10 hrs/week',
+                    'deliberation_notes' => 'Creative visual designer proficient in event promotional materials and branding kits.',
+                    'assessment_completed_at' => now(),
+                ],
+            ],
+            // 4. ITASK Test Staff - Quality Assurance & Compliance Auditor
+            [
+                'user' => $staff,
+                'resume' => [
+                    'original_name' => 'TestStaff_QA_Audit_CV.pdf',
+                    'file_path' => 'resumes/samples/staff_qa_cv.pdf',
+                    'file_size' => 174200,
+                    'mime_type' => 'application/pdf',
+                    'extracted_skills' => ['Quality Assurance', 'Accreditation Audit', 'Compliance Checklist', 'ISO 9001 Standards', 'Evidence Verification'],
+                    'certifications' => ['ISO 9001:2015 Internal Auditor Certified', 'CHED Quality Assurance Assessor'],
+                    'experience_summary' => 'Over 4 years overseeing academic program compliance and accreditation evidence portfolios.',
+                    'eligibility_status' => 'Highly Recommended',
+                    'strengths_assessment' => [
+                        'quality_assurance' => 5,
+                        'documentation_secretariat' => 4,
+                        'technical_engineering' => 3,
+                        'leadership_facilitation' => 4,
+                        'logistics_operations' => 2,
+                        'media_creative' => 1,
+                    ],
+                    'preferred_task_categories' => ['Quality & Evidence Audit', 'Documentation & Minutes'],
+                    'leadership_readiness' => 'Lead or Independent',
+                    'availability_hours' => '10+ hrs/week',
+                    'deliberation_notes' => 'Experienced institutional compliance auditor with meticulous attention to benchmark verification.',
+                    'assessment_completed_at' => now(),
+                ],
+            ],
+        ];
+
+        // Also enrich general dummy accounts from DatabaseSeeder with distinct specializations
+        $generalAccountProfiles = [
+            'carlos.yulo@carsu.edu.ph' => [
+                'original_name' => 'Carlos_Yulo_Software_CV.pdf',
+                'file_path' => 'resumes/samples/carlos_yulo_cv.pdf',
+                'file_size' => 158300,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => ['React', 'Laravel', 'PHP', 'API Development', 'Database Management', 'Software Testing'],
+                'certifications' => ['AWS Certified Cloud Practitioner', 'Full Stack Web Development Professional'],
+                'experience_summary' => 'Full-stack software developer experienced in educational portals and database design.',
+                'eligibility_status' => 'Highly Recommended',
+                'strengths_assessment' => [
+                    'technical_engineering' => 5,
+                    'quality_assurance' => 4,
+                    'leadership_facilitation' => 3,
+                    'documentation_secretariat' => 2,
+                    'logistics_operations' => 1,
+                    'media_creative' => 2,
+                ],
+                'preferred_task_categories' => ['Web & System Setup', 'Quality & Evidence Audit'],
+                'leadership_readiness' => 'Lead or Independent',
+                'availability_hours' => '10+ hrs/week',
+                'deliberation_notes' => 'Expert web engineering candidate suited for technical systems and database integrations.',
+                'assessment_completed_at' => now(),
+            ],
+            'angelica.flores@carsu.edu.ph' => [
+                'original_name' => 'Angelica_Flores_Evaluation_CV.pdf',
+                'file_path' => 'resumes/samples/angelica_flores_cv.pdf',
+                'file_size' => 139100,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => ['Student Relations', 'Evaluation Survey Analysis', 'Data Tabulation', 'Interview Coordination', 'Minutes Drafting'],
+                'certifications' => ['Student Assessment & Survey Methodologies'],
+                'experience_summary' => 'Departmental student coordinator focusing on feedback instruments and outcome analytics.',
+                'eligibility_status' => 'Eligible',
+                'strengths_assessment' => [
+                    'documentation_secretariat' => 4,
+                    'quality_assurance' => 3,
+                    'leadership_facilitation' => 3,
+                    'logistics_operations' => 3,
+                    'technical_engineering' => 2,
+                    'media_creative' => 2,
+                ],
+                'preferred_task_categories' => ['Documentation & Minutes', 'Committee Coordination'],
+                'leadership_readiness' => 'Co-Lead / Active Contributor',
+                'availability_hours' => '3-5 hrs/week',
+                'deliberation_notes' => 'Competent evaluator with strong student engagement and questionnaire tabulation capabilities.',
+                'assessment_completed_at' => now(),
+            ],
+            'christian.bautista@carsu.edu.ph' => [
+                'original_name' => 'Christian_Bautista_Logistics_CV.pdf',
+                'file_path' => 'resumes/samples/christian_bautista_cv.pdf',
+                'file_size' => 147500,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => ['Procurement', 'Budget Tracking', 'Vendor Coordination', 'Catering Logistics', 'Venue Management'],
+                'certifications' => ['Government Procurement Reform Act (RA 9184) Seminar'],
+                'experience_summary' => 'Handled campus procurement pipelines, supplier quotations, and banquet logistics.',
+                'eligibility_status' => 'Eligible',
+                'strengths_assessment' => [
+                    'logistics_operations' => 4,
+                    'documentation_secretariat' => 3,
+                    'leadership_facilitation' => 2,
+                    'quality_assurance' => 2,
+                    'technical_engineering' => 1,
+                    'media_creative' => 1,
+                ],
+                'preferred_task_categories' => ['Event Logistics'],
+                'leadership_readiness' => 'Support Role',
+                'availability_hours' => '3-5 hrs/week',
+                'deliberation_notes' => 'Dependable operations staff member specializing in vendor coordination and venue readiness.',
+                'assessment_completed_at' => now(),
+            ],
+            'bea.alonzo@carsu.edu.ph' => [
+                'original_name' => 'Bea_Alonzo_Secretariat_CV.pdf',
+                'file_path' => 'resumes/samples/bea_alonzo_cv.pdf',
+                'file_size' => 152800,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => ['Executive Secretariat', 'PACUCOA Criteria Alignment', 'Report Proofreading', 'Document Indexing'],
+                'certifications' => ['Advanced Secretariat & Records Management'],
+                'experience_summary' => 'Secretariat lead for university academic council with extensive accreditation filing experience.',
+                'eligibility_status' => 'Highly Recommended',
+                'strengths_assessment' => [
+                    'documentation_secretariat' => 5,
+                    'quality_assurance' => 4,
+                    'leadership_facilitation' => 4,
+                    'media_creative' => 2,
+                    'logistics_operations' => 2,
+                    'technical_engineering' => 1,
+                ],
+                'preferred_task_categories' => ['Documentation & Minutes', 'Committee Coordination'],
+                'leadership_readiness' => 'Lead or Independent',
+                'availability_hours' => '6-10 hrs/week',
+                'deliberation_notes' => 'Senior documentation specialist with extensive experience across institutional reviews.',
+                'assessment_completed_at' => now(),
+            ],
+            'john.garcia@carsu.edu.ph' => [
+                'original_name' => 'John_Garcia_AV_CV.pdf',
+                'file_path' => 'resumes/samples/john_garcia_cv.pdf',
+                'file_size' => 166400,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => ['Video Production', 'Livestream Setup', 'Audio Engineering', 'Photojournalism', 'Adobe Premiere'],
+                'certifications' => ['Broadcast & Live Streaming Operations'],
+                'experience_summary' => 'Broadcast engineer with deep familiarity in institutional video showcases and live streaming.',
+                'eligibility_status' => 'Eligible',
+                'strengths_assessment' => [
+                    'media_creative' => 5,
+                    'technical_engineering' => 4,
+                    'logistics_operations' => 3,
+                    'leadership_facilitation' => 2,
+                    'documentation_secretariat' => 1,
+                    'quality_assurance' => 1,
+                ],
+                'preferred_task_categories' => ['Media & Visual Production', 'Web & System Setup'],
+                'leadership_readiness' => 'Co-Lead / Active Contributor',
+                'availability_hours' => '6-10 hrs/week',
+                'deliberation_notes' => 'Skilled visual content creator capable of producing professional promotional reels.',
+                'assessment_completed_at' => now(),
+            ],
+            'claire.mendoza@carsu.edu.ph' => [
+                'original_name' => 'Claire_Mendoza_Metrics_CV.pdf',
+                'file_path' => 'resumes/samples/claire_mendoza_cv.pdf',
+                'file_size' => 161200,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => ['Evidence Matrix Verification', 'Rubric Scoring', 'Accreditation Benchmarking', 'Metric Validation'],
+                'certifications' => ['Higher Education Institutional Accreditation Standards'],
+                'experience_summary' => 'Quality assurance analyst working directly on faculty accreditation portfolios and metrics.',
+                'eligibility_status' => 'Highly Recommended',
+                'strengths_assessment' => [
+                    'quality_assurance' => 5,
+                    'documentation_secretariat' => 4,
+                    'technical_engineering' => 3,
+                    'leadership_facilitation' => 3,
+                    'logistics_operations' => 2,
+                    'media_creative' => 1,
+                ],
+                'preferred_task_categories' => ['Quality & Evidence Audit', 'Documentation & Minutes'],
+                'leadership_readiness' => 'Lead or Independent',
+                'availability_hours' => '10+ hrs/week',
+                'deliberation_notes' => 'Seasoned auditor skilled in verifying tangible evidence against rigorous accreditation criteria.',
+                'assessment_completed_at' => now(),
+            ],
+            // Profile with NO CV skills to test blank container requirement cleanly
+            'juan.delacruz@carsu.edu.ph' => [
+                'original_name' => 'Juan_DelaCruz_Record.pdf',
+                'file_path' => 'resumes/samples/juan_delacruz.pdf',
+                'file_size' => 12000,
+                'mime_type' => 'application/pdf',
+                'extracted_skills' => [],
+                'certifications' => [],
+                'experience_summary' => 'General member with confirmed institutional registration.',
+                'eligibility_status' => 'Needs Verification',
+                'strengths_assessment' => [
+                    'documentation_secretariat' => 2,
+                    'logistics_operations' => 2,
+                    'leadership_facilitation' => 2,
+                    'technical_engineering' => 1,
+                    'quality_assurance' => 1,
+                    'media_creative' => 1,
+                ],
+                'preferred_task_categories' => [],
+                'leadership_readiness' => 'Support Role',
+                'availability_hours' => '1-2 hrs/week',
+                'deliberation_notes' => 'Pending profile questionnaire submission and CV upload.',
+                'assessment_completed_at' => now(),
+            ],
+        ];
+
+        foreach ($dummyProfiles as $item) {
+            \App\Models\MemberResume::updateOrCreate(
+                ['user_id' => $item['user']->id],
+                $item['resume']
+            );
+        }
+
+        foreach ($generalAccountProfiles as $email => $profileData) {
+            $userRecord = User::where('email', $email)->first();
+            if ($userRecord) {
+                \App\Models\MemberResume::updateOrCreate(
+                    ['user_id' => $userRecord->id],
+                    $profileData
+                );
+            }
+        }
 
         // ---------------------------------------------------------------------
         // 2. TEST PROJECT
@@ -461,6 +752,83 @@ class DevTestDataSeeder extends Seeder
                     'remarks' => $evDef['remarks'],
                 ]
             );
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. SAMPLE NOTIFICATIONS FOR OVERALL CHAIR (Notification Center Demo)
+        // ---------------------------------------------------------------------
+        if ($leader->notifications()->count() === 0) {
+            $leader->notifications()->createMany([
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskSubmittedForReviewNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_submitted_for_review',
+                        'title' => 'Task Submitted for Review',
+                        'message' => "{$member1->name} submitted deliverable 'Draft Master Program & Script' (program_flow_draft_v1.pdf) for review.",
+                        'task_id' => $task21->id,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity2->id, 'title' => $activity2->title],
+                        'task' => ['id' => $task21->id, 'title' => $task21->title],
+                    ],
+                    'read_at' => null,
+                    'created_at' => now()->subMinutes(15),
+                    'updated_at' => now()->subMinutes(15),
+                ],
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskDeadlineApproachingNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_deadline_approaching',
+                        'title' => 'Deadline Approaching',
+                        'message' => "Task '{$task11->title}' in {$committee->name} is due in 2 days.",
+                        'task_id' => $task11->id,
+                        'days_remaining' => 2,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity1->id, 'title' => $activity1->title],
+                        'task' => ['id' => $task11->id, 'title' => $task11->title],
+                    ],
+                    'read_at' => null,
+                    'created_at' => now()->subHours(2),
+                    'updated_at' => now()->subHours(2),
+                ],
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskAssignedNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_assigned',
+                        'title' => 'Task Assigned to Committee',
+                        'message' => "{$staff->name} assigned '{$task13->title}' to {$member3->name}.",
+                        'task_id' => $task13->id,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity1->id, 'title' => $activity1->title],
+                        'task' => ['id' => $task13->id, 'title' => $task13->title],
+                    ],
+                    'read_at' => null,
+                    'created_at' => now()->subHours(5),
+                    'updated_at' => now()->subHours(5),
+                ],
+                [
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => \App\Notifications\TaskReviewedNotification::class,
+                    'data' => [
+                        'notification_type' => 'task_reviewed',
+                        'title' => 'Deliverable Approved & Completed',
+                        'message' => "Task '{$task12->title}' was marked Completed with verified MOV evidence.",
+                        'task_id' => $task12->id,
+                        'project' => ['id' => $project->id, 'title' => $project->title],
+                        'committee' => ['id' => $committee->id, 'name' => $committee->name],
+                        'activity' => ['id' => $activity1->id, 'title' => $activity1->title],
+                        'task' => ['id' => $task12->id, 'title' => $task12->title],
+                    ],
+                    'read_at' => now()->subHours(18),
+                    'created_at' => now()->subDay(),
+                    'updated_at' => now()->subDay(),
+                ],
+            ]);
         }
     }
 

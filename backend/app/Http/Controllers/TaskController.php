@@ -16,7 +16,11 @@ use App\Models\Task;
 use App\Notifications\TaskAssignedNotification;
 use App\Notifications\TaskReviewedNotification;
 use App\Notifications\TaskSubmittedForReviewNotification;
+use App\Services\AI\OllamaResumeScreeningService;
+use App\Services\Authorization\AuthorizationService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -105,6 +109,18 @@ class TaskController extends Controller
                     ['task_id' => $task->id, 'user_id' => $task->assigned_to],
                     ['created_at' => now(), 'updated_at' => now()]
                 );
+
+                // Ensure the assigned user is formally enrolled in this committee
+                ProjectRoleAssignment::firstOrCreate(
+                    [
+                        'project_id' => $project->id,
+                        'committee_id' => $committee->id,
+                        'user_id' => $task->assigned_to,
+                    ],
+                    [
+                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                    ]
+                );
             }
 
             // Save checklist items
@@ -153,7 +169,7 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('create', [Task::class, $activity]);
 
-        $task = DB::transaction(function () use ($activity, $request) {
+        $task = DB::transaction(function () use ($activity, $request, $project, $committee) {
             $task = $activity->tasks()->create([
                 'title' => $request->validated('title'),
                 'description' => $request->validated('description'),
@@ -168,6 +184,18 @@ class TaskController extends Controller
                 DB::table('task_assignees')->updateOrInsert(
                     ['task_id' => $task->id, 'user_id' => $task->assigned_to],
                     ['created_at' => now(), 'updated_at' => now()]
+                );
+
+                // Ensure the assigned user is formally enrolled in this committee
+                ProjectRoleAssignment::firstOrCreate(
+                    [
+                        'project_id' => $project->id,
+                        'committee_id' => $committee->id,
+                        'user_id' => $task->assigned_to,
+                    ],
+                    [
+                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                    ]
                 );
             }
 
@@ -218,12 +246,55 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('update', $task);
 
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $canEditDetails = $authService->isAdmin($request->user())
+            || $authService->isProjectLeader($request->user(), $project)
+            || $authService->isEventCoChair($request->user(), $project)
+            || $authService->isStaffInCommittee($request->user(), $committee)
+            || $authService->isCommitteeCoChair($request->user(), $committee);
+
+        $validated = $request->validated();
+        if (! $canEditDetails) {
+            $restrictedKeys = array_intersect(
+                array_keys($validated),
+                ['title', 'description', 'due_date', 'assigned_to', 'requires_review']
+            );
+            if (! empty($restrictedKeys)) {
+                abort(403, 'Members cannot edit assigned task details.');
+            }
+
+            if ($task->requires_review && isset($validated['status'])) {
+                if ($validated['status'] === Task::STATUS_COMPLETED) {
+                    return back()->withErrors([
+                        'status' => 'Tasks requiring review must be submitted for Chairperson approval.',
+                    ]);
+                }
+                if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->count() === 0) {
+                    return back()->withErrors([
+                        'status' => 'Please attach at least one Evidence / MOV file before submitting for review.',
+                    ]);
+                }
+            }
+        }
+
         $oldAssigneeId = $task->assigned_to;
-        $task->update($request->validated());
+        $task->update($validated);
 
         // Notify newly assigned member if assignment changed
         if ($request->has('assigned_to')) {
             $newAssigneeId = $task->assigned_to;
+            if ($newAssigneeId) {
+                ProjectRoleAssignment::firstOrCreate(
+                    [
+                        'project_id' => $project->id,
+                        'committee_id' => $committee->id,
+                        'user_id' => $newAssigneeId,
+                    ],
+                    [
+                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                    ]
+                );
+            }
             if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
                 $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
             }
@@ -278,6 +349,12 @@ class TaskController extends Controller
 
         // 2. Authorize
         Gate::authorize('submitReview', $task);
+
+        if ($task->requires_review && $task->evidences()->count() === 0) {
+            return back()->withErrors([
+                'evidence' => 'Please attach at least one Evidence / MOV file before submitting this task for review.',
+            ]);
+        }
 
         DB::transaction(function () use ($task, $committee, $activity, $project, $request) {
             $task->update([
@@ -424,6 +501,87 @@ class TaskController extends Controller
         });
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task resubmitted and moved to in progress.');
+    }
+
+    /**
+     * Rank verified committee or project candidates for a specific task scope using strengths and CV credentials.
+     */
+    public function recommendAssignees(
+        Request $request,
+        Project $project,
+        AuthorizationService $authService,
+        OllamaResumeScreeningService $screeningService
+    ): JsonResponse {
+        $user = $request->user();
+
+        $canAccessProjectRecommendations = $authService->canCreateProjectTask($user, $project)
+            || $authService->isEventCoChair($user, $project)
+            || ($user && $project->coChairDesignations()->where('user_id', $user->id)->exists());
+
+        if (! $canAccessProjectRecommendations) {
+            abort(403, 'Unauthorized to deliberate task assignees.');
+        }
+
+        $validated = $request->validate([
+            'task_title' => ['required', 'string', 'max:255'],
+            'task_description' => ['nullable', 'string', 'max:5000'],
+            'committee_id' => ['nullable', 'integer', 'exists:committees,id'],
+            'use_ollama' => ['nullable', 'boolean'],
+        ]);
+
+        $committee = null;
+        if (! empty($validated['committee_id'])) {
+            $committee = $project->committees()->where('id', (int) $validated['committee_id'])->first();
+            if (! $committee) {
+                abort(404, 'Selected committee not found in this project.');
+            }
+
+            $authorized = $authService->isAdmin($user)
+                || $authService->isProjectLeader($user, $project)
+                || $authService->isEventCoChair($user, $project)
+                || $authService->isStaffInCommittee($user, $committee)
+                || $authService->isCommitteeCoChair($user, $committee);
+        } else {
+            $authorized = $authService->canCreateProjectTask($user, $project)
+                || $authService->isEventCoChair($user, $project);
+        }
+
+        if (! $authorized) {
+            abort(403, 'Unauthorized to deliberate task assignees.');
+        }
+
+        // Deliberation evaluates verified non-admin users across the institution for best fit,
+        // prioritizing members but surfacing the most qualified candidates regardless of event membership
+        $candidates = User::query()
+            ->whereNotNull('email_verified_at')
+            ->whereDoesntHave('roles', fn ($q) => $q->where('name', 'Admin'))
+            ->with('resume')
+            ->get();
+
+        $recommendations = $screeningService->rankCandidatesForTask(
+            $validated['task_title'],
+            $validated['task_description'] ?? null,
+            $committee?->name,
+            $candidates,
+            (bool) ($validated['use_ollama'] ?? false)
+        );
+
+        $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)
+            ->pluck('user_id')
+            ->all();
+        $coChairUserIds = $project->coChairDesignations()->pluck('user_id')->all();
+        $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
+
+        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
+            $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
+            return $rec;
+        });
+
+        return response()->json([
+            'success' => true,
+            'ollama_active' => $screeningService->isAvailable(),
+            'recommendations' => $recommendations,
+        ]);
     }
 
     /**

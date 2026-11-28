@@ -22,9 +22,21 @@ class MessagesRead implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('chat.' . $this->chatId),
-        ];
+        $channels = [];
+
+        try {
+            $chat = \App\Models\Chat::find($this->chatId);
+            if ($chat) {
+                $service = app(\App\Services\Chat\ChatAuthorizationService::class);
+                foreach ($service->getEligibleParticipants($chat) as $participant) {
+                    $channels[] = new PrivateChannel('user.' . $participant->id);
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $channels;
     }
 
     public function broadcastAs(): string

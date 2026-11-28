@@ -30,10 +30,39 @@ class Project extends Model
         'title',
         'description',
         'status',
+        'join_code',
         'created_by',
         'start_date',
         'end_date',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Project $project) {
+            if (empty($project->join_code)) {
+                $project->join_code = self::generateUniqueJoinCode();
+            } else {
+                $project->join_code = strtoupper(trim($project->join_code));
+            }
+        });
+    }
+
+    /**
+     * Generate a readable, unique event invitation code (e.g. EVT-7K3M9P).
+     */
+    public static function generateUniqueJoinCode(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        do {
+            $suffix = '';
+            for ($i = 0; $i < 6; $i++) {
+                $suffix .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $code = 'EVT-' . $suffix;
+        } while (static::withTrashed()->where('join_code', $code)->exists());
+
+        return $code;
+    }
 
     protected function casts(): array
     {
@@ -76,7 +105,12 @@ class Project extends Model
 
     public function chat(): HasOne
     {
-        return $this->hasOne(Chat::class);
+        return $this->hasOne(Chat::class)->where('type', Chat::TYPE_EVENT);
+    }
+
+    public function chats(): HasMany
+    {
+        return $this->hasMany(Chat::class);
     }
 
     public function users(): BelongsToMany
@@ -99,5 +133,15 @@ class Project extends Model
         return $this->belongsToMany(User::class, 'co_chair_designations', 'project_id', 'user_id')
             ->wherePivotNull('committee_id')
             ->withTimestamps();
+    }
+
+    public function leaderTransfers(): HasMany
+    {
+        return $this->hasMany(ProjectLeaderTransfer::class);
+    }
+
+    public function pendingLeaderTransfer(): HasOne
+    {
+        return $this->hasOne(ProjectLeaderTransfer::class)->where('status', ProjectLeaderTransfer::STATUS_PENDING);
     }
 }

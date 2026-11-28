@@ -6,6 +6,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -23,6 +24,11 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $fillable = [
         'name',
         'email',
+        'avatar_path',
+        'position_title',
+        'department',
+        'phone',
+        'bio',
         'password',
         'is_admin',
     ];
@@ -48,12 +54,25 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'skill_onboarding_acknowledged_at' => 'datetime',
+            'skill_assessment_completed_at' => 'datetime',
         ];
     }
 
     public function isAdmin(): bool
     {
         return (bool) $this->is_admin;
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        $version = $this->updated_at?->timestamp ?? time();
+
+        return route('profile.avatar', ['user' => $this->id]) . '?v=' . $version;
     }
 
     public function createdProjects(): HasMany
@@ -91,6 +110,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(CoChairDesignation::class);
     }
 
+    public function receivedLeaderTransfers(): HasMany
+    {
+        return $this->hasMany(ProjectLeaderTransfer::class, 'recipient_id');
+    }
+
+    public function initiatedLeaderTransfers(): HasMany
+    {
+        return $this->hasMany(ProjectLeaderTransfer::class, 'initiated_by');
+    }
+
     public function chats()
     {
         return Chat::query()
@@ -121,5 +150,32 @@ class User extends Authenticatable implements MustVerifyEmail
     public function sentMessages(): HasMany
     {
         return $this->hasMany(Message::class, 'sender_id');
+    }
+
+    public function resume(): HasOne
+    {
+        return $this->hasOne(MemberResume::class);
+    }
+
+    public function skillRatings(): HasMany
+    {
+        return $this->hasMany(UserSkillRating::class);
+    }
+
+    public function skills(): BelongsToMany
+    {
+        return $this->belongsToMany(Skill::class, 'user_skill_ratings')
+            ->withPivot('rating')
+            ->withTimestamps();
+    }
+
+    public function hasAcknowledgedSkillOnboarding(): bool
+    {
+        return $this->skill_onboarding_acknowledged_at !== null;
+    }
+
+    public function hasCompletedSkillAssessment(): bool
+    {
+        return $this->skill_assessment_completed_at !== null;
     }
 }

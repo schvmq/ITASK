@@ -30,21 +30,29 @@ class AuthorizationService
             return false;
         }
 
-        if ((int) $project->created_by === (int) $user->id) {
-            return true;
-        }
-
         if ($project->relationLoaded('roleAssignments')) {
-            return $project->roleAssignments
-                ->where('user_id', $user->id)
-                ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
-                ->isNotEmpty();
+            $leaderAssignments = $project->roleAssignments
+                ->where('role', RoleRegistry::ROLE_PROJECT_LEADER);
+
+            if ($leaderAssignments->isNotEmpty()) {
+                return $leaderAssignments->where('user_id', $user->id)->isNotEmpty();
+            }
+
+            return (int) $project->created_by === (int) $user->id;
         }
 
-        return $project->roleAssignments()
-            ->where('user_id', $user->id)
+        $hasExplicitLeader = $project->roleAssignments()
             ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
             ->exists();
+
+        if ($hasExplicitLeader) {
+            return $project->roleAssignments()
+                ->where('user_id', $user->id)
+                ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
+                ->exists();
+        }
+
+        return (int) $project->created_by === (int) $user->id;
     }
 
     /**
@@ -229,6 +237,18 @@ class AuthorizationService
     }
 
     /**
+     * Determine whether the user can initiate an Overall Chair transfer for the project.
+     */
+    public function canInitiateLeaderTransfer(?User $user, Project $project): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $this->canUpdateProject($user, $project);
+    }
+
+    /**
      * Determine whether the user can archive the project.
      */
     public function canArchiveProject(?User $user, Project $project): bool
@@ -303,10 +323,10 @@ class AuthorizationService
             return false;
         }
 
-        $project = $activity->project;
-        $committee = $activity->committee;
+        $project = $activity->project ?? ($activity->project_id ? Project::find($activity->project_id) : null);
+        $committee = $activity->committee ?? ($activity->committee_id ? Committee::find($activity->committee_id) : null);
 
-        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
+        if ($project && $this->canViewProject($user, $project)) {
             return true;
         }
 

@@ -132,12 +132,13 @@ class CommitteeController extends Controller
             ? (function () use ($project, $committee, $alreadyInCommitteeUserIds, $eventCoChairUserIds) {
                 $candidateAssignments = ProjectRoleAssignment::where('project_id', $project->id)
                     ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
                     ->where('user_id', '!=', $project->created_by)
                     ->whereNotIn('user_id', $alreadyInCommitteeUserIds)
                     ->whereHas('user', function ($q) {
                         $q->whereNotNull('email_verified_at');
                     })
-                    ->with('user')
+                    ->with(['user.resume'])
                     ->get()
                     ->unique('user_id');
 
@@ -176,7 +177,15 @@ class CommitteeController extends Controller
                         'email'                  => $assignment->user->email,
                         'context'                => $context,
                         'is_event_co_chair'      => $isEventCoChair,
+                        'is_event_participant'   => true,
                         'other_committees_count' => $otherCommittees->count(),
+                        'has_resume'             => (bool) $assignment->user->resume,
+                        'resume'                 => $assignment->user->resume ? [
+                            'original_name'      => $assignment->user->resume->original_name,
+                            'skills'             => $assignment->user->resume->extracted_skills ?? [],
+                            'certifications'     => $assignment->user->resume->certifications ?? [],
+                            'eligibility_status' => $assignment->user->resume->eligibility_status,
+                        ] : null,
                     ];
                 })->values()->all();
             })()
@@ -186,7 +195,7 @@ class CommitteeController extends Controller
         $availableStaff = $canManage
             ? (function () use ($project, $eventCoChairUserIds) {
                 $assignments = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
                     ->where('user_id', '!=', $project->created_by)
                     ->whereHas('user', function ($q) {
                         $q->whereNotNull('email_verified_at');
@@ -434,22 +443,24 @@ class CommitteeController extends Controller
 
         DB::transaction(function () use ($project, $committee, $userIds) {
             foreach ($userIds as $userId) {
-                $assignment = ProjectRoleAssignment::where('project_id', $project->id)
+                $nullAssignment = ProjectRoleAssignment::where('project_id', $project->id)
                     ->where('user_id', $userId)
+                    ->whereNull('committee_id')
                     ->first();
 
-                if ($assignment) {
-                    $assignment->update([
+                if ($nullAssignment) {
+                    $nullAssignment->update([
                         'committee_id' => $committee->id,
-                        'role' => $assignment->role === ProjectRoleAssignment::ROLE_PROJECT_STAFF
+                        'role' => $nullAssignment->role === ProjectRoleAssignment::ROLE_PROJECT_STAFF
                             ? ProjectRoleAssignment::ROLE_PROJECT_STAFF
                             : ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
                     ]);
                 } else {
-                    ProjectRoleAssignment::create([
+                    ProjectRoleAssignment::firstOrCreate([
                         'project_id' => $project->id,
-                        'user_id' => $userId,
                         'committee_id' => $committee->id,
+                        'user_id' => $userId,
+                    ], [
                         'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
                     ]);
                 }
@@ -498,5 +509,55 @@ class CommitteeController extends Controller
             'project' => $project->id,
             'committee' => $committee->id,
         ])->with('status', 'Member removed from committee.');
+    }
+
+    /**
+     * AI-Powered Candidate Ranking and Recommendation using Ollama.
+     */
+    public function recommendMembers(
+        Project $project,
+        Committee $committee,
+        \App\Services\AI\OllamaResumeScreeningService $screeningService
+    ): \Illuminate\Http\JsonResponse {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        Gate::authorize('manageMembers', $committee);
+
+        $alreadyInCommitteeUserIds = ProjectRoleAssignment::where('project_id', $project->id)
+            ->where('committee_id', $committee->id)
+            ->pluck('user_id');
+
+        $candidateAssignments = ProjectRoleAssignment::where('project_id', $project->id)
+            ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+            ->where('user_id', '!=', $project->created_by)
+            ->whereNotIn('user_id', $alreadyInCommitteeUserIds)
+            ->whereHas('user', function ($q) {
+                $q->whereNotNull('email_verified_at');
+            })
+            ->with(['user.resume'])
+            ->get()
+            ->unique('user_id');
+
+        $candidates = $candidateAssignments->map(fn ($assignment) => $assignment->user);
+        $recommendations = $screeningService->rankCandidatesForCommittee($committee, $candidates);
+
+        $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)
+            ->pluck('user_id')
+            ->all();
+        $coChairUserIds = \App\Models\CoChairDesignation::where('project_id', $project->id)->pluck('user_id')->all();
+        $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
+
+        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
+            $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
+            return $rec;
+        });
+
+        return response()->json([
+            'success' => true,
+            'ollama_active' => $screeningService->isAvailable(),
+            'recommendations' => $recommendations,
+        ]);
     }
 }

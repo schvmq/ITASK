@@ -1,7 +1,6 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { motion, AnimatePresence } from 'motion/react';
-import { staggerContainer, cardVariant, rowVariant } from '@/animations';
+import { motion } from 'motion/react';
 import { AppLayout } from '@/Layouts/AppLayout';
 import {
     Search,
@@ -23,14 +22,18 @@ import {
     Tag,
     ChevronRight,
     Plus,
+    Paperclip,
+    UploadCloud,
+    Download,
+    Trash2,
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Checkbox } from '@/Components/Checkbox';
-import { Pagination } from '@/Components/Pagination';
+import { Modal } from '@/Components/Modal';
 import { EmptyState } from '@/Components/EmptyState';
-import { getProgressBarGradient } from '@/lib/progress';
+import { getProgressBarGradient, calculateProgressPercentage } from '@/lib/progress';
 import {
     Sheet,
     SheetContent,
@@ -38,151 +41,15 @@ import {
     SheetTitle,
     SheetDescription,
 } from '@/Components/ui/sheet';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface TaskProject {
-    id: string;
-    title: string;
-    status: string;
-}
-
-interface TaskCommittee {
-    id: string;
-    name: string;
-}
-
-interface TaskActivity {
-    id: string;
-    title: string;
-    status: string;
-    due_date_formatted: string | null;
-}
-
-interface ChecklistItem {
-    id: string;
-    content: string;
-    is_completed: boolean;
-    order: number;
-}
-
-interface MyTask {
-    id: string;
-    title: string;
-    description: string | null;
-    status: string;
-    priority?: string;
-    due_date: string | null;
-    due_date_formatted: string | null;
-    requires_review: boolean;
-    is_overdue: boolean;
-    is_approaching: boolean;
-    is_mine: boolean;
-    assignee: { id: number; name: string } | null;
-    project: TaskProject;
-    committee: TaskCommittee;
-    activity: TaskActivity;
-    checklist_total: number;
-    checklist_completed: number;
-    checklist_items?: ChecklistItem[];
-    action_url: string;
-}
-
-interface TaskStats {
-    total: number;
-    todo: number;
-    in_progress: number;
-    under_review: number;
-    completed: number;
-    returned: number;
-    overdue: number;
-}
-
-interface MyTasksIndexProps {
-    tasks: MyTask[];
-    stats: TaskStats;
-    roleContext: 'leader' | 'staff' | 'member';
-}
-
-function getDaysDiff(dueDateStr: string | null): number | null {
-    if (!dueDateStr) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const parts = dueDateStr.split('-');
-    if (parts.length !== 3) return null;
-    const dueDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    dueDate.setHours(0, 0, 0, 0);
-
-    const diffTime = dueDate.getTime() - today.getTime();
-    return Math.round(diffTime / (1000 * 60 * 60 * 24));
-}
-
-function renderDaysBadge(task: MyTask, isDone: boolean) {
-    if (isDone) {
-        return <Badge variant="accent">Completed</Badge>;
-    }
-
-    const diffDays = getDaysDiff(task.due_date);
-    if (diffDays === null) {
-        return <span className="text-[12px] text-[color:var(--muted)]">—</span>;
-    }
-
-    if (diffDays < 0 || task.is_overdue) {
-        return (
-            <Badge variant="danger">
-                {Math.abs(diffDays)}d overdue
-            </Badge>
-        );
-    }
-
-    if (diffDays === 0) {
-        return <Badge variant="secondary">Due today</Badge>;
-    }
-
-    if (diffDays <= 7) {
-        return <Badge variant="secondary">{diffDays}d left</Badge>;
-    }
-
-    return (
-        <span className="text-[12px] text-[color:var(--muted)] tabular-nums">
-            {diffDays}d
-        </span>
-    );
-}
-
-function renderPriorityBadge(priority?: string) {
-    const p = (priority || 'Medium').toLowerCase();
-    if (p === 'urgent') {
-        return <Badge variant="danger">Urgent</Badge>;
-    }
-    if (p === 'high') {
-        return <Badge variant="secondary">High</Badge>;
-    }
-    if (p === 'medium') {
-        return <Badge variant="soft">Medium</Badge>;
-    }
-    return <Badge variant="soft">Low</Badge>;
-}
-
-function getHierarchyRank(task: MyTask, isDone: boolean): number {
-    if (isDone) return 7;
-    const diff = getDaysDiff(task.due_date);
-    if (task.is_overdue || (diff !== null && diff < 0)) return 1;
-    if (task.status === 'Returned') return 2;
-    if (diff === 0) return 3;
-    if (task.status === 'Under Review') return 4;
-    if (task.is_approaching || (diff !== null && diff <= 7)) return 5;
-    return 6;
-}
-
-const KANBAN_COLUMNS = [
-    { id: 'To Do', title: 'To Do', color: 'border-slate-500/30' },
-    { id: 'In Progress', title: 'In Progress', color: 'border-blue-500/30' },
-    { id: 'Under Review', title: 'Under Review', color: 'border-amber-500/30' },
-    { id: 'Returned', title: 'Returned', color: 'border-rose-500/30' },
-    { id: 'Completed', title: 'Completed', color: 'border-emerald-500/30' },
-];
+import { MyTask, TaskStats, MyTasksIndexProps } from '@/Components/MyTasks/types';
+import {
+    getDaysDiff,
+    renderDaysBadge,
+    renderPriorityBadge,
+    getHierarchyRank,
+} from '@/Components/MyTasks/taskUtils';
+import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
+import { MyTasksBoardView } from '@/Components/MyTasks/MyTasksBoardView';
 
 export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasksIndexProps) {
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -208,11 +75,64 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
 
     // Selected task for slide-over detail Sheet
     const [selectedTask, setSelectedTask] = useState<MyTask | null>(null);
+    const [isUploadingEvidence, setIsUploadingEvidence] = useState(false);
+    const [evidenceRemarks, setEvidenceRemarks] = useState('');
+    const [evidenceError, setEvidenceError] = useState<string | null>(null);
+    const [statusGateError, setStatusGateError] = useState<string | null>(null);
+    const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const activeSelectedTask = useMemo(() => {
+        if (!selectedTask) return null;
+        return tasks.find((t) => t.id === selectedTask.id) ?? selectedTask;
+    }, [selectedTask, tasks]);
+
+    const handleUploadTaskEvidence = (task: MyTask, file: File) => {
+        if (!file || isUploadingEvidence) return;
+        setIsUploadingEvidence(true);
+        setEvidenceError(null);
+        setStatusGateError(null);
+        router.post(
+            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence`,
+            {
+                file,
+                remarks: evidenceRemarks.trim() || null,
+            },
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    setEvidenceRemarks('');
+                },
+                onError: (errors) => {
+                    const first = Object.values(errors)[0];
+                    setEvidenceError(first ? String(first) : 'Failed to upload evidence.');
+                },
+                onFinish: () => {
+                    setIsUploadingEvidence(false);
+                    if (evidenceFileInputRef.current) {
+                        evidenceFileInputRef.current.value = '';
+                    }
+                },
+            }
+        );
+    };
+
+    const handleDeleteTaskEvidence = (task: MyTask, evidenceId: string) => {
+        setEvidenceError(null);
+        router.delete(
+            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence/${evidenceId}`,
+            {
+                preserveScroll: true,
+            }
+        );
+    };
 
     // Track locally completing tasks for optimistic UI
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
     const [locallyCompletedTaskIds, setLocallyCompletedTaskIds] = useState<Set<string>>(new Set());
     const [locallyUncompletedTaskIds, setLocallyUncompletedTaskIds] = useState<Set<string>>(new Set());
+    const [listGateError, setListGateError] = useState<{ task: MyTask; message: string } | null>(null);
+    const [taskPendingUncomplete, setTaskPendingUncomplete] = useState<MyTask | null>(null);
 
     // Local checklist status map: checklistId -> boolean
     const [checklistLocalState, setChecklistLocalState] = useState<Record<string, boolean>>({});
@@ -301,13 +221,33 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     }, [tasks]);
 
     // Universal Task Completion Toggle
-    const handleToggleTaskCompletion = (task: MyTask) => {
+    const handleToggleTaskCompletion = (task: MyTask, confirmedUncomplete = false) => {
         if (!task.is_mine) {
             router.visit(task.action_url);
             return;
         }
 
         const isDone = isTaskCompleted(task.id, task.status);
+        setListGateError(null);
+
+        if (!isDone && task.requires_review && (task.evidences?.length ?? 0) === 0) {
+            setListGateError({
+                task,
+                message: `Cannot check off "${task.title}" yet — attach at least 1 Evidence / MOV file in Details before submitting for review.`,
+            });
+            return;
+        }
+        if (task.status === 'Under Review') {
+            setListGateError({
+                task,
+                message: `"${task.title}" is currently under Chairperson review and cannot be checked off until reviewed.`,
+            });
+            return;
+        }
+        if (isDone && !confirmedUncomplete) {
+            setTaskPendingUncomplete(task);
+            return;
+        }
 
         if (isDone) {
             setLocallyCompletedTaskIds((prev) => {
@@ -391,6 +331,14 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     // Change task status directly (used in slide-over Sheet)
     const handleChangeTaskStatus = (task: MyTask, newStatus: string) => {
         if (!task.is_mine) return;
+        setStatusGateError(null);
+
+        if (task.requires_review && (newStatus === 'Under Review' || newStatus === 'Completed')) {
+            if ((task.evidences?.length ?? 0) === 0) {
+                setStatusGateError('Please attach at least one Evidence / MOV file below before submitting this task for review.');
+                return;
+            }
+        }
 
         if (newStatus === 'Under Review' || (newStatus === 'Completed' && task.requires_review)) {
             router.post(
@@ -402,6 +350,10 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                         if (selectedTask?.id === task.id) {
                             setSelectedTask({ ...selectedTask, status: 'Under Review' });
                         }
+                    },
+                    onError: (errors) => {
+                        const first = Object.values(errors)[0];
+                        if (first) setStatusGateError(String(first));
                     },
                 }
             );
@@ -415,6 +367,10 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                         if (selectedTask?.id === task.id) {
                             setSelectedTask({ ...selectedTask, status: newStatus });
                         }
+                    },
+                    onError: (errors) => {
+                        const first = Object.values(errors)[0];
+                        if (first) setStatusGateError(String(first));
                     },
                 }
             );
@@ -450,7 +406,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     }, [tasks, isTaskCompleted]);
 
     const totalTasksCount = tasks.length;
-    const percentDone = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 100;
+    const percentDone = calculateProgressPercentage(completedTasksCount, totalTasksCount);
 
     const overdueCount = useMemo(() => {
         return tasks.filter((t) => {
@@ -677,7 +633,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     }, [paginatedTasks, isTaskCompleted, groupBy]);
 
     return (
-        <AppLayout hidePageHeadingBanner={true}>
+        <AppLayout hidePageHeadingBanner={true} pageKey="my-tasks">
             <Head title="My Tasks" />
 
             <div className="space-y-6">
@@ -734,19 +690,24 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                     </div>
                 </div>
 
-                {/* ══ 2. Deliverables Progress Bar & Interactive Checklist Card ══ */}
-                <Card className="p-5 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[color:var(--border)]">
+                {/* ══ 2. Overall Task Progress Bar & Interactive Checklist Card ══ */}
+                <Card className="p-5 sm:p-6 space-y-4 sm:space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[color:var(--border)]">
                         <div>
                             <div className="flex items-center gap-2">
                                 <ClipboardCheck className="w-5 h-5 text-[color:var(--primary)]" />
                                 <h2 className="text-[17px] font-bold text-[color:var(--text)]">
-                                    Deliverables Progress
+                                    Overall Task Progress
                                 </h2>
                             </div>
                             <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                Check off deliverables below or change status to advance progress in real time.
+                                Track the completion of your assigned tasks across all events.
                             </p>
+                            {totalTasksCount === 0 && (
+                                <p className="text-[12px] text-[color:var(--muted)]/80 italic mt-0.5">
+                                    No assigned tasks yet.
+                                </p>
+                            )}
                         </div>
                         <div className="sm:text-right shrink-0">
                             <motion.span
@@ -756,7 +717,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                 transition={{ type: 'spring', damping: 15 }}
                                 className="text-[18px] font-bold text-[color:var(--text)] tabular-nums block"
                             >
-                                {percentDone}% done
+                                {totalTasksCount === 0 ? '0%' : `${percentDone}% done`}
                             </motion.span>
                             <span className="text-[12px] font-medium text-[color:var(--muted)] tabular-nums">
                                 {completedTasksCount} of {totalTasksCount} tasks completed
@@ -765,9 +726,9 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                     </div>
 
                     {/* Progress Bar (10-30% Red, 40-70% Yellow, Green Complete) */}
-                    <div className="space-y-1.5">
+                    <div className="py-1">
                         {(() => {
-                            const myStyles = getProgressBarGradient(percentDone, percentDone >= 100);
+                            const myStyles = getProgressBarGradient(percentDone, totalTasksCount > 0 && percentDone >= 100);
                             return (
                                 <div className="w-full h-3 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner p-[1px]">
                                     <motion.div
@@ -786,447 +747,276 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                     </div>
 
                     {/* Hierarchy of Importance Metric Badges */}
-                    <motion.div
-                        variants={staggerContainer}
-                        initial="hidden"
-                        animate="visible"
-                        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2"
-                    >
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">1. Overdue</span>
                             <span className="text-[14px] font-bold text-[color:var(--status-danger-text)] tabular-nums">
                                 {overdueCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">2. Revision</span>
                             <span className="text-[14px] font-bold text-rose-600 tabular-nums">
                                 {returnedCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">3. Due Today</span>
                             <span className="text-[14px] font-bold text-amber-600 tabular-nums">
                                 {dueTodayCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">4. In Review</span>
                             <span className="text-[14px] font-bold text-purple-600 tabular-nums">
                                 {inReviewCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">5. Due This Week</span>
                             <span className="text-[14px] font-bold text-[color:var(--text)] tabular-nums">
                                 {dueThisWeekCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">Completed</span>
                             <span className="text-[14px] font-bold text-[color:var(--status-success-text)] tabular-nums">
                                 {completedTasksCount}
                             </span>
-                        </motion.div>
-                    </motion.div>
-                </Card>
-
-                {/* ══ 3. Multi-Criteria Filters & Sorting Toolbar ══ */}
-                <Card className="p-4 space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
-                        {/* Search Input */}
-                        <div className="relative lg:col-span-2">
-                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
-                            <input
-                                type="text"
-                                placeholder="Search tasks, deliverables, events..."
-                                value={searchTerm}
-                                onChange={(e) => handleSearchChange(e.target.value)}
-                                className="w-full pl-9 pr-8 py-2 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors"
-                            />
-                            {searchTerm && (
-                                <button
-                                    type="button"
-                                    onClick={() => handleSearchChange('')}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                    aria-label="Clear search"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Project Filter */}
-                        <div>
-                            <select
-                                value={projectFilter}
-                                onChange={(e) => handleProjectFilterChange(e.target.value)}
-                                className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
-                                aria-label="Filter by event"
-                            >
-                                <option value="ALL">All events ({projectOptions.length})</option>
-                                {projectOptions.map((proj) => (
-                                    <option key={proj.id} value={proj.id}>
-                                        {proj.title}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Status Filter */}
-                        <div>
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => handleStatusFilterChange(e.target.value)}
-                                className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
-                                aria-label="Filter by status"
-                            >
-                                <option value="ALL">All statuses</option>
-                                <option value="ACTIVE">All active</option>
-                                <option value="To Do">To Do</option>
-                                <option value="In Progress">In Progress</option>
-                                <option value="Under Review">Under Review</option>
-                                <option value="Returned">Returned</option>
-                                <option value="Completed">Completed</option>
-                            </select>
-                        </div>
-
-                        {/* Priority Filter */}
-                        <div>
-                            <select
-                                value={priorityFilter}
-                                onChange={(e) => handlePriorityFilterChange(e.target.value)}
-                                className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
-                                aria-label="Filter by priority"
-                            >
-                                <option value="ALL">All priorities</option>
-                                <option value="Urgent">Urgent</option>
-                                <option value="High">High</option>
-                                <option value="Medium">Medium</option>
-                                <option value="Low">Low</option>
-                            </select>
-                        </div>
-
-                        {/* Due Date Filter */}
-                        <div>
-                            <select
-                                value={dueDateFilter}
-                                onChange={(e) => handleDueDateFilterChange(e.target.value)}
-                                className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
-                                aria-label="Filter by due date"
-                            >
-                                <option value="ALL">All due dates</option>
-                                <option value="overdue">Overdue</option>
-                                <option value="today">Due today</option>
-                                <option value="this_week">Due this week</option>
-                                <option value="later">Later</option>
-                            </select>
                         </div>
                     </div>
+                </Card>
 
-                    {/* Secondary Row: Group/Sort selector when in List view */}
-                    {viewMode === 'list' && (
-                        <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between gap-3 text-[12px] text-[color:var(--muted)] flex-wrap">
-                            <div className="flex items-center gap-2">
-                                <span className="font-semibold text-[color:var(--text)]">Group by:</span>
-                                <div className="inline-flex rounded-md border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5">
-                                    {(['hierarchy', 'due_date', 'priority', 'project', 'status'] as const).map((grp) => (
-                                        <button
-                                            key={grp}
-                                            type="button"
-                                            onClick={() => handleGroupByChange(grp)}
-                                            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                                                groupBy === grp
-                                                    ? 'bg-[color:var(--surface)] text-[color:var(--text)] shadow-xs'
-                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                            }`}
-                                        >
-                                            {grp === 'hierarchy' ? 'Hierarchy' : grp === 'due_date' ? 'Due Date' : grp === 'priority' ? 'Priority' : grp === 'project' ? 'Event' : 'Status'}
-                                        </button>
+                {/* ══ 3. Unified Assigned Tasks Container ══ */}
+                <Card className="p-5 sm:p-6 space-y-4 sm:space-y-5">
+                    {/* Section Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+                        <div className="flex items-center gap-2">
+                            <List className="w-5 h-5 text-[color:var(--primary)]" />
+                            <h2 className="text-[17px] font-bold text-[color:var(--text)]">
+                                Assigned Tasks
+                            </h2>
+                        </div>
+                        <span className="text-[12px] font-medium text-[color:var(--muted)] tabular-nums">
+                            Showing {filteredTasks.length} {filteredTasks.length === 1 ? 'task' : 'tasks'}
+                        </span>
+                    </div>
+
+                    {/* Search and Filter Controls */}
+                    <div className="space-y-3.5 sm:space-y-4 pb-4 sm:pb-5 border-b border-[color:var(--border)]">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3 sm:gap-3.5">
+                            {/* Search Input */}
+                            <div className="relative lg:col-span-2">
+                                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
+                                <input
+                                    type="text"
+                                    placeholder="Search tasks, deliverables, events..."
+                                    value={searchTerm}
+                                    onChange={(e) => handleSearchChange(e.target.value)}
+                                    className="w-full pl-9 pr-8 py-2 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors"
+                                />
+                                {searchTerm && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSearchChange('')}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                        aria-label="Clear search"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Project Filter */}
+                            <div>
+                                <select
+                                    value={projectFilter}
+                                    onChange={(e) => handleProjectFilterChange(e.target.value)}
+                                    className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
+                                    aria-label="Filter by event"
+                                >
+                                    <option value="ALL">All events ({projectOptions.length})</option>
+                                    {projectOptions.map((proj) => (
+                                        <option key={proj.id} value={proj.id}>
+                                            {proj.title}
+                                        </option>
                                     ))}
+                                </select>
+                            </div>
+
+                            {/* Status Filter */}
+                            <div>
+                                <select
+                                    value={statusFilter}
+                                    onChange={(e) => handleStatusFilterChange(e.target.value)}
+                                    className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
+                                    aria-label="Filter by status"
+                                >
+                                    <option value="ALL">All statuses</option>
+                                    <option value="ACTIVE">All active</option>
+                                    <option value="To Do">To Do</option>
+                                    <option value="In Progress">In Progress</option>
+                                    <option value="Under Review">Under Review</option>
+                                    <option value="Returned">Returned</option>
+                                    <option value="Completed">Completed</option>
+                                </select>
+                            </div>
+
+                            {/* Priority Filter */}
+                            <div>
+                                <select
+                                    value={priorityFilter}
+                                    onChange={(e) => handlePriorityFilterChange(e.target.value)}
+                                    className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
+                                    aria-label="Filter by priority"
+                                >
+                                    <option value="ALL">All priorities</option>
+                                    <option value="Urgent">Urgent</option>
+                                    <option value="High">High</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="Low">Low</option>
+                                </select>
+                            </div>
+
+                            {/* Due Date Filter */}
+                            <div>
+                                <select
+                                    value={dueDateFilter}
+                                    onChange={(e) => handleDueDateFilterChange(e.target.value)}
+                                    className="w-full py-2 px-3 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
+                                    aria-label="Filter by due date"
+                                >
+                                    <option value="ALL">All due dates</option>
+                                    <option value="overdue">Overdue</option>
+                                    <option value="today">Due today</option>
+                                    <option value="this_week">Due this week</option>
+                                    <option value="later">Later</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Grouping Controls (When in List View) */}
+                        {viewMode === 'list' && (
+                            <div className="flex items-center justify-between gap-3 text-[12px] text-[color:var(--muted)] flex-wrap pt-0.5">
+                                <div className="flex items-center gap-2">
+                                    <span className="font-semibold text-[color:var(--text)]">Group by:</span>
+                                    <div className="inline-flex rounded-md border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5">
+                                        {(['hierarchy', 'due_date', 'priority', 'project', 'status'] as const).map((grp) => (
+                                            <button
+                                                key={grp}
+                                                type="button"
+                                                onClick={() => handleGroupByChange(grp)}
+                                                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                                                    groupBy === grp
+                                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] shadow-xs'
+                                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                }`}
+                                            >
+                                                {grp === 'hierarchy' ? 'Hierarchy' : grp === 'due_date' ? 'Due Date' : grp === 'priority' ? 'Priority' : grp === 'project' ? 'Event' : 'Status'}
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
-                            <span className="tabular-nums">
-                                Showing {filteredTasks.length} task{filteredTasks.length === 1 ? '' : 's'}
-                            </span>
-                        </div>
-                    )}
-                </Card>
-
-                {/* ══ 4. View Rendering (List vs Kanban Board) ══ */}
-                {totalItems === 0 ? (
-                    <EmptyState
-                        title="No tasks found"
-                        description={
-                            searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || dueDateFilter !== 'ALL'
-                                ? 'No tasks matched your active filter settings.'
-                                : 'You do not have any assigned tasks currently.'
-                        }
-                        actionLabel={
-                            searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || dueDateFilter !== 'ALL'
-                                ? 'Reset filters'
-                                : undefined
-                        }
-                        onAction={
-                            searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || dueDateFilter !== 'ALL'
-                                ? () => {
-                                      setStatusFilter('ALL');
-                                      setProjectFilter('ALL');
-                                      setPriorityFilter('ALL');
-                                      setDueDateFilter('ALL');
-                                      setSearchTerm('');
-                                      updateUrlParams(viewMode, 'ALL', 'ALL', 'ALL', 'ALL', groupBy, '', 1, pageSize);
-                                  }
-                                : undefined
-                        }
-                    />
-                ) : viewMode === 'board' ? (
-                    /* ══════ KANBAN BOARD VIEW ══════ */
-                    <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 items-start">
-                        {KANBAN_COLUMNS.map((col) => {
-                            const colTasks = filteredTasks.filter((t) => {
-                                const isDone = isTaskCompleted(t.id, t.status);
-                                if (col.id === 'Completed') return isDone;
-                                if (isDone) return false;
-                                return t.status === col.id;
-                            });
-
-                            return (
-                                <div
-                                    key={col.id}
-                                    className={`rounded-xl border ${col.color} bg-[color:var(--surface)] p-3 flex flex-col min-h-[420px] shadow-xs`}
-                                >
-                                    {/* Column Header */}
-                                    <div className="flex items-center justify-between pb-3 mb-2 border-b border-[color:var(--border)]">
-                                        <div className="flex items-center gap-2">
-                                            <h3 className="text-[14px] font-bold text-[color:var(--text)]">
-                                                {col.title}
-                                            </h3>
-                                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                                {colTasks.length}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Column Cards */}
-                                    <div className="space-y-3 flex-1 overflow-y-auto">
-                                        {colTasks.length === 0 ? (
-                                            <div className="py-8 text-center text-[12px] text-[color:var(--muted)]">
-                                                No tasks
-                                            </div>
-                                        ) : (
-                                            colTasks.map((task) => {
-                                                const isDone = isTaskCompleted(task.id, task.status);
-                                                return (
-                                                    <motion.div
-                                                        key={`kanban-${task.id}`}
-                                                        layout
-                                                        whileHover={{ y: -2 }}
-                                                        onClick={() => setSelectedTask(task)}
-                                                        className="p-3.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--primary)] hover:shadow-sm cursor-pointer transition-all space-y-2.5"
-                                                    >
-                                                        {/* Top tag & priority */}
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="text-[11px] font-semibold text-[color:var(--muted)] truncate">
-                                                                {task.project.title}
-                                                            </span>
-                                                            <div className="shrink-0 flex items-center gap-1.5">
-                                                                {renderPriorityBadge(task.priority)}
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Task Title */}
-                                                        <h4 className={`text-[13px] font-bold text-[color:var(--text)] line-clamp-2 ${isDone ? 'line-through opacity-70' : ''}`}>
-                                                            {task.title}
-                                                        </h4>
-
-                                                        {/* Activity / committee breadcrumb */}
-                                                        <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                                            {task.committee.name} · {task.activity.title}
-                                                        </p>
-
-                                                        {/* Footer: Due date, checklist ratio */}
-                                                        <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[11px] text-[color:var(--muted)]">
-                                                            <div className="flex items-center gap-1">
-                                                                {renderDaysBadge(task, isDone)}
-                                                            </div>
-
-                                                            {task.checklist_total > 0 && (
-                                                                <div className="flex items-center gap-1 tabular-nums font-medium text-[color:var(--muted)]">
-                                                                    <CheckSquare className="w-3 h-3 text-[color:var(--primary)]" />
-                                                                    <span>
-                                                                        {task.checklist_completed}/{task.checklist_total}
-                                                                    </span>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </motion.div>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
+                        )}
                     </div>
-                ) : (
-                    /* ══════ LIST VIEW ══════ */
-                    <div className="space-y-6">
-                        {groupedListTasks.map((group) => (
-                            <Card key={group.id} className="p-5 space-y-3">
-                                {/* Group Header */}
-                                <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
-                                    <div className="flex items-center gap-2">
-                                        <h2 className="text-[16px] font-bold text-[color:var(--text)]">
-                                            {group.title}
-                                        </h2>
-                                        <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                            {group.tasks.length}
-                                        </span>
-                                    </div>
-                                </div>
 
-                                {/* Task Rows */}
-                                <motion.div
-                                    variants={staggerContainer}
-                                    initial="hidden"
-                                    animate="visible"
-                                    className="divide-y divide-[color:var(--border)]"
-                                >
-                                    <AnimatePresence mode="popLayout">
-                                        {group.tasks.map((task) => {
-                                            const isCompleting = completingTaskIds.has(task.id);
-                                            const isCompleted = isTaskCompleted(task.id, task.status);
-
-                                            return (
-                                                <motion.div
-                                                    key={task.id}
-                                                    variants={rowVariant}
-                                                    layout
-                                                    whileHover={{ x: 2 }}
-                                                    className={`py-3 first:pt-1 last:pb-1 flex items-start gap-3 transition-opacity ${
-                                                        isCompleting ? 'opacity-40 pointer-events-none' : ''
-                                                    }`}
-                                                >
-                                                    {/* Inline Completion Checkbox */}
-                                                    <div className="pt-0.5 shrink-0" title={!task.is_mine ? `Assigned to ${task.assignee?.name || 'team member'} — view details to manage` : undefined}>
-                                                        <Checkbox
-                                                            checked={isCompleted}
-                                                            disabled={!task.is_mine}
-                                                            onChange={() => {
-                                                                if (task.is_mine) {
-                                                                    handleToggleTaskCompletion(task);
-                                                                }
-                                                            }}
-                                                            aria-label={`Mark task ${task.title} as ${isCompleted ? 'incomplete' : 'completed'}`}
-                                                        />
-                                                    </div>
-
-                                                    {/* Task Details */}
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSelectedTask(task)}
-                                                                className={`text-[14px] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] text-left transition-colors truncate cursor-pointer ${
-                                                                    isCompleted ? 'line-through text-[color:var(--muted)]' : ''
-                                                                }`}
-                                                            >
-                                                                {task.title}
-                                                            </button>
-
-                                                            <div className="flex items-center gap-2 shrink-0">
-                                                                {renderPriorityBadge(task.priority)}
-                                                                {renderDaysBadge(task, isCompleted)}
-                                                                <Badge variant={isCompleted ? 'accent' : task.status === 'Under Review' ? 'secondary' : task.status === 'Returned' ? 'danger' : 'soft'}>
-                                                                    {isCompleted ? 'Completed' : task.status}
-                                                                </Badge>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setSelectedTask(task)}
-                                                                    className="px-2 py-1 text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] rounded border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:bg-[color:var(--surface)] transition-colors cursor-pointer"
-                                                                >
-                                                                    Details
-                                                                </button>
-                                                            </div>
-                                                        </div>
-
-                                                        <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)] mt-1 flex-wrap">
-                                                            <span className="font-medium text-[color:var(--text)]">
-                                                                {task.project.title}
-                                                            </span>
-                                                            <span>·</span>
-                                                            <span>{task.committee.name}</span>
-                                                            <span>·</span>
-                                                            <span>{task.activity.title}</span>
-                                                            {task.checklist_total > 0 && (
-                                                                <>
-                                                                    <span>·</span>
-                                                                    <span className="font-medium tabular-nums">
-                                                                        {task.checklist_completed}/{task.checklist_total} subtasks
-                                                                    </span>
-                                                                </>
-                                                            )}
-                                                            {task.due_date_formatted && (
-                                                                <>
-                                                                    <span>·</span>
-                                                                    <span className="tabular-nums">Due {task.due_date_formatted}</span>
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </motion.div>
-                                            );
-                                        })}
-                                    </AnimatePresence>
-                                </motion.div>
-                            </Card>
-                        ))}
-
-                        {/* Pagination for List View */}
-                        <div className="pt-2 flex justify-center w-full">
-                            <Pagination
-                                currentPage={safePage}
-                                totalPages={totalPages}
-                                totalItems={totalItems}
-                                pageSize={pageSize}
-                                onPageChange={handlePageChange}
-                                onPageSizeChange={handlePageSizeChange}
-                                pageSizeOptions={[10, 25, 50]}
+                    {/* Task Results or Empty State */}
+                    {totalItems === 0 ? (
+                        <div className="py-8 sm:py-10">
+                            <EmptyState
+                                className="border-0 bg-transparent p-0 shadow-none"
+                                title={totalTasksCount === 0 ? 'No assigned tasks yet' : 'No tasks found'}
+                                description={
+                                    totalTasksCount === 0
+                                        ? 'You currently have no tasks assigned to you across any events.'
+                                        : 'No tasks matched your active filter criteria. Try adjusting your search or filters.'
+                                }
+                                actionLabel={
+                                    totalTasksCount > 0 && (searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || dueDateFilter !== 'ALL')
+                                        ? 'Reset filters'
+                                        : undefined
+                                }
+                                onAction={
+                                    totalTasksCount > 0 && (searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || dueDateFilter !== 'ALL')
+                                        ? () => {
+                                              setStatusFilter('ALL');
+                                              setProjectFilter('ALL');
+                                              setPriorityFilter('ALL');
+                                              setDueDateFilter('ALL');
+                                              setSearchTerm('');
+                                              updateUrlParams(viewMode, 'ALL', 'ALL', 'ALL', 'ALL', groupBy, '', 1, pageSize);
+                                          }
+                                        : undefined
+                                }
                             />
                         </div>
-                    </div>
-                )}
+                    ) : viewMode === 'board' ? (
+                        /* ══════ KANBAN BOARD VIEW ══════ */
+                        <MyTasksBoardView
+                            tasks={filteredTasks}
+                            isTaskCompleted={isTaskCompleted}
+                            onSelectTask={setSelectedTask}
+                        />
+                    ) : (
+                        /* ══════ LIST VIEW ══════ */
+                        <MyTasksListView
+                            groupedListTasks={groupedListTasks}
+                            completingTaskIds={completingTaskIds}
+                            isTaskCompleted={isTaskCompleted}
+                            onToggleTaskCompletion={handleToggleTaskCompletion}
+                            onSelectTask={setSelectedTask}
+                            listGateError={listGateError}
+                            onDismissGateError={() => setListGateError(null)}
+                            safePage={safePage}
+                            totalPages={totalPages}
+                            totalItems={totalItems}
+                            pageSize={pageSize}
+                            onPageChange={handlePageChange}
+                            onPageSizeChange={handlePageSizeChange}
+                        />
+                    )}
+                </Card>
             </div>
 
             {/* ══ 5. Slide-Over Task Detail Panel (Sheet) ══ */}
-            <Sheet open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
+            <Sheet
+                open={!!activeSelectedTask}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setSelectedTask(null);
+                        setEvidenceError(null);
+                        setStatusGateError(null);
+                        setEvidenceRemarks('');
+                    }
+                }}
+            >
                 <SheetContent
                     side="right"
                     className="sm:max-w-lg w-full bg-[color:var(--surface)] text-[color:var(--text)] border-l border-[color:var(--border)] p-6 overflow-y-auto space-y-6 shadow-2xl"
                 >
-                    {selectedTask && (
+                    {activeSelectedTask && (
                         <>
                             <SheetHeader className="p-0 border-b border-[color:var(--border)] pb-4 space-y-2">
-                                <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)]">
-                                    <span className="font-semibold text-[color:var(--primary)]">{selectedTask.project.title}</span>
+                                <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)] flex-wrap">
+                                    <span className="font-semibold text-[color:var(--primary)]">{activeSelectedTask.project.title}</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
-                                    <span>{selectedTask.committee.name}</span>
+                                    <span>{activeSelectedTask.committee.name}</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
-                                    <span>{selectedTask.activity.title}</span>
+                                    <span>{activeSelectedTask.activity.title}</span>
                                 </div>
                                 <SheetTitle className="text-[20px] font-bold text-[color:var(--text)] leading-snug">
-                                    {selectedTask.title}
+                                    {activeSelectedTask.title}
                                 </SheetTitle>
                                 <SheetDescription className="text-[12px] text-[color:var(--muted)] flex items-center gap-2 pt-1">
-                                    <span>Status: <strong className="text-[color:var(--text)]">{selectedTask.status}</strong></span>
+                                    <span>Status: <strong className="text-[color:var(--text)]">{activeSelectedTask.status}</strong></span>
                                     <span>·</span>
-                                    <span>Priority: <strong className="text-[color:var(--text)]">{selectedTask.priority || 'Medium'}</strong></span>
+                                    <span>Priority: <strong className="text-[color:var(--text)]">{activeSelectedTask.priority || 'Medium'}</strong></span>
                                 </SheetDescription>
                             </SheetHeader>
 
@@ -1236,39 +1026,68 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                     <label className="text-[13px] font-semibold text-[color:var(--text)]">
                                         Update Task Status
                                     </label>
-                                    {selectedTask.requires_review && (
+                                    {activeSelectedTask.requires_review && (
                                         <Badge variant="secondary">Requires Review</Badge>
                                     )}
                                 </div>
 
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    {['To Do', 'In Progress', 'Completed'].map((st) => (
-                                        <button
-                                            key={st}
-                                            type="button"
-                                            disabled={!selectedTask.is_mine}
-                                            onClick={() => handleChangeTaskStatus(selectedTask, st)}
-                                            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
-                                                selectedTask.status === st
-                                                    ? 'bg-[color:var(--primary)] text-white shadow-xs'
-                                                    : 'bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)]'
-                                            } ${!selectedTask.is_mine ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                        >
-                                            {st}
-                                        </button>
-                                    ))}
+                                {activeSelectedTask.status === 'Under Review' ? (
+                                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+                                        <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                        <span>
+                                            <strong>Under Chairperson Review</strong> — awaiting approval or revision feedback.
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            {(activeSelectedTask.requires_review
+                                                ? ['To Do', 'In Progress']
+                                                : ['To Do', 'In Progress', 'Completed']
+                                            ).map((st) => (
+                                                <button
+                                                    key={st}
+                                                    type="button"
+                                                    disabled={!activeSelectedTask.is_mine}
+                                                    onClick={() => handleChangeTaskStatus(activeSelectedTask, st)}
+                                                    className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+                                                        activeSelectedTask.status === st
+                                                            ? 'bg-[color:var(--primary)] text-white shadow-xs'
+                                                            : 'bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)]'
+                                                    } ${!activeSelectedTask.is_mine ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                >
+                                                    {st}
+                                                </button>
+                                            ))}
 
-                                    {selectedTask.requires_review && selectedTask.status !== 'Under Review' && (
-                                        <button
-                                            type="button"
-                                            disabled={!selectedTask.is_mine}
-                                            onClick={() => handleChangeTaskStatus(selectedTask, 'Under Review')}
-                                            className="px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-600 text-white hover:bg-purple-700 transition-colors cursor-pointer"
-                                        >
-                                            Submit for Review
-                                        </button>
-                                    )}
-                                </div>
+                                            {activeSelectedTask.requires_review && (
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        !activeSelectedTask.is_mine ||
+                                                        (activeSelectedTask.evidences?.length ?? 0) === 0
+                                                    }
+                                                    onClick={() => handleChangeTaskStatus(activeSelectedTask, 'Under Review')}
+                                                    className="px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-600 text-white hover:bg-purple-700 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                                >
+                                                    Submit for Review
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {activeSelectedTask.requires_review && (activeSelectedTask.evidences?.length ?? 0) === 0 && (
+                                            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                                Attach at least one Evidence / MOV file below before submitting for review.
+                                            </p>
+                                        )}
+
+                                        {statusGateError && (
+                                            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                                {statusGateError}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Task Metadata */}
@@ -1276,14 +1095,14 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                 <div className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
                                     <span className="text-[11px] font-medium text-[color:var(--muted)] block">Due Date</span>
                                     <span className="font-semibold text-[color:var(--text)] mt-0.5 block">
-                                        {selectedTask.due_date_formatted || 'No deadline'}
+                                        {activeSelectedTask.due_date_formatted || 'No deadline'}
                                     </span>
                                 </div>
 
                                 <div className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
                                     <span className="text-[11px] font-medium text-[color:var(--muted)] block">Assignee</span>
                                     <span className="font-semibold text-[color:var(--text)] mt-0.5 block">
-                                        {selectedTask.assignee?.name || 'Assigned to you'}
+                                        {activeSelectedTask.assignee?.name || 'Assigned to you'}
                                     </span>
                                 </div>
                             </div>
@@ -1292,8 +1111,8 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                             <div className="space-y-2">
                                 <h4 className="text-[13px] font-bold text-[color:var(--text)]">Description</h4>
                                 <div className="p-3.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[13px] text-[color:var(--text)] leading-relaxed">
-                                    {selectedTask.description ? (
-                                        selectedTask.description
+                                    {activeSelectedTask.description ? (
+                                        activeSelectedTask.description
                                     ) : (
                                         <span className="text-[color:var(--muted)] italic">No description provided for this task.</span>
                                     )}
@@ -1308,17 +1127,17 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                         <span>Checklist & Subtasks</span>
                                     </h4>
                                     <span className="text-[11px] font-medium text-[color:var(--muted)]">
-                                        {(selectedTask.checklist_items || []).filter((it) => checklistLocalState[it.id] !== undefined ? checklistLocalState[it.id] : it.is_completed).length} of {(selectedTask.checklist_items || []).length} completed
+                                        {(activeSelectedTask.checklist_items || []).filter((it) => checklistLocalState[it.id] !== undefined ? checklistLocalState[it.id] : it.is_completed).length} of {(activeSelectedTask.checklist_items || []).length} completed
                                     </span>
                                 </div>
 
-                                {(selectedTask.checklist_items || []).length === 0 ? (
+                                {(activeSelectedTask.checklist_items || []).length === 0 ? (
                                     <div className="py-4 text-center text-[12px] text-[color:var(--muted)] border border-dashed border-[color:var(--border)] rounded-lg">
                                         No checklist items on this task.
                                     </div>
                                 ) : (
                                     <div className="space-y-2">
-                                        {(selectedTask.checklist_items || []).map((item) => {
+                                        {(activeSelectedTask.checklist_items || []).map((item) => {
                                             const isChecked = checklistLocalState[item.id] !== undefined ? checklistLocalState[item.id] : item.is_completed;
                                             return (
                                                 <div
@@ -1327,7 +1146,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                                 >
                                                     <Checkbox
                                                         checked={isChecked}
-                                                        onChange={() => handleToggleChecklistItem(selectedTask, item)}
+                                                        onChange={() => handleToggleChecklistItem(activeSelectedTask, item)}
                                                         aria-label={item.content}
                                                     />
                                                     <span className={`flex-1 text-[color:var(--text)] ${isChecked ? 'line-through text-[color:var(--muted)]' : ''}`}>
@@ -1340,10 +1159,127 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                 )}
                             </div>
 
+                            {/* Evidence / MOV Section */}
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h4 className="text-[13px] font-bold text-[color:var(--text)] flex items-center gap-1.5 flex-wrap">
+                                        <Paperclip className="w-4 h-4 text-[color:var(--primary)]" />
+                                        <span>Evidence / MOV</span>
+                                        {activeSelectedTask.requires_review ? (
+                                            <>
+                                                <span className="text-rose-500 font-bold">*</span>
+                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                                    Required
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <span className="text-[12px] font-medium text-[color:var(--muted)]">(Optional)</span>
+                                        )}
+                                    </h4>
+                                    <span className="text-[11px] font-medium text-[color:var(--muted)] tabular-nums shrink-0">
+                                        {(activeSelectedTask.evidences || []).length}{' '}
+                                        {(activeSelectedTask.evidences || []).length === 1 ? 'file' : 'files'}
+                                    </span>
+                                </div>
+
+                                {activeSelectedTask.can?.uploadEvidence && activeSelectedTask.status !== 'Under Review' && (
+                                    <div
+                                        className={`p-3 rounded-xl border space-y-2 ${
+                                            activeSelectedTask.requires_review && (activeSelectedTask.evidences || []).length === 0
+                                                ? 'border-2 border-dashed border-[color:var(--primary)]/45 bg-[color:var(--primary)]/5'
+                                                : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/50'
+                                        }`}
+                                    >
+                                        <p className="text-[12px] font-semibold text-[color:var(--text)]">
+                                            Upload Supporting Evidence{' '}
+                                            {activeSelectedTask.requires_review ? (
+                                                <span className="text-rose-500 font-bold">*</span>
+                                            ) : (
+                                                <span className="text-[color:var(--muted)] font-normal">(Optional)</span>
+                                            )}
+                                        </p>
+                                        <input
+                                            type="text"
+                                            value={evidenceRemarks}
+                                            onChange={(e) => setEvidenceRemarks(e.target.value)}
+                                            placeholder="Optional remarks for this evidence..."
+                                            className="w-full px-2.5 py-1.5 rounded-md text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)]"
+                                        />
+                                        <input
+                                            ref={evidenceFileInputRef}
+                                            type="file"
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0];
+                                                if (f) handleUploadTaskEvidence(activeSelectedTask, f);
+                                            }}
+                                            className="hidden"
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={isUploadingEvidence}
+                                            onClick={() => evidenceFileInputRef.current?.click()}
+                                            className="w-full justify-center"
+                                        >
+                                            <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
+                                            <span>{isUploadingEvidence ? 'Uploading Evidence...' : 'Upload Evidence / MOV'}</span>
+                                        </Button>
+                                        {evidenceError && (
+                                            <p className="text-[11px] text-rose-600 dark:text-rose-400">{evidenceError}</p>
+                                        )}
+                                    </div>
+                                )}
+
+                                {(activeSelectedTask.evidences || []).length > 0 ? (
+                                    <div className="space-y-2">
+                                        {(activeSelectedTask.evidences || []).map((ev) => (
+                                            <div
+                                                key={ev.id}
+                                                className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 text-xs"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="font-semibold text-[color:var(--text)] truncate">
+                                                        {ev.original_name}
+                                                    </p>
+                                                    <p className="text-[11px] text-[color:var(--muted)]">
+                                                        {ev.file_size_formatted}
+                                                        {ev.remarks ? ` · "${ev.remarks}"` : ''}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <a
+                                                        href={ev.download_url}
+                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[11px] font-medium text-[color:var(--text)] hover:border-[color:var(--primary)]"
+                                                    >
+                                                        <Download className="w-3 h-3" />
+                                                        <span>Download</span>
+                                                    </a>
+                                                    {ev.can?.delete && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteTaskEvidence(activeSelectedTask, ev.id)}
+                                                            className="p-1 rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                                                            title="Remove evidence"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="py-3.5 text-center text-[12px] text-[color:var(--muted)] border border-dashed border-[color:var(--border)] rounded-lg">
+                                        No evidence uploaded yet.
+                                    </div>
+                                )}
+                            </div>
+
                             {/* Full Activity Link */}
                             <div className="pt-4 border-t border-[color:var(--border)] flex items-center justify-between">
                                 <Link
-                                    href={selectedTask.action_url}
+                                    href={activeSelectedTask.action_url}
                                     className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[color:var(--primary)] hover:underline"
                                 >
                                     <span>Open Deliverable Workspace</span>
@@ -1362,6 +1298,47 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                     )}
                 </SheetContent>
             </Sheet>
+
+            {/* Uncheck / Reopen Completed Task Confirmation Modal */}
+            <Modal
+                isOpen={Boolean(taskPendingUncomplete)}
+                onClose={() => setTaskPendingUncomplete(null)}
+                title="Reopen Completed Task?"
+                description="Confirm moving this completed task back to In Progress."
+                maxWidth="md"
+            >
+                {taskPendingUncomplete && (
+                    <div className="space-y-4 pt-1">
+                        <p className="text-[13px] text-[color:var(--text)] leading-relaxed">
+                            Are you sure you want to uncheck{' '}
+                            <span className="font-semibold">"{taskPendingUncomplete.title}"</span>{' '}
+                            and mark it as <span className="font-semibold">In Progress</span>?
+                        </p>
+                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[color:var(--border)]">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setTaskPendingUncomplete(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => {
+                                    const targetTask = taskPendingUncomplete;
+                                    setTaskPendingUncomplete(null);
+                                    handleToggleTaskCompletion(targetTask, true);
+                                }}
+                            >
+                                Yes, Reopen Task
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
         </AppLayout>
     );
 }

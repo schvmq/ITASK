@@ -26,11 +26,18 @@ class MessageSent implements ShouldBroadcastNow
      */
     public function broadcastOn(): array
     {
-        $chatId = $this->message->chat_id ?? $this->message->conversation_id;
+        $chat = $this->message->chat;
+        $channels = [];
 
-        return [
-            new PrivateChannel('chat.' . $chatId),
-        ];
+        // Authorized per-user delivery: deliver strictly to currently eligible participants
+        if ($chat) {
+            $participants = app(\App\Services\Chat\ChatAuthorizationService::class)->getEligibleParticipants($chat);
+            foreach ($participants as $participant) {
+                $channels[] = new PrivateChannel('user.' . $participant->id);
+            }
+        }
+
+        return array_values($channels);
     }
 
     /**
