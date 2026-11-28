@@ -609,8 +609,8 @@ class ChatController extends Controller
         }
 
         if ($chat->type === Chat::TYPE_EVENT) {
-            return $user->roleAssignments()
-                ->where('project_id', $project->id)
+            return $project->roleAssignments()
+                ->where('user_id', $user->id)
                 ->whereIn('role', [
                     ProjectRoleAssignment::ROLE_PROJECT_LEADER,
                     ProjectRoleAssignment::ROLE_PROJECT_STAFF,

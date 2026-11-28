@@ -51,7 +51,9 @@ import {
     KeyRound,
     Copy,
     Check,
+    Trash2,
 } from 'lucide-react';
+import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { CreateProjectTaskModal } from '@/Components/CreateProjectTaskModal';
 import { ProjectTaskDetailsModal, ProjectTaskDetail } from '@/Components/ProjectTaskDetailsModal';
 import { getProgressBarGradient } from '@/lib/progress';
@@ -213,6 +215,7 @@ export interface ProjectData {
     can?: {
         update?: boolean;
         archive?: boolean;
+        delete?: boolean;
         uploadDocument?: boolean;
         createCommittee?: boolean;
         createTask?: boolean;
@@ -322,6 +325,7 @@ export default function ProjectShow({
     // Modals
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isCreateCommitteeModalOpen, setIsCreateCommitteeModalOpen] = useState(false);
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
@@ -1232,6 +1236,15 @@ export default function ProjectShow({
                                                     <Archive className="w-3.5 h-3.5 mr-2" />
                                                     Archive event
                                                 </DropdownMenuItem>
+                                                {initialProject.can?.delete && (
+                                                    <DropdownMenuItem
+                                                        onClick={() => setIsDeleteModalOpen(true)}
+                                                        className="text-[13px] text-rose-600 dark:text-rose-400 cursor-pointer"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5 mr-2" />
+                                                        Delete event
+                                                    </DropdownMenuItem>
+                                                )}
                                             </>
                                         )}
                                     </DropdownMenuContent>
@@ -1818,6 +1831,13 @@ export default function ProjectShow({
                     </div>
                 </div>
             </Modal>
+
+            {/* Delete Event Confirmation Modal */}
+            <DeleteEventModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => setIsDeleteModalOpen(false)}
+                event={initialProject}
+            />
 
             {/* ── Transfer Overall Chair Modal (FR15) ── */}
             <Modal

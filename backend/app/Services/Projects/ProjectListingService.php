@@ -105,6 +105,7 @@ class ProjectListingService
                 'description' => $project->description ?? '',
                 'status' => $project->status,
                 'join_code' => $project->join_code,
+                'can_delete' => (int) $project->created_by === (int) $userId,
                 'role' => $role,
                 'progress' => $progress,
                 'deadline' => $project->end_date ? $project->end_date->format('F d, Y') : 'No deadline',

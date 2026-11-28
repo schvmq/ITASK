@@ -354,6 +354,7 @@ class ProjectController extends Controller
             'can' => [
                 'update'          => $user ? $this->authService->canUpdateProject($user, $projectModel) : false,
                 'archive'         => $user ? $this->authService->canArchiveProject($user, $projectModel) : false,
+                'delete'          => $user ? ((int) $projectModel->created_by === (int) $user->id) : false,
                 'uploadDocument'  => $user ? ($this->authService->isProjectLeader($user, $projectModel) || $this->authService->isEventCoChair($user, $projectModel)) : false,
                 'createCommittee' => $user ? $this->authService->canCreateCommittee($user, $projectModel) : false,
                 'createTask'      => $user ? $this->authService->canCreateProjectTask($user, $projectModel) : false,
@@ -709,7 +710,7 @@ class ProjectController extends Controller
 
     /**
      * Soft delete project with 30-day retention period.
-     * Owner only. Requires typing project name to confirm.
+     * Owner only. Requires typing the event code (or legacy confirmation_name) to confirm.
      */
     public function destroy(Request $request, Project $project): RedirectResponse
     {
@@ -719,15 +720,28 @@ class ProjectController extends Controller
             abort(403, 'Only the project owner can delete this project.');
         }
 
-        $request->validate([
-            'confirmation_name' => ['required', 'string'],
-        ]);
+        $confirmationCode = trim((string) $request->input('confirmation_code', ''));
+        $confirmationName = trim((string) $request->input('confirmation_name', ''));
 
-        if (trim($request->input('confirmation_name')) !== trim($project->title)) {
-            return back()->withErrors(['confirmation_name' => 'Please type the exact project title to confirm deletion.']);
+        if ($confirmationCode !== '') {
+            if (strtoupper($confirmationCode) !== strtoupper(trim((string) $project->join_code))) {
+                return back()->withErrors([
+                    'confirmation_code' => 'The event code does not match. Please type the exact event code to confirm deletion.',
+                ]);
+            }
+        } elseif ($confirmationName !== '') {
+            if ($confirmationName !== trim($project->title)) {
+                return back()->withErrors([
+                    'confirmation_name' => 'Please type the exact project title to confirm deletion.',
+                ]);
+            }
+        } else {
+            return back()->withErrors([
+                'confirmation_code' => 'Please type the event code to confirm deletion.',
+            ]);
         }
 
-        DB::transaction(function () use ($project, $user) {
+        DB::transaction(function () use ($project) {
             if ($project->chat) {
                 $project->chat->delete();
             }
@@ -735,10 +749,37 @@ class ProjectController extends Controller
             $project->delete();
         });
 
+        $this->invalidateProjectParticipantCaches($project, $user->id);
+
         return redirect()->route('projects.index')->with(
             'status',
-            "Project \"{$project->title}\" deleted. It will be retained for 30 days and can be restored during that time."
+            "Event \"{$project->title}\" deleted. It will be retained for 30 days and can be restored during that time."
         );
+    }
+
+    /**
+     * Invalidate tab & shared caches for all participants of the given project.
+     */
+    private function invalidateProjectParticipantCaches(Project $project, int|string|null $actorId = null): void
+    {
+        $affectedUserIds = collect([$actorId, $project->created_by])
+            ->merge($project->roleAssignments()->pluck('user_id'))
+            ->merge($project->coChairDesignations()->pluck('user_id'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        foreach ($affectedUserIds as $uid) {
+            TabCache::forgetUserTabs($uid, [
+                TabCache::HOME,
+                TabCache::MY_TASKS,
+                TabCache::EVENTS,
+                TabCache::CALENDAR,
+                TabCache::TIMELINE,
+                TabCache::MESSAGES,
+            ]);
+            SharedPropsService::forgetAllForUser($uid);
+        }
     }
 
     /**
@@ -789,6 +830,8 @@ class ProjectController extends Controller
                 }
             }
         });
+
+        $this->invalidateProjectParticipantCaches($project, $user->id);
 
         return redirect()->route('projects.show', $project)->with('status', 'Project restored successfully.');
     }
