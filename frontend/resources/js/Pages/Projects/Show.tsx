@@ -1828,7 +1828,7 @@ export default function ProjectShow({
             >
                 <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
                     <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
-                        Transfer event leadership to an eligible registered user. Per FR15, you retain full authority until the recipient explicitly accepts the invitation.
+                        Transfer event leadership to an eligible registered user. You will retain full Overall Chair authority until the recipient explicitly accepts the invitation.
                     </p>
 
                     {transferError && (
