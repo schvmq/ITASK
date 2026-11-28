@@ -7,12 +7,14 @@ use App\Models\ChecklistItem;
 use App\Models\Committee;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskEvidence;
 use App\Policies\ActivityPolicy;
 use App\Policies\ChecklistItemPolicy;
 use App\Policies\CommitteePolicy;
 use App\Policies\ProjectPolicy;
 use App\Policies\TaskPolicy;
 use App\Models\Chat;
+use App\Services\Cache\TabCache;
 use App\Services\Database\DatabaseSafetyGuard;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -46,5 +48,15 @@ class AppServiceProvider extends ServiceProvider
                 ?: Chat::where('project_id', $value)->first()
                 ?: abort(404, 'Chat not found.');
         });
+
+        // Automatically invalidate tab & shared caches when tasks, deliverables, checklists, or evidence change
+        Task::saved(fn (Task $task) => TabCache::forgetForTask($task));
+        Task::deleted(fn (Task $task) => TabCache::forgetForTask($task));
+        Activity::saved(fn (Activity $activity) => TabCache::forgetForProject($activity->project));
+        Activity::deleted(fn (Activity $activity) => TabCache::forgetForProject($activity->project));
+        ChecklistItem::saved(fn (ChecklistItem $item) => TabCache::forgetForTask($item->task));
+        ChecklistItem::deleted(fn (ChecklistItem $item) => TabCache::forgetForTask($item->task));
+        TaskEvidence::saved(fn (TaskEvidence $evidence) => TabCache::forgetForTask($evidence->task));
+        TaskEvidence::deleted(fn (TaskEvidence $evidence) => TabCache::forgetForTask($evidence->task));
     }
 }

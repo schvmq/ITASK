@@ -18,7 +18,7 @@ use Illuminate\Notifications\DatabaseNotification;
 
 class NotificationService
 {
-    private const CACHE_TTL_SECONDS = 30;
+    private const CACHE_TTL_SECONDS = TabCache::DEFAULT_TTL_SECONDS;
 
     public function __construct(
         protected SharedPropsService $sharedPropsService

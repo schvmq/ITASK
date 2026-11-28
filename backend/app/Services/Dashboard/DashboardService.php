@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
-    private const CACHE_TTL_SECONDS = 60;
+    private const CACHE_TTL_SECONDS = TabCache::DEFAULT_TTL_SECONDS;
 
     /**
      * Return cached role-scoped Home dashboard payload for the given user.

@@ -550,6 +550,15 @@ class ChatController extends Controller
             : null;
 
         if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            if ($request->boolean('slim')) {
+                return response()->json([
+                    'active_chat' => $activeChatData,
+                    'messages' => $messages,
+                    'project_members' => $projectMembers,
+                    'auth_user_id' => $user->id,
+                ]);
+            }
+
             $sidebar = $getSidebarData();
             return response()->json([
                 'chats' => $sidebar['activeChats'],

@@ -379,7 +379,7 @@ export default function ChatIndex({
     // Conversation switching in progress (prevents flickering and preserves UI)
     const [isSwitchingChat, setIsSwitchingChat] = useState(false);
     const chatThreadCacheRef = useRef<
-        Map<number, { activeChat: ActiveChat; messages: MessageItem[]; participants: Participant[] }>
+        Map<number, { activeChat: ActiveChat; messages: MessageItem[]; participants: Participant[]; projectMembers?: any[] }>
     >(new Map());
     const switchingProjectIdRef = useRef<number | null>(null);
 
@@ -713,6 +713,56 @@ export default function ChatIndex({
         }
     }, [activeChat, messages, participants, isSwitchingChat]);
 
+    // Silently prefetch other conversations into chatThreadCacheRef so switching feels instant like filters
+    useEffect(() => {
+        if (!allEventConversations || allEventConversations.length === 0) return;
+
+        const candidateIds: number[] = [];
+        allEventConversations.forEach((entry) => {
+            const g = entry.conversations;
+            if (g?.event_chat?.id) candidateIds.push(Number(g.event_chat.id));
+            (g?.committee_chats || []).forEach((c: any) => c?.id && candidateIds.push(Number(c.id)));
+            (g?.direct_chats || []).forEach((c: any) => c?.id && candidateIds.push(Number(c.id)));
+        });
+
+        const toPrefetch = Array.from(new Set(candidateIds))
+            .filter((id) => id !== Number(activeChatIdRef.current) && !chatThreadCacheRef.current.has(id))
+            .slice(0, 8);
+
+        if (toPrefetch.length === 0) return;
+
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            for (const chatId of toPrefetch) {
+                if (cancelled) break;
+                if (chatThreadCacheRef.current.has(chatId)) continue;
+                try {
+                    const res = await axios.get(`/messages/${chatId}`, {
+                        params: { slim: 1 },
+                        headers: { Accept: 'application/json', ...getCsrfHeader() },
+                    });
+                    if (cancelled) break;
+                    const data = res.data;
+                    if (data?.active_chat && Array.isArray(data?.messages)) {
+                        chatThreadCacheRef.current.set(chatId, {
+                            activeChat: data.active_chat,
+                            messages: data.messages,
+                            participants: data.active_chat.participants ?? [],
+                            projectMembers: data.project_members,
+                        });
+                    }
+                } catch {
+                    // Ignore background prefetch errors
+                }
+            }
+        }, 350);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [allEventConversations]);
+
     // Lock page scroll so only internal panes scroll
     useEffect(() => {
         const originalOverflow = document.body.style.overflow;
@@ -735,16 +785,50 @@ export default function ChatIndex({
         setShowHistoryNotice(false);
     };
 
-    // Scroll to bottom on initial load or chat switch (scoped to messages container only)
+    // Scroll to first unread message or latest message on initial load / chat switch
+    const scrolledInitialChatRef = useRef<number | null>(null);
+
     useEffect(() => {
-        if (messagesContainerRef.current) {
-            messagesContainerRef.current.scrollTo({
-                top: messagesContainerRef.current.scrollHeight,
+        if (!activeChat?.id) return;
+        const chatId = Number(activeChat.id);
+        if (messages.length === 0) return;
+        if (scrolledInitialChatRef.current === chatId) return;
+
+        scrolledInitialChatRef.current = chatId;
+
+        const myParticipant = participants.find((p) => Number(p.id) === Number(authUserId));
+        const myLastReadId =
+            myParticipant?.last_read_message_id ?? lastConfirmedReadMapRef.current.get(chatId) ?? null;
+
+        const firstUnread = myLastReadId
+            ? messages.find(
+                  (m) =>
+                      Number(m.id) > Number(myLastReadId) &&
+                      Number(m.sender_id) !== Number(authUserId)
+              )
+            : null;
+
+        requestAnimationFrame(() => {
+            const container = messagesContainerRef.current;
+            if (!container) return;
+
+            if (firstUnread) {
+                const unreadEl = container.querySelector<HTMLElement>(
+                    `[data-message-id="${firstUnread.id}"]`
+                );
+                if (unreadEl) {
+                    unreadEl.scrollIntoView({ block: 'start', behavior: 'auto' });
+                    return;
+                }
+            }
+
+            container.scrollTo({
+                top: container.scrollHeight,
                 behavior: 'auto',
             });
             setHasUnreadBelow(false);
-        }
-    }, [activeChat?.id]);
+        });
+    }, [activeChat?.id, messages.length, participants, authUserId]);
 
     // Handle scroll in chat thread
     const handleScroll = () => {
@@ -1332,24 +1416,17 @@ export default function ChatIndex({
         }
     };
 
-    // Switch conversation from three-tier sidebar item
-    const handleSelectChatFromSidebar = (chat: any) => {
-        if (activeChat?.id === chat.id) {
+    // Switch conversation from three-tier sidebar item (instant when cached, zero Inertia reload)
+    const handleSelectChatFromSidebar = async (chat: any) => {
+        const targetId = Number(chat.id);
+        if (activeChat?.id === targetId) {
             setShowMobileThread(true);
             return;
         }
 
-        switchingProjectIdRef.current = chat.id;
-        const cachedThread = chatThreadCacheRef.current.get(Number(chat.id));
-
-        if (cachedThread) {
-            setActiveChat(cachedThread.activeChat);
-            setMessages(cachedThread.messages);
-            setParticipants(cachedThread.participants);
-            setShowMobileThread(true);
-            setIsSwitchingChat(false);
-        } else {
-            setIsSwitchingChat(true);
+        switchingProjectIdRef.current = targetId;
+        if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', `/messages/${targetId}`);
         }
 
         // Reset conversation-specific drafts & transient UI states
@@ -1367,18 +1444,68 @@ export default function ChatIndex({
         setIsAccessRevoked(false);
         setRevocationNotice(null);
 
-        router.visit(`/messages/${chat.id}`, {
-            only: ['activeChat', 'activeConversation', 'messages', 'projectMembers', 'currentProject'],
-            preserveState: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                setShowMobileThread(true);
-            },
-            onFinish: () => {
-                setIsSwitchingChat(false);
+        const cachedThread = chatThreadCacheRef.current.get(targetId);
+
+        if (cachedThread) {
+            setActiveChat(cachedThread.activeChat);
+            setMessages(cachedThread.messages);
+            setParticipants(cachedThread.participants);
+            setIsPinned(cachedThread.activeChat.is_pinned ?? false);
+            setIsMuted(cachedThread.activeChat.is_muted ?? false);
+            setShowMobileThread(true);
+            setIsSwitchingChat(false);
+        } else {
+            // Immediately reflect clicked conversation header & clear old messages while fetching
+            setActiveChat((prev) => ({
+                ...(prev ?? ({} as ActiveChat)),
+                id: targetId,
+                project_id: Number(chat.project_id ?? prev?.project_id ?? 0),
+                title: chat.title || chat.name || 'Conversation',
+                name: chat.name,
+                avatar_url: chat.avatar_url ?? null,
+                type: chat.type,
+                is_pinned: Boolean(chat.is_pinned),
+                is_muted: Boolean(chat.is_muted),
+                participants: [],
+            }));
+            setMessages([]);
+            setParticipants([]);
+            setShowMobileThread(true);
+            setIsSwitchingChat(true);
+        }
+
+        try {
+            const res = await axios.get(`/messages/${targetId}`, {
+                params: { slim: 1 },
+                headers: { Accept: 'application/json', ...getCsrfHeader() },
+            });
+            const data = res.data;
+            if (data?.active_chat && Array.isArray(data?.messages)) {
+                const nextCache = {
+                    activeChat: data.active_chat,
+                    messages: data.messages,
+                    participants: data.active_chat.participants ?? [],
+                    projectMembers: data.project_members,
+                };
+                chatThreadCacheRef.current.set(targetId, nextCache);
+
+                // Only apply to visible UI if user hasn't switched to another chat in the meantime
+                if (Number(activeChatIdRef.current) === targetId || Number(switchingProjectIdRef.current) === targetId) {
+                    setActiveChat(data.active_chat);
+                    setMessages(data.messages);
+                    setParticipants(data.active_chat.participants ?? []);
+                    setIsPinned(Boolean(data.active_chat.is_pinned));
+                    setIsMuted(Boolean(data.active_chat.is_muted));
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load conversation:', err);
+        } finally {
+            setIsSwitchingChat(false);
+            if (switchingProjectIdRef.current === targetId) {
                 switchingProjectIdRef.current = null;
-            },
-        });
+            }
+        }
     };
 
     // Provision new direct message from modal
@@ -2246,6 +2373,7 @@ export default function ChatIndex({
                                                                 return (
                                                                     <div
                                                                         key={msg.id}
+                                                                        data-message-id={msg.id}
                                                                         className={`relative group/msg flex flex-col msg-bubble-anim ${
                                                                             isMine ? 'items-end self-end' : 'items-start self-start'
                                                                         }`}
