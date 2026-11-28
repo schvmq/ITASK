@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { motion, AnimatePresence } from 'motion/react';
-import { staggerContainer, cardVariant, rowVariant } from '@/animations';
+import { motion } from 'motion/react';
 import { AppLayout } from '@/Layouts/AppLayout';
 import {
     Search,
@@ -33,7 +32,6 @@ import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Checkbox } from '@/Components/Checkbox';
 import { Modal } from '@/Components/Modal';
-import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { getProgressBarGradient, calculateProgressPercentage } from '@/lib/progress';
 import {
@@ -43,167 +41,15 @@ import {
     SheetTitle,
     SheetDescription,
 } from '@/Components/ui/sheet';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface TaskProject {
-    id: string;
-    title: string;
-    status: string;
-}
-
-interface TaskCommittee {
-    id: string;
-    name: string;
-}
-
-interface TaskActivity {
-    id: string;
-    title: string;
-    status: string;
-    due_date_formatted: string | null;
-}
-
-interface ChecklistItem {
-    id: string;
-    content: string;
-    is_completed: boolean;
-    order: number;
-}
-
-interface TaskEvidenceItem {
-    id: string;
-    original_name: string;
-    file_size_formatted: string;
-    remarks?: string | null;
-    uploaded_at?: string | null;
-    download_url: string;
-    can?: {
-        delete?: boolean;
-    };
-}
-
-interface MyTask {
-    id: string;
-    title: string;
-    description: string | null;
-    status: string;
-    priority?: string;
-    due_date: string | null;
-    due_date_formatted: string | null;
-    requires_review: boolean;
-    is_overdue: boolean;
-    is_approaching: boolean;
-    is_mine: boolean;
-    assignee: { id: number; name: string } | null;
-    project: TaskProject;
-    committee: TaskCommittee;
-    activity: TaskActivity;
-    checklist_total: number;
-    checklist_completed: number;
-    checklist_items?: ChecklistItem[];
-    evidences?: TaskEvidenceItem[];
-    can?: {
-        uploadEvidence?: boolean;
-    };
-    action_url: string;
-}
-
-interface TaskStats {
-    total: number;
-    todo: number;
-    in_progress: number;
-    under_review: number;
-    completed: number;
-    returned: number;
-    overdue: number;
-}
-
-interface MyTasksIndexProps {
-    tasks: MyTask[];
-    stats: TaskStats;
-    roleContext: 'leader' | 'staff' | 'member';
-}
-
-function getDaysDiff(dueDateStr: string | null): number | null {
-    if (!dueDateStr) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const parts = dueDateStr.split('-');
-    if (parts.length !== 3) return null;
-    const dueDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    dueDate.setHours(0, 0, 0, 0);
-
-    const diffTime = dueDate.getTime() - today.getTime();
-    return Math.round(diffTime / (1000 * 60 * 60 * 24));
-}
-
-function renderDaysBadge(task: MyTask, isDone: boolean) {
-    if (isDone) {
-        return <Badge variant="accent">Completed</Badge>;
-    }
-
-    const diffDays = getDaysDiff(task.due_date);
-    if (diffDays === null) {
-        return <span className="text-[12px] text-[color:var(--muted)]">—</span>;
-    }
-
-    if (diffDays < 0 || task.is_overdue) {
-        return (
-            <Badge variant="danger">
-                {Math.abs(diffDays)}d overdue
-            </Badge>
-        );
-    }
-
-    if (diffDays === 0) {
-        return <Badge variant="secondary">Due today</Badge>;
-    }
-
-    if (diffDays <= 7) {
-        return <Badge variant="secondary">{diffDays}d left</Badge>;
-    }
-
-    return (
-        <span className="text-[12px] text-[color:var(--muted)] tabular-nums">
-            {diffDays}d
-        </span>
-    );
-}
-
-function renderPriorityBadge(priority?: string) {
-    const p = (priority || 'Medium').toLowerCase();
-    if (p === 'urgent') {
-        return <Badge variant="danger">Urgent</Badge>;
-    }
-    if (p === 'high') {
-        return <Badge variant="secondary">High</Badge>;
-    }
-    if (p === 'medium') {
-        return <Badge variant="soft">Medium</Badge>;
-    }
-    return <Badge variant="soft">Low</Badge>;
-}
-
-function getHierarchyRank(task: MyTask, isDone: boolean): number {
-    if (isDone) return 7;
-    const diff = getDaysDiff(task.due_date);
-    if (task.is_overdue || (diff !== null && diff < 0)) return 1;
-    if (task.status === 'Returned') return 2;
-    if (diff === 0) return 3;
-    if (task.status === 'Under Review') return 4;
-    if (task.is_approaching || (diff !== null && diff <= 7)) return 5;
-    return 6;
-}
-
-const KANBAN_COLUMNS = [
-    { id: 'To Do', title: 'To Do', color: 'border-slate-500/30' },
-    { id: 'In Progress', title: 'In Progress', color: 'border-blue-500/30' },
-    { id: 'Under Review', title: 'Under Review', color: 'border-amber-500/30' },
-    { id: 'Returned', title: 'Returned', color: 'border-rose-500/30' },
-    { id: 'Completed', title: 'Completed', color: 'border-emerald-500/30' },
-];
+import { MyTask, TaskStats, MyTasksIndexProps } from '@/Components/MyTasks/types';
+import {
+    getDaysDiff,
+    renderDaysBadge,
+    renderPriorityBadge,
+    getHierarchyRank,
+} from '@/Components/MyTasks/taskUtils';
+import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
+import { MyTasksBoardView } from '@/Components/MyTasks/MyTasksBoardView';
 
 export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasksIndexProps) {
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -787,7 +633,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
     }, [paginatedTasks, isTaskCompleted, groupBy]);
 
     return (
-        <AppLayout hidePageHeadingBanner={true}>
+        <AppLayout hidePageHeadingBanner={true} pageKey="my-tasks">
             <Head title="My Tasks" />
 
             <div className="space-y-6">
@@ -901,54 +747,49 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                     </div>
 
                     {/* Hierarchy of Importance Metric Badges */}
-                    <motion.div
-                        variants={staggerContainer}
-                        initial="hidden"
-                        animate="visible"
-                        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3"
-                    >
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">1. Overdue</span>
                             <span className="text-[14px] font-bold text-[color:var(--status-danger-text)] tabular-nums">
                                 {overdueCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">2. Revision</span>
                             <span className="text-[14px] font-bold text-rose-600 tabular-nums">
                                 {returnedCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">3. Due Today</span>
                             <span className="text-[14px] font-bold text-amber-600 tabular-nums">
                                 {dueTodayCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">4. In Review</span>
                             <span className="text-[14px] font-bold text-purple-600 tabular-nums">
                                 {inReviewCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">5. Due This Week</span>
                             <span className="text-[14px] font-bold text-[color:var(--text)] tabular-nums">
                                 {dueThisWeekCount}
                             </span>
-                        </motion.div>
+                        </div>
 
-                        <motion.div variants={cardVariant} whileHover={{ y: -2 }} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
+                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-center">
                             <span className="text-[11px] font-medium text-[color:var(--muted)] block">Completed</span>
                             <span className="text-[14px] font-bold text-[color:var(--status-success-text)] tabular-nums">
                                 {completedTasksCount}
                             </span>
-                        </motion.div>
-                    </motion.div>
+                        </div>
+                    </div>
                 </Card>
 
                 {/* ══ 3. Unified Assigned Tasks Container ══ */}
@@ -1117,268 +958,28 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                         </div>
                     ) : viewMode === 'board' ? (
                         /* ══════ KANBAN BOARD VIEW ══════ */
-                        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-start">
-                            {KANBAN_COLUMNS.map((col) => {
-                                const colTasks = filteredTasks.filter((t) => {
-                                    const isDone = isTaskCompleted(t.id, t.status);
-                                    if (col.id === 'Completed') return isDone;
-                                    if (isDone) return false;
-                                    return t.status === col.id;
-                                });
-
-                                return (
-                                    <div
-                                        key={col.id}
-                                        className={`rounded-xl border ${col.color} bg-[color:var(--soft-surface)]/60 p-3 flex flex-col min-h-[420px] shadow-xs`}
-                                    >
-                                        {/* Column Header */}
-                                        <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-[color:var(--border)]">
-                                            <div className="flex items-center gap-2">
-                                                <h3 className="text-[13px] font-bold text-[color:var(--text)]">
-                                                    {col.title}
-                                                </h3>
-                                                <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--card)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                                    {colTasks.length}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        {/* Column Cards */}
-                                        <div className="space-y-2.5 flex-1 overflow-y-auto">
-                                            {colTasks.length === 0 ? (
-                                                <div className="py-8 text-center text-[12px] text-[color:var(--muted)]">
-                                                    No tasks
-                                                </div>
-                                            ) : (
-                                                colTasks.map((task) => {
-                                                    const isDone = isTaskCompleted(task.id, task.status);
-                                                    return (
-                                                        <motion.div
-                                                            key={`kanban-${task.id}`}
-                                                            layout
-                                                            whileHover={{ y: -2 }}
-                                                            onClick={() => setSelectedTask(task)}
-                                                            className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] hover:shadow-xs cursor-pointer transition-all space-y-2"
-                                                        >
-                                                            {/* Top tag & priority */}
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <span className="text-[11px] font-semibold text-[color:var(--muted)] truncate">
-                                                                    {task.project.title}
-                                                                </span>
-                                                                <div className="shrink-0 flex items-center gap-1.5">
-                                                                    {renderPriorityBadge(task.priority)}
-                                                                </div>
-                                                            </div>
-
-                                                            {/* Task Title */}
-                                                            <h4 className={`text-[13px] font-bold text-[color:var(--text)] line-clamp-2 ${isDone ? 'line-through opacity-70' : ''}`}>
-                                                                {task.title}
-                                                            </h4>
-
-                                                            {/* Activity / committee breadcrumb */}
-                                                            <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                                                {task.committee.name} · {task.activity.title}
-                                                            </p>
-
-                                                            {/* Footer: Due date, checklist ratio */}
-                                                            <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[11px] text-[color:var(--muted)]">
-                                                                <div className="flex items-center gap-1">
-                                                                    {renderDaysBadge(task, isDone)}
-                                                                </div>
-
-                                                                {task.checklist_total > 0 && (
-                                                                    <div className="flex items-center gap-1 tabular-nums font-medium text-[color:var(--muted)]">
-                                                                        <CheckSquare className="w-3 h-3 text-[color:var(--primary)]" />
-                                                                        <span>
-                                                                            {task.checklist_completed}/{task.checklist_total}
-                                                                        </span>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </motion.div>
-                                                    );
-                                                })
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        <MyTasksBoardView
+                            tasks={filteredTasks}
+                            isTaskCompleted={isTaskCompleted}
+                            onSelectTask={setSelectedTask}
+                        />
                     ) : (
                         /* ══════ LIST VIEW ══════ */
-                        <div className="space-y-6 pt-4">
-                            {listGateError && (
-                                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="flex items-start gap-2.5">
-                                        <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                                        <p className="text-[13px] font-medium text-rose-800 dark:text-rose-200">
-                                            {listGateError.message}
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="secondary"
-                                            onClick={() => {
-                                                setSelectedTask(listGateError.task);
-                                                setListGateError(null);
-                                            }}
-                                        >
-                                            Open Details
-                                        </Button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setListGateError(null)}
-                                            className="p-1 text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
-                                            aria-label="Dismiss error"
-                                        >
-                                            <X className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                            {groupedListTasks.map((group) => (
-                                <div key={group.id} className="space-y-2">
-                                    {/* Group Header */}
-                                    <div className="flex items-center justify-between pb-2 border-b border-[color:var(--border)]">
-                                        <div className="flex items-center gap-2">
-                                            <h3 className="text-[15px] font-bold text-[color:var(--text)]">
-                                                {group.title}
-                                            </h3>
-                                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                                {group.tasks.length}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Task Rows */}
-                                    <motion.div
-                                        variants={staggerContainer}
-                                        initial="hidden"
-                                        animate="visible"
-                                        className="divide-y divide-[color:var(--border)]"
-                                    >
-                                        <AnimatePresence mode="popLayout">
-                                            {group.tasks.map((task) => {
-                                                const isCompleting = completingTaskIds.has(task.id);
-                                                const isCompleted = isTaskCompleted(task.id, task.status);
-                                                const missingRequiredEvidence =
-                                                    !isCompleted &&
-                                                    task.requires_review &&
-                                                    (task.evidences?.length ?? 0) === 0;
-                                                const isLockedForReview = task.status === 'Under Review';
-                                                const isCheckboxDisabled = !task.is_mine;
-
-                                                return (
-                                                    <motion.div
-                                                        key={task.id}
-                                                        variants={rowVariant}
-                                                        layout
-                                                        whileHover={{ x: 2 }}
-                                                        className={`py-3 first:pt-1 last:pb-1 flex items-start gap-3 transition-opacity ${
-                                                            isCompleting ? 'opacity-40 pointer-events-none' : ''
-                                                        }`}
-                                                    >
-                                                        {/* Inline Completion Checkbox */}
-                                                        <div
-                                                            className={`pt-0.5 shrink-0 ${missingRequiredEvidence || isLockedForReview ? 'opacity-60' : ''}`}
-                                                            title={
-                                                                !task.is_mine
-                                                                    ? `Assigned to ${task.assignee?.name || 'team member'} — view details to manage`
-                                                                    : missingRequiredEvidence
-                                                                    ? 'Attach Evidence / MOV in Details before checking off this task'
-                                                                    : isLockedForReview
-                                                                    ? 'Task is currently under review'
-                                                                    : undefined
-                                                            }
-                                                        >
-                                                            <Checkbox
-                                                                checked={isCompleted}
-                                                                disabled={isCheckboxDisabled}
-                                                                onChange={() => {
-                                                                    if (!isCheckboxDisabled) {
-                                                                        handleToggleTaskCompletion(task);
-                                                                    }
-                                                                }}
-                                                                aria-label={`Mark task ${task.title} as ${isCompleted ? 'incomplete' : 'completed'}`}
-                                                            />
-                                                        </div>
-
-                                                        {/* Task Details */}
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex items-center justify-between gap-3 flex-wrap">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setSelectedTask(task)}
-                                                                    className={`text-[14px] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] text-left transition-colors truncate cursor-pointer ${
-                                                                        isCompleted ? 'line-through text-[color:var(--muted)]' : ''
-                                                                    }`}
-                                                                >
-                                                                    {task.title}
-                                                                </button>
-
-                                                                <div className="flex items-center gap-2 shrink-0">
-                                                                    {renderPriorityBadge(task.priority)}
-                                                                    {!isCompleted && renderDaysBadge(task, isCompleted)}
-                                                                    <Badge variant={isCompleted ? 'accent' : task.status === 'Under Review' ? 'secondary' : task.status === 'Returned' ? 'danger' : 'soft'}>
-                                                                        {isCompleted ? 'Completed' : task.status}
-                                                                    </Badge>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setSelectedTask(task)}
-                                                                        className="px-2.5 py-1 text-[11px] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)]/50 transition-colors cursor-pointer"
-                                                                    >
-                                                                        Details
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-
-                                                            <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)] mt-1 flex-wrap">
-                                                                <span className="font-medium text-[color:var(--text)]">
-                                                                    {task.project.title}
-                                                                </span>
-                                                                <span>·</span>
-                                                                <span>{task.committee.name}</span>
-                                                                <span>·</span>
-                                                                <span>{task.activity.title}</span>
-                                                                {task.checklist_total > 0 && (
-                                                                    <>
-                                                                        <span>·</span>
-                                                                        <span className="font-medium tabular-nums">
-                                                                            {task.checklist_completed}/{task.checklist_total} subtasks
-                                                                        </span>
-                                                                    </>
-                                                                )}
-                                                                {task.due_date_formatted && (
-                                                                    <>
-                                                                        <span>·</span>
-                                                                        <span className="tabular-nums">Due {task.due_date_formatted}</span>
-                                                                    </>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </motion.div>
-                                                );
-                                            })}
-                                        </AnimatePresence>
-                                    </motion.div>
-                                </div>
-                            ))}
-
-                            {/* Pagination for List View */}
-                            <div className="pt-4 border-t border-[color:var(--border)] flex justify-center w-full">
-                                <Pagination
-                                    currentPage={safePage}
-                                    totalPages={totalPages}
-                                    totalItems={totalItems}
-                                    pageSize={pageSize}
-                                    onPageChange={handlePageChange}
-                                    onPageSizeChange={handlePageSizeChange}
-                                    pageSizeOptions={[10, 25, 50]}
-                                />
-                            </div>
-                        </div>
+                        <MyTasksListView
+                            groupedListTasks={groupedListTasks}
+                            completingTaskIds={completingTaskIds}
+                            isTaskCompleted={isTaskCompleted}
+                            onToggleTaskCompletion={handleToggleTaskCompletion}
+                            onSelectTask={setSelectedTask}
+                            listGateError={listGateError}
+                            onDismissGateError={() => setListGateError(null)}
+                            safePage={safePage}
+                            totalPages={totalPages}
+                            totalItems={totalItems}
+                            pageSize={pageSize}
+                            onPageChange={handlePageChange}
+                            onPageSizeChange={handlePageSizeChange}
+                        />
                     )}
                 </Card>
             </div>

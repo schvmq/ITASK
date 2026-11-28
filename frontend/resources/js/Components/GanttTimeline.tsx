@@ -62,15 +62,15 @@ const STATUS_THEMES: Record<string, StatusTheme> = {
     },
     'Under Review': {
         label: 'Under Review',
-        dotColor: 'bg-[color:var(--secondary)]',
-        barFill: 'bg-[color:var(--secondary)]',
-        textColor: 'text-[color:var(--secondary)]',
+        dotColor: 'bg-amber-500',
+        barFill: 'bg-amber-500',
+        textColor: 'text-amber-600 dark:text-amber-400',
     },
     'In Progress': {
         label: 'In Progress',
-        dotColor: 'bg-[color:var(--primary)]',
-        barFill: 'bg-[color:var(--primary)]',
-        textColor: 'text-[color:var(--primary)]',
+        dotColor: 'bg-blue-500',
+        barFill: 'bg-blue-500',
+        textColor: 'text-blue-600 dark:text-blue-400',
     },
     Returned: {
         label: 'Returned',
@@ -384,18 +384,18 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     return (
         <div className={`space-y-4 ${className}`}>
             {/* ── Controls Row (Filters, Scale Selector, & Expand/Collapse) ── */}
-            <Card className="p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
+            <Card className="p-4 sm:p-5 space-y-3.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     {/* Left Dropdown Filters & Day/Week/Month Scale Selector */}
-                    <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
                         {/* Project Selector (only in global or multi-project mode) */}
                         {(isGlobal || allProjects.length > 1) && (
-                            <div className="relative">
+                            <div className="relative w-full sm:w-56 md:w-64">
                                 <select
                                     id="gantt-project-filter"
                                     value={selectedProjectId}
                                     onChange={(e) => setSelectedProjectId(e.target.value)}
-                                    className="appearance-none bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                                    className="w-full appearance-none truncate bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
                                 >
                                     <option value="all">All Events</option>
                                     {allProjects.map((p) => (
@@ -428,11 +428,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         </div>
 
                         {/* Scale Selector: Day | Week | Month */}
-                        <div className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5">
+                        <div className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0">
                             <button
                                 type="button"
                                 onClick={() => setScale('day')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                     scale === 'day'
                                         ? 'bg-[color:var(--primary)] text-white'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -443,7 +443,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setScale('week')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                     scale === 'week'
                                         ? 'bg-[color:var(--primary)] text-white'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -454,7 +454,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setScale('month')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                     scale === 'month'
                                         ? 'bg-[color:var(--primary)] text-white'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -466,11 +466,12 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     </div>
 
                     {/* Right Expand / Collapse Buttons */}
-                    <div className="flex items-center gap-2 self-start md:self-auto">
+                    <div className="flex items-center gap-2 shrink-0">
                         <Button
                             variant="secondary"
                             size="sm"
                             onClick={handleExpandAll}
+                            className="whitespace-nowrap shrink-0"
                         >
                             Expand all
                         </Button>
@@ -478,6 +479,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             variant="secondary"
                             size="sm"
                             onClick={handleCollapseAll}
+                            className="whitespace-nowrap shrink-0"
                         >
                             Collapse all
                         </Button>
@@ -485,10 +487,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 </div>
 
                 {/* ── Status Legend Row ── */}
-                <div className="pt-3.5 border-t border-[color:var(--border)] flex items-center gap-x-5 gap-y-2.5 flex-wrap text-[12px] text-[color:var(--muted)]">
+                <div className="pt-3 border-t border-[color:var(--border)] flex items-center gap-x-5 gap-y-2 flex-wrap text-[12px] text-[color:var(--muted)]">
                     {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
                         <div key={statusKey} className="flex items-center gap-1.5">
-                            <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
+                            <span className={`w-2.5 h-2.5 rounded-full ${theme.dotColor} shrink-0`} />
                             <span className="text-[12px] font-medium text-[color:var(--muted)]">{theme.label}</span>
                         </div>
                     ))}
@@ -498,9 +500,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
             {/* ── Main Gantt Chart Container (Flat, Theme-Harmonious Card) ── */}
             <div className="itask-card overflow-hidden">
                 <div className="overflow-x-auto relative [scrollbar-width:thin] pb-0.5">
-                    <div className="flex min-w-full divide-x divide-[color:var(--border)]">
+                    <div className="flex w-max min-w-full divide-x divide-[color:var(--border)]">
                         {/* ── LEFT COLUMN: Projects & Hierarchy ── */}
-                        <div className="w-[270px] sm:w-[310px] shrink-0 sticky left-0 z-30 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
+                        <div className="w-[280px] sm:w-[340px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
                             {/* Column Header */}
                             <div className="h-[48px] px-3.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
                                 <span>Events & Workflows</span>

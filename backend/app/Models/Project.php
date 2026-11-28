@@ -30,10 +30,39 @@ class Project extends Model
         'title',
         'description',
         'status',
+        'join_code',
         'created_by',
         'start_date',
         'end_date',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Project $project) {
+            if (empty($project->join_code)) {
+                $project->join_code = self::generateUniqueJoinCode();
+            } else {
+                $project->join_code = strtoupper(trim($project->join_code));
+            }
+        });
+    }
+
+    /**
+     * Generate a readable, unique event invitation code (e.g. EVT-7K3M9P).
+     */
+    public static function generateUniqueJoinCode(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        do {
+            $suffix = '';
+            for ($i = 0; $i < 6; $i++) {
+                $suffix .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $code = 'EVT-' . $suffix;
+        } while (static::withTrashed()->where('join_code', $code)->exists());
+
+        return $code;
+    }
 
     protected function casts(): array
     {

@@ -365,12 +365,19 @@ class ChatEndpointsAndSecurityTest extends TestCase
 
         $this->actingAs($leader);
         $this->postJson("/chat/{$eventChat->id}/messages", [
-            'body' => 'Broadcasting test message',
+            'body' => 'Broadcasting test message without mention',
         ])->assertStatus(200);
 
         Event::assertDispatched(MessageSent::class);
 
-        // Chair received notification; Leader (sender) did not receive notification
+        // Unmentioned Chair should not be notified in group chat
+        Notification::assertNotSentTo($chair, NewChatMessageNotification::class);
+
+        // Mentioning @Chair notifies Chair; Leader (sender) is not notified
+        $this->postJson("/chat/{$eventChat->id}/messages", [
+            'body' => "Hey @{$chair->name}, please check this",
+        ])->assertStatus(200);
+
         Notification::assertSentTo($chair, NewChatMessageNotification::class);
         Notification::assertNotSentTo($leader, NewChatMessageNotification::class);
     }
@@ -397,7 +404,7 @@ class ChatEndpointsAndSecurityTest extends TestCase
 
         $this->actingAs($leader);
         $this->postJson("/chat/{$eventChat->id}/messages", [
-            'body' => 'Should be muted for Chair',
+            'body' => "@{$chair->name} Should be muted for Chair",
         ])->assertStatus(200);
 
         // Notification is suppressed by via() check

@@ -37,7 +37,7 @@ class SharedPropsService
      */
     public function unreadNotificationCount(User $user): int
     {
-        return $user->unreadNotifications()->count();
+        return once(fn () => $user->unreadNotifications()->count());
     }
 
     /**
@@ -47,7 +47,7 @@ class SharedPropsService
      */
     public function recentNotifications(User $user): array
     {
-        return $user->notifications()
+        return once(fn () => $user->notifications()
             ->latest()
             ->take(5)
             ->get()
@@ -59,7 +59,7 @@ class SharedPropsService
                 'created_at'       => $notif->created_at?->toISOString(),
                 'created_at_human' => $notif->created_at?->diffForHumans(),
             ])
-            ->all();
+            ->all());
     }
 
     /**

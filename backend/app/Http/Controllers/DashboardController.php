@@ -9,15 +9,18 @@ use App\Models\ProjectLeaderTransfer;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Services\ProjectProgressService;
+use App\Services\SharedPropsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
     public function __construct(
-        protected ProjectProgressService $progressService
+        protected ProjectProgressService $progressService,
+        protected SharedPropsService $sharedPropsService
     ) {}
     /**
      * Display the role-scoped user dashboard.
@@ -55,7 +58,7 @@ class DashboardController extends Controller
         }
 
         // 2. My Projects (projects user created or is assigned to)
-        $projects = Project::query()
+        $projectModels = Project::query()
             ->where(function ($query) use ($userId) {
                 $query->where('created_by', $userId)
                     ->orWhereHas('roleAssignments', function ($q) use ($userId) {
@@ -66,38 +69,60 @@ class DashboardController extends Controller
                 'roleAssignments' => function ($q) use ($userId) {
                     $q->where('user_id', $userId);
                 },
+            ])
+            ->withCount([
                 'committees',
-                'activities.tasks',
+                'activities',
+                'activities as completed_activities_count' => fn ($q) => $q->where('status', Activity::STATUS_COMPLETED),
             ])
             ->latest()
-            ->get()
-            ->map(function (Project $project) use ($userId) {
-                $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
-                $role = $userAssignment?->role
-                    ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+            ->get();
 
-                $projectProgress = $this->progressService->calculateProjectProgress($project);
-                $tasksCount = $projectProgress['total_tasks'];
-                $completedTasksCount = $projectProgress['completed_tasks'];
-                $progressPercentage = $projectProgress['progress'];
+        $projectIds = $projectModels->pluck('id');
+        $projectTaskStats = $projectIds->isNotEmpty()
+            ? DB::table('tasks')
+                ->join('activities', 'tasks.activity_id', '=', 'activities.id')
+                ->whereIn('activities.project_id', $projectIds)
+                ->selectRaw(
+                    'activities.project_id, COUNT(*) as total_tasks, SUM(CASE WHEN tasks.status = ? THEN 1 ELSE 0 END) as completed_tasks',
+                    [Task::STATUS_COMPLETED]
+                )
+                ->groupBy('activities.project_id')
+                ->get()
+                ->keyBy('project_id')
+            : collect();
 
-                return [
-                    'id' => (string) $project->id,
-                    'title' => $project->title,
-                    'description' => $project->description ?? '',
-                    'status' => $project->status,
-                    'role' => $role,
-                    'start_date' => $project->start_date ? $project->start_date->format('M d, Y') : null,
-                    'end_date' => $project->end_date ? $project->end_date->format('M d, Y') : 'No deadline',
-                    'committeesCount' => $project->committees->count(),
-                    'tasksCount' => $tasksCount,
-                    'completedTasksCount' => $completedTasksCount,
-                    'progressPercentage' => $progressPercentage,
-                ];
-            });
+        $projects = $projectModels->map(function (Project $project) use ($userId, $projectTaskStats) {
+            $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
+            $role = $userAssignment?->role
+                ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+
+            $taskStat = $projectTaskStats->get($project->id);
+            $tasksCount = (int) ($taskStat->total_tasks ?? 0);
+            $completedTasksCount = (int) ($taskStat->completed_tasks ?? 0);
+            $totalActivities = (int) $project->activities_count;
+            $completedActivities = (int) $project->completed_activities_count;
+            $progressPercentage = $totalActivities > 0
+                ? (int) round(($completedActivities / $totalActivities) * 100)
+                : 0;
+
+            return [
+                'id' => (string) $project->id,
+                'title' => $project->title,
+                'description' => $project->description ?? '',
+                'status' => $project->status,
+                'role' => $role,
+                'start_date' => $project->start_date ? $project->start_date->format('M d, Y') : null,
+                'end_date' => $project->end_date ? $project->end_date->format('M d, Y') : 'No deadline',
+                'committeesCount' => (int) $project->committees_count,
+                'tasksCount' => $tasksCount,
+                'completedTasksCount' => $completedTasksCount,
+                'progressPercentage' => $progressPercentage,
+            ];
+        });
 
         // 3. My Committees (staff committees, member committees, or all committees in projects led by user)
-        $committees = Committee::query()
+        $committeeModels = Committee::query()
             ->where(function ($query) use ($userId) {
                 $query->whereHas('roleAssignments', function ($q) use ($userId) {
                     $q->where('user_id', $userId);
@@ -111,43 +136,67 @@ class DashboardController extends Controller
                 });
             })
             ->with([
-                'project',
+                'project:id,title',
                 'roleAssignments' => function ($q) use ($userId) {
                     $q->where('user_id', $userId);
                 },
-                'activities.tasks',
             ])
-            ->get()
-            ->map(function (Committee $committee) use ($userId, $leaderProjectIds) {
-                $committeeRole = $committee->roleAssignments->firstWhere('user_id', $userId)?->role;
-                if (! $committeeRole && $leaderProjectIds->contains($committee->project_id)) {
-                    $committeeRole = ProjectRoleAssignment::ROLE_PROJECT_LEADER;
-                }
+            ->withCount([
+                'activities',
+                'activities as completed_activities_count' => fn ($q) => $q->where('status', Activity::STATUS_COMPLETED),
+            ])
+            ->get();
 
-                $committeeProgress = $this->progressService->calculateCommitteeProgress($committee);
-                $tasksCount = $committeeProgress['total_tasks'];
-                $completedTasksCount = $committeeProgress['completed_tasks'];
+        $committeeIds = $committeeModels->pluck('id');
+        $committeeTaskStats = $committeeIds->isNotEmpty()
+            ? DB::table('tasks')
+                ->join('activities', 'tasks.activity_id', '=', 'activities.id')
+                ->whereIn('activities.committee_id', $committeeIds)
+                ->selectRaw(
+                    'activities.committee_id, COUNT(*) as total_tasks, SUM(CASE WHEN tasks.status = ? THEN 1 ELSE 0 END) as completed_tasks',
+                    [Task::STATUS_COMPLETED]
+                )
+                ->groupBy('activities.committee_id')
+                ->get()
+                ->keyBy('committee_id')
+            : collect();
 
-                return [
-                    'id' => (string) $committee->id,
-                    'name' => $committee->name,
-                    'description' => $committee->description,
-                    'role' => $committeeRole ?? ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    'project_id' => (string) $committee->project_id,
-                    'project_title' => $committee->project->title,
-                    'activities_count' => $committee->activities->count(),
-                    'tasks_count' => $tasksCount,
-                    'completed_tasks_count' => $completedTasksCount,
-                    'progress' => $committeeProgress['progress'],
-                    'progressPercentage' => $committeeProgress['progress'],
-                ];
-            });
+        $committees = $committeeModels->map(function (Committee $committee) use ($userId, $leaderProjectIds, $committeeTaskStats) {
+            $committeeRole = $committee->roleAssignments->firstWhere('user_id', $userId)?->role;
+            if (! $committeeRole && $leaderProjectIds->contains($committee->project_id)) {
+                $committeeRole = ProjectRoleAssignment::ROLE_PROJECT_LEADER;
+            }
+
+            $taskStat = $committeeTaskStats->get($committee->id);
+            $tasksCount = (int) ($taskStat->total_tasks ?? 0);
+            $completedTasksCount = (int) ($taskStat->completed_tasks ?? 0);
+            $totalActivities = (int) $committee->activities_count;
+            $completedActivities = (int) $committee->completed_activities_count;
+            $progress = $totalActivities > 0
+                ? (int) round(($completedActivities / $totalActivities) * 100)
+                : 0;
+
+            return [
+                'id' => (string) $committee->id,
+                'name' => $committee->name,
+                'description' => $committee->description,
+                'role' => $committeeRole ?? ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                'project_id' => (string) $committee->project_id,
+                'project_title' => $committee->project->title,
+                'activities_count' => $totalActivities,
+                'tasks_count' => $tasksCount,
+                'completed_tasks_count' => $completedTasksCount,
+                'progress' => $progress,
+                'progressPercentage' => $progress,
+            ];
+        });
 
         // 4. My Assigned Tasks
         $today = now()->startOfDay();
         $assignedTasks = Task::query()
             ->where('assigned_to', $userId)
-            ->with(['activity.committee.project'])
+            ->whereHas('activity.project')
+            ->with(['activity:id,project_id,committee_id,title', 'activity.committee:id,name', 'activity.project:id,title'])
             ->get()
             ->map(function (Task $task) use ($today) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
@@ -277,21 +326,8 @@ class DashboardController extends Controller
             $pendingReviews = $pendingTasks->concat($pendingActivities)->values();
         }
 
-        // 6. Recent notifications
-        $recentNotifications = $user->notifications()
-            ->latest()
-            ->take(5)
-            ->get()
-            ->map(function ($notif) {
-                return [
-                    'id' => $notif->id,
-                    'type' => $notif->type,
-                    'data' => $notif->data,
-                    'read_at' => $notif->read_at?->toISOString(),
-                    'created_at' => $notif->created_at?->toISOString(),
-                    'created_at_human' => $notif->created_at?->diffForHumans(),
-                ];
-            });
+        // 6. Recent notifications (memoized via SharedPropsService)
+        $recentNotifications = $this->sharedPropsService->recentNotifications($user);
 
         // 7. Overall Stats
         $stats = [
@@ -305,7 +341,7 @@ class DashboardController extends Controller
         ];
 
         // 8. Pending Leadership Invitations (Overall Chair Transfer FR15)
-        $pendingLeadershipInvitations = ProjectLeaderTransfer::with(['project', 'initiator'])
+        $pendingLeadershipInvitations = ProjectLeaderTransfer::with(['project:id,title', 'initiator:id,name'])
             ->where('recipient_id', $userId)
             ->where('status', ProjectLeaderTransfer::STATUS_PENDING)
             ->get()
@@ -329,7 +365,7 @@ class DashboardController extends Controller
             'pendingReviews' => $pendingReviews,
             'recentNotifications' => $recentNotifications,
             'pendingLeadershipInvitations' => $pendingLeadershipInvitations,
-            'unreadNotificationsCount' => $user->unreadNotifications()->count(),
+            'unreadNotificationsCount' => $this->sharedPropsService->unreadNotificationCount($user),
         ]);
     }
 }

@@ -14,6 +14,7 @@ import {
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/Components/ui/tooltip';
 
 type EventColorGroup = 'project' | 'project_deadline' | 'activity' | 'activity_due' | 'task';
 type EventType = 'project_start' | 'project_deadline' | 'activity_start' | 'activity_due' | 'task_due';
@@ -64,6 +65,13 @@ function getEventBadgeVariant(type: EventType): 'danger' | 'secondary' | 'accent
 function parseYMD(dateStr: string): { year: number; month: number; day: number } {
     const parts = dateStr.split('-').map(Number);
     return { year: parts[0], month: parts[1] - 1, day: parts[2] };
+}
+
+function formatDisplayDate(dateStr: string | null): string {
+    if (!dateStr) return 'Select a date';
+    const { year, month, day } = parseYMD(dateStr);
+    if (isNaN(year) || isNaN(month) || isNaN(day)) return dateStr;
+    return `${MONTH_NAMES[month]} ${day}, ${year}`;
 }
 
 export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
@@ -151,17 +159,26 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
         return eventsByDate.get(selectedDate) ?? [];
     }, [selectedDate, eventsByDate]);
 
-    // Upcoming deadlines list
+    // Upcoming deadlines list (synced with active filter)
     const upcomingDeadlines = useMemo(() => {
-        const active = deadlineEvents.filter((e) => {
+        const active = filteredEvents.filter((e) => {
             const status = (e.status || '').toLowerCase();
             return status !== 'completed' && status !== 'archived';
         });
-        return active.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
-    }, [deadlineEvents]);
+        return active.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+    }, [filteredEvents]);
+
+    const handleJumpToDate = (dateStr: string) => {
+        const { year, month } = parseYMD(dateStr);
+        if (!isNaN(year) && !isNaN(month)) {
+            setViewYear(year);
+            setViewMonth(month);
+            setSelectedDate(dateStr);
+        }
+    };
 
     return (
-        <AppLayout hidePageHeadingBanner={true}>
+        <AppLayout hidePageHeadingBanner={true} pageKey="calendar">
             <Head title="Calendar" />
 
             <div className="space-y-6">
@@ -315,7 +332,9 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                                                 {dayNumber}
                                             </span>
                                             {hasEvents && (
-                                                <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)]" />
+                                                <span className="text-[10px] font-semibold text-[color:var(--muted)] tabular-nums">
+                                                    {dayEvents.length}
+                                                </span>
                                             )}
                                         </div>
 
@@ -366,10 +385,10 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                             <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
                                 <div>
                                     <h2 className="text-[15px] font-bold text-[color:var(--text)]">
-                                        Deliverables for day
+                                        Deadlines for day
                                     </h2>
                                     <p className="text-[12px] text-[color:var(--muted)] mt-0.5 tabular-nums">
-                                        {selectedDate || 'Select a date'}
+                                        {formatDisplayDate(selectedDate)}
                                     </p>
                                 </div>
                                 <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] tabular-nums">
@@ -385,7 +404,7 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                                     </p>
                                 </div>
                             ) : (
-                                <div className="divide-y divide-[color:var(--border)]">
+                                <div className="divide-y divide-[color:var(--border)] max-h-[340px] overflow-y-auto pr-1">
                                     {selectedEvents.map((ev) => {
                                         const tagClass =
                                             ev.type === 'task_due'
@@ -399,31 +418,48 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                                                 : ev.type === 'activity_due'
                                                 ? 'bg-purple-500'
                                                 : 'bg-orange-500';
+                                        const fullContext = [
+                                            ev.project?.title,
+                                            ev.committee?.name,
+                                            ev.activity?.title,
+                                        ].filter(Boolean).join(' · ');
+
                                         return (
-                                            <div key={ev.id} className="py-3 first:pt-1 last:pb-1 space-y-1.5">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${tagClass}`}>
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-                                                        {ev.label}
-                                                    </span>
-                                                    <span className="text-[11px] text-[color:var(--muted)]">
-                                                        {ev.status}
-                                                    </span>
-                                                </div>
+                                            <Tooltip key={ev.id} delayDuration={200}>
+                                                <TooltipTrigger asChild>
+                                                    <div className="py-3 first:pt-1 last:pb-1 space-y-1.5">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${tagClass}`}>
+                                                                <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
+                                                                {ev.label}
+                                                            </span>
+                                                            <span className="text-[11px] text-[color:var(--muted)]">
+                                                                {ev.status}
+                                                            </span>
+                                                        </div>
 
-                                                <Link
-                                                    href={ev.url}
-                                                    className="font-semibold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
-                                                >
-                                                    {ev.title}
-                                                </Link>
+                                                        <Link
+                                                            href={ev.url}
+                                                            className="font-semibold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
+                                                        >
+                                                            {ev.title}
+                                                        </Link>
 
-                                                <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                                    {ev.project?.title}
-                                                    {ev.committee && ` · ${ev.committee.name}`}
-                                                    {ev.activity && ` · ${ev.activity.title}`}
-                                                </p>
-                                            </div>
+                                                        <p className="text-[11px] text-[color:var(--muted)] truncate">
+                                                            {fullContext}
+                                                        </p>
+                                                    </div>
+                                                </TooltipTrigger>
+                                                <TooltipContent side="left" className="max-w-xs p-3 space-y-1 text-left">
+                                                    <p className="text-[12px] font-bold leading-snug">{ev.title}</p>
+                                                    {fullContext && (
+                                                        <p className="text-[11px] opacity-85 leading-snug">{fullContext}</p>
+                                                    )}
+                                                    {ev.assignee && (
+                                                        <p className="text-[10px] opacity-75">Assignee: {ev.assignee.name}</p>
+                                                    )}
+                                                </TooltipContent>
+                                            </Tooltip>
                                         );
                                     })}
                                 </div>
@@ -443,29 +479,44 @@ export default function CalendarIndex({ events = [] }: CalendarIndexProps) {
                                             : item.type === 'activity_due'
                                             ? 'bg-purple-500'
                                             : 'bg-orange-500';
+                                    const fullContext = [
+                                        item.project?.title,
+                                        item.committee?.name,
+                                        item.activity?.title,
+                                    ].filter(Boolean).join(' · ');
+
                                     return (
-                                        <div
-                                            key={item.id}
-                                            className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] text-[12px] flex items-center justify-between gap-2"
-                                        >
-                                            <div className="min-w-0 flex-1 flex items-start gap-2">
-                                                <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotClass}`} title={item.label} />
-                                                <div className="min-w-0 flex-1">
-                                                    <Link
-                                                        href={item.url}
-                                                        className="font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] truncate block"
-                                                    >
-                                                        {item.title}
-                                                    </Link>
-                                                    <span className="text-[10px] text-[color:var(--muted)] truncate block">
-                                                        {item.label} · {item.project?.title}
+                                        <Tooltip key={item.id} delayDuration={200}>
+                                            <TooltipTrigger asChild>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleJumpToDate(item.date)}
+                                                    className="w-full text-left p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] hover:bg-[color:var(--border)]/40 transition-colors text-[12px] flex items-center justify-between gap-2 cursor-pointer"
+                                                >
+                                                    <div className="min-w-0 flex-1 flex items-start gap-2">
+                                                        <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotClass}`} />
+                                                        <div className="min-w-0 flex-1">
+                                                            <span className="font-medium text-[color:var(--text)] truncate block">
+                                                                {item.title}
+                                                            </span>
+                                                            <span className="text-[10px] text-[color:var(--muted)] truncate block">
+                                                                {item.label} · {item.project?.title}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <span className="text-[11px] text-[color:var(--muted)] tabular-nums shrink-0">
+                                                        {item.date_formatted}
                                                     </span>
-                                                </div>
-                                            </div>
-                                            <span className="text-[11px] text-[color:var(--muted)] tabular-nums shrink-0">
-                                                {item.date_formatted}
-                                            </span>
-                                        </div>
+                                                </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="left" className="max-w-xs p-3 space-y-1 text-left">
+                                                <p className="text-[12px] font-bold leading-snug">{item.title}</p>
+                                                {fullContext && (
+                                                    <p className="text-[11px] opacity-85 leading-snug">{fullContext}</p>
+                                                )}
+                                                <p className="text-[10px] opacity-75">Click to jump to {item.date_formatted}</p>
+                                            </TooltipContent>
+                                        </Tooltip>
                                     );
                                 })}
                             </div>

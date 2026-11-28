@@ -562,7 +562,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         ? window.location.pathname + window.location.search
         : url || '/dashboard';
     const currentPathname = currentPath.split('?')[0];
-    const transitionKey = pageKey ?? currentPath;
+    const transitionKey = pageKey ?? currentPathname;
 
     const handleLogout = () => {
         router.post('/logout');
@@ -613,7 +613,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     }`}
             >
                 {/* ── Sticky Top Bar (Section 2 & Section 4 requirement) ── */}
-                <header className="h-14 px-4 sm:px-6 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--card)] shrink-0 sticky top-0 z-20">
+                <header className="h-14 px-4 sm:px-6 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--card)] shrink-0 sticky top-0 z-30">
                     {/* Left: Mobile Drawer Trigger & Global Quick Search */}
                     <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                         <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>

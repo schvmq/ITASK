@@ -48,6 +48,9 @@ import {
     ListTodo,
     UserCheck,
     ArrowRightLeft,
+    KeyRound,
+    Copy,
+    Check,
 } from 'lucide-react';
 import { CreateProjectTaskModal } from '@/Components/CreateProjectTaskModal';
 import { ProjectTaskDetailsModal, ProjectTaskDetail } from '@/Components/ProjectTaskDetailsModal';
@@ -195,6 +198,7 @@ export interface ProjectData {
     title: string;
     description: string | null;
     status: string;
+    join_code?: string | null;
     role?: ProjectRole | string | null;
     userRole?: ProjectRole | string | null;
     progress?: number;
@@ -344,6 +348,7 @@ export default function ProjectShow({
     const [newMemberRole, setNewMemberRole] = useState<'Project Member' | 'Project Staff'>('Project Member');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
+    const [copiedJoinCode, setCopiedJoinCode] = useState(false);
 
     const docFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -1115,14 +1120,40 @@ export default function ProjectShow({
                             )}
 
                             {/* Three Dots Menu for Event Options */}
-                            {(isLeader || canCreateCommittee || initialProject.can?.designateCoChair) && (
+                            {(isLeader || canCreateCommittee || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More options">
                                             <MoreHorizontal className="w-4 h-4" />
                                         </Button>
                                     </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-52 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                    <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                        {initialProject.join_code && (
+                                            <>
+                                                <DropdownMenuItem
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        navigator.clipboard?.writeText(initialProject.join_code!);
+                                                        setCopiedJoinCode(true);
+                                                        setTimeout(() => setCopiedJoinCode(false), 1800);
+                                                    }}
+                                                    className="text-[13px] cursor-pointer flex items-center justify-between gap-2"
+                                                >
+                                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                                        <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                                        <span className="font-mono font-semibold truncate">{initialProject.join_code}</span>
+                                                    </span>
+                                                    {copiedJoinCode ? (
+                                                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                                    ) : (
+                                                        <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                    )}
+                                                </DropdownMenuItem>
+                                                {(canCreateCommittee || isLeader || initialProject.can?.designateCoChair) && (
+                                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                )}
+                                            </>
+                                        )}
                                         {canCreateCommittee && (
                                             <DropdownMenuItem
                                                 onClick={() => {
