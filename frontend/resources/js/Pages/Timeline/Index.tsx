@@ -66,7 +66,7 @@ export default function TimelineIndex({ projects, timelines = [] }: TimelineInde
     }, [timelines, projects]);
 
     return (
-        <AppLayout hidePageHeadingBanner={true}>
+        <AppLayout hidePageHeadingBanner={true} pageKey="timeline">
             <Head title="Timeline — ITASK" />
 
             <div className="space-y-6">

@@ -1,27 +1,17 @@
-import React, { useState, useMemo } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import React, { useState, useMemo, useCallback } from 'react';
+import { Head, router } from '@inertiajs/react';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { NotificationItem } from '@/types';
-import {
-    Bell,
-    Check,
-    CheckSquare,
-    Clock,
-    AlertCircle,
-    CheckCircle2,
-    Send,
-    ClipboardCheck,
-    ExternalLink,
-    FolderOpen,
-} from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Button } from '@/Components/Button';
-import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
-
-const CATEGORIES = ['All', 'Assignment', 'Deadline', 'Submission', 'Review', 'Completion'] as const;
-type NotificationCategory = typeof CATEGORIES[number];
+import {
+    NOTIFICATION_CATEGORIES,
+    NotificationCategory,
+    NotificationRow,
+} from '@/Components/Notifications/NotificationRow';
 
 interface NotificationsPageProps {
     notifications: {
@@ -34,39 +24,10 @@ interface NotificationsPageProps {
         per_page?: number;
     };
     unreadCount: number;
-}
-
-function getNotificationCategory(item: NotificationItem): 'Assignment' | 'Deadline' | 'Submission' | 'Review' | 'Completion' {
-    const type = item.data.notification_type || '';
-    const status = (item.data.status || '').toLowerCase();
-    const title = (item.data.title || '').toLowerCase();
-
-    if (status === 'completed' || title.includes('approved') || title.includes('completed')) {
-        return 'Completion';
-    }
-    if (type === 'task_deadline_approaching' || title.includes('deadline') || title.includes('due')) {
-        return 'Deadline';
-    }
-    if (type === 'task_assigned' || title.includes('assigned')) {
-        return 'Assignment';
-    }
-    if (type.includes('submitted') || title.includes('submission')) {
-        return 'Submission';
-    }
-    if (type.includes('reviewed') || title.includes('returned') || title.includes('review')) {
-        return 'Review';
-    }
-    return 'Assignment';
-}
-
-function matchesCategory(item: NotificationItem, category: NotificationCategory): boolean {
-    if (category === 'All') return true;
-    const cat = getNotificationCategory(item);
-    if (cat === category) return true;
-    if (category === 'Review' && (item.data.notification_type?.includes('reviewed') || item.data.title?.toLowerCase().includes('review'))) {
-        return true;
-    }
-    return false;
+    filters?: {
+        category?: string;
+        unread_only?: boolean;
+    };
 }
 
 function getDayGroup(createdDateStr: string): 'Today' | 'Yesterday' | 'Earlier this week' | 'Older' {
@@ -98,21 +59,46 @@ function getDayGroup(createdDateStr: string): 'Today' | 'Yesterday' | 'Earlier t
 export default function NotificationsIndex({
     notifications,
     unreadCount,
+    filters,
 }: NotificationsPageProps) {
-    const [selectedCategory, setSelectedCategory] = useState<NotificationCategory>('All');
-    const [unreadOnly, setUnreadOnly] = useState<boolean>(false);
+    const initialCategory = NOTIFICATION_CATEGORIES.includes(filters?.category as NotificationCategory)
+        ? (filters?.category as NotificationCategory)
+        : 'All';
+
+    const [selectedCategory, setSelectedCategory] = useState<NotificationCategory>(initialCategory);
+    const [unreadOnly, setUnreadOnly] = useState<boolean>(Boolean(filters?.unread_only));
     const [markingAll, setMarkingAll] = useState(false);
 
     const items = notifications.data || [];
 
-    const filteredItems = useMemo(() => {
-        return items.filter((item) => {
-            if (unreadOnly && item.read_at) return false;
-            return matchesCategory(item, selectedCategory);
-        });
-    }, [items, selectedCategory, unreadOnly]);
+    const visitWithFilters = useCallback(
+        (category: NotificationCategory, unread: boolean, page = 1) => {
+            const params: Record<string, string | number | boolean> = {};
+            if (category !== 'All') params.category = category;
+            if (unread) params.unread_only = 1;
+            if (page > 1) params.page = page;
 
-    const handleMarkAsRead = (id: string, actionUrl?: string) => {
+            router.get('/notifications', params, {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            });
+        },
+        []
+    );
+
+    const handleCategoryChange = (cat: NotificationCategory) => {
+        setSelectedCategory(cat);
+        visitWithFilters(cat, unreadOnly, 1);
+    };
+
+    const handleUnreadToggle = () => {
+        const next = !unreadOnly;
+        setUnreadOnly(next);
+        visitWithFilters(selectedCategory, next, 1);
+    };
+
+    const handleMarkAsRead = useCallback((id: string, actionUrl?: string) => {
         router.post(
             `/notifications/${id}/read`,
             {},
@@ -125,7 +111,7 @@ export default function NotificationsIndex({
                 },
             }
         );
-    };
+    }, []);
 
     const handleMarkAllRead = () => {
         if (unreadCount === 0 || markingAll) return;
@@ -140,16 +126,15 @@ export default function NotificationsIndex({
         );
     };
 
-    // ── Notifications Grouped by Day (Requirement from Section 4) ──
     const groupedNotifications = useMemo(() => {
         const groups: Record<'Today' | 'Yesterday' | 'Earlier this week' | 'Older', NotificationItem[]> = {
-            'Today': [],
-            'Yesterday': [],
+            Today: [],
+            Yesterday: [],
             'Earlier this week': [],
-            'Older': [],
+            Older: [],
         };
 
-        filteredItems.forEach((item) => {
+        items.forEach((item) => {
             const groupKey = getDayGroup(item.created_at);
             groups[groupKey].push(item);
         });
@@ -160,29 +145,24 @@ export default function NotificationsIndex({
                 items: groups[key],
             }))
             .filter((g) => g.items.length > 0);
-    }, [filteredItems]);
+    }, [items]);
 
-    // Server-side pagination handlers
     const handlePageChange = (page: number) => {
-        router.get(
-            '/notifications',
-            { page },
-            { preserveState: true, preserveScroll: true }
-        );
+        visitWithFilters(selectedCategory, unreadOnly, page);
     };
 
     return (
         <AppLayout hidePageHeadingBanner={true}>
             <Head title="Notifications" />
 
-            <div className="space-y-6">
+            <div className="space-y-4">
                 {/* ══ 1. Page Header ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[color:var(--border)]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
                     <div>
-                        <h1 className="text-[26px] font-bold text-[color:var(--text)] tracking-tight">
+                        <h1 className="text-[24px] font-bold text-[color:var(--text)] tracking-tight">
                             Notifications
                         </h1>
-                        <p className="text-[15px] text-[color:var(--muted)] mt-1">
+                        <p className="text-[14px] text-[color:var(--muted)] mt-0.5">
                             {unreadCount > 0
                                 ? `You have ${unreadCount} unread ${unreadCount === 1 ? 'notification' : 'notifications'}.`
                                 : 'All notifications have been reviewed.'}
@@ -192,28 +172,28 @@ export default function NotificationsIndex({
                     <div className="flex items-center gap-2 shrink-0">
                         <Button
                             variant="secondary"
-                            size="md"
+                            size="sm"
                             disabled={unreadCount === 0 || markingAll}
                             onClick={handleMarkAllRead}
                         >
-                            <Check className="w-4 h-4 mr-1.5" strokeWidth={2} />
+                            <Check className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
                             <span>Mark all as read</span>
                         </Button>
                     </div>
                 </div>
 
-                {/* ══ 2. Category & Filter Bar ══ */}
-                <Card className="p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            {CATEGORIES.map((cat) => {
+                {/* ══ 2. Compact Category & Filter Bar ══ */}
+                <Card padding="none" className="px-3 py-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                            {NOTIFICATION_CATEGORIES.map((cat) => {
                                 const isActive = selectedCategory === cat;
                                 return (
                                     <button
                                         key={cat}
                                         type="button"
-                                        onClick={() => setSelectedCategory(cat)}
-                                        className={`px-3 py-1.5 rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                                        onClick={() => handleCategoryChange(cat)}
+                                        className={`px-2.5 py-1 rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
                                             isActive
                                                 ? 'bg-[color:var(--primary)] text-white'
                                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
@@ -225,11 +205,11 @@ export default function NotificationsIndex({
                             })}
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                        <div className="flex items-center shrink-0 self-end sm:self-auto">
                             <button
                                 type="button"
-                                onClick={() => setUnreadOnly(!unreadOnly)}
-                                className={`px-3 py-1.5 rounded-[6px] text-[13px] font-medium border transition-colors cursor-pointer ${
+                                onClick={handleUnreadToggle}
+                                className={`px-2.5 py-1 rounded-[6px] text-[12.5px] font-medium border transition-colors cursor-pointer ${
                                     unreadOnly
                                         ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
                                         : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--card)]'
@@ -241,102 +221,51 @@ export default function NotificationsIndex({
                     </div>
                 </Card>
 
-                {/* ══ 3. Notifications Grouped by Day (Today, Yesterday, Earlier this week, Older) ══ */}
-                {filteredItems.length === 0 ? (
+                {/* ══ 3. Notifications Grouped by Day ══ */}
+                {items.length === 0 ? (
                     <EmptyState
                         title="No notifications"
-                        description={unreadOnly ? 'You have read all your notifications.' : 'No alerts have been logged for your account yet.'}
-                        actionLabel={unreadOnly ? 'Show all notifications' : undefined}
-                        onAction={unreadOnly ? () => setUnreadOnly(false) : undefined}
+                        description={
+                            unreadOnly
+                                ? 'You have read all your notifications.'
+                                : selectedCategory !== 'All'
+                                ? `No ${selectedCategory.toLowerCase()} notifications found.`
+                                : 'No alerts have been logged for your account yet.'
+                        }
+                        actionLabel={unreadOnly || selectedCategory !== 'All' ? 'Show all notifications' : undefined}
+                        onAction={
+                            unreadOnly || selectedCategory !== 'All'
+                                ? () => {
+                                      setSelectedCategory('All');
+                                      setUnreadOnly(false);
+                                      visitWithFilters('All', false, 1);
+                                  }
+                                : undefined
+                        }
                     />
                 ) : (
-                    <div className="space-y-6">
+                    <div className="space-y-4">
                         {groupedNotifications.map((group) => (
-                            <div key={group.title} className="space-y-3">
-                                <h2 className="text-[14px] font-bold uppercase tracking-wider text-[color:var(--muted)] px-1">
+                            <div key={group.title} className="space-y-1.5">
+                                <h2 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)] px-1">
                                     {group.title}
                                 </h2>
 
-                                <Card className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                    {group.items.map((item) => {
-                                        const isUnread = !item.read_at;
-                                        const category = getNotificationCategory(item);
-
-                                        return (
-                                            <div
-                                                key={item.id}
-                                                className={`p-4 flex items-start gap-3.5 transition-colors ${
-                                                    isUnread
-                                                        ? 'bg-[color:var(--soft-surface)] border-l-4 border-l-[color:var(--primary)]'
-                                                        : 'hover:bg-[color:var(--soft-surface)]/50'
-                                                }`}
-                                            >
-                                                {/* Category Icon */}
-                                                <div className="w-8 h-8 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] flex items-center justify-center shrink-0 mt-0.5 text-[color:var(--primary)]">
-                                                    <Bell className="w-4 h-4 stroke-[2]" />
-                                                </div>
-
-                                                {/* Notification Content */}
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                                                        <div className="flex items-center gap-2">
-                                                            <h3 className={`text-[14px] ${isUnread ? 'font-bold' : 'font-semibold'} text-[color:var(--text)]`}>
-                                                                {item.data.title || 'Notification'}
-                                                            </h3>
-                                                            <Badge variant={category === 'Completion' ? 'accent' : category === 'Deadline' ? 'danger' : 'secondary'}>
-                                                                {category}
-                                                            </Badge>
-                                                        </div>
-
-                                                        <span className="text-[12px] text-[color:var(--muted)] tabular-nums shrink-0">
-                                                            {item.created_at}
-                                                        </span>
-                                                    </div>
-
-                                                    <p className="text-[13px] text-[color:var(--muted)] mt-1 leading-relaxed">
-                                                        {item.data.message}
-                                                    </p>
-
-                                                    {/* Context & Actions */}
-                                                    <div className="flex items-center gap-3 mt-2 text-[12px]">
-                                                        {item.data.project && (
-                                                            <span className="font-medium text-[color:var(--text)]">
-                                                                {item.data.project.title}
-                                                            </span>
-                                                        )}
-
-                                                        {item.data.action_url && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleMarkAsRead(item.id, item.data.action_url)}
-                                                                className="font-semibold text-[color:var(--primary)] hover:underline cursor-pointer inline-flex items-center gap-1"
-                                                            >
-                                                                <span>View details</span>
-                                                                <ExternalLink className="w-3 h-3" />
-                                                            </button>
-                                                        )}
-
-                                                        {isUnread && !item.data.action_url && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleMarkAsRead(item.id)}
-                                                                className="font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                            >
-                                                                Mark as read
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
+                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                    {group.items.map((item) => (
+                                        <NotificationRow
+                                            key={item.id}
+                                            item={item}
+                                            onMarkAsRead={handleMarkAsRead}
+                                        />
+                                    ))}
                                 </Card>
                             </div>
                         ))}
 
                         {/* Server-side Pagination */}
-                        {notifications.total > 0 && (
-                            <Card className="p-4 flex justify-center w-full">
+                        {notifications.last_page > 1 && (
+                            <Card padding="none" className="px-3 py-2 flex justify-center w-full">
                                 <Pagination
                                     currentPage={notifications.current_page}
                                     totalPages={notifications.last_page}

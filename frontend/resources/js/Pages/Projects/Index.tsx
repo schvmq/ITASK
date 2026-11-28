@@ -31,6 +31,7 @@ export interface ProjectItem {
     title: string;
     description: string;
     status: string;
+    join_code?: string | null;
     role: string;
     progress: number;
     deadline: string;
@@ -157,7 +158,7 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
     };
 
     return (
-        <AppLayout hidePageHeadingBanner={true}>
+        <AppLayout hidePageHeadingBanner={true} pageKey="projects">
             <Head title="Events" />
 
             <div className="space-y-6">
@@ -416,12 +417,6 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                                             {/* Actions */}
                                                             <td className="py-4 pl-3 whitespace-nowrap text-right">
                                                                 <div className="flex items-center justify-end gap-2">
-                                                                    <Link href={`/projects/${project.id}`}>
-                                                                        <Button variant="outline" size="sm">
-                                                                            Open
-                                                                        </Button>
-                                                                    </Link>
-
                                                                     {isLeader && (
                                                                         <button
                                                                             type="button"
@@ -437,6 +432,12 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                                                             )}
                                                                         </button>
                                                                     )}
+
+                                                                    <Link href={`/projects/${project.id}`}>
+                                                                        <Button variant="outline" size="sm">
+                                                                            Open
+                                                                        </Button>
+                                                                    </Link>
                                                                 </div>
                                                             </td>
                                                         </tr>

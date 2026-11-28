@@ -2,6 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Notifications\ActivityAssignedNotification;
+use App\Notifications\ActivityReminderNotification;
+use App\Notifications\ActivityReviewedNotification;
+use App\Notifications\ActivitySubmittedForReviewNotification;
+use App\Notifications\NewChatMessageNotification;
+use App\Notifications\TaskAssignedNotification;
+use App\Notifications\TaskDeadlineApproachingNotification;
+use App\Notifications\TaskReviewedNotification;
+use App\Notifications\TaskSubmittedForReviewNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +26,22 @@ class NotificationController extends Controller
     public function index(Request $request): Response|JsonResponse
     {
         $user = $request->user();
+        $category = $request->string('category')->toString();
+        $unreadOnly = $request->boolean('unread_only');
 
-        $notifications = $user->notifications()
-            ->latest()
+        $query = $user->notifications()->latest();
+
+        if ($unreadOnly) {
+            $query->whereNull('read_at');
+        }
+
+        if ($category && $category !== 'All') {
+            $this->applyCategoryFilter($query, $category);
+        }
+
+        $notifications = $query
             ->paginate(15)
+            ->withQueryString()
             ->through(function (DatabaseNotification $notification) {
                 return [
                     'id' => $notification->id,
@@ -32,17 +53,54 @@ class NotificationController extends Controller
                 ];
             });
 
+        $unreadCount = $user->unreadNotifications()->count();
+
         if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
                 'notifications' => $notifications,
-                'unread_count' => $user->unreadNotifications()->count(),
+                'unread_count' => $unreadCount,
             ]);
         }
 
         return Inertia::render('Notifications/Index', [
             'notifications' => $notifications,
-            'unreadCount' => $user->unreadNotifications()->count(),
+            'unreadCount' => $unreadCount,
+            'filters' => [
+                'category' => $category ?: 'All',
+                'unread_only' => $unreadOnly,
+            ],
         ]);
+    }
+
+    /**
+     * Scope notifications query to a UI category using indexed type column + safe text checks.
+     */
+    private function applyCategoryFilter($query, string $category): void
+    {
+        match ($category) {
+            'Assignment' => $query->whereIn('type', [
+                TaskAssignedNotification::class,
+                ActivityAssignedNotification::class,
+            ]),
+            'Deadline' => $query->whereIn('type', [
+                TaskDeadlineApproachingNotification::class,
+                ActivityReminderNotification::class,
+            ]),
+            'Submission' => $query->whereIn('type', [
+                TaskSubmittedForReviewNotification::class,
+                ActivitySubmittedForReviewNotification::class,
+            ]),
+            'Review' => $query->whereIn('type', [
+                TaskReviewedNotification::class,
+                ActivityReviewedNotification::class,
+            ])->where('data', 'not like', '%"status":"Completed"%'),
+            'Completion' => $query->whereIn('type', [
+                TaskReviewedNotification::class,
+                ActivityReviewedNotification::class,
+            ])->where('data', 'like', '%"status":"Completed"%'),
+            'Messages' => $query->where('type', NewChatMessageNotification::class),
+            default => null,
+        };
     }
 
     /**

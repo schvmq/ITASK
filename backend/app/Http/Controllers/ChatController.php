@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Notifications\NewChatMessageNotification;
 use App\Notifications\TaskAssignedNotification;
 use App\Services\Chat\ChatAuthorizationService;
+use App\Services\Chat\ChatConversationListService;
 use App\Services\Chat\ChatProvisioningService;
 use App\Services\ProjectProgressService;
 use Carbon\Carbon;
@@ -37,10 +38,12 @@ class ChatController extends Controller
     public function __construct(
         protected ProjectProgressService $progressService,
         protected ?ChatAuthorizationService $authService = null,
-        protected ?ChatProvisioningService $provisioningService = null
+        protected ?ChatProvisioningService $provisioningService = null,
+        protected ?ChatConversationListService $conversationListService = null
     ) {
         $this->authService = $this->authService ?? app(ChatAuthorizationService::class);
         $this->provisioningService = $this->provisioningService ?? app(ChatProvisioningService::class);
+        $this->conversationListService = $this->conversationListService ?? app(ChatConversationListService::class);
     }
 
     /**
@@ -216,15 +219,24 @@ class ChatController extends Controller
                     ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
                     ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id));
             })
-            ->with('committees')
+            ->with(['committees:id,project_id,name', 'chats:id,project_id,committee_id,type'])
             ->orderByDesc('updated_at')
             ->get();
 
-        // Ensure active event & committee chats are provisioned for user's events
+        // Provision missing event/committee chats only when not already present
         foreach ($userProjects as $proj) {
-            $this->provisioningService->getOrCreateEventChat($proj);
+            $hasEventChat = $proj->chats->contains('type', Chat::TYPE_EVENT);
+            if (! $hasEventChat) {
+                $this->provisioningService->getOrCreateEventChat($proj);
+            }
+            $existingCommitteeIds = $proj->chats
+                ->where('type', Chat::TYPE_COMMITTEE)
+                ->pluck('committee_id')
+                ->all();
             foreach ($proj->committees as $committee) {
-                $this->provisioningService->getOrCreateCommitteeChat($proj, $committee);
+                if (! in_array($committee->id, $existingCommitteeIds, true)) {
+                    $this->provisioningService->getOrCreateCommitteeChat($proj, $committee);
+                }
             }
         }
 
@@ -529,20 +541,11 @@ class ChatController extends Controller
             'id' => $p->id,
             'title' => $p->title,
         ])->values();
+        $allEventConversationsData = $this->conversationListService->buildAllEventConversationsPayload($user, $userProjects);
         $eventConversationsData = $activeProject
-            ? $this->buildEventConversationsPayload($user, $activeProject)
+            ? ($allEventConversationsData->firstWhere('project.id', $activeProject->id)['conversations']
+                ?? $this->conversationListService->buildEventConversationsPayload($user, $activeProject))
             : null;
-        $allEventConversationsData = $userProjects->map(function (Project $p) use ($user, $activeProject, $eventConversationsData) {
-            return [
-                'project' => [
-                    'id' => $p->id,
-                    'title' => $p->title,
-                ],
-                'conversations' => ($activeProject && (int) $p->id === (int) $activeProject->id && $eventConversationsData)
-                    ? $eventConversationsData
-                    : $this->buildEventConversationsPayload($user, $p),
-            ];
-        })->values();
 
         if ($request->wantsJson() && !$request->header('X-Inertia')) {
             $sidebar = $getSidebarData();
@@ -730,11 +733,14 @@ class ChatController extends Controller
             report($e);
         }
 
-        // 6. Dispatch notifications to currently eligible participants (excluding sender)
+        // 6. Dispatch notifications to eligible participants (DM always; group chats only when @mentioned)
         try {
             $participants = $this->authService->getEligibleParticipants($chat);
             foreach ($participants as $participant) {
-                if ((int) $participant->id !== (int) $user->id) {
+                if ((int) $participant->id === (int) $user->id) {
+                    continue;
+                }
+                if ($this->shouldNotifyParticipant($chat, $message, $participant)) {
                     $participant->notify(new NewChatMessageNotification($message, $chat));
                 }
             }
@@ -1216,98 +1222,7 @@ class ChatController extends Controller
      */
     protected function buildEventConversationsPayload(User $user, Project $project): array
     {
-        $grouped = $this->authService->getAccessibleConversationsForUser($user, $project);
-
-        $formatChat = function (?Chat $c) use ($user, $project) {
-            if (!$c) {
-                return null;
-            }
-
-            $readState = ChatReadState::where('chat_id', $c->id)->where('user_id', $user->id)->first();
-            $lastReadMsgId = $readState?->last_read_message_id;
-            $lastReadAt = $readState?->read_at;
-
-            $unreadCount = $c->messages()
-                ->where(function ($mq) use ($user) {
-                    $mq->where('sender_id', '!=', $user->id)->orWhereNull('sender_id');
-                })
-                ->when($lastReadMsgId, function ($q) use ($lastReadMsgId) {
-                    return $q->where('id', '>', $lastReadMsgId);
-                }, function ($q) use ($lastReadAt) {
-                    return $q->when($lastReadAt, fn ($iq) => $iq->where('created_at', '>', $lastReadAt));
-                })
-                ->count();
-
-            $pref = ChatUserPreference::where('chat_id', $c->id)->where('user_id', $user->id)->first();
-
-            $defaultName = match ($c->type) {
-                Chat::TYPE_EVENT => "{$project->title} — Event Leadership",
-                Chat::TYPE_COMMITTEE => $c->committee?->name ?? 'Committee',
-                Chat::TYPE_DIRECT => $c->getOtherDirectUser($user->id)?->name ?? 'Direct Message',
-                default => 'Chat',
-            };
-            $sidebarName = $c->name ?: match ($c->type) {
-                Chat::TYPE_EVENT => 'Event Leadership',
-                Chat::TYPE_COMMITTEE => $c->committee?->name ?? 'Committee',
-                Chat::TYPE_DIRECT => $c->getOtherDirectUser($user->id)?->name ?? 'Direct Message',
-                default => 'Chat',
-            };
-            $name = $c->name ?: $defaultName;
-
-            $latestMsg = $c->latestMessage;
-            $preview = 'No messages yet';
-            $previewTime = null;
-            if ($latestMsg) {
-                $previewTime = $latestMsg->created_at?->toISOString();
-                if ($latestMsg->trashed()) {
-                    $preview = 'This message was deleted';
-                } elseif ($latestMsg->type === Message::TYPE_SYSTEM || !$latestMsg->sender_id) {
-                    $preview = $latestMsg->body;
-                } elseif ($latestMsg->type === Message::TYPE_TASK || $latestMsg->task_id) {
-                    $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
-                    $preview = "{$senderName} assigned a task";
-                } elseif ($latestMsg->attachment_name) {
-                    $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
-                    $preview = "{$senderName} shared a file: {$latestMsg->attachment_name}";
-                } else {
-                    $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
-                    $preview = "{$senderName}: {$latestMsg->body}";
-                }
-            }
-
-            return [
-                'id' => $c->id,
-                'project_id' => $c->project_id,
-                'type' => $c->type,
-                'committee_id' => $c->committee_id,
-                'name' => $name,
-                'sidebar_name' => $sidebarName,
-                'avatar_url' => $c->type === Chat::TYPE_DIRECT
-                    ? $c->getOtherDirectUser($user->id)?->avatar_url
-                    : $c->avatar_url,
-                'is_pinned' => (bool) $pref?->is_pinned,
-                'is_muted' => (bool) $pref?->is_muted,
-                'unread_count' => $unreadCount,
-                'preview' => $preview,
-                'preview_time' => $previewTime,
-                'latest_message' => $latestMsg ? [
-                    'id' => $latestMsg->id,
-                    'body' => $latestMsg->body,
-                    'attachment_name' => $latestMsg->attachment_name,
-                    'created_at' => $previewTime,
-                    'sender' => $latestMsg->sender ? [
-                        'id' => $latestMsg->sender->id,
-                        'name' => $latestMsg->sender->name,
-                    ] : null,
-                ] : null,
-            ];
-        };
-
-        return [
-            'event_chat' => $formatChat($grouped['event_chat']),
-            'committee_chats' => $grouped['committee_chats']->map($formatChat)->filter()->values(),
-            'direct_chats' => $grouped['direct_chats']->map($formatChat)->filter()->values(),
-        ];
+        return $this->conversationListService->buildEventConversationsPayload($user, $project);
     }
 
     /**
@@ -1517,5 +1432,33 @@ class ChatController extends Controller
         }
 
         return Storage::disk('local')->response($chat->avatar_path);
+    }
+
+    /**
+     * Determine whether a participant should receive a chat notification for this message.
+     * Direct messages always notify the recipient; group chats notify only when @mentioned.
+     */
+    private function shouldNotifyParticipant(Chat $chat, Message $message, User $participant): bool
+    {
+        if ($chat->type === Chat::TYPE_DIRECT) {
+            return true;
+        }
+
+        $body = (string) ($message->body ?? '');
+        if ($body === '' || ! str_contains($body, '@')) {
+            return false;
+        }
+
+        if (preg_match('/(?:^|\s)@(?:everyone|all)\b/i', $body)) {
+            return true;
+        }
+
+        $name = trim((string) $participant->name);
+        if ($name === '') {
+            return false;
+        }
+
+        $pattern = '/(?:^|\s)@' . preg_quote($name, '/') . '(?=$|[\s.,!?;:\)])/i';
+        return (bool) preg_match($pattern, $body);
     }
 }

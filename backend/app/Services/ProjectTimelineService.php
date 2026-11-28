@@ -38,9 +38,10 @@ class ProjectTimelineService
         // 2. Load necessary relationships with proper scoping
         $project->loadMissing([
             'roleAssignments',
+            'coChairDesignations',
             'committees.roleAssignments',
-            'committees.activities.tasks.assignee',
-            'committees.activities.creator',
+            'committees.coChairDesignations',
+            'committees.activities.tasks.assignee:id,name,email',
         ]);
 
         $userId = $user->id;
