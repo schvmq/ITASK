@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import axios from 'axios';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
@@ -104,17 +105,11 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         formData.append('file', file);
 
         try {
-            const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
-            const res = await fetch('/projects/smart-import/parse', {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': csrfToken,
-                    'Accept': 'application/json',
-                },
-                body: formData,
+            const res = await axios.post('/projects/smart-import/parse', formData, {
+                headers: { Accept: 'application/json' },
             });
 
-            const result = await res.json();
+            const result = res.data;
             if (result.success && result.data) {
                 setParsedData(result.data);
                 setTempFilePath(result.temp_file_path || null);
@@ -123,7 +118,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 setErrorMsg(result.message || result.error || 'Unable to parse document. Please try again.');
             }
         } catch (err: any) {
-            setErrorMsg(err.message || 'Error uploading Special Order document.');
+            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message;
+            setErrorMsg(msg || 'Error uploading Special Order document.');
         } finally {
             setIsParsing(false);
             e.target.value = '';
@@ -136,27 +132,23 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setErrorMsg(null);
 
         try {
-            const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
-            const res = await fetch('/projects/smart-import/parse', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                    'Accept': 'application/json',
-                },
-                body: JSON.stringify({ sample: true }),
-            });
+            const res = await axios.post(
+                '/projects/smart-import/parse',
+                { sample: true },
+                { headers: { Accept: 'application/json' } }
+            );
 
-            const result = await res.json();
+            const result = res.data;
             if (result.success && result.data) {
                 setParsedData(result.data);
                 setTempFilePath(null);
                 setOriginalFileName('Special_Order_No_755_s2025.pdf');
             } else {
-                setErrorMsg('Failed to load sample document.');
+                setErrorMsg(result.message || result.error || 'Failed to load sample document.');
             }
         } catch (err: any) {
-            setErrorMsg(err.message || 'Error loading sample document.');
+            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message;
+            setErrorMsg(msg || 'Error loading sample document.');
         } finally {
             setIsParsing(false);
         }

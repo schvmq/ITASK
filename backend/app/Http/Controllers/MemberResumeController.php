@@ -65,8 +65,8 @@ class MemberResumeController extends Controller
             'preferred_task_categories.*' => ['string', 'max:120'],
             'certifications_list' => ['nullable', 'array'],
             'certifications_list.*' => ['nullable', 'string', 'max:150'],
-            'leadership_readiness' => ['required', 'string', Rule::in(OllamaResumeScreeningService::LEADERSHIP_OPTIONS)],
-            'availability_hours' => ['required', 'string', Rule::in(OllamaResumeScreeningService::AVAILABILITY_OPTIONS)],
+            'leadership_readiness' => ['nullable', 'string', Rule::in(OllamaResumeScreeningService::LEADERSHIP_OPTIONS)],
+            'availability_hours' => ['nullable', 'string', Rule::in(OllamaResumeScreeningService::AVAILABILITY_OPTIONS)],
             'deliberation_notes' => ['nullable', 'string', 'max:1500'],
         ]);
 

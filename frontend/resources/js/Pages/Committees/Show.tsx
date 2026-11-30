@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
+import axios from 'axios';
 import { PageProps } from '@/types';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
@@ -271,24 +272,21 @@ export default function CommitteeShow({
         setIsRecommending(true);
         setRecommendationError(null);
         try {
-            const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content;
-            const res = await fetch(`/projects/${project.id}/committees/${committee.id}/recommend-members`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || '',
-                    'Accept': 'application/json',
-                },
-            });
-            const data = await res.json();
+            const res = await axios.post(
+                `/projects/${project.id}/committees/${committee.id}/recommend-members`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            const data = res.data;
             if (data.success) {
                 setRecommendations(data.recommendations);
                 setOllamaActive(data.ollama_active);
             } else {
-                setRecommendationError('Unable to generate AI recommendations.');
+                setRecommendationError(data.message || 'Unable to generate AI recommendations.');
             }
         } catch (err: any) {
-            setRecommendationError(err.message || 'Error communicating with screening service.');
+            const msg = err?.response?.data?.message || err?.message;
+            setRecommendationError(msg || 'Error communicating with screening service.');
         } finally {
             setIsRecommending(false);
         }
