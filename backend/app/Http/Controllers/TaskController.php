@@ -13,6 +13,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Models\User;
 use App\Notifications\TaskAssignedNotification;
 use App\Notifications\TaskReviewedNotification;
 use App\Notifications\TaskSubmittedForReviewNotification;
@@ -550,11 +551,24 @@ class TaskController extends Controller
             abort(403, 'Unauthorized to deliberate task assignees.');
         }
 
-        // Deliberation evaluates verified non-admin users across the institution for best fit,
-        // prioritizing members but surfacing the most qualified candidates regardless of event membership
+        if ($committee) {
+            $candidateIds = $committee->roleAssignments()->pluck('user_id')
+                ->merge($committee->coChairDesignations()->pluck('user_id'))
+                ->unique()
+                ->values();
+        } else {
+            $candidateIds = $project->roleAssignments()->pluck('user_id')
+                ->merge($project->coChairDesignations()->pluck('user_id'))
+                ->push($project->created_by)
+                ->filter()
+                ->unique()
+                ->values();
+        }
+
         $candidates = User::query()
+            ->whereIn('id', $candidateIds)
             ->whereNotNull('email_verified_at')
-            ->whereDoesntHave('roles', fn ($q) => $q->where('name', 'Admin'))
+            ->where('is_admin', false)
             ->with('resume')
             ->get();
 
