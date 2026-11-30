@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
 
 class CalendarEventService
 {
-    private const CACHE_TTL_SECONDS = 60;
+    private const CACHE_TTL_SECONDS = TabCache::DEFAULT_TTL_SECONDS;
 
     /**
      * Build scoped deadline events (project deadlines, deliverable due dates, task due dates)

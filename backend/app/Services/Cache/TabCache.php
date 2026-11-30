@@ -2,6 +2,9 @@
 
 namespace App\Services\Cache;
 
+use App\Models\Project;
+use App\Models\Task;
+use App\Services\SharedPropsService;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 
@@ -11,6 +14,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class TabCache
 {
+    public const DEFAULT_TTL_SECONDS = 900; // 15 minutes
+
     public const HOME = 'home';
     public const MY_TASKS = 'my_tasks';
     public const EVENTS = 'events';
@@ -52,6 +57,70 @@ class TabCache
     {
         foreach ($tabs as $tab) {
             self::forgetUser($tab, $userId);
+        }
+    }
+
+    /**
+     * Invalidate all work-related tab caches for every participant in a project.
+     *
+     * @param  array<int, int|string|null>  $extraUserIds
+     */
+    public static function forgetForProject(?Project $project, array $extraUserIds = []): void
+    {
+        if (! $project) {
+            return;
+        }
+
+        $userIds = collect([$project->created_by])
+            ->merge($project->roleAssignments()->pluck('user_id'))
+            ->merge($project->coChairDesignations()->pluck('user_id'))
+            ->merge($extraUserIds)
+            ->filter()
+            ->unique()
+            ->values();
+
+        foreach ($userIds as $uid) {
+            self::forgetUserTabs($uid, [
+                self::HOME,
+                self::MY_TASKS,
+                self::EVENTS,
+                self::CALENDAR,
+                self::TIMELINE,
+            ]);
+            self::forgetUser(self::TIMELINE, $uid, "project:{$project->id}");
+            SharedPropsService::forgetWorkCountsCache($uid);
+        }
+    }
+
+    /**
+     * Invalidate work-related tab caches for all users affected by a task change.
+     */
+    public static function forgetForTask(?Task $task): void
+    {
+        if (! $task) {
+            return;
+        }
+
+        $extraUserIds = [
+            $task->assigned_to,
+            $task->getOriginal('assigned_to'),
+        ];
+
+        $project = $task->activity?->project;
+        if ($project) {
+            self::forgetForProject($project, $extraUserIds);
+            return;
+        }
+
+        foreach (array_unique(array_filter($extraUserIds)) as $uid) {
+            self::forgetUserTabs($uid, [
+                self::HOME,
+                self::MY_TASKS,
+                self::EVENTS,
+                self::CALENDAR,
+                self::TIMELINE,
+            ]);
+            SharedPropsService::forgetWorkCountsCache($uid);
         }
     }
 }

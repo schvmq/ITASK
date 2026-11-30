@@ -10,12 +10,14 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\TaskEvidence;
 use App\Models\User;
+use App\Services\Authorization\RoleRegistry;
 use App\Services\ProjectProgressService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -54,13 +56,19 @@ class AdminDashboardController extends Controller
             ->when($roleFilter === 'verified' || $activeTab === 'verified', fn ($q) => $q->whereNotNull('email_verified_at'))
             ->when($roleFilter === 'leader', function ($q) {
                 $q->whereHas('createdProjects')
-                  ->orWhereHas('projectRoleAssignments', fn ($rq) => $rq->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER));
+                  ->orWhereHas('projectRoleAssignments', fn ($rq) => $rq->where('role', RoleRegistry::ROLE_PROJECT_LEADER));
             })
-            ->when($roleFilter === 'staff', function ($q) {
-                $q->whereHas('projectRoleAssignments', fn ($rq) => $rq->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF));
+            ->when($roleFilter === 'staff' || $roleFilter === 'chairperson', function ($q) {
+                $q->whereHas('projectRoleAssignments', fn ($rq) => $rq->whereIn('role', [
+                    RoleRegistry::ROLE_PROJECT_COMMITTEE,
+                    RoleRegistry::ROLE_PROJECT_STAFF,
+                ]));
+            })
+            ->when($roleFilter === 'co_chair' || $roleFilter === 'committee_staff', function ($q) {
+                $q->whereHas('projectRoleAssignments', fn ($rq) => $rq->where('role', RoleRegistry::ROLE_COMMITTEE_STAFF));
             })
             ->when($roleFilter === 'member', function ($q) {
-                $q->whereHas('projectRoleAssignments', fn ($rq) => $rq->where('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER));
+                $q->whereHas('projectRoleAssignments', fn ($rq) => $rq->where('role', RoleRegistry::ROLE_PROJECT_MEMBER));
             })
             ->orderByRaw('CASE WHEN email_verified_at IS NULL THEN 0 ELSE 1 END')
             ->orderBy('is_admin', 'desc')
@@ -71,14 +79,20 @@ class AdminDashboardController extends Controller
             if ($user->is_admin) {
                 $roles[] = 'Admin';
             }
-            if ($user->createdProjects->isNotEmpty() || $user->projectRoleAssignments->contains('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)) {
-                $roles[] = ProjectRoleAssignment::ROLE_PROJECT_LEADER;
+            if ($user->createdProjects->isNotEmpty() || $user->projectRoleAssignments->contains('role', RoleRegistry::ROLE_PROJECT_LEADER)) {
+                $roles[] = RoleRegistry::ROLE_PROJECT_LEADER;
             }
-            if ($user->projectRoleAssignments->contains('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)) {
-                $roles[] = ProjectRoleAssignment::ROLE_PROJECT_STAFF;
+            if (
+                $user->projectRoleAssignments->contains('role', RoleRegistry::ROLE_PROJECT_COMMITTEE)
+                || $user->projectRoleAssignments->contains('role', RoleRegistry::ROLE_PROJECT_STAFF)
+            ) {
+                $roles[] = RoleRegistry::ROLE_PROJECT_COMMITTEE;
             }
-            if ($user->projectRoleAssignments->contains('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER) || empty($roles)) {
-                $roles[] = ProjectRoleAssignment::ROLE_PROJECT_MEMBER;
+            if ($user->projectRoleAssignments->contains('role', RoleRegistry::ROLE_COMMITTEE_STAFF)) {
+                $roles[] = RoleRegistry::ROLE_COMMITTEE_STAFF;
+            }
+            if ($user->projectRoleAssignments->contains('role', RoleRegistry::ROLE_PROJECT_MEMBER) || empty($roles)) {
+                $roles[] = RoleRegistry::ROLE_PROJECT_MEMBER;
             }
 
             return [
@@ -242,7 +256,8 @@ class AdminDashboardController extends Controller
         $validated = $request->validate([
             'is_admin' => ['nullable', 'boolean'],
             'project_id' => ['nullable', 'exists:projects,id'],
-            'role' => ['nullable', 'in:Project Leader,Project Staff,Project Member'],
+            'committee_id' => ['nullable', 'exists:committees,id'],
+            'role' => ['nullable', Rule::in(RoleRegistry::PROJECT_ROLES)],
             'remove_assignment_id' => ['nullable', 'exists:project_role_assignments,id'],
         ]);
 
@@ -263,12 +278,13 @@ class AdminDashboardController extends Controller
                     ->delete();
             }
 
-            // Assign or update a project role
+            // Assign or update a project/committee role using RoleRegistry constants
             if (! empty($validated['project_id']) && ! empty($validated['role'])) {
                 ProjectRoleAssignment::updateOrCreate(
                     [
                         'project_id' => $validated['project_id'],
                         'user_id' => $user->id,
+                        'committee_id' => $validated['committee_id'] ?? null,
                     ],
                     [
                         'role' => $validated['role'],

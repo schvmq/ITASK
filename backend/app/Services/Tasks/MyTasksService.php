@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Gate;
 
 class MyTasksService
 {
-    private const CACHE_TTL_SECONDS = 60;
+    private const CACHE_TTL_SECONDS = TabCache::DEFAULT_TTL_SECONDS;
 
     public function __construct(
         protected AuthorizationService $authService

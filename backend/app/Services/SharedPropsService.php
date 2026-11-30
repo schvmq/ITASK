@@ -58,7 +58,7 @@ class SharedPropsService
     {
         return once(fn () => Cache::remember(
             "shared_notifs_user_{$user->id}",
-            30,
+            900,
             fn () => [
                 'unread_count' => $user->unreadNotifications()->count(),
                 'recent' => $user->notifications()
@@ -100,7 +100,7 @@ class SharedPropsService
     {
         return once(fn () => Cache::remember(
             "shared_unread_msgs_user_{$user->id}",
-            30,
+            900,
             fn () => $this->computeUnreadMessageCount($user)
         ));
     }
@@ -228,7 +228,7 @@ class SharedPropsService
     {
         return once(fn () => Cache::remember(
             "shared_work_counts_user_{$user->id}",
-            30,
+            900,
             fn () => [
                 'my_tasks_count' => Task::query()
                     ->whereHas('activity.project')
@@ -300,7 +300,7 @@ class SharedPropsService
     public function availableUsers(User $user): array
     {
         return once(function () use ($user) {
-            $all = \Illuminate\Support\Facades\Cache::remember('verified_users_summary', 60, function () {
+            $all = \Illuminate\Support\Facades\Cache::remember('verified_users_summary', 900, function () {
                 return User::query()
                     ->whereNotNull('email_verified_at')
                     ->select(['id', 'name', 'email'])

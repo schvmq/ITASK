@@ -495,7 +495,7 @@ class AuthorizationService
             return false;
         }
 
-        if ($this->isAdmin($user) || $this->isProjectLeader($user, $project)) {
+        if ($this->isProjectLeader($user, $project)) {
             return true;
         }
 
