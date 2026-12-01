@@ -5,6 +5,7 @@ import { AppLayout } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
+import { SearchableUserSelect } from '@/Components/SearchableUserSelect';
 import {
     FileText,
     UploadCloud,
@@ -24,7 +25,10 @@ import {
     UserCheck,
     UserX,
     FileCheck,
-    HelpCircle
+    HelpCircle,
+    Plus,
+    Trash2,
+    Pencil
 } from 'lucide-react';
 
 export interface CandidateUser {
@@ -47,6 +51,7 @@ export interface MatchedPersonnel {
 export interface DeliverableItem {
     title: string;
     description: string;
+    due_date?: string | null;
     selected: boolean;
 }
 
@@ -88,6 +93,20 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         1: true,
     });
     const [allowDuplicateAssignments, setAllowDuplicateAssignments] = useState(false);
+    const [editingCommitteeIndex, setEditingCommitteeIndex] = useState<number | null>(null);
+
+    const handleUpdateCommitteeField = (
+        cIndex: number,
+        patch: Partial<Pick<CommitteeStructure, 'name' | 'description'>>
+    ) => {
+        if (!parsedData) return;
+        const updatedCommittees = [...parsedData.committees];
+        updatedCommittees[cIndex] = {
+            ...updatedCommittees[cIndex],
+            ...patch,
+        };
+        setParsedData({ ...parsedData, committees: updatedCommittees });
+    };
 
     const candidateList = parsedData?.all_candidates && parsedData.all_candidates.length > 0
         ? parsedData.all_candidates
@@ -206,7 +225,50 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const handleEventCoChairChange = (index: number, userId: number) => {
         if (!parsedData) return;
         const target = parsedData.event_co_chairs[index];
-        if (target) propagatePersonMatch(target.name, userId);
+        if (!target) return;
+
+        if (!target.name || target.name === 'Added Co-Chair') {
+            const matchedUser = candidateList.find((u) => u.id === userId);
+            const updated = [...parsedData.event_co_chairs];
+            updated[index] = {
+                ...target,
+                name: matchedUser?.name || 'Added Co-Chair',
+                user_id: userId || null,
+                matched_name: matchedUser?.name ?? null,
+                matched_email: matchedUser?.email ?? null,
+                matched: Boolean(userId),
+                confidence: userId ? 'high' : 'unmatched',
+            };
+            setParsedData({ ...parsedData, event_co_chairs: updated });
+            return;
+        }
+        propagatePersonMatch(target.name, userId);
+    };
+
+    const handleAddEventCoChair = () => {
+        if (!parsedData) return;
+        setParsedData({
+            ...parsedData,
+            event_co_chairs: [
+                ...parsedData.event_co_chairs,
+                {
+                    name: 'Added Co-Chair',
+                    user_id: null,
+                    matched_name: null,
+                    matched_email: null,
+                    matched: false,
+                    confidence: 'unmatched',
+                },
+            ],
+        });
+    };
+
+    const handleRemoveEventCoChair = (index: number) => {
+        if (!parsedData) return;
+        setParsedData({
+            ...parsedData,
+            event_co_chairs: parsedData.event_co_chairs.filter((_, idx) => idx !== index),
+        });
     };
 
     // Update Committee Chairperson User ID
@@ -220,32 +282,172 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const handleCommitteeCoChairChange = (cIndex: number, coChairIndex: number, userId: number) => {
         if (!parsedData) return;
         const target = parsedData.committees[cIndex]?.co_chairs[coChairIndex];
-        if (target) propagatePersonMatch(target.name, userId);
+        if (!target) return;
+
+        if (!target.name || target.name === 'Added Co-Chair') {
+            const matchedUser = candidateList.find((u) => u.id === userId);
+            const updatedCommittees = [...parsedData.committees];
+            const updatedCoChairs = [...updatedCommittees[cIndex].co_chairs];
+            updatedCoChairs[coChairIndex] = {
+                ...target,
+                name: matchedUser?.name || 'Added Co-Chair',
+                user_id: userId || null,
+                matched_name: matchedUser?.name ?? null,
+                matched_email: matchedUser?.email ?? null,
+                matched: Boolean(userId),
+                confidence: userId ? 'high' : 'unmatched',
+            };
+            updatedCommittees[cIndex] = {
+                ...updatedCommittees[cIndex],
+                co_chairs: updatedCoChairs,
+            };
+            setParsedData({ ...parsedData, committees: updatedCommittees });
+            return;
+        }
+        propagatePersonMatch(target.name, userId);
+    };
+
+    const handleAddCommitteeCoChair = (cIndex: number) => {
+        if (!parsedData) return;
+        const updatedCommittees = [...parsedData.committees];
+        const current = updatedCommittees[cIndex];
+        updatedCommittees[cIndex] = {
+            ...current,
+            co_chairs: [
+                ...current.co_chairs,
+                {
+                    name: 'Added Co-Chair',
+                    user_id: null,
+                    matched_name: null,
+                    matched_email: null,
+                    matched: false,
+                    confidence: 'unmatched',
+                },
+            ],
+        };
+        setParsedData({ ...parsedData, committees: updatedCommittees });
+    };
+
+    const handleRemoveCommitteeCoChair = (cIndex: number, coChairIndex: number) => {
+        if (!parsedData) return;
+        const updatedCommittees = [...parsedData.committees];
+        const current = updatedCommittees[cIndex];
+        updatedCommittees[cIndex] = {
+            ...current,
+            co_chairs: current.co_chairs.filter((_, idx) => idx !== coChairIndex),
+        };
+        setParsedData({ ...parsedData, committees: updatedCommittees });
     };
 
     // Update Committee Member User ID
     const handleCommitteeMemberChange = (cIndex: number, memberIndex: number, userId: number) => {
         if (!parsedData) return;
         const target = parsedData.committees[cIndex]?.members[memberIndex];
-        if (target) propagatePersonMatch(target.name, userId);
+        if (!target) return;
+
+        if (!target.name || target.name === 'Added Member') {
+            const matchedUser = candidateList.find((u) => u.id === userId);
+            const updatedCommittees = [...parsedData.committees];
+            const updatedMembers = [...updatedCommittees[cIndex].members];
+            updatedMembers[memberIndex] = {
+                ...target,
+                name: matchedUser?.name || 'Added Member',
+                user_id: userId || null,
+                matched_name: matchedUser?.name ?? null,
+                matched_email: matchedUser?.email ?? null,
+                matched: Boolean(userId),
+                confidence: userId ? 'high' : 'unmatched',
+            };
+            updatedCommittees[cIndex] = {
+                ...updatedCommittees[cIndex],
+                members: updatedMembers,
+            };
+            setParsedData({ ...parsedData, committees: updatedCommittees });
+            return;
+        }
+        propagatePersonMatch(target.name, userId);
     };
 
-    // Toggle Deliverable Selection for Committee
-    const handleToggleDeliverable = (cIndex: number, dIndex: number) => {
+    const handleAddCommitteeMember = (cIndex: number) => {
         if (!parsedData) return;
         const updatedCommittees = [...parsedData.committees];
-        const currentCommittee = updatedCommittees[cIndex];
-        const delivs = currentCommittee.suggested_deliverables || parsedData.suggested_deliverables;
-        const updatedDelivs = [...delivs];
-        updatedDelivs[dIndex] = {
-            ...updatedDelivs[dIndex],
-            selected: !updatedDelivs[dIndex].selected,
+        const current = updatedCommittees[cIndex];
+        updatedCommittees[cIndex] = {
+            ...current,
+            members: [
+                ...current.members,
+                {
+                    name: 'Added Member',
+                    user_id: null,
+                    matched_name: null,
+                    matched_email: null,
+                    matched: false,
+                    confidence: 'unmatched',
+                },
+            ],
         };
-        updatedCommittees[cIndex].suggested_deliverables = updatedDelivs;
+        setParsedData({ ...parsedData, committees: updatedCommittees });
+    };
+
+    const handleRemoveCommitteeMember = (cIndex: number, memberIndex: number) => {
+        if (!parsedData) return;
+        const updatedCommittees = [...parsedData.committees];
+        const current = updatedCommittees[cIndex];
+        updatedCommittees[cIndex] = {
+            ...current,
+            members: current.members.filter((_, idx) => idx !== memberIndex),
+        };
+        setParsedData({ ...parsedData, committees: updatedCommittees });
+    };
+
+    // Toggle / Modify / Add / Remove Deliverables for Committee
+    const getCommitteeDeliverables = (cIndex: number): DeliverableItem[] => {
+        if (!parsedData) return [];
+        const currentCommittee = parsedData.committees[cIndex];
+        return currentCommittee.suggested_deliverables || parsedData.suggested_deliverables || [];
+    };
+
+    const setCommitteeDeliverables = (cIndex: number, nextDelivs: DeliverableItem[]) => {
+        if (!parsedData) return;
+        const updatedCommittees = [...parsedData.committees];
+        updatedCommittees[cIndex] = {
+            ...updatedCommittees[cIndex],
+            suggested_deliverables: nextDelivs,
+        };
         setParsedData({
             ...parsedData,
             committees: updatedCommittees,
         });
+    };
+
+    const handleToggleDeliverable = (cIndex: number, dIndex: number) => {
+        const delivs = [...getCommitteeDeliverables(cIndex)];
+        if (!delivs[dIndex]) return;
+        delivs[dIndex] = { ...delivs[dIndex], selected: !delivs[dIndex].selected };
+        setCommitteeDeliverables(cIndex, delivs);
+    };
+
+    const handleUpdateDeliverable = (cIndex: number, dIndex: number, patch: Partial<DeliverableItem>) => {
+        const delivs = [...getCommitteeDeliverables(cIndex)];
+        if (!delivs[dIndex]) return;
+        delivs[dIndex] = { ...delivs[dIndex], ...patch };
+        setCommitteeDeliverables(cIndex, delivs);
+    };
+
+    const handleAddDeliverable = (cIndex: number) => {
+        const delivs = [...getCommitteeDeliverables(cIndex)];
+        delivs.push({
+            title: '',
+            description: '',
+            due_date: '',
+            selected: true,
+        });
+        setCommitteeDeliverables(cIndex, delivs);
+    };
+
+    const handleRemoveDeliverable = (cIndex: number, dIndex: number) => {
+        const delivs = getCommitteeDeliverables(cIndex).filter((_, idx) => idx !== dIndex);
+        setCommitteeDeliverables(cIndex, delivs);
     };
 
     // Confirm & Submit
@@ -289,11 +491,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 member_user_ids: c.members
                     .map(m => m.user_id)
                     .filter((id): id is number => typeof id === 'number' && id > 0),
-                deliverables: (c.suggested_deliverables || parsedData.suggested_deliverables || []).map(d => ({
-                    title: d.title,
-                    description: d.description,
-                    selected: d.selected,
-                })),
+                deliverables: (c.suggested_deliverables || parsedData.suggested_deliverables || [])
+                    .filter(d => d.title.trim() !== '')
+                    .map(d => ({
+                        title: d.title.trim(),
+                        description: d.description,
+                        due_date: d.due_date || null,
+                        selected: d.selected,
+                    })),
             })),
         };
 
@@ -659,60 +864,75 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 </Badge>
                                             )}
 
-                                            <select
-                                                value={parsedData.overall_chair.user_id || ''}
-                                                onChange={e => handleOverallChairChange(Number(e.target.value))}
-                                                className="px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] text-xs font-medium focus:ring-1 focus:ring-emerald-500 focus:outline-none"
-                                            >
-                                                <option value="">-- Assign iTasks Account --</option>
-                                                {candidateList.map(u => (
-                                                    <option key={u.id} value={u.id}>
-                                                        {u.name} ({u.email})
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            <SearchableUserSelect
+                                                users={candidateList}
+                                                value={parsedData.overall_chair.user_id}
+                                                onChange={handleOverallChairChange}
+                                                placeholder="-- Assign iTasks Account --"
+                                                showEmail
+                                                className="w-64"
+                                            />
                                         </div>
                                     </div>
                                 </div>
 
                                 {/* Event Co-Chairs */}
                                 <div className="space-y-2">
-                                    <div className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider flex items-center justify-between">
+                                    <div className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider flex items-center justify-between gap-2">
                                         <span>Event Co-Chairs ({parsedData.event_co_chairs.length})</span>
-                                        <span className="text-[11px] font-normal lowercase text-[color:var(--muted)]">Designated at event level</span>
+                                        <button
+                                            type="button"
+                                            onClick={handleAddEventCoChair}
+                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-[11px] font-semibold normal-case tracking-normal cursor-pointer transition-colors"
+                                        >
+                                            <Plus className="w-3 h-3" />
+                                            <span>Add Co-Chair</span>
+                                        </button>
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                        {parsedData.event_co_chairs.map((coChair, idx) => (
-                                            <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-between gap-3 text-xs">
-                                                <div className="min-w-0">
-                                                    <div className="font-semibold text-[color:var(--text)] truncate">
-                                                        {coChair.name}
+                                    {parsedData.event_co_chairs.length === 0 ? (
+                                        <p className="text-xs text-[color:var(--muted)] italic py-1">
+                                            No event co-chairs listed. Click &ldquo;Add Co-Chair&rdquo; to designate one.
+                                        </p>
+                                    ) : (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                            {parsedData.event_co_chairs.map((coChair, idx) => (
+                                                <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-between gap-2 text-xs">
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-semibold text-[color:var(--text)] truncate">
+                                                            {coChair.name}
+                                                        </div>
+                                                        <div className="text-[11px] text-[color:var(--muted)] flex items-center gap-1 mt-0.5">
+                                                            {coChair.matched ? (
+                                                                <span className="text-emerald-500 font-medium">✓ {coChair.matched_name}</span>
+                                                            ) : (
+                                                                <span className="text-amber-500">Unlinked account</span>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                    <div className="text-[11px] text-[color:var(--muted)] flex items-center gap-1 mt-0.5">
-                                                        {coChair.matched ? (
-                                                            <span className="text-emerald-500 font-medium">✓ {coChair.matched_name}</span>
-                                                        ) : (
-                                                            <span className="text-amber-500">Unlinked account</span>
-                                                        )}
-                                                    </div>
+
+                                                    <SearchableUserSelect
+                                                        users={candidateList}
+                                                        value={coChair.user_id}
+                                                        onChange={userId => handleEventCoChairChange(idx, userId)}
+                                                        placeholder="-- Assign User --"
+                                                        className="w-44 shrink-0"
+                                                        buttonClassName="py-1 text-[11px]"
+                                                    />
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveEventCoChair(idx)}
+                                                        title="Remove event co-chair"
+                                                        aria-label={`Remove ${coChair.name}`}
+                                                        className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
                                                 </div>
-
-                                                <select
-                                                    value={coChair.user_id || ''}
-                                                    onChange={e => handleEventCoChairChange(idx, Number(e.target.value))}
-                                                    className="w-44 px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-[11px] truncate focus:outline-none"
-                                                >
-                                                    <option value="">-- Assign User --</option>
-                                                    {candidateList.map(u => (
-                                                        <option key={u.id} value={u.id}>
-                                                            {u.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                        ))}
-                                    </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </Card>
@@ -760,21 +980,77 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     return (
                                         <Card key={cIndex} className="overflow-hidden border-[color:var(--border)] transition-all">
                                             {/* Committee Header Accordion Toggle */}
-                                            <button
-                                                type="button"
+                                            <div
+                                                role="button"
+                                                tabIndex={0}
                                                 onClick={() => toggleCommitteeExpand(cIndex)}
+                                                onKeyDown={e => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        toggleCommitteeExpand(cIndex);
+                                                    }
+                                                }}
                                                 aria-expanded={isExpanded}
                                                 aria-controls={`committee-body-${cIndex}`}
                                                 className="w-full text-left p-4 bg-[color:var(--soft-surface)]/60 hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer flex items-center justify-between gap-3 border-b border-[color:var(--border)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-[-2px]"
                                             >
-                                                <div className="flex items-center gap-3 min-w-0">
+                                                <div className="flex items-center gap-3 min-w-0 flex-1">
                                                     <div className="w-6 h-6 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold text-xs shrink-0">
                                                         {cIndex + 1}
                                                     </div>
-                                                    <div className="min-w-0">
-                                                        <h3 className="text-sm font-bold text-[color:var(--text)] truncate">
-                                                            {committee.name}
-                                                        </h3>
+                                                    <div className="min-w-0 flex-1">
+                                                        {editingCommitteeIndex === cIndex ? (
+                                                            <div
+                                                                className="flex items-center gap-1.5"
+                                                                onClick={e => e.stopPropagation()}
+                                                            >
+                                                                <input
+                                                                    type="text"
+                                                                    value={committee.name}
+                                                                    onChange={e => handleUpdateCommitteeField(cIndex, { name: e.target.value })}
+                                                                    onKeyDown={e => {
+                                                                        if (e.key === 'Enter' || e.key === 'Escape') {
+                                                                            e.preventDefault();
+                                                                            e.stopPropagation();
+                                                                            setEditingCommitteeIndex(null);
+                                                                        }
+                                                                    }}
+                                                                    onBlur={() => setEditingCommitteeIndex(null)}
+                                                                    placeholder="Committee name..."
+                                                                    autoFocus
+                                                                    className="w-full max-w-md px-2.5 py-1 rounded-md border border-[color:var(--primary)] bg-[color:var(--card)] text-[color:var(--text)] text-sm font-bold focus:outline-none"
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={e => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCommitteeIndex(null);
+                                                                    }}
+                                                                    title="Save committee name"
+                                                                    className="p-1 rounded bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 cursor-pointer shrink-0"
+                                                                >
+                                                                    <Check className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                                <h3 className="text-sm font-bold text-[color:var(--text)] truncate">
+                                                                    {committee.name || 'Untitled Committee'}
+                                                                </h3>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={e => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCommitteeIndex(cIndex);
+                                                                    }}
+                                                                    title="Edit committee name"
+                                                                    aria-label={`Edit ${committee.name}`}
+                                                                    className="p-1 rounded text-[color:var(--muted)] hover:text-[color:var(--primary)] hover:bg-[color:var(--card)] transition-colors cursor-pointer shrink-0"
+                                                                >
+                                                                    <Pencil className="w-3 h-3" />
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                         <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
                                                             Chair: {committee.chairperson.name} &bull; {committee.co_chairs.length} Co-Chairs &bull; {committee.members.length} Members
                                                         </p>
@@ -791,17 +1067,24 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         <ChevronRight className="w-4 h-4 text-[color:var(--muted)]" />
                                                     )}
                                                 </div>
-                                            </button>
+                                            </div>
 
                                             {/* Committee Body */}
                                             {isExpanded && (
                                                 <div id={`committee-body-${cIndex}`} className="p-5 space-y-5 bg-[color:var(--card)]">
                                                     {/* Description */}
-                                                    {committee.description && (
-                                                        <p className="text-xs text-[color:var(--muted)] italic">
-                                                            {committee.description}
-                                                        </p>
-                                                    )}
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                                            Committee Description (Optional)
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={committee.description || ''}
+                                                            onChange={e => handleUpdateCommitteeField(cIndex, { description: e.target.value })}
+                                                            placeholder="Add or edit committee description..."
+                                                            className="w-full px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 text-[color:var(--text)] text-xs focus:outline-none focus:border-[color:var(--primary)]"
+                                                        />
+                                                    </div>
 
                                                     {/* Roles Layout: Chair & Co-Chairs */}
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -820,127 +1103,212 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                             <div className="text-sm font-semibold text-[color:var(--text)]">
                                                                 {committee.chairperson.name}
                                                             </div>
-                                                            <select
-                                                                value={committee.chairperson.user_id || ''}
-                                                                onChange={e => handleCommitteeChairChange(cIndex, Number(e.target.value))}
-                                                                className="w-full px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-xs focus:outline-none"
-                                                            >
-                                                                <option value="">-- Assign Chairperson Account --</option>
-                                                                {candidateList.map(u => (
-                                                                    <option key={u.id} value={u.id}>
-                                                                        {u.name} ({u.email})
-                                                                    </option>
-                                                                ))}
-                                                            </select>
+                                                            <SearchableUserSelect
+                                                                users={candidateList}
+                                                                value={committee.chairperson.user_id}
+                                                                onChange={userId => handleCommitteeChairChange(cIndex, userId)}
+                                                                placeholder="-- Assign Chairperson Account --"
+                                                                showEmail
+                                                            />
                                                         </div>
 
                                                         {/* Co-Chairs */}
                                                         <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                                                            <span className="text-[11px] font-bold text-[color:var(--text)] uppercase tracking-wider block">
-                                                                Committee Co-Chairs ({committee.co_chairs.length})
-                                                            </span>
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="text-[11px] font-bold text-[color:var(--text)] uppercase tracking-wider">
+                                                                    Committee Co-Chairs ({committee.co_chairs.length})
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleAddCommitteeCoChair(cIndex)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-[11px] font-semibold cursor-pointer transition-colors"
+                                                                >
+                                                                    <Plus className="w-3 h-3" />
+                                                                    <span>Add Co-Chair</span>
+                                                                </button>
+                                                            </div>
 
                                                             <div className="space-y-2">
-                                                                {committee.co_chairs.map((coChair, coIdx) => (
-                                                                    <div key={coIdx} className="flex items-center justify-between gap-2 text-xs">
-                                                                        <span className="font-medium text-[color:var(--text)] truncate max-w-[140px]">
-                                                                            {coChair.name}
-                                                                        </span>
-                                                                        <select
-                                                                            value={coChair.user_id || ''}
-                                                                            onChange={e => handleCommitteeCoChairChange(cIndex, coIdx, Number(e.target.value))}
-                                                                            className="w-40 px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[11px] truncate focus:outline-none"
-                                                                        >
-                                                                            <option value="">-- Select User --</option>
-                                                                            {candidateList.map(u => (
-                                                                                <option key={u.id} value={u.id}>
-                                                                                    {u.name}
-                                                                                </option>
-                                                                            ))}
-                                                                        </select>
-                                                                    </div>
-                                                                ))}
+                                                                {committee.co_chairs.length === 0 ? (
+                                                                    <p className="text-[11px] text-[color:var(--muted)] italic">
+                                                                        No committee co-chairs assigned.
+                                                                    </p>
+                                                                ) : (
+                                                                    committee.co_chairs.map((coChair, coIdx) => (
+                                                                        <div key={coIdx} className="flex items-center justify-between gap-2 text-xs">
+                                                                            <span className="font-medium text-[color:var(--text)] truncate flex-1">
+                                                                                {coChair.name}
+                                                                            </span>
+                                                                            <SearchableUserSelect
+                                                                                users={candidateList}
+                                                                                value={coChair.user_id}
+                                                                                onChange={userId => handleCommitteeCoChairChange(cIndex, coIdx, userId)}
+                                                                                placeholder="-- Select User --"
+                                                                                className="w-44 shrink-0"
+                                                                                buttonClassName="py-1 text-[11px]"
+                                                                            />
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleRemoveCommitteeCoChair(cIndex, coIdx)}
+                                                                                title="Remove committee co-chair"
+                                                                                aria-label={`Remove ${coChair.name}`}
+                                                                                className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                                            >
+                                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                            </button>
+                                                                        </div>
+                                                                    ))
+                                                                )}
                                                             </div>
                                                         </div>
                                                     </div>
 
                                                     {/* Committee Members */}
                                                     <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                                                        <div className="flex items-center justify-between">
+                                                        <div className="flex items-center justify-between gap-2">
                                                             <span className="text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
                                                                 Committee Members ({committee.members.length})
                                                             </span>
-                                                            <span className="text-[11px] text-[color:var(--muted)]">
-                                                                Assign registered accounts
-                                                            </span>
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
+                                                                    Assign registered accounts
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleAddCommitteeMember(cIndex)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-[11px] font-semibold cursor-pointer transition-colors"
+                                                                >
+                                                                    <Plus className="w-3 h-3" />
+                                                                    <span>Add Member</span>
+                                                                </button>
+                                                            </div>
                                                         </div>
 
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
-                                                            {committee.members.map((member, mIdx) => (
-                                                                <div key={mIdx} className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
-                                                                    <div className="flex items-center justify-between gap-1">
-                                                                        <span className="font-semibold text-[color:var(--text)] truncate" title={member.name}>
-                                                                            {member.name}
-                                                                        </span>
-                                                                        {member.matched ? (
-                                                                            <span className="text-emerald-500 text-[10px]">✓</span>
-                                                                        ) : (
-                                                                            <span className="text-amber-500 text-[10px]">?</span>
-                                                                        )}
+                                                        {committee.members.length === 0 ? (
+                                                            <p className="text-[11px] text-[color:var(--muted)] italic pt-1">
+                                                                No committee members assigned. Click &ldquo;Add Member&rdquo; to add one.
+                                                            </p>
+                                                        ) : (
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+                                                                {committee.members.map((member, mIdx) => (
+                                                                    <div key={mIdx} className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
+                                                                        <div className="flex items-center justify-between gap-1">
+                                                                            <span className="font-semibold text-[color:var(--text)] truncate" title={member.name}>
+                                                                                {member.name}
+                                                                            </span>
+                                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                                {member.matched ? (
+                                                                                    <span className="text-emerald-500 text-[10px]">✓</span>
+                                                                                ) : (
+                                                                                    <span className="text-amber-500 text-[10px]">?</span>
+                                                                                )}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => handleRemoveCommitteeMember(cIndex, mIdx)}
+                                                                                    title="Remove member"
+                                                                                    aria-label={`Remove ${member.name}`}
+                                                                                    className="p-0.5 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                                                                >
+                                                                                    <Trash2 className="w-3 h-3" />
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                        <SearchableUserSelect
+                                                                            users={candidateList.map(u => {
+                                                                                const otherName = getOtherAssignedName(u.id, member.name);
+                                                                                return {
+                                                                                    ...u,
+                                                                                    note: otherName ? `assigned to ${otherName}` : null,
+                                                                                };
+                                                                            })}
+                                                                            value={member.user_id}
+                                                                            onChange={userId => handleCommitteeMemberChange(cIndex, mIdx, userId)}
+                                                                            placeholder="-- Assign Member --"
+                                                                            buttonClassName="py-1 text-[11px] bg-[color:var(--soft-surface)]"
+                                                                        />
                                                                     </div>
-                                                                    <select
-                                                                        value={member.user_id || ''}
-                                                                        onChange={e => handleCommitteeMemberChange(cIndex, mIdx, Number(e.target.value))}
-                                                                        className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] text-[11px] truncate focus:outline-none"
-                                                                    >
-                                                                        <option value="">-- Assign Member --</option>
-                                                                        {candidateList.map(u => {
-                                                                            const otherName = getOtherAssignedName(u.id, member.name);
-                                                                            return (
-                                                                                <option key={u.id} value={u.id}>
-                                                                                    {otherName ? `${u.name} (assigned to ${otherName})` : u.name}
-                                                                                </option>
-                                                                            );
-                                                                        })}
-                                                                    </select>
-                                                                </div>
-                                                            ))}
-                                                        </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
                                                     </div>
 
                                                     {/* Proposed Deliverables for this Committee */}
                                                     <div className="p-3.5 rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 space-y-2.5">
-                                                        <div className="flex items-center justify-between">
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
                                                             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                                                                 <FileCheck className="w-3.5 h-3.5" />
                                                                 Suggested Deliverables (Page 3 Indicators)
                                                             </span>
-                                                            <span className="text-[11px] text-[color:var(--muted)]">
-                                                                Checked items will be created as committee activities
-                                                            </span>
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
+                                                                    Checked items become committee activities
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleAddDeliverable(cIndex)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold cursor-pointer transition-colors"
+                                                                >
+                                                                    <Plus className="w-3 h-3" />
+                                                                    <span>Add Deliverable</span>
+                                                                </button>
+                                                            </div>
                                                         </div>
 
-                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                                                             {delivs.map((deliv, dIdx) => (
-                                                                <label
+                                                                <div
                                                                     key={dIdx}
-                                                                    className={`p-2.5 rounded-lg border text-xs cursor-pointer flex items-start gap-2.5 transition-all ${
+                                                                    className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 transition-all ${
                                                                         deliv.selected
                                                                             ? 'border-emerald-500/40 bg-emerald-500/5 text-[color:var(--text)]'
-                                                                            : 'border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] opacity-60'
+                                                                            : 'border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] opacity-75'
                                                                     }`}
                                                                 >
                                                                     <input
                                                                         type="checkbox"
                                                                         checked={deliv.selected}
                                                                         onChange={() => handleToggleDeliverable(cIndex, dIdx)}
-                                                                        className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500"
+                                                                        className="mt-1.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
                                                                     />
-                                                                    <div>
-                                                                        <div className="font-semibold">{deliv.title}</div>
-                                                                        <div className="text-[11px] text-[color:var(--muted)] mt-0.5">{deliv.description}</div>
+                                                                    <div className="flex-1 min-w-0 space-y-1.5">
+                                                                        <div className="flex items-center gap-1.5">
+                                                                            <input
+                                                                                type="text"
+                                                                                value={deliv.title}
+                                                                                onChange={e => handleUpdateDeliverable(cIndex, dIdx, { title: e.target.value })}
+                                                                                placeholder="Deliverable title..."
+                                                                                className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                                                                            />
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleRemoveDeliverable(cIndex, dIdx)}
+                                                                                title="Remove deliverable"
+                                                                                aria-label={`Remove deliverable ${deliv.title || dIdx + 1}`}
+                                                                                className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                                            >
+                                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                            </button>
+                                                                        </div>
+                                                                        <input
+                                                                            type="text"
+                                                                            value={deliv.description}
+                                                                            onChange={e => handleUpdateDeliverable(cIndex, dIdx, { description: e.target.value })}
+                                                                            placeholder="Description (optional)..."
+                                                                            className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] text-[11px] focus:outline-none focus:border-emerald-500"
+                                                                        />
+                                                                        <div className="flex items-center gap-2 pt-0.5">
+                                                                            <label className="text-[10px] font-medium text-[color:var(--muted)] shrink-0">
+                                                                                Deadline (optional):
+                                                                            </label>
+                                                                            <input
+                                                                                type="date"
+                                                                                value={deliv.due_date || ''}
+                                                                                onChange={e => handleUpdateDeliverable(cIndex, dIdx, { due_date: e.target.value })}
+                                                                                className="px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[11px] focus:outline-none focus:border-emerald-500"
+                                                                            />
+                                                                        </div>
                                                                     </div>
-                                                                </label>
+                                                                </div>
                                                             ))}
                                                         </div>
                                                     </div>

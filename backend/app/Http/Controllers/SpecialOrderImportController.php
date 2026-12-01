@@ -121,6 +121,7 @@ class SpecialOrderImportController extends Controller
             'committees.*.deliverables' => ['nullable', 'array'],
             'committees.*.deliverables.*.title' => ['required', 'string'],
             'committees.*.deliverables.*.description' => ['nullable', 'string'],
+            'committees.*.deliverables.*.due_date' => ['nullable', 'date'],
             'committees.*.deliverables.*.selected' => ['nullable', 'boolean'],
         ]);
 
@@ -293,7 +294,7 @@ class SpecialOrderImportController extends Controller
                                 'description' => $deliv['description'] ?? null,
                                 'status' => Activity::STATUS_TODO,
                                 'start_date' => now()->toDateString(),
-                                'due_date' => $project->end_date,
+                                'due_date' => ! empty($deliv['due_date']) ? $deliv['due_date'] : $project->end_date,
                             ]);
                         }
                     }
