@@ -544,7 +544,7 @@ export default function Welcome({
                                 <div className="flex items-center gap-2 shrink-0">
                                     <Button
                                         size="sm"
-                                        variant="default"
+                                        variant="primary"
                                         className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
                                         onClick={() => router.post(`/projects/${inv.project_id}/transfers/${inv.id}/accept`)}
                                     >

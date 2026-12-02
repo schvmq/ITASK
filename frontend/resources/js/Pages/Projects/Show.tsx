@@ -501,7 +501,7 @@ export default function ProjectShow({
 
     // Eligible project assignees for creating tasks
     const projectAssignees = useMemo(() => {
-        const list: Array<{ id: number; name: string; email: string; role?: string }> = [];
+        const list: Array<{ id: number; name: string; email: string; role?: string; committee_id?: string | null }> = [];
         const seen = new Set<number>();
 
         if (initialProject.leader && !seen.has(initialProject.leader.id)) {
@@ -1011,7 +1011,7 @@ export default function ProjectShow({
                         <div className="flex items-center gap-2 shrink-0">
                             <Button
                                 size="sm"
-                                variant="default"
+                                variant="primary"
                                 className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
                                 disabled={isTransferResponding}
                                 onClick={handleAcceptTransfer}

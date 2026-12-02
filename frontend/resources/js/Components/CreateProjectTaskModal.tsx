@@ -24,7 +24,7 @@ export interface AssigneeOption {
     name: string;
     email: string;
     role?: string;
-    committee_id?: string;
+    committee_id?: string | null;
 }
 
 export interface CommitteeOption {
@@ -71,7 +71,7 @@ export function CreateProjectTaskModal({
     }, []);
 
     // Form data via Inertia useForm
-    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
+    const { data, setData, post, processing, errors, setError, reset, clearErrors } = useForm({
         title: '',
         description: '',
         due_date: todayStr,

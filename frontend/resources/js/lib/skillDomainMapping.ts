@@ -1,4 +1,4 @@
-import { SkillCategory } from '@/types/skills';
+import { SkillCategoryItem } from '@/types/skills';
 
 /**
  * Maps each of the 6 eligibility competency domains to the standardized
@@ -45,7 +45,7 @@ export const DOMAIN_TO_SKILL_CODES: Record<string, string[]> = {
  * domain ratings expected by `MemberResume` / `OllamaResumeScreeningService`.
  */
 export function deriveDomainRatingsFromSkills(
-    categories: SkillCategory[],
+    categories: SkillCategoryItem[],
     ratingsMap: Record<number, number | null>,
     fallbackSaved?: Record<string, number>
 ): Record<string, number> {

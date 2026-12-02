@@ -1195,7 +1195,13 @@ export default function CommitteeShow({
                                                 )}
                                             </h4>
                                             <p className="text-[11px] text-[color:var(--muted)]">
-                                                Ranks candidates against <strong>{committee.name}</strong> deliverables by combining questionnaire strengths and CV credentials.
+                                                Ranks candidates against <strong>{committee.name}</strong> deliverables by combining questionnaire strengths and CV credentials.{' '}
+                                                <Link
+                                                    href="/profile?tab=skills"
+                                                    className="text-[color:var(--primary)] underline hover:no-underline font-medium"
+                                                >
+                                                    Update skills &amp; eligibility &rarr;
+                                                </Link>
                                             </p>
                                         </div>
                                     </div>
@@ -1338,7 +1344,7 @@ export default function CommitteeShow({
                                                         </span>
                                                         {rec?.has_questionnaire && (
                                                             <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap shrink-0">
-                                                                Profile Verified
+                                                                Questionnaire
                                                             </span>
                                                         )}
                                                     </div>

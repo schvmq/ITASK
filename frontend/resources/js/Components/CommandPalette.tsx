@@ -50,6 +50,7 @@ export function CommandPalette({
               { label: 'Events', href: '/projects', icon: FolderOpen },
               { label: 'Smart S.O. Import', href: '/projects/smart-import', icon: Sparkles },
               { label: 'Profile & Settings', href: '/profile', icon: UserCheck },
+              { label: 'Skills & Eligibility', href: '/profile?tab=skills', icon: Sparkles },
               { label: 'Calendar', href: '/calendar', icon: CalendarDays },
               { label: 'Timeline', href: '/timeline', icon: GanttChartSquare },
               { label: 'Messages', href: '/messages', icon: MessageSquare },

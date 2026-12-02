@@ -104,7 +104,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 const rawList = Array.isArray(response.data.recommendations)
                     ? response.data.recommendations
                     : [];
-                const normalized = rawList.map(normalizeRecommendation);
+                const normalized: DeliberationRecommendation[] = rawList.map(normalizeRecommendation);
                 // Ensure best fit candidate always shows up first
                 normalized.sort((a, b) => b.score - a.score);
                 setRecommendations(normalized);

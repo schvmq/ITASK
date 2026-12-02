@@ -207,7 +207,7 @@ export default function MemberProfileShow({ member, events = [] }: MemberProfile
 
                     {events.length === 0 ? (
                         <EmptyState
-                            icon={FolderOpen}
+                            icon={<FolderOpen className="w-6 h-6" />}
                             title="No active events"
                             description="This member is not currently assigned to any active events."
                         />

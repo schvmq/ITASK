@@ -249,6 +249,7 @@ export default function ActivityShow({
         post: submitCreateTask,
         processing: taskProcessing,
         errors: taskErrors,
+        setError: setTaskErrors,
         reset: resetTaskForm,
         clearErrors: clearTaskErrors,
     } = useForm({
@@ -268,6 +269,7 @@ export default function ActivityShow({
         patch: submitEditTask,
         processing: editTaskProcessing,
         errors: editTaskErrors,
+        setError: setEditTaskErrors,
         clearErrors: clearEditTaskErrors,
     } = useForm({
         title: '',
