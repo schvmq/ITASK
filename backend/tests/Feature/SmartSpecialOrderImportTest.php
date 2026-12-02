@@ -408,5 +408,36 @@ PS1;
             @unlink($psFile);
         }
     }
+
+    public function test_handles_unicode_bullets_and_em_dashes_without_utf8_json_corruption(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        $rawText = <<<TXT
+CARAGA STATE UNIVERSITY
+Special Order No. 821, s. 2025
+SUBJECT: Re-constitution of PICAB Taskforce
+Overall Chair: Dr. Jaymer M. Jayoma
+Committee | Chairperson(s) | Members
+PEO and Student | Dr. Roland P. Abao | • Juan Dela Cruz
+Outcomes | • Maria Santos
+Students | Prof. Rhea S. Subere • Dr. Alexander T. Demetillo
+TXT;
+
+        $parsed = $service->parseText($rawText, 'so_821_utf8.pdf');
+        $matched = $service->matchPersonnelToAccounts($parsed);
+
+        $encoded = json_encode($matched);
+        $this->assertNotFalse($encoded, 'Parsed payload must serialize cleanly without malformed UTF-8.');
+
+        $this->assertSame('S.O. No. 821, s. 2025', $matched['so_number']);
+        $this->assertCount(2, $matched['committees']);
+        $this->assertSame('PEO and Student Outcomes', $matched['committees'][0]['name']);
+        $this->assertSame('Juan Dela Cruz', $matched['committees'][0]['members'][0]['name']);
+        $this->assertTrue($matched['committees'][0]['members'][0]['matched']);
+        $this->assertSame('Students', $matched['committees'][1]['name']);
+        $this->assertSame('Prof. Rhea S. Subere', $matched['committees'][1]['chairperson']['name']);
+        $this->assertSame('Dr. Alexander T. Demetillo', $matched['committees'][1]['co_chairs'][0]['name']);
+    }
 }
 

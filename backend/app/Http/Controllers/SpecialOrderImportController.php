@@ -78,12 +78,12 @@ class SpecialOrderImportController extends Controller
                 'data' => $parsedData,
                 'temp_file_path' => $tempPath,
                 'original_name' => $originalName,
-            ]);
+            ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'success' => false,
                 'message' => collect($e->errors())->flatten()->first() ?: 'Invalid Special Order file.',
-            ], 422);
+            ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
         } catch (\Throwable $e) {
             Log::error('Smart S.O. Parse error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
@@ -92,7 +92,7 @@ class SpecialOrderImportController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage() ?: 'Failed to parse the uploaded Special Order document.',
-            ], 422);
+            ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
         }
     }
 
