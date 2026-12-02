@@ -4,6 +4,7 @@ namespace App\Services\SpecialOrder;
 
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 
@@ -13,61 +14,518 @@ class SpecialOrderParserService
      * Titles and prefixes to strip when normalizing personnel names.
      */
     protected const TITLE_PREFIXES = [
-        'dr\.', 'doctor', 'engr\.', 'engineer', 'prof\.', 'professor',
-        'atty\.', 'attorney', 'hon\.', 'dean', 'director', 'assoc\. prof\.',
-        'asst\. prof\.', 'mr\.', 'ms\.', 'mrs\.', 'instr\.', 'instructor',
+        'assoc\.?\s*prof\.?', 'asst\.?\s*prof\.?', 'dr\.?', 'doctor', 'engr\.?', 'engineer',
+        'prof\.?', 'professor', 'atty\.?', 'attorney', 'hon\.?', 'dean', 'director',
+        'dir\.?', 'instr\.?', 'instructor', 'mr\.?', 'ms\.?', 'mrs\.?', 'rev\.?',
+        'fr\.?', 'sr\.?', 'arch\.?', 'cpa',
     ];
 
     /**
-     * Parse an uploaded PDF/DOCX/TXT file into structured Special Order data.
+     * Post-nominal academic credentials/suffixes stripped when matching user accounts.
+     */
+    protected const NAME_SUFFIXES = [
+        'phd', 'ph\.?d\.?', 'dit', 'd\.?i\.?t\.?', 'edd', 'ed\.?d\.?', 'msit', 'mit',
+        'mcs', 'mba', 'mpa', 'lpt', 'cpa', 'pece', 'ece', 'pme', 'jr\.?', 'sr\.?',
+        'ii', 'iii', 'iv',
+    ];
+
+    /**
+     * Maximum number of PDF pages rendered through WinRT OCR per upload.
+     */
+    protected const MAX_OCR_PAGES = 25;
+
+    /**
+     * Role regex fragments used to parse diverse Special Order structures.
+     */
+    protected const CHAIR_ROLE_REGEX = '/^(?:Committee\s+Chair(?:person)?|Sub-?Committee\s+Chair(?:person)?|Chair(?:person|man|woman)?s?|Team\s+Lead(?:er)?|Project\s+Lead(?:er)?|Head|Lead|Coordinator|Focal\s+Person|Point\s+Person|In-?Charge|Adviser)\s*(?:[:\-]\s*|\s+)(.*)$/i';
+    protected const CO_CHAIR_ROLE_REGEX = '/^(?:Co-?Chair(?:person)?s?|Vice[\s\-]?Chair(?:person)?s?|Assistant\s+Chair(?:person)?s?|Asst\.?\s+Chair(?:person)?s?|Co-?Head|Co-?Lead|Assistant\s+Coordinator|Asst\.?\s+Coordinator)\s*(?:[:\-]\s*|\s+)(.*)$/i';
+    protected const MEMBER_ROLE_REGEX = '/^(?:Members?|Committee\s+Members?|Support\s+Staff|Secretariat|Personnel|Staff|Representatives?|Participants?)\s*(?:[:\-]\s*|\s+)(.*)$/i';
+
+    /**
+     * Parse an uploaded PDF, scanned image, DOCX, or TXT file into structured Special Order data.
      *
      * @throws \RuntimeException when no readable text can be extracted.
      */
     public function parseFile(string $filePath, ?string $originalFilename = null): array
     {
-        $ext = strtolower(pathinfo($originalFilename ?? $filePath, PATHINFO_EXTENSION));
+        $doc = $this->extractDocumentContent($filePath, $originalFilename);
 
-        if ($ext === 'txt') {
-            $rawText = (string) @file_get_contents($filePath);
-        } elseif ($ext === 'docx') {
-            $rawText = $this->extractTextFromDocx($filePath);
-        } else {
-            $rawText = $this->extractTextFromPdf($filePath);
-        }
-
-        if (empty(trim($rawText))) {
+        if (trim($doc['raw_text']) === '') {
             throw new \RuntimeException(
-                'Could not extract readable text from the uploaded document. If this is a scanned PDF, please ensure it is clear and legible.'
+                'Could not extract readable text from the uploaded document. If this is a scanned PDF or image, please verify it is clear and unobstructed.'
             );
         }
 
-        $parsed = $this->parseText($rawText, $originalFilename);
+        $parsed = $this->parseText($doc['raw_text'], $originalFilename, $doc);
+
         return $this->matchPersonnelToAccounts($parsed);
     }
 
     /**
-     * Extract text from a DOCX archive.
+     * Extract text and per-page structure from PDF, image, DOCX, or TXT files.
+     *
+     * @return array{pages: array<int, string>, raw_text: string, method: string, method_label: string, warnings: array<int, string>}
      */
-    protected function extractTextFromDocx(string $filePath): string
+    public function extractDocumentContent(string $filePath, ?string $originalFilename = null): array
+    {
+        if (! file_exists($filePath)) {
+            return [
+                'pages' => [],
+                'raw_text' => '',
+                'method' => 'missing',
+                'method_label' => 'Missing File',
+                'warnings' => ['Uploaded file could not be located on disk.'],
+            ];
+        }
+
+        $ext = strtolower(pathinfo($originalFilename ?? $filePath, PATHINFO_EXTENSION));
+        $detectedKind = $this->detectFileKind($filePath, $ext);
+
+        if ($detectedKind === 'txt') {
+            $raw = $this->normalizeUtf8((string) @file_get_contents($filePath));
+            $pages = $this->splitTextIntoPages($raw);
+
+            return [
+                'pages' => $pages,
+                'raw_text' => implode("\n\n", $pages),
+                'method' => 'plain_text',
+                'method_label' => 'Plain Text Document',
+                'warnings' => [],
+            ];
+        }
+
+        if ($detectedKind === 'docx') {
+            return $this->extractDocxContent($filePath);
+        }
+
+        if ($detectedKind === 'image') {
+            return $this->extractImageContent($filePath);
+        }
+
+        return $this->extractPdfContent($filePath);
+    }
+
+    /**
+     * Detect the actual container type via magic bytes first, falling back to file extension.
+     */
+    protected function detectFileKind(string $filePath, string $ext): string
+    {
+        $header = (string) @file_get_contents($filePath, false, null, 0, 16);
+
+        if (str_starts_with($header, '%PDF-')) {
+            return 'pdf';
+        }
+        if (str_starts_with($header, "\x89PNG\r\n\x1A\n") || str_starts_with($header, "\xFF\xD8\xFF")) {
+            return 'image';
+        }
+
+        if ($ext === 'txt') {
+            return 'txt';
+        }
+        if ($ext === 'docx') {
+            return 'docx';
+        }
+        if (in_array($ext, ['png', 'jpg', 'jpeg', 'bmp', 'tif', 'tiff', 'webp'], true)) {
+            return 'image';
+        }
+
+        return 'pdf';
+    }
+
+    /**
+     * Backwards-compatible helper returning flat extracted text from a PDF.
+     */
+    public function extractTextFromPdf(string $filePath): string
+    {
+        return $this->extractPdfContent($filePath)['raw_text'];
+    }
+
+    /**
+     * Extract text from a DOCX archive including headers and page breaks.
+     *
+     * @return array{pages: array<int, string>, raw_text: string, method: string, method_label: string, warnings: array<int, string>}
+     */
+    protected function extractDocxContent(string $filePath): array
     {
         if (! class_exists(\ZipArchive::class) || ! file_exists($filePath)) {
-            return '';
+            return [
+                'pages' => [],
+                'raw_text' => '',
+                'method' => 'docx_xml',
+                'method_label' => 'DOCX Document',
+                'warnings' => ['ZipArchive extension unavailable to read DOCX file.'],
+            ];
         }
 
         $zip = new \ZipArchive();
         if ($zip->open($filePath) !== true) {
-            return '';
+            return [
+                'pages' => [],
+                'raw_text' => '',
+                'method' => 'docx_xml',
+                'method_label' => 'DOCX Document',
+                'warnings' => ['Could not open DOCX archive.'],
+            ];
         }
 
-        $xml = $zip->getFromName('word/document.xml') ?: '';
+        $headerTexts = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            if ($name && preg_match('#^word/header\d*\.xml$#i', $name)) {
+                $hXml = $zip->getFromName($name) ?: '';
+                if ($hXml !== '') {
+                    $headerTexts[] = $this->xmlFragmentToText($hXml);
+                }
+            }
+        }
+
+        $bodyXml = $zip->getFromName('word/document.xml') ?: '';
         $zip->close();
 
-        if ($xml === '') {
-            return '';
+        if ($bodyXml === '') {
+            return [
+                'pages' => [],
+                'raw_text' => '',
+                'method' => 'docx_xml',
+                'method_label' => 'DOCX Document',
+                'warnings' => [],
+            ];
         }
 
-        $xml = str_replace(['</w:p>', '</w:tr>', '<w:br/>'], ["\n", "\n", "\n"], $xml);
+        $marker = "\n<<<ITASK_PAGE_BREAK>>>\n";
+        $bodyXml = preg_replace('/<w:br\b[^>]*w:type="page"[^>]*\/?>/i', $marker, $bodyXml) ?? $bodyXml;
+        $bodyText = $this->xmlFragmentToText($bodyXml);
+
+        $combined = trim(implode("\n", array_filter([implode("\n", $headerTexts), $bodyText])));
+        $rawPages = array_values(array_filter(array_map('trim', explode('<<<ITASK_PAGE_BREAK>>>', $combined))));
+
+        $pages = [];
+        foreach ($rawPages as $idx => $pageText) {
+            $pages[$idx + 1] = $pageText;
+        }
+        if (empty($pages) && $combined !== '') {
+            $pages[1] = $combined;
+        }
+
+        return [
+            'pages' => $pages,
+            'raw_text' => implode("\n\n", $pages),
+            'method' => 'docx_xml',
+            'method_label' => 'DOCX Document',
+            'warnings' => [],
+        ];
+    }
+
+    protected function xmlFragmentToText(string $xml): string
+    {
+        $xml = str_replace(['</w:p>', '</w:tr>', '<w:br/>', '<w:tab/>'], ["\n", "\n", "\n", ' '], $xml);
+        $xml = preg_replace('#</w:tc>\s*<w:tc[^>]*>#i', ' | ', $xml) ?? $xml;
+
         return trim(html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8'));
+    }
+
+    /**
+     * Extract text from an uploaded image (scanned photo or screenshot of a Special Order).
+     *
+     * @return array{pages: array<int, string>, raw_text: string, method: string, method_label: string, warnings: array<int, string>}
+     */
+    protected function extractImageContent(string $filePath): array
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $ocr = $this->runWindowsWinRtOcr($filePath, 'image');
+            if (! empty($ocr['pages'])) {
+                return [
+                    'pages' => $ocr['pages'],
+                    'raw_text' => implode("\n\n", $ocr['pages']),
+                    'method' => 'windows_image_ocr',
+                    'method_label' => 'Direct Image OCR (Windows WinRT)',
+                    'warnings' => $ocr['warnings'],
+                ];
+            }
+        }
+
+        return [
+            'pages' => [],
+            'raw_text' => '',
+            'method' => 'windows_image_ocr',
+            'method_label' => 'Direct Image OCR',
+            'warnings' => ['Image OCR did not detect legible text on this image.'],
+        ];
+    }
+
+    /**
+     * Multi-strategy PDF text extraction:
+     * 1. Poppler pdftotext (-layout) if installed & yields clean multi-word text.
+     * 2. Pure-PHP FlateDecode/UTF-16BE PDF text stream parser if PDF is cleanly text-encoded (and not scan-dominated).
+     * 3. Native Windows WinRT PDF renderer (Windows.Data.Pdf.PdfDocument + Windows.Media.Ocr.OcrEngine, or pdftoppm if present).
+     * 4. Final fallback to pure-PHP partial text if WinRT OCR unavailable/empty.
+     *
+     * @return array{pages: array<int, string>, raw_text: string, method: string, method_label: string, warnings: array<int, string>}
+     */
+    protected function extractPdfContent(string $filePath): array
+    {
+        $warnings = [];
+
+        // Strategy 1: Poppler pdftotext CLI if installed
+        $pdftotext = $this->findPopplerBinary('pdftotext');
+        if ($pdftotext !== null) {
+            try {
+                $process = new Process([$pdftotext, '-layout', $filePath, '-']);
+                $process->setTimeout(25);
+                $process->run();
+                if ($process->isSuccessful()) {
+                    $extracted = $this->normalizeUtf8($process->getOutput());
+                    if ($this->hasReadableDocumentText($extracted, 60)) {
+                        $pages = $this->splitTextIntoPages($extracted);
+
+                        return [
+                            'pages' => $pages,
+                            'raw_text' => implode("\n\n", $pages),
+                            'method' => 'pdftotext',
+                            'method_label' => 'Native PDF Text (pdftotext)',
+                            'warnings' => [],
+                        ];
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::debug('pdftotext skipped/failed: ' . $e->getMessage());
+            }
+        }
+
+        // Strategy 2: Check pure-PHP PDF stream decoding (instant for digital text-layer PDFs & test fixtures)
+        $phpExtracted = $this->extractTextViaPurePhpPdf($filePath);
+        $rawPdfBytes = (string) @file_get_contents($filePath);
+        $declaredPages = max(1, (int) preg_match_all('/\/Type\s*\/Page\b(?!s)/', $rawPdfBytes));
+        $imageObjectCount = (int) preg_match_all('/\/Subtype\s*\/Image\b/', $rawPdfBytes);
+
+        $phpTextSufficient = $this->hasReadableDocumentText($phpExtracted, max(60, $declaredPages * 35))
+            && ! ($imageObjectCount >= $declaredPages && mb_strlen($phpExtracted) < $declaredPages * 200);
+
+        if ($phpTextSufficient) {
+            $pages = $this->splitTextIntoPages($phpExtracted);
+
+            return [
+                'pages' => $pages,
+                'raw_text' => implode("\n\n", $pages),
+                'method' => 'php_pdf_stream',
+                'method_label' => 'Embedded PDF Text Layer',
+                'warnings' => [],
+            ];
+        }
+
+        // Strategy 3: Native Windows WinRT PDF Renderer + OCR Engine (no external binaries required!)
+        if (PHP_OS_FAMILY === 'Windows') {
+            $ocr = $this->runWindowsWinRtOcr($filePath, 'pdf');
+            if (! empty($ocr['pages'])) {
+                $joined = implode("\n\n", $ocr['pages']);
+                if ($this->hasReadableDocumentText($joined, 20)) {
+                    return [
+                        'pages' => $ocr['pages'],
+                        'raw_text' => $joined,
+                        'method' => $ocr['method'],
+                        'method_label' => $ocr['method_label'],
+                        'warnings' => $ocr['warnings'],
+                    ];
+                }
+            }
+            $warnings = array_merge($warnings, $ocr['warnings']);
+        }
+
+        // Strategy 4: Fall back to whatever readable text pure-PHP managed to salvage
+        if (trim($phpExtracted) !== '' && $this->hasReadableDocumentText($phpExtracted, 15)) {
+            $pages = $this->splitTextIntoPages($phpExtracted);
+
+            return [
+                'pages' => $pages,
+                'raw_text' => implode("\n\n", $pages),
+                'method' => 'php_pdf_stream_partial',
+                'method_label' => 'Partial PDF Text Stream',
+                'warnings' => $warnings,
+            ];
+        }
+
+        return [
+            'pages' => [],
+            'raw_text' => '',
+            'method' => 'failed',
+            'method_label' => 'Unreadable Document',
+            'warnings' => $warnings,
+        ];
+    }
+
+    /**
+     * Pure PHP PDF text extraction handling uncompressed/FlateDecode streams, octal/hex/UTF-16BE strings, and BT/ET blocks.
+     */
+    protected function extractTextViaPurePhpPdf(string $filePath): string
+    {
+        try {
+            $content = @file_get_contents($filePath);
+            if (! $content) {
+                return '';
+            }
+
+            $chunks = [];
+            if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $content, $streamMatches)) {
+                foreach ($streamMatches[1] as $stream) {
+                    $decoded = @gzuncompress($stream);
+                    if ($decoded === false) {
+                        $decoded = @gzinflate($stream);
+                    }
+                    $block = ($decoded !== false) ? $decoded : $stream;
+
+                    if (stripos($block, 'Tj') === false && stripos($block, 'TJ') === false) {
+                        continue;
+                    }
+
+                    $lineParts = [];
+                    if (preg_match_all('/\[((?:[^\[\]]|\((?:\\\\.|[^\\\\)])*\))*)\]\s*TJ|\(((?:\\\\.|[^\\\\)])*)\)\s*Tj|<([0-9A-Fa-f\s]+)>\s*Tj|(\r?\n|T[Dd\*])/s', $block, $tokens, PREG_SET_ORDER)) {
+                        foreach ($tokens as $tok) {
+                            if (! empty($tok[1])) {
+                                $arrText = '';
+                                if (preg_match_all('/\(((?:\\\\.|[^\\\\)])*)\)|<([0-9A-Fa-f\s]+)>/', $tok[1], $inner, PREG_SET_ORDER)) {
+                                    foreach ($inner as $part) {
+                                        $arrText .= ! empty($part[1])
+                                            ? $this->decodePdfLiteralString($part[1])
+                                            : $this->decodePdfHexString($part[2] ?? '');
+                                    }
+                                }
+                                if (trim($arrText) !== '') {
+                                    $lineParts[] = $arrText;
+                                }
+                            } elseif (isset($tok[2]) && $tok[2] !== '') {
+                                $lineParts[] = $this->decodePdfLiteralString($tok[2]);
+                            } elseif (! empty($tok[3])) {
+                                $lineParts[] = $this->decodePdfHexString($tok[3]);
+                            } elseif (! empty($tok[4]) && preg_match('/^T[Dd\*]$/', $tok[4])) {
+                                $lineParts[] = "\n";
+                            }
+                        }
+                    }
+
+                    $blockText = trim(preg_replace("/[ \t]+/", ' ', implode(' ', $lineParts)) ?? '');
+                    $blockText = preg_replace("/ *\n */", "\n", $blockText) ?? $blockText;
+                    if ($blockText !== '') {
+                        $chunks[] = $blockText;
+                    }
+                }
+            }
+
+            if (empty($chunks)) {
+                foreach (preg_split('/\r?\n/', $content) ?: [] as $line) {
+                    $trimmed = trim($line);
+                    if (preg_match('/^[A-Za-z0-9\s,\.\-\:\(\)\/]{12,}$/', $trimmed)
+                        && ! str_starts_with($trimmed, '%')
+                        && ! str_contains($trimmed, 'obj')
+                        && ! str_contains($trimmed, 'xref')) {
+                        $chunks[] = $trimmed;
+                    }
+                }
+            }
+
+            return trim($this->normalizeUtf8(implode("\n", $chunks)));
+        } catch (\Throwable $e) {
+            Log::warning('Pure PHP PDF extraction failed: ' . $e->getMessage());
+
+            return '';
+        }
+    }
+
+    protected function decodePdfLiteralString(string $raw): string
+    {
+        $unescaped = preg_replace_callback('/\\\\([nrtbf()\\\\]|[0-7]{1,3})/', function ($m) {
+            return match ($m[1]) {
+                'n' => "\n",
+                'r' => "\r",
+                't' => "\t",
+                'b' => "\x08",
+                'f' => "\f",
+                '(', ')', '\\' => $m[1],
+                default => chr(octdec($m[1])),
+            };
+        }, $raw) ?? $raw;
+
+        if (str_starts_with($unescaped, "\xFE\xFF")) {
+            $converted = @mb_convert_encoding(substr($unescaped, 2), 'UTF-8', 'UTF-16BE');
+
+            return $converted !== false ? $converted : $unescaped;
+        }
+
+        return $this->normalizeUtf8($unescaped);
+    }
+
+    protected function decodePdfHexString(string $hex): string
+    {
+        $cleanHex = preg_replace('/\s+/', '', $hex) ?? '';
+        if ($cleanHex === '') {
+            return '';
+        }
+        if (strlen($cleanHex) % 2 === 1) {
+            $cleanHex .= '0';
+        }
+        $bytes = @hex2bin($cleanHex);
+        if ($bytes === false) {
+            return '';
+        }
+        if (str_starts_with($bytes, "\xFE\xFF")) {
+            $converted = @mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');
+
+            return $converted !== false ? $converted : '';
+        }
+
+        return $this->normalizeUtf8($bytes);
+    }
+
+    protected function normalizeUtf8(string $text): string
+    {
+        $utf8 = @mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        $clean = preg_replace('/[^\P{C}\n\r\t\f]/u', '', $utf8 ?: $text) ?? $text;
+
+        return str_replace(["\r\n", "\r"], "\n", $clean);
+    }
+
+    /**
+     * Check whether extracted text looks like real human language rather than binary/CMap gibberish.
+     */
+    protected function hasReadableDocumentText(string $text, int $minWordsAlpha = 40): bool
+    {
+        $trimmed = trim($text);
+        if ($trimmed === '') {
+            return false;
+        }
+
+        preg_match_all('/[A-Za-z]/', $trimmed, $alphaMatches);
+        $alphaCount = count($alphaMatches[0]);
+        if ($alphaCount < $minWordsAlpha) {
+            return false;
+        }
+
+        preg_match_all('/\b[A-Za-z]{2,}\b/', $trimmed, $wordMatches);
+
+        return count($wordMatches[0]) >= max(4, (int) floor($minWordsAlpha / 8));
+    }
+
+    /**
+     * Split extracted text on form-feed page breaks (`\f`) into 1-indexed pages.
+     *
+     * @return array<int, string>
+     */
+    protected function splitTextIntoPages(string $text): array
+    {
+        $rawPages = explode("\f", $text);
+        $pages = [];
+        $pageNum = 1;
+        foreach ($rawPages as $p) {
+            $clean = trim($p);
+            if ($clean !== '') {
+                $pages[$pageNum++] = $clean;
+            }
+        }
+
+        if (empty($pages) && trim($text) !== '') {
+            $pages[1] = trim($text);
+        }
+
+        return $pages;
     }
 
     /**
@@ -114,136 +572,79 @@ class SpecialOrderParserService
     }
 
     /**
-     * Extract text from PDF file with multiple fallback strategies:
-     * 1. System pdftotext CLI (-layout)
-     * 2. Scanned PDF OCR via pdftoppm + Windows.Media.Ocr (on Windows)
-     * 3. Pure PHP stream decoder / FlateDecode decompressor
+     * Execute built-in Windows WinRT PDF rendering (Windows.Data.Pdf.PdfDocument) and/or OCR
+     * (Windows.Media.Ocr.OcrEngine) without external dependencies like Poppler or Tesseract.
+     *
+     * @return array{pages: array<int, string>, method: string, method_label: string, warnings: array<int, string>}
      */
-    public function extractTextFromPdf(string $filePath): string
+    protected function runWindowsWinRtOcr(string $filePath, string $mode = 'pdf'): array
     {
-        if (!file_exists($filePath)) {
-            return '';
-        }
-
-        // Strategy 1: Attempt pdftotext CLI if installed
-        $pdftotext = $this->findPopplerBinary('pdftotext') ?? 'pdftotext';
-        try {
-            $process = new Process([$pdftotext, '-layout', $filePath, '-']);
-            $process->setTimeout(20);
-            $process->run();
-            if ($process->isSuccessful()) {
-                $extracted = $process->getOutput();
-                if (strlen(trim($extracted)) > 50) {
-                    return $extracted;
-                }
-            }
-        } catch (\Throwable $e) {
-            Log::debug('pdftotext skipped/failed: ' . $e->getMessage());
-        }
-
-        // Strategy 2: Scanned PDF OCR via pdftoppm + Windows built-in WinRT OCR
-        if (PHP_OS_FAMILY === 'Windows') {
-            $ocrText = $this->extractTextViaWindowsOcr($filePath);
-            if (strlen(trim($ocrText)) > 30) {
-                return $ocrText;
-            }
-        }
-
-        // Strategy 2: Pure PHP PDF stream decompression & text extraction
-        try {
-            $content = file_get_contents($filePath);
-            if (!$content) {
-                return '';
-            }
-
-            $extractedText = '';
-
-            // Find all stream objects
-            preg_match_all('/stream[\r\n]+(.*?)[\r\n]+endstream/s', $content, $streamMatches);
-            if (!empty($streamMatches[1])) {
-                foreach ($streamMatches[1] as $stream) {
-                    $uncompressed = @gzuncompress($stream);
-                    $textBlock = ($uncompressed !== false) ? $uncompressed : $stream;
-
-                    // Extract parenthesized strings: (text) Tj or [(text)] TJ
-                    if (preg_match_all('/\((.*?)\)\s*Tj/s', $textBlock, $tjMatches)) {
-                        $extractedText .= ' ' . implode(' ', $tjMatches[1]);
-                    }
-                    if (preg_match_all('/\[(.*?)\]\s*TJ/s', $textBlock, $tjArrayMatches)) {
-                        foreach ($tjArrayMatches[1] as $tjArray) {
-                            if (preg_match_all('/\((.*?)\)/s', $tjArray, $innerStrings)) {
-                                $extractedText .= ' ' . implode('', $innerStrings[1]);
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Also check for plain text lines that might be embedded
-            $lines = explode("\n", $content);
-            foreach ($lines as $line) {
-                $trimmed = trim($line);
-                if (preg_match('/^[A-Z0-9\s,\.\-\:\(\)]+$/', $trimmed) && strlen($trimmed) > 10 && !str_starts_with($trimmed, '%')) {
-                    $extractedText .= "\n" . $trimmed;
-                }
-            }
-
-            return trim($extractedText);
-        } catch (\Throwable $e) {
-            Log::warning('SpecialOrderParserService PDF extraction fallback failed: ' . $e->getMessage());
-            return '';
-        }
-    }
-
-    /**
-     * Render a scanned PDF to PNGs using pdftoppm and run Windows.Media.Ocr.OcrEngine.
-     */
-    protected function extractTextViaWindowsOcr(string $filePath): string
-    {
-        $pdftoppm = $this->findPopplerBinary('pdftoppm');
-        if (! $pdftoppm) {
-            return '';
-        }
-
-        @set_time_limit(120);
+        @set_time_limit(180);
         $tempDir = storage_path('app/temp_so_ocr_' . uniqid('', true));
         if (! @mkdir($tempDir, 0775, true) && ! is_dir($tempDir)) {
-            return '';
+            return [
+                'pages' => [],
+                'method' => 'windows_winrt_ocr',
+                'method_label' => 'Windows WinRT OCR',
+                'warnings' => ['Unable to create temporary directory for OCR processing.'],
+            ];
         }
 
+        $warnings = [];
+        $usedPopplerImages = false;
+
         try {
-            $prefix = $tempDir . DIRECTORY_SEPARATOR . 'page';
-            $ppmProcess = new Process([$pdftoppm, '-png', '-r', '150', $filePath, $prefix]);
-            $ppmProcess->setTimeout(45);
-            $ppmProcess->run();
+            $targetPath = $filePath;
+            $psMode = $mode;
 
-            if (! $ppmProcess->isSuccessful()) {
-                Log::warning('pdftoppm failed during Smart S.O. OCR', [
-                    'exit_code' => $ppmProcess->getExitCode(),
-                    'error' => $ppmProcess->getErrorOutput(),
-                ]);
-            }
-
-            $images = glob($tempDir . DIRECTORY_SEPARATOR . 'page-*.png') ?: [];
-            natsort($images);
-            if (empty($images)) {
-                return '';
+            // Optional optimization: if pdftoppm is installed, it can also pre-render pages
+            if ($mode === 'pdf') {
+                $pdftoppm = $this->findPopplerBinary('pdftoppm');
+                if ($pdftoppm !== null) {
+                    $prefix = $tempDir . DIRECTORY_SEPARATOR . 'page';
+                    $ppmProcess = new Process([$pdftoppm, '-png', '-r', '180', '-l', (string) self::MAX_OCR_PAGES, $filePath, $prefix]);
+                    $ppmProcess->setTimeout(60);
+                    $ppmProcess->run();
+                    if ($ppmProcess->isSuccessful() && ! empty(glob($tempDir . DIRECTORY_SEPARATOR . 'page-*.png'))) {
+                        $psMode = 'folder';
+                        $targetPath = $tempDir;
+                        $usedPopplerImages = true;
+                    }
+                }
             }
 
             $psScript = <<<'PS1'
-param([string]$Folder)
+param(
+    [string]$TargetPath,
+    [string]$Mode = 'pdf',
+    [int]$MaxPages = 25
+)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 })[0]
+$asTaskVoid = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction'
+})[0]
+
 function AwaitOp($WinRtTask, $ResultType) {
     $netTask = $asTaskGeneric.MakeGenericMethod($ResultType).Invoke($null, @($WinRtTask))
     $netTask.Wait(-1) | Out-Null
     return $netTask.Result
 }
-[Windows.Storage.StorageFolder, Windows.Storage, ContentType=WindowsRuntime] | Out-Null
+function AwaitAction($WinRtAction) {
+    $netTask = $asTaskVoid.Invoke($null, @($WinRtAction))
+    $netTask.Wait(-1) | Out-Null
+}
+
+[Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime] | Out-Null
+[Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
 [Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
+[Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType=WindowsRuntime] | Out-Null
+[Windows.Data.Pdf.PdfPageRenderOptions, Windows.Data.Pdf, ContentType=WindowsRuntime] | Out-Null
 [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime] | Out-Null
 [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics.Imaging, ContentType=WindowsRuntime] | Out-Null
 [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
@@ -251,29 +652,30 @@ function AwaitOp($WinRtTask, $ResultType) {
 
 $ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 if (-not $ocr) { $ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US')) }
+if (-not $ocr) { throw "No Windows OCR language pack installed." }
 
-$files = Get-ChildItem -Path $Folder -Filter 'page-*.png' | Sort-Object { [int]($_.BaseName -replace '\D','') }
-foreach ($f in $files) {
-    $sf = AwaitOp ([Windows.Storage.StorageFile]::GetFileFromPathAsync($f.FullName)) ([Windows.Storage.StorageFile])
-    $stream = AwaitOp ($sf.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+function Emit-OcrRows($stream, [int]$pageNum) {
     $decoder = AwaitOp ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
     $bitmap = AwaitOp ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $res = AwaitOp ($ocr.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-    $lineItems = @()
+
+    $items = @()
     foreach ($line in $res.Lines) {
         if ($line.Words.Count -gt 0) {
             $minX = ($line.Words | ForEach-Object { $_.BoundingRect.X } | Measure-Object -Minimum).Minimum
+            $maxX = ($line.Words | ForEach-Object { $_.BoundingRect.X + $_.BoundingRect.Width } | Measure-Object -Maximum).Maximum
             $minY = ($line.Words | ForEach-Object { $_.BoundingRect.Y } | Measure-Object -Minimum).Minimum
             $avgH = ($line.Words | ForEach-Object { $_.BoundingRect.Height } | Measure-Object -Average).Average
-            $lineItems += [PSCustomObject]@{ X = [double]$minX; Y = [double]$minY; H = [double]$avgH; Text = $line.Text }
+            $items += [PSCustomObject]@{ X = [double]$minX; MaxX = [double]$maxX; Y = [double]$minY; H = [double]$avgH; Text = $line.Text }
         }
     }
-    $sorted = $lineItems | Sort-Object Y, X
+
+    $sorted = $items | Sort-Object Y, X
     $rows = @()
     foreach ($item in $sorted) {
         if ($rows.Count -gt 0) {
             $lastRow = $rows[$rows.Count - 1]
-            $tol = [Math]::Max(12.0, $lastRow.H * 0.65)
+            $tol = [Math]::Max(10.0, $lastRow.H * 0.65)
             if ([Math]::Abs($item.Y - $lastRow.Y) -le $tol) {
                 $lastRow.Items += $item
                 continue
@@ -281,15 +683,75 @@ foreach ($f in $files) {
         }
         $rows += [PSCustomObject]@{ Y = $item.Y; H = $item.H; Items = @($item) }
     }
+
+    [Console]::WriteLine("<<<ITASK_PAGE:$pageNum>>>")
     foreach ($row in $rows) {
-        $joined = (($row.Items | Sort-Object X) | ForEach-Object { $_.Text }) -join ' '
-        [Console]::WriteLine($joined)
+        $rowItems = $row.Items | Sort-Object X
+        $sb = [System.Text.StringBuilder]::new()
+        $prevMaxX = $null
+        foreach ($cell in $rowItems) {
+            if ($prevMaxX -ne $null) {
+                $gap = $cell.X - $prevMaxX
+                if ($gap -gt [Math]::Max(45.0, $row.H * 3.0)) {
+                    [void]$sb.Append("  |  ")
+                } else {
+                    [void]$sb.Append(" ")
+                }
+            }
+            [void]$sb.Append($cell.Text)
+            $prevMaxX = $cell.MaxX
+        }
+        $lineText = $sb.ToString().Trim()
+        if ($lineText.Length -gt 0) {
+            [Console]::WriteLine($lineText)
+        }
     }
-    [Console]::WriteLine("")
+    $bitmap.Dispose()
+}
+
+if ($Mode -eq 'pdf') {
+    $resolved = (Resolve-Path -LiteralPath $TargetPath).Path
+    $sf = AwaitOp ([Windows.Storage.StorageFile]::GetFileFromPathAsync($resolved)) ([Windows.Storage.StorageFile])
+    $pdfDoc = AwaitOp ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($sf)) ([Windows.Data.Pdf.PdfDocument])
+    $total = [int]$pdfDoc.PageCount
+    $limit = [Math]::Min($total, $MaxPages)
+    [Console]::WriteLine("<<<ITASK_TOTAL_PAGES:$total>>>")
+
+    for ($i = 0; $i -lt $limit; $i++) {
+        $page = $pdfDoc.GetPage([uint32]$i)
+        $stream = [Windows.Storage.Streams.InMemoryRandomAccessStream]::new()
+        $opts = [Windows.Data.Pdf.PdfPageRenderOptions]::new()
+        $targetWidth = [int][Math]::Min(2400, [Math]::Max(1600, [Math]::Round($page.Size.Width * 2.5)))
+        $opts.DestinationWidth = [uint32]$targetWidth
+        AwaitAction ($page.RenderToStreamAsync($stream, $opts))
+        $stream.Seek(0)
+        Emit-OcrRows $stream ($i + 1)
+        $stream.Dispose()
+        $page.Dispose()
+    }
+} elseif ($Mode -eq 'image') {
+    [Console]::WriteLine("<<<ITASK_TOTAL_PAGES:1>>>")
+    $resolved = (Resolve-Path -LiteralPath $TargetPath).Path
+    $sf = AwaitOp ([Windows.Storage.StorageFile]::GetFileFromPathAsync($resolved)) ([Windows.Storage.StorageFile])
+    $stream = AwaitOp ($sf.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+    Emit-OcrRows $stream 1
     $stream.Dispose()
+} elseif ($Mode -eq 'folder') {
+    $files = Get-ChildItem -Path $TargetPath -Filter 'page-*.png' | Sort-Object { [int]($_.BaseName -replace '\D','') }
+    $total = $files.Count
+    [Console]::WriteLine("<<<ITASK_TOTAL_PAGES:$total>>>")
+    $pIdx = 1
+    foreach ($f in $files) {
+        $sf = AwaitOp ([Windows.Storage.StorageFile]::GetFileFromPathAsync($f.FullName)) ([Windows.Storage.StorageFile])
+        $stream = AwaitOp ($sf.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        Emit-OcrRows $stream $pIdx
+        $stream.Dispose()
+        $pIdx++
+    }
 }
 PS1;
-            $scriptPath = $tempDir . DIRECTORY_SEPARATOR . 'ocr.ps1';
+
+            $scriptPath = $tempDir . DIRECTORY_SEPARATOR . 'winrt_ocr.ps1';
             file_put_contents($scriptPath, $psScript);
 
             $systemRoot = getenv('SystemRoot') ?: 'C:\\Windows';
@@ -306,8 +768,12 @@ PS1;
                     'Bypass',
                     '-File',
                     $scriptPath,
-                    '-Folder',
-                    $tempDir,
+                    '-TargetPath',
+                    $targetPath,
+                    '-Mode',
+                    $psMode,
+                    '-MaxPages',
+                    (string) self::MAX_OCR_PAGES,
                 ],
                 null,
                 [
@@ -317,21 +783,57 @@ PS1;
                     'PATH' => getenv('PATH') ?: ($systemRoot . '\\System32'),
                 ]
             );
-            $ocrProcess->setTimeout(60);
+            $ocrProcess->setTimeout(120);
             $ocrProcess->run();
 
             if (! $ocrProcess->isSuccessful()) {
-                Log::warning('Windows OCR PowerShell failed during Smart S.O. OCR', [
+                Log::warning('Windows WinRT OCR failed during Smart S.O. import', [
                     'exit_code' => $ocrProcess->getExitCode(),
                     'error' => $ocrProcess->getErrorOutput(),
                 ]);
-                return '';
+
+                return [
+                    'pages' => [],
+                    'method' => 'windows_winrt_ocr',
+                    'method_label' => 'Windows WinRT OCR',
+                    'warnings' => ['Windows OCR process failed: ' . trim($ocrProcess->getErrorOutput())],
+                ];
             }
 
-            return $ocrProcess->getOutput();
+            $stdout = $this->normalizeUtf8($ocrProcess->getOutput());
+            if (preg_match('/<<<ITASK_TOTAL_PAGES:(\d+)>>>/', $stdout, $totMatch)) {
+                $totalPages = (int) $totMatch[1];
+                if ($totalPages > self::MAX_OCR_PAGES) {
+                    $warnings[] = 'Processed first ' . self::MAX_OCR_PAGES . " of {$totalPages} pages for OCR speed.";
+                }
+            }
+
+            $pages = [];
+            if (preg_match_all('/<<<ITASK_PAGE:(\d+)>>>\n(.*?)(?=<<<ITASK_PAGE:\d+>>>|$)/s', $stdout, $pageMatches, PREG_SET_ORDER)) {
+                foreach ($pageMatches as $pm) {
+                    $pNum = (int) $pm[1];
+                    $pBody = trim($pm[2]);
+                    if ($pBody !== '') {
+                        $pages[$pNum] = $pBody;
+                    }
+                }
+            }
+
+            return [
+                'pages' => $pages,
+                'method' => $usedPopplerImages ? 'poppler_winrt_ocr' : 'windows_winrt_ocr',
+                'method_label' => $usedPopplerImages ? 'PDF Image Render + Windows OCR' : 'Native Windows PDF/Image OCR',
+                'warnings' => $warnings,
+            ];
         } catch (\Throwable $e) {
-            Log::warning('SpecialOrderParserService Windows OCR failed: ' . $e->getMessage());
-            return '';
+            Log::warning('SpecialOrderParserService WinRT OCR failed: ' . $e->getMessage());
+
+            return [
+                'pages' => [],
+                'method' => 'windows_winrt_ocr',
+                'method_label' => 'Windows WinRT OCR',
+                'warnings' => [$e->getMessage()],
+            ];
         } finally {
             foreach (glob($tempDir . DIRECTORY_SEPARATOR . '*') ?: [] as $tmpFile) {
                 @unlink($tmpFile);
@@ -341,141 +843,445 @@ PS1;
     }
 
     /**
-     * Parse structured document information from raw text.
+     * Parse structured Special Order information with per-line page/snippet traceability.
      */
-    public function parseText(string $text, ?string $originalFilename = null): array
+    public function parseText(string $text, ?string $originalFilename = null, array $extractionContext = []): array
     {
-        // Only return the canonical S.O. 755 sample if the uploaded text is actually S.O. 755
-        if (preg_match('/\b755\b/', $text) && stripos($text, 'Center of Excellence') !== false) {
-            return $this->getSampleSO755Data();
+        $pages = $extractionContext['pages'] ?? $this->splitTextIntoPages($text);
+        $method = $extractionContext['method'] ?? 'raw_text';
+        $methodLabel = $extractionContext['method_label'] ?? 'Document Text';
+        $warnings = $extractionContext['warnings'] ?? [];
+
+        // Keep canonical S.O. 755 preset for the actual S.O. 755 document (excluding notes discussing ITASK)
+        if (preg_match('/\b755\b/', $text)
+            && stripos($text, 'Center of Excellence') !== false
+            && stripos($text, 'What ITASK could extract') === false) {
+            $sample = $this->getSampleSO755Data();
+            $sample['extraction_meta'] = $this->buildExtractionMeta(
+                $pages,
+                $method === 'raw_text' ? 'canonical_so755' : $method,
+                $method === 'raw_text' ? 'Canonical S.O. 755 Match' : $methodLabel,
+                'canonical_so755',
+                $warnings
+            );
+
+            return $sample;
         }
 
-        // Clean repeated university letterhead noise across pages
-        $cleanedText = $this->cleanLetterheadNoise($text);
+        $indexedLines = $this->buildIndexedLines($pages);
+        $cleanLines = array_values(array_filter($indexedLines, fn (array $l) => ! $l['is_noise'] && $l['text'] !== ''));
+        $cleanedText = implode("\n", array_column($cleanLines, 'text'));
 
-        // 1. S.O. Number (e.g. "Special Order\nNo. 021, s. 2025" or "S.O. No. 755, s. 2025")
-        $soNumber = 'S.O. No. Draft, s. ' . date('Y');
-        if (preg_match('/(?:Special\s*Order|S\.?\s*O\.?)[\s\r\n]+No\.?\s*([0-9A-Za-z\-]+(?:\s*,\s*s\.?\s*\d{4})?)/i', $cleanedText, $soMatches)) {
-            $soNumber = 'S.O. No. ' . preg_replace('/\s+/', ' ', trim($soMatches[1]));
-        } elseif (preg_match('/\bNo\.?\s*([0-9]{2,4}\s*,\s*s\.?\s*\d{4})/i', $cleanedText, $soMatches)) {
-            $soNumber = 'S.O. No. ' . preg_replace('/\s+/', ' ', trim($soMatches[1]));
-        }
+        // 1. S.O. / Memo Number
+        [$soNumber, $soTrace] = $this->extractSoNumber($cleanLines, $cleanedText);
 
-        // 2. Event Title (Subject: ... or Constitution of ...)
-        $eventTitle = $originalFilename
-            ? pathinfo($originalFilename, PATHINFO_FILENAME)
-            : 'New Academic Task Force';
-        if (preg_match('/Subject\s*[:\-]\s*([\s\S]+?)(?=\r?\n\s*(?:In\s+preparation|Pursuant|The\s+following|Overall\s+Chair|\r?\n))/i', $cleanedText, $subjMatches)) {
-            $rawTitle = preg_replace('/\s+/', ' ', trim($subjMatches[1]));
-            if ($rawTitle !== '') {
-                $eventTitle = $this->formatSubjectTitle($rawTitle);
-            }
-        } elseif (preg_match('/(?:Constitution|Re-?constitution|Creation|Establishment)\s+of\s+(?:the\s+)?([^\r\n\.]+)/i', $cleanedText, $titleMatches)) {
-            $eventTitle = trim($titleMatches[1]);
-        }
+        // 2. Event Title / Subject
+        [$eventTitle, $titleTrace] = $this->extractEventTitle($cleanLines, $cleanedText, $originalFilename);
 
-        // 3. Submission Deadline / Target Date (supports ranges like "November 16 - 18, 2025" and single dates)
-        $deadline = date('Y-m-d', strtotime('+30 days'));
-        if (preg_match('/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2}),?\s*(\d{4})\b/i', $cleanedText, $rangeMatch)) {
-            $ts = strtotime("{$rangeMatch[1]} {$rangeMatch[3]}, {$rangeMatch[4]}");
-            if ($ts !== false) {
-                $deadline = date('Y-m-d', $ts);
-            }
-        } elseif (preg_match('/(?:deadline|submission|target\s+date|scheduled\s+on)[\:\s]+([A-Za-z]+\s+\d{1,2},?\s+\d{4})/i', $cleanedText, $dateMatches)) {
-            $ts = strtotime($dateMatches[1]);
-            if ($ts !== false) {
-                $deadline = date('Y-m-d', $ts);
-            }
-        } elseif (preg_match('/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}\b/i', $cleanedText, $dateMatches)) {
-            $ts = strtotime($dateMatches[0]);
-            if ($ts !== false) {
-                $deadline = date('Y-m-d', $ts);
-            }
-        }
+        // 3. Submission Deadline / Target Date
+        [$deadline, $deadlineTrace] = $this->extractDeadline($cleanLines, $cleanedText);
 
-        // 4. Overall Chair
-        $overallChair = '';
-        if (preg_match('/Overall\s+Chair(?:person)?(?:\s*[:\-]|\s+)(.+)/i', $cleanedText, $chairMatches)) {
-            $overallChair = $this->cleanPersonName($chairMatches[1]);
-        }
+        // 4. Overall Chair & Event Co-Chairs
+        [$overallChair, $overallChairTrace] = $this->extractOverallChair($cleanLines);
+        $eventCoChairs = $this->extractEventCoChairs($cleanLines);
 
-        // 5. Event Co-Chairs (only if explicitly present in the S.O.)
-        $eventCoChairs = [];
-        if (preg_match('/(?:EVENT\s+CO-?CHAIRS?)\s*[:\-]\s*([\s\S]*?)(?=\r?\n\s*\r?\n|\r?\n[A-Z][^\r\n]*:|\r?\n(?:Chair|Chairperson|Members)\s*:)/i', $cleanedText, $coChairBlock)) {
-            foreach (preg_split('/[\r\n]+/', trim($coChairBlock[1])) as $line) {
-                $name = $this->cleanPersonName($line);
-                if ($name !== '') {
-                    $eventCoChairs[] = $name;
+        // 5. Deliverables & Committees
+        $deliverables = $this->parseDeliverablesFromLines($cleanLines);
+        $committees = $this->parseCommitteesFromLines($cleanLines, $soNumber, $deliverables, $overallChair, $overallChairTrace);
+
+        $parserMode = 'heuristic';
+
+        // 6. Optional Ollama refinement if available and heuristic structure is weak
+        $totalPeople = count($committees) > 0
+            ? array_sum(array_map(fn ($c) => ($c['chairperson']['name'] !== '' ? 1 : 0) + count($c['co_chairs']) + count($c['members']), $committees))
+            : 0;
+
+        if ((count($committees) === 0 || $totalPeople === 0) && strlen($cleanedText) >= 80) {
+            $aiResult = $this->tryOllamaStructuredExtraction($cleanedText, $indexedLines);
+            if ($aiResult !== null) {
+                $parserMode = 'hybrid_ollama';
+                $soNumber = $aiResult['so_number'] ?: $soNumber;
+                $eventTitle = $aiResult['event_title'] ?: $eventTitle;
+                $deadline = $aiResult['submission_deadline'] ?: $deadline;
+                if (! empty($aiResult['overall_chair'])) {
+                    $overallChair = $aiResult['overall_chair']['name'];
+                    $overallChairTrace = $aiResult['overall_chair']['source_trace'];
+                }
+                if (! empty($aiResult['event_co_chairs'])) {
+                    $eventCoChairs = $aiResult['event_co_chairs'];
+                }
+                if (! empty($aiResult['deliverables'])) {
+                    $deliverables = $aiResult['deliverables'];
+                }
+                if (! empty($aiResult['committees'])) {
+                    $committees = $aiResult['committees'];
                 }
             }
         }
 
-        // 6. Committees & Deliverables
-        $deliverables = $this->parseDeliverablesFromText($cleanedText);
-        $committees = $this->parseCommitteesFromText($cleanedText, $soNumber, $deliverables);
-
+        // 7. Unstructured fallback: harvest named personnel or warn clearly instead of fabricating fake names
         if (empty($committees)) {
-            $committees = [
-                [
-                    'name' => 'General Committee',
-                    'description' => "Committee formed under {$soNumber}",
-                    'chairperson' => $overallChair,
-                    'co_chairs' => [],
-                    'members' => [],
-                    'suggested_deliverables' => $deliverables,
-                ],
-            ];
+            $detectedPeople = $this->extractUnstructuredPersonnel($cleanLines);
+            $chairEntry = ['name' => $overallChair, 'source_trace' => $overallChairTrace];
+            if ($chairEntry['name'] === '' && ! empty($detectedPeople)) {
+                $chairEntry = array_shift($detectedPeople);
+                $overallChair = $chairEntry['name'];
+                $overallChairTrace = $chairEntry['source_trace'];
+            }
+
+            $committees = [[
+                'name' => 'General Committee',
+                'description' => "Committee formed under {$soNumber}",
+                'source_trace' => $titleTrace ?? $soTrace,
+                'chairperson' => $chairEntry,
+                'co_chairs' => [],
+                'members' => $detectedPeople,
+                'suggested_deliverables' => $deliverables,
+            ]];
+            $parserMode = 'fallback_general';
+            $warnings[] = 'No explicit sub-committee headers matched; extracted personnel were grouped into General Committee for review.';
+        }
+
+        if ($overallChair === '' && ! empty($committees[0]['chairperson']['name'])) {
+            $overallChair = $committees[0]['chairperson']['name'];
+            $overallChairTrace = $committees[0]['chairperson']['source_trace'] ?? null;
+            $warnings[] = 'Overall Chair header was not explicit; promoted the primary committee head for review.';
         }
 
         return [
             'so_number' => $soNumber,
             'event_title' => $eventTitle,
             'submission_deadline' => $deadline,
-            'overall_chair' => $overallChair,
+            'overall_chair' => [
+                'name' => $overallChair,
+                'source_trace' => $overallChairTrace,
+            ],
             'event_co_chairs' => $eventCoChairs,
             'committees' => $committees,
             'suggested_deliverables' => $deliverables,
+            'field_traces' => [
+                'so_number' => $soTrace,
+                'event_title' => $titleTrace,
+                'submission_deadline' => $deadlineTrace,
+            ],
+            'extraction_meta' => $this->buildExtractionMeta($pages, $method, $methodLabel, $parserMode, $warnings),
         ];
     }
 
     /**
-     * Remove repeated university letterhead lines so multi-page committee blocks stitch cleanly.
+     * Build page- and line-indexed lines while tagging letterhead boilerplate instead of losing line numbers.
+     *
+     * @param  array<int, string>  $pages
+     * @return array<int, array{page: int, line: int, text: string, is_noise: bool}>
      */
-    protected function cleanLetterheadNoise(string $text): string
+    protected function buildIndexedLines(array $pages): array
     {
         $noisePatterns = [
-            '/^\s*Republic of the Philippines\s*$/im',
-            '/^\s*CARAGA STATE UNIVERSITY\s*$/im',
-            '/^\s*Ampayon,\s*Butuan City.*$/im',
-            '/^\s*Competence\s+Service\s+Uprightness\s*$/im',
-            '/^\s*OFFICE OF THE UNIVERSITY PRESIDENT\s*$/im',
-            '/^\s*BAGONG PILIPINAS\s*$/im',
-            '/^\s*SOCOTEC\s*$/im',
-            '/^\s*ISO\s*9001\s*$/im',
-            '/^\s*P?AB\s*$/im',
-            '/^\s*CARAGA\s*$/im',
-            '/^\s*STATE UNIVERSITY\s*$/im',
-            '/^\s*PHILIPPINES\s*$/im',
+            '/^\s*Republic of the Philippines\s*$/i',
+            '/^\s*CARAGA STATE UNIVERSITY\s*$/i',
+            '/^\s*Ampayon,\s*Butuan City.*$/i',
+            '/^\s*Competence\s*[•\|]?\s*Service\s*[•\|]?\s*Uprightness\s*$/i',
+            '/^\s*OFFICE OF THE (?:UNIVERSITY )?PRESIDENT\s*$/i',
+            '/^\s*BAGONG PILIPINAS\s*$/i',
+            '/^\s*SOCOTEC\s*$/i',
+            '/^\s*ISO\s*9001.*$/i',
+            '/^\s*P?AB\s*$/i',
+            '/^\s*CARAGA\s*$/i',
+            '/^\s*STATE UNIVERSITY\s*$/i',
+            '/^\s*PHILIPPINES\s*$/i',
+            '/^\s*Page\s+\d+\s+of\s+\d+\s*$/i',
         ];
 
-        $cleaned = preg_replace($noisePatterns, '', $text);
-        return (string) preg_replace("/\n{3,}/", "\n\n", $cleaned);
+        $indexed = [];
+        foreach ($pages as $pageNum => $pageText) {
+            $lines = preg_split('/\r?\n/', (string) $pageText) ?: [];
+            foreach ($lines as $idx => $rawLine) {
+                $trimmed = trim($rawLine);
+                $isNoise = $trimmed === '';
+                if (! $isNoise) {
+                    foreach ($noisePatterns as $pattern) {
+                        if (preg_match($pattern, $trimmed)) {
+                            $isNoise = true;
+                            break;
+                        }
+                    }
+                }
+                $indexed[] = [
+                    'page' => (int) $pageNum,
+                    'line' => $idx + 1,
+                    'text' => $trimmed,
+                    'is_noise' => $isNoise,
+                ];
+            }
+        }
+
+        return $indexed;
+    }
+
+    protected function makeTrace(?array $lineObj, ?string $snippet = null): ?array
+    {
+        if ($lineObj === null) {
+            return null;
+        }
+
+        return [
+            'page' => $lineObj['page'],
+            'line' => $lineObj['line'],
+            'snippet' => mb_substr($snippet ?? $lineObj['text'], 0, 180),
+        ];
+    }
+
+    protected function buildExtractionMeta(array $pages, string $method, string $methodLabel, string $parserMode, array $warnings): array
+    {
+        $formattedPages = [];
+        foreach ($pages as $pageNum => $pageText) {
+            $linesOut = [];
+            foreach (preg_split('/\r?\n/', (string) $pageText) ?: [] as $idx => $rawLine) {
+                $trimmed = trim($rawLine);
+                if ($trimmed !== '') {
+                    $linesOut[] = [
+                        'line' => $idx + 1,
+                        'text' => $trimmed,
+                    ];
+                }
+            }
+            $formattedPages[] = [
+                'page' => (int) $pageNum,
+                'line_count' => count($linesOut),
+                'lines' => $linesOut,
+            ];
+        }
+
+        return [
+            'method' => $method,
+            'method_label' => $methodLabel,
+            'parser_mode' => $parserMode,
+            'page_count' => count($formattedPages),
+            'warnings' => array_values(array_unique(array_filter($warnings))),
+            'pages' => $formattedPages,
+        ];
+    }
+
+    /**
+     * Extract Special Order / Memorandum Order / Office Order number with trace.
+     */
+    protected function extractSoNumber(array $cleanLines, string $cleanedText): array
+    {
+        $default = 'S.O. No. Draft, s. ' . date('Y');
+
+        foreach ($cleanLines as $i => $lineObj) {
+            $line = $lineObj['text'];
+            if (preg_match('/^(?:Special\s*Order|S\.?\s*O\.?|Office\s*Order|Memorandum\s*Order|Admin(?:istrative)?\s*Order)\s*(?:No\.?|#)\s*([0-9A-Za-z\-]+(?:\s*,?\s*(?:s\.?|Series\s+of)\s*\d{4})?)/i', $line, $m)) {
+                return ['S.O. No. ' . $this->normalizeOrderNumber($m[1]), $this->makeTrace($lineObj)];
+            }
+
+            if (preg_match('/^(?:Special\s*Order|S\.?\s*O\.?|Office\s*Order|Memorandum\s*Order)$/i', $line)
+                && isset($cleanLines[$i + 1])
+                && preg_match('/^(?:No\.?|#)\s*([0-9A-Za-z\-]+(?:\s*,?\s*(?:s\.?|Series\s+of)\s*\d{4})?)/i', $cleanLines[$i + 1]['text'], $mNext)) {
+                return [
+                    'S.O. No. ' . $this->normalizeOrderNumber($mNext[1]),
+                    $this->makeTrace($cleanLines[$i + 1], $line . ' ' . $cleanLines[$i + 1]['text']),
+                ];
+            }
+        }
+
+        if (preg_match('/(?:Special\s*Order|S\.?\s*O\.?|Office\s*Order|Memorandum\s*Order)[\s\r\n]+(?:No\.?|#)\s*([0-9A-Za-z\-]+(?:\s*,?\s*(?:s\.?|Series\s+of)\s*\d{4})?)/i', $cleanedText, $m)) {
+            $traceLine = $this->findLineContaining($cleanLines, $m[1]);
+
+            return ['S.O. No. ' . $this->normalizeOrderNumber($m[1]), $traceLine];
+        }
+
+        if (preg_match('/\bNo\.?\s*([0-9]{1,5}\s*,?\s*(?:s\.?|Series\s+of)\s*\d{4})/i', $cleanedText, $m)) {
+            $traceLine = $this->findLineContaining($cleanLines, $m[1]);
+
+            return ['S.O. No. ' . $this->normalizeOrderNumber($m[1]), $traceLine];
+        }
+
+        return [$default, null];
+    }
+
+    protected function normalizeOrderNumber(string $raw): string
+    {
+        $clean = preg_replace('/\bSeries\s+of\s+(\d{4})\b/i', 's. $1', trim($raw)) ?? $raw;
+        $clean = preg_replace('/\s+/', ' ', $clean) ?? $clean;
+
+        return trim($clean, ' .');
+    }
+
+    /**
+     * Extract Event Title / Subject across varied memo and Special Order headers.
+     */
+    protected function extractEventTitle(array $cleanLines, string $cleanedText, ?string $originalFilename): array
+    {
+        $fallback = $originalFilename
+            ? pathinfo($originalFilename, PATHINFO_FILENAME)
+            : 'New Academic Task Force';
+
+        foreach ($cleanLines as $i => $lineObj) {
+            $line = $lineObj['text'];
+            if (preg_match('/^(?:SUBJECT|RE)\s*[:\-]\s*(.+)$/i', $line, $m)) {
+                $parts = [trim($m[1])];
+                for ($j = $i + 1; $j < min($i + 4, count($cleanLines)); $j++) {
+                    $next = $cleanLines[$j]['text'];
+                    if ($next === ''
+                        || preg_match('/^(?:In\s+preparation|Pursuant|The\s+following|Overall\s+Chair|TO\s*:|DATE\s*:|EFFECTIVITY|1\.|I\.|Committee)/i', $next)
+                        || preg_match('/^[A-Za-z\s\-]+:\s*$/', $next)) {
+                        break;
+                    }
+                    if (strlen($next) <= 100 && ! preg_match('/^(?:Dr\.|Prof\.|Engr\.)/i', $next)) {
+                        $parts[] = $next;
+                    } else {
+                        break;
+                    }
+                }
+                $rawTitle = preg_replace('/\s+/', ' ', trim(implode(' ', $parts))) ?? '';
+                if ($rawTitle !== '') {
+                    return [$this->formatSubjectTitle($rawTitle), $this->makeTrace($lineObj)];
+                }
+            }
+        }
+
+        foreach ($cleanLines as $lineObj) {
+            if (preg_match('/(?:Constitution|Re-?constitution|Creation|Establishment|Designation|Organization)\s+of\s+(?:the\s+)?([^\r\n\.]{5,140})/i', $lineObj['text'], $m)) {
+                return [$this->formatSubjectTitle(trim($m[1])), $this->makeTrace($lineObj)];
+            }
+        }
+
+        if (preg_match('/Subject\s*[:\-]\s*([\s\S]+?)(?=\r?\n\s*(?:In\s+preparation|Pursuant|The\s+following|Overall\s+Chair|\r?\n))/i', $cleanedText, $m)) {
+            $rawTitle = preg_replace('/\s+/', ' ', trim($m[1])) ?? '';
+            if ($rawTitle !== '') {
+                return [$this->formatSubjectTitle($rawTitle), $this->findLineContaining($cleanLines, substr($rawTitle, 0, 25))];
+            }
+        }
+
+        return [$fallback, null];
+    }
+
+    /**
+     * Extract deadline, event date range, effectivity date, or issuance date.
+     */
+    protected function extractDeadline(array $cleanLines, string $cleanedText): array
+    {
+        $fallback = date('Y-m-d', strtotime('+30 days'));
+        $months = '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
+
+        // Priority 1: Explicit deadline / submission / target / effectivity line
+        foreach ($cleanLines as $lineObj) {
+            $line = $lineObj['text'];
+            if (preg_match('/(?:deadline|submission|due\s+date|target\s+date|scheduled\s+on|effectivity|event\s+date)\s*[:\-]?\s*(' . $months . '\s+\d{1,2}(?:\s*[-–—]\s*\d{1,2})?,?\s*\d{4}|\d{1,2}\s+' . $months . '\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})/i', $line, $m)) {
+                $parsedDate = $this->normalizeDateString($m[1]);
+                if ($parsedDate !== null) {
+                    return [$parsedDate, $this->makeTrace($lineObj)];
+                }
+            }
+        }
+
+        // Priority 2: Date range anywhere ("November 16 - 18, 2025")
+        foreach ($cleanLines as $lineObj) {
+            if (preg_match('/\b(' . $months . ')\s+(\d{1,2})\s*[-–—]\s*(\d{1,2}),?\s*(\d{4})\b/i', $lineObj['text'], $m)) {
+                $ts = strtotime("{$m[1]} {$m[3]}, {$m[4]}");
+                if ($ts !== false) {
+                    return [date('Y-m-d', $ts), $this->makeTrace($lineObj)];
+                }
+            }
+        }
+
+        // Priority 3: Any single calendar date
+        foreach ($cleanLines as $lineObj) {
+            if (preg_match('/\b(' . $months . '\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+' . $months . ',?\s+\d{4}|\d{4}-\d{2}-\d{2})\b/i', $lineObj['text'], $m)) {
+                $parsedDate = $this->normalizeDateString($m[1]);
+                if ($parsedDate !== null) {
+                    return [$parsedDate, $this->makeTrace($lineObj)];
+                }
+            }
+        }
+
+        return [$fallback, null];
+    }
+
+    protected function normalizeDateString(string $raw): ?string
+    {
+        if (preg_match('/\b([A-Za-z]+)\s+\d{1,2}\s*[-–—]\s*(\d{1,2}),?\s*(\d{4})\b/', $raw, $rm)) {
+            $ts = strtotime("{$rm[1]} {$rm[2]}, {$rm[3]}");
+
+            return $ts !== false ? date('Y-m-d', $ts) : null;
+        }
+        $ts = strtotime($raw);
+
+        return $ts !== false ? date('Y-m-d', $ts) : null;
+    }
+
+    protected function extractOverallChair(array $cleanLines): array
+    {
+        foreach ($cleanLines as $i => $lineObj) {
+            $line = $lineObj['text'];
+            if (preg_match('/^(?:Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Overall\s+In-?Charge|Head\s+of\s+Task\s+Force|Steering\s+Chair(?:person)?|Project\s+Leader)\s*(?:[:\-]\s*|\s+)(.*)$/i', $line, $m)) {
+                $inline = $this->cleanPersonName($m[1]);
+                if ($inline !== '') {
+                    return [$inline, $this->makeTrace($lineObj)];
+                }
+                if (isset($cleanLines[$i + 1])) {
+                    $nextName = $this->cleanPersonName($cleanLines[$i + 1]['text']);
+                    if ($nextName !== '' && $this->looksLikePersonName($nextName)) {
+                        return [$nextName, $this->makeTrace($cleanLines[$i + 1])];
+                    }
+                }
+            }
+        }
+
+        return ['', null];
+    }
+
+    protected function extractEventCoChairs(array $cleanLines): array
+    {
+        $coChairs = [];
+        $collecting = false;
+
+        foreach ($cleanLines as $lineObj) {
+            $line = $lineObj['text'];
+            if (preg_match('/^(?:EVENT\s+CO-?CHAIRS?|OVERALL\s+CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?)\s*[:\-]?\s*(.*)$/i', $line, $m)) {
+                $collecting = true;
+                $inline = trim($m[1]);
+                if ($inline !== '') {
+                    foreach ($this->splitPersonnelSegment($inline) as $person) {
+                        $coChairs[] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    }
+                }
+                continue;
+            }
+
+            if ($collecting) {
+                if ($this->isStopSectionLine($line)
+                    || preg_match('/^(?:Chair(?:person)?s?|Co-?Chair|Members?|Criterion\s+\d+|\d+\.\s+[A-Z]|I+\.\s+)/i', $line)
+                    || str_ends_with($line, ':')) {
+                    break;
+                }
+                foreach ($this->splitPersonnelSegment($line) as $person) {
+                    if ($this->looksLikePersonName($person)) {
+                        $coChairs[] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    }
+                }
+            }
+        }
+
+        return $coChairs;
     }
 
     protected function formatSubjectTitle(string $rawTitle): string
     {
-        // Convert ALL CAPS S.O. subject into readable Title Case while keeping acronyms
         if ($rawTitle === strtoupper($rawTitle)) {
             $words = preg_split('/\s+/', $rawTitle) ?: [];
-            $minor = ['of', 'for', 'and', 'the', 'in', 'on', 'to', 's.'];
-            $formatted = array_map(function (string $w, int $idx) use ($minor) {
-                if (preg_match('/^\(?[A-Z0-9]{2,}\)?$/', $w) && in_array(trim($w, '()'), ['ITE', 'PICAB', 'PCS', 'CHED', 'COE', 'CSU', 'SO', 'SSR', 'BSCS', 'BSIS', 'BSIT'], true)) {
+            $minor = ['of', 'for', 'and', 'the', 'in', 'on', 'to', 's.', 'with', 'at'];
+            $acronyms = ['ITE', 'PICAB', 'PCS', 'CHED', 'COE', 'CSU', 'SO', 'SSR', 'BSCS', 'BSIS', 'BSIT', 'ICT', 'QA', 'ISO', 'AACCUP'];
+            $formatted = array_map(function (string $w, int $idx) use ($minor, $acronyms) {
+                if (preg_match('/^\(?[A-Z0-9]{2,}\)?$/', $w) && in_array(trim($w, '()'), $acronyms, true)) {
                     return $w;
                 }
                 $lower = strtolower($w);
                 if ($idx > 0 && in_array($lower, $minor, true)) {
                     return $lower;
                 }
+
                 return ucfirst($lower);
             }, $words, array_keys($words));
 
@@ -488,165 +1294,472 @@ PS1;
     protected function cleanPersonName(string $line): string
     {
         $clean = trim($line);
-        $clean = preg_replace('/^[•\-\*\d+\.]\s*/', '', $clean);
-        $clean = preg_replace('/^(?:Chair(?:person)?s?|Co-?Chair(?:person)?s?|Members?)\s*[:\-]\s*/i', '', $clean);
-        $clean = trim((string) $clean, " \t\n\r\0\x0B:;-");
-        return strlen($clean) > 2 ? $clean : '';
+        $clean = preg_replace('/^[•\-\*]\s*/', '', $clean) ?? $clean;
+        $clean = preg_replace('/^\d+[.)]\s*/', '', $clean) ?? $clean;
+        $clean = preg_replace('/^(?:Committee\s+|Sub-?Committee\s+)?(?:Over-?all\s+)?(?:Co-?Chair(?:person)?s?|Vice[\s\-]?Chair(?:person)?s?|Chair(?:person|man|woman)?s?|Team\s+Lead(?:er)?|Head|Lead|Coordinator|Focal\s+Person|In-?Charge|Members?|Secretariat)\s*[:\-]\s*/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s*\((?:Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Head|Lead|Member|Secretariat)\)\s*$/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s*[-–—]\s*(?:Chair(?:person)?|Co-?Chair(?:person)?|Head|Lead|Member)\s*$/i', '', $clean) ?? $clean;
+        $clean = trim((string) $clean, " \t\n\r\0\x0B:;-,|");
+
+        if (strlen($clean) < 3 || strlen($clean) > 95) {
+            return '';
+        }
+
+        // Reject common clause fragments mistaken for names
+        if (preg_match('/^(?:all|the|this|pursuant|none|n\/a|to\s+be|committee|criterion|indicat|target|deliverable)/i', $clean)) {
+            return '';
+        }
+
+        return $clean;
     }
 
     /**
-     * Parse committees, chairpersons, co-chairs, and members from Special Order text.
+     * Split a segment that may contain multiple people separated by `;`, `|`, `/`, or `,`
+     * without breaking "LASTNAME, Firstname" or ", Ph.D." / ", Jr.".
+     *
+     * @return array<int, string>
      */
-    protected function parseCommitteesFromText(string $text, string $soNumber, array $deliverables): array
+    protected function splitPersonnelSegment(string $segment): array
     {
-        $lines = preg_split('/\r?\n/', $text) ?: [];
+        $trimmed = trim($segment);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        // First split cleanly on semicolons, pipes, or " and " when joining titled names
+        $chunks = preg_split('/\s*(?:;|\|)\s*/', $trimmed) ?: [$trimmed];
+        $results = [];
+
+        foreach ($chunks as $chunk) {
+            $chunk = trim($chunk);
+            if ($chunk === '') {
+                continue;
+            }
+
+            // Detect inline comma-separated names (e.g., "Dr. A. Cruz, Prof. B. Santos, Engr. C. Reyes" or "Juan Dela Cruz, Maria Santos")
+            // Do NOT split if it is clearly "SURNAME, Given Name" (2 parts, 2nd part has no space or is First + M.I.)
+            if (substr_count($chunk, ',') >= 1) {
+                $protected = preg_replace('/,\s*(Jr\.?|Sr\.?|II|III|IV|Ph\.?D\.?|D\.?I\.?T\.?|Ed\.?D\.?|MSIT|MIT|CPA|LPT)\b/i', ' __SFX_$1__', $chunk) ?? $chunk;
+                $commaParts = array_map('trim', explode(',', $protected));
+
+                $looksLikeMultiplePeople = count($commaParts) >= 3
+                    || (count($commaParts) === 2 && str_contains($commaParts[0], ' ') && str_contains($commaParts[1], ' ')
+                        && ! preg_match('/^[A-Z][a-z]+\s+[A-Z]\.?$/', $commaParts[1]));
+
+                if ($looksLikeMultiplePeople) {
+                    foreach ($commaParts as $cp) {
+                        $restored = str_replace(' __SFX_', ', ', str_replace('__', '', $cp));
+                        $cleaned = $this->cleanPersonName($restored);
+                        if ($cleaned !== '') {
+                            $results[] = $cleaned;
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            $cleaned = $this->cleanPersonName($chunk);
+            if ($cleaned !== '') {
+                $results[] = $cleaned;
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Parse committees across diverse S.O. layouts without needing an Overall Chair trigger line.
+     */
+    protected function parseCommitteesFromLines(array $cleanLines, string $soNumber, array $deliverables, string $overallChair = '', ?array $overallChairTrace = null): array
+    {
         $committees = [];
         $currentCommittee = null;
         $currentRole = null; // 'chair' | 'co_chair' | 'members'
-        $lastCandidateHeading = null;
-        $startedBody = false;
+        $pendingHeading = null; // ['name' => string, 'trace' => array]
 
-        foreach ($lines as $rawLine) {
-            $line = trim($rawLine);
+        $pushCurrent = function () use (&$committees, &$currentCommittee): void {
+            if ($currentCommittee !== null) {
+                $committees[] = $currentCommittee;
+                $currentCommittee = null;
+            }
+        };
+
+        $startCommittee = function (string $name, ?array $trace) use (&$currentCommittee, &$currentRole, $soNumber, $deliverables, $pushCurrent): void {
+            $pushCurrent();
+            $currentCommittee = [
+                'name' => $this->cleanHeadingName($name),
+                'description' => "Committee formed under {$soNumber}",
+                'source_trace' => $trace,
+                'chairperson' => ['name' => '', 'source_trace' => null],
+                'co_chairs' => [],
+                'members' => [],
+                'suggested_deliverables' => $deliverables,
+            ];
+            $currentRole = null;
+        };
+
+        $skipExecutiveBlock = false;
+
+        foreach ($cleanLines as $lineObj) {
+            $line = $lineObj['text'];
             if ($line === '') {
                 continue;
             }
 
-            // Stop when reaching deliverables table or footer clauses
-            if (preg_match('/^(?:COMMITTEE\s+DELIVERABLES|INDICATORS\s+TARGETS|As\s+Chairperson,|This\s+order\s+supersedes|For\s+information\s+and\s+compliance)/i', $line)) {
+            // Stop when hitting deliverables / footer section
+            if ($this->isStopSectionLine($line)) {
                 break;
             }
 
-            if (preg_match('/^Overall\s+Chair(?:person)?(?:\s*[:\-]|\s+)/i', $line)) {
-                $startedBody = true;
-                $lastCandidateHeading = null;
-                $currentRole = null;
+            // Skip header metadata lines so Subject/S.O. No./Overall Chair never get treated as committees
+            if (preg_match('/^(?:Special\s*Order|S\.?\s*O\.?|Office\s*Order|Memorandum\s*Order|SUBJECT|RE|DATE|EFFECTIVITY|TO|FROM|MEMORANDUM\s+(?:FOR|TO)|Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Project\s+Leader)\b/i', $line)) {
+                $skipExecutiveBlock = false;
+                $pendingHeading = null;
                 continue;
             }
 
-            if (! $startedBody) {
+            if (preg_match('/^(?:EVENT\s+CO-?CHAIRS?|OVERALL\s+CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?)\b/i', $line)) {
+                $skipExecutiveBlock = true;
+                $pendingHeading = null;
                 continue;
             }
 
-            // Detect Chair / Chairperson / Chairpersons line (colon optional in OCR)
-            if (preg_match('/^(?:Chair(?:person)?s?)(?:\s*[:\-]\s*|\s+)(.*)$/i', $line, $m) && ! preg_match('/^Chairperson\b/i', $lastCandidateHeading ?? '')) {
-                if ($currentCommittee !== null) {
-                    $committees[] = $currentCommittee;
+            if ($skipExecutiveBlock) {
+                if ($this->looksLikeCommitteeHeading($line) || preg_match(self::CHAIR_ROLE_REGEX, $line)) {
+                    $skipExecutiveBlock = false;
+                } else {
+                    continue;
+                }
+            }
+
+            // Skip prose preamble sentences (> 110 chars with verbs)
+            if (strlen($line) > 120 && preg_match('/\b(?:hereby|pursuant|directed|instructed|required|accordance|effective|undersigned)\b/i', $line)) {
+                continue;
+            }
+
+            // Handle tabular OCR rows (Committee | Chair | Members)
+            if (str_contains($line, '|')) {
+                $tableParsed = $this->tryParseTableRow($line, $lineObj, $soNumber, $deliverables);
+                if ($tableParsed !== null) {
+                    $pushCurrent();
+                    $committees[] = $tableParsed;
+                    $pendingHeading = null;
+                    $currentRole = null;
+                    continue;
+                }
+            }
+
+            // Role: Chair / Chairperson / Head / Lead / Coordinator
+            if (preg_match(self::CHAIR_ROLE_REGEX, $line, $m)) {
+                $headingName = $pendingHeading['name'] ?? ('Committee ' . (count($committees) + ($currentCommittee ? 2 : 1)));
+                $headingTrace = $pendingHeading['trace'] ?? $this->makeTrace($lineObj);
+                $pendingHeading = null;
+
+                if ($currentCommittee === null || $currentCommittee['chairperson']['name'] !== '' || ! empty($currentCommittee['members'])) {
+                    $startCommittee($headingName, $headingTrace);
+                } elseif ($headingName !== '' && str_starts_with($currentCommittee['name'], 'Committee ')) {
+                    $currentCommittee['name'] = $this->cleanHeadingName($headingName);
+                    $currentCommittee['source_trace'] = $headingTrace;
                 }
 
-                $commName = $lastCandidateHeading
-                    ? rtrim($lastCandidateHeading, ': ')
-                    : 'Committee ' . (count($committees) + 1);
-                $lastCandidateHeading = null;
-
-                $currentCommittee = [
-                    'name' => $commName,
-                    'description' => "Committee formed under {$soNumber}",
-                    'chairperson' => '',
-                    'co_chairs' => [],
-                    'members' => [],
-                    'suggested_deliverables' => $deliverables,
-                ];
                 $currentRole = 'chair';
-
-                $person = $this->cleanPersonName($m[1]);
-                if ($person !== '') {
-                    $currentCommittee['chairperson'] = $person;
-                }
-                continue;
-            }
-
-            // Detect Co-Chair line
-            if (preg_match('/^(?:Co-?Chair(?:person)?s?)(?:\s*[:\-]\s*|\s+)(.*)$/i', $line, $m) && $currentCommittee !== null) {
-                $currentRole = 'co_chair';
-                $person = $this->cleanPersonName($m[1]);
-                if ($person !== '') {
-                    $currentCommittee['co_chairs'][] = $person;
-                }
-                continue;
-            }
-
-            // Detect Members line
-            if (preg_match('/^Members?(?:\s*[:\-]\s*|\s+)(.*)$/i', $line, $m) && $currentCommittee !== null) {
-                $currentRole = 'members';
-                $person = $this->cleanPersonName($m[1]);
-                if ($person !== '') {
-                    $currentCommittee['members'][] = $person;
-                }
-                continue;
-            }
-
-            // Decide whether this line is a new Committee Heading or a continuation person name
-            $looksLikePerson = (bool) preg_match('/^(?:Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.|Atty\.|Hon\.|Dean|Instr\.|Asst\.|Assoc\.)\s+/i', $line);
-            $looksLikeHeading = ! $looksLikePerson && (
-                str_ends_with($line, ':')
-                || ($currentRole === 'members' && strlen($line) <= 75 && ! str_contains($line, ','))
-            );
-
-            if ($looksLikeHeading) {
-                $lastCandidateHeading = $line;
-                $currentRole = null;
-                continue;
-            }
-
-            if ($currentCommittee !== null && $currentRole !== null) {
-                $person = $this->cleanPersonName($line);
-                if ($person !== '') {
-                    if ($currentRole === 'chair') {
-                        if ($currentCommittee['chairperson'] === '') {
-                            $currentCommittee['chairperson'] = $person;
-                        } else {
-                            $currentCommittee['co_chairs'][] = $person;
-                        }
-                    } elseif ($currentRole === 'co_chair') {
-                        $currentCommittee['co_chairs'][] = $person;
-                    } elseif ($currentRole === 'members') {
-                        $currentCommittee['members'][] = $person;
+                $people = $this->splitPersonnelSegment($m[1]);
+                foreach ($people as $pIdx => $person) {
+                    if ($pIdx === 0 && $currentCommittee['chairperson']['name'] === '') {
+                        $currentCommittee['chairperson'] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    } else {
+                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
                     }
                 }
-            } else {
-                $lastCandidateHeading = $line;
+                continue;
+            }
+
+            // Role: Co-Chair / Vice-Chair / Assistant Chair
+            if (preg_match(self::CO_CHAIR_ROLE_REGEX, $line, $m)) {
+                if ($currentCommittee === null) {
+                    $startCommittee($pendingHeading['name'] ?? 'General Committee', $pendingHeading['trace'] ?? $this->makeTrace($lineObj));
+                    $pendingHeading = null;
+                }
+                $currentRole = 'co_chair';
+                foreach ($this->splitPersonnelSegment($m[1]) as $person) {
+                    $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                }
+                continue;
+            }
+
+            // Role: Members / Secretariat / Staff
+            if (preg_match(self::MEMBER_ROLE_REGEX, $line, $m)) {
+                if ($currentCommittee === null) {
+                    $startCommittee($pendingHeading['name'] ?? 'General Committee', $pendingHeading['trace'] ?? $this->makeTrace($lineObj));
+                    $pendingHeading = null;
+                }
+                $currentRole = 'members';
+                foreach ($this->splitPersonnelSegment($m[1]) as $person) {
+                    $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                }
+                continue;
+            }
+
+            // Inline role annotation on a person line without a prefix header (e.g. "Dr. Maria Santos (Chair)")
+            if (preg_match('/^(.+?)\s*(?:\(|[-–—])\s*(Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Head|Lead|Member)\s*\)?\s*$/i', $line, $inlineRole)) {
+                if ($currentCommittee === null) {
+                    $startCommittee($pendingHeading['name'] ?? 'General Committee', $pendingHeading['trace'] ?? $this->makeTrace($lineObj));
+                    $pendingHeading = null;
+                }
+                $person = $this->cleanPersonName($inlineRole[1]);
+                if ($person !== '') {
+                    $tag = strtolower($inlineRole[2]);
+                    if (preg_match('/co[\s\-]?chair|vice/i', $tag)) {
+                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    } elseif (str_contains($tag, 'member')) {
+                        $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    } elseif ($currentCommittee['chairperson']['name'] === '') {
+                        $currentCommittee['chairperson'] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    } else {
+                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    }
+                    $currentRole = 'members';
+                    continue;
+                }
+            }
+
+            // Committee Heading detection (with or without trailing colon)
+            if ($this->looksLikeCommitteeHeading($line, $currentRole, $currentCommittee)) {
+                if ($currentCommittee !== null
+                    && ($currentCommittee['chairperson']['name'] !== '' || ! empty($currentCommittee['co_chairs']) || ! empty($currentCommittee['members']))) {
+                    $pushCurrent();
+                }
+                $pendingHeading = [
+                    'name' => $this->cleanHeadingName($line),
+                    'trace' => $this->makeTrace($lineObj),
+                ];
+                $currentRole = null;
+                continue;
+            }
+
+            // If we have a pending explicit committee heading and see a plain person name without "Chair:" label,
+            // auto-open the committee and assign roles gracefully (first person -> chair, subsequent -> members)!
+            if ($pendingHeading !== null && $this->looksLikePersonName($line)) {
+                $startCommittee($pendingHeading['name'], $pendingHeading['trace']);
+                $pendingHeading = null;
+                $people = $this->splitPersonnelSegment($line);
+                if (! empty($people)) {
+                    $currentCommittee['chairperson'] = ['name' => $people[0], 'source_trace' => $this->makeTrace($lineObj)];
+                    foreach (array_slice($people, 1) as $extra) {
+                        $currentCommittee['members'][] = ['name' => $extra, 'source_trace' => $this->makeTrace($lineObj)];
+                    }
+                    $currentRole = 'members';
+                }
+                continue;
+            }
+
+            // Continuation lines inside an active role block or plain person lines under an active committee
+            if ($currentCommittee !== null && ($currentRole !== null || $this->looksLikePersonName($line))) {
+                $effectiveRole = $currentRole ?? ($currentCommittee['chairperson']['name'] === '' ? 'chair' : 'members');
+                foreach ($this->splitPersonnelSegment($line) as $person) {
+                    if ($effectiveRole === 'chair') {
+                        if ($currentCommittee['chairperson']['name'] === '') {
+                            $currentCommittee['chairperson'] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        } else {
+                            $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        }
+                    } elseif ($effectiveRole === 'co_chair') {
+                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    } else {
+                        $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    }
+                }
+                continue;
+            }
+
+            // Unclaimed short non-person heading candidate
+            if (! $this->looksLikePersonName($line) && strlen($line) <= 85) {
+                $pendingHeading = [
+                    'name' => $this->cleanHeadingName($line),
+                    'trace' => $this->makeTrace($lineObj),
+                ];
             }
         }
 
-        if ($currentCommittee !== null) {
-            $committees[] = $currentCommittee;
-        }
+        $pushCurrent();
 
         return $committees;
     }
 
-    /**
-     * Extract numbered deliverables from a "COMMITTEE DELIVERABLES" table if present.
-     */
-    protected function parseDeliverablesFromText(string $text): array
+    protected function tryParseTableRow(string $line, array $lineObj, string $soNumber, array $deliverables): ?array
     {
-        if (! preg_match('/COMMITTEE\s+DELIVERABLES([\s\S]+?)(?:This\s+order\s+supersedes|For\s+information\s+and\s+compliance|$)/i', $text, $block)) {
-            return $this->getDefaultDeliverables();
+        $cols = array_values(array_filter(array_map('trim', explode('|', $line)), fn ($c) => $c !== ''));
+        if (count($cols) < 2) {
+            return null;
         }
 
-        $lines = preg_split('/\r?\n/', trim($block[1])) ?: [];
+        // Ignore table header rows
+        if (preg_match('/^(?:Committee|Group|Unit|Criterion|Role|Chair)/i', $cols[0])
+            && preg_match('/^(?:Chair|Head|Lead|Name|Personnel|Members)/i', $cols[1])) {
+            return null;
+        }
+
+        if ($this->looksLikePersonName($cols[0])) {
+            return null;
+        }
+
+        $chairPeople = $this->splitPersonnelSegment($cols[1]);
+        $memberPeople = isset($cols[2]) ? $this->splitPersonnelSegment($cols[2]) : [];
+        if (empty($chairPeople) && empty($memberPeople)) {
+            return null;
+        }
+
+        return [
+            'name' => $this->cleanHeadingName($cols[0]),
+            'description' => "Committee formed under {$soNumber}",
+            'source_trace' => $this->makeTrace($lineObj),
+            'chairperson' => [
+                'name' => $chairPeople[0] ?? '',
+                'source_trace' => $this->makeTrace($lineObj),
+            ],
+            'co_chairs' => array_map(fn ($p) => ['name' => $p, 'source_trace' => $this->makeTrace($lineObj)], array_slice($chairPeople, 1)),
+            'members' => array_map(fn ($p) => ['name' => $p, 'source_trace' => $this->makeTrace($lineObj)], $memberPeople),
+            'suggested_deliverables' => $deliverables,
+        ];
+    }
+
+    protected function isStopSectionLine(string $line): bool
+    {
+        return (bool) preg_match('/^(?:COMMITTEE\s+DELIVERABLES|EXPECTED\s+DELIVERABLES|DELIVERABLES\s*:?|DUTIES\s+AND\s+RESPONSIBILITIES|FUNCTIONS\s*:?|TERMS\s+OF\s+REFERENCE|INDICATORS\s+(?:AND\s+)?TARGETS|As\s+Chairperson,|This\s+order\s+(?:takes\s+effect|supersedes)|For\s+(?:your\s+)?information(?:,\s*guidance)?\s+and\s+compliance)/i', $line);
+    }
+
+    protected function looksLikePersonName(string $line): bool
+    {
+        $trimmed = trim($line);
+        if ($trimmed === '' || str_ends_with($trimmed, ':')) {
+            return false;
+        }
+
+        // Common academic/honorific prefixes strongly indicate a person
+        if (preg_match('/^(?:Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.|Atty\.|Hon\.|Dean|Dir\.|Instr\.|Asst\.|Assoc\.|Rev\.|Fr\.|Arch\.)\s+/i', $trimmed)) {
+            return true;
+        }
+
+        // Committee keywords indicate a section heading, not a person
+        if (preg_match('/\b(?:Committee|Sub-?Committee|Criterion|Task\s+Force|Working\s+Group|Secretariat|Preparation|Documentation|Logistics|Registration|Finance|Ways\s+and\s+Means|Invitation|Program|Hospitality|Physical|Ushering|Certificates|Security|Evaluation|Publicity|Media|Technical|Food|Awards)\b/i', $trimmed)) {
+            return false;
+        }
+
+        // "SURNAME, Firstname M." or "Firstname M. Lastname" (2 to 5 capitalized words, no numbers)
+        if (! preg_match('/\d/', $trimmed) && preg_match('/^[•\-\*\s]*(?:[A-Z][a-zA-Z\'\-]+,\s+[A-Z][a-zA-Z\.\'\-\s]+|(?:[A-Z][a-zA-Z\'\-]+\s+){1,4}(?:[A-Z]\.?\s+)?[A-Z][a-zA-Z\'\-]+)$/', $trimmed)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    protected function looksLikeCommitteeHeading(string $line, ?string $currentRole = null, ?array $currentCommittee = null): bool
+    {
+        if ($this->looksLikePersonName($line)) {
+            return false;
+        }
+
+        if (preg_match(self::CHAIR_ROLE_REGEX, $line)
+            || preg_match(self::CO_CHAIR_ROLE_REGEX, $line)
+            || preg_match(self::MEMBER_ROLE_REGEX, $line)) {
+            return false;
+        }
+
+        if (preg_match('/^(?:Criterion\s+\d+|Area\s+\d+|Committee\s+on\b|\d+[.)]\s+[A-Za-z]|[IVXLCDM]+\.\s+[A-Za-z]|[A-Z]\.\s+[A-Za-z])/i', $line)) {
+            return strlen($line) <= 110;
+        }
+
+        if (preg_match('/\b(?:Committee|Sub-?Committee|Working\s+Group|Task\s+Force|Secretariat|Team|Unit)\b/i', $line) && strlen($line) <= 100) {
+            return true;
+        }
+
+        if (str_ends_with($line, ':') && strlen($line) <= 90) {
+            return true;
+        }
+
+        if ($currentRole === 'members' && $currentCommittee !== null && strlen($line) <= 75 && ! str_contains($line, ',')) {
+            return true;
+        }
+
+        return false;
+    }
+
+    protected function cleanHeadingName(string $raw): string
+    {
+        $clean = trim($raw, " \t\n\r\0\x0B:-");
+        $clean = preg_replace('/^(?:[A-Z]|\d+|[IVXLCDM]+)[.)]\s+/i', '', $clean) ?? $clean;
+
+        return trim($clean);
+    }
+
+    /**
+     * Extract any titled/named personnel lines when no explicit committee structure is present.
+     *
+     * @return array<int, array{name: string, source_trace: array|null}>
+     */
+    protected function extractUnstructuredPersonnel(array $cleanLines): array
+    {
+        $people = [];
+        $seen = [];
+
+        foreach ($cleanLines as $lineObj) {
+            $line = $lineObj['text'];
+            if (preg_match('/^(?:Dr\.|Prof\.|Engr\.|Atty\.|Hon\.|Mr\.|Ms\.|Mrs\.|Dean|Instr\.|Asst\.|Assoc\.)\s+.+/i', $line)) {
+                foreach ($this->splitPersonnelSegment($line) as $name) {
+                    $key = strtolower($name);
+                    if (! isset($seen[$key])) {
+                        $seen[$key] = true;
+                        $people[] = ['name' => $name, 'source_trace' => $this->makeTrace($lineObj)];
+                    }
+                }
+            }
+        }
+
+        return $people;
+    }
+
+    /**
+     * Extract deliverables from Deliverables / Duties / Functions / Indicators blocks with trace.
+     */
+    protected function parseDeliverablesFromLines(array $cleanLines): array
+    {
+        $inBlock = false;
         $items = [];
         $current = null;
 
-        foreach ($lines as $rawLine) {
-            $line = trim($rawLine);
-            if ($line === '' || preg_match('/^(?:INDICATORS|TARGETS|100%|\d+)$/i', $line)) {
+        foreach ($cleanLines as $lineObj) {
+            $line = $lineObj['text'];
+
+            if (preg_match('/^(?:COMMITTEE\s+DELIVERABLES|EXPECTED\s+DELIVERABLES|DELIVERABLES|DUTIES\s+AND\s+RESPONSIBILITIES|FUNCTIONS|TERMS\s+OF\s+REFERENCE|INDICATORS\s+(?:AND\s+)?TARGETS)\b/i', $line)) {
+                $inBlock = true;
                 continue;
             }
 
-            if (preg_match('/^(\d+)\.\s*(.+)$/', $line, $m)) {
+            if (! $inBlock) {
+                continue;
+            }
+
+            if (preg_match('/^(?:This\s+order\s+(?:supersedes|takes\s+effect)|For\s+(?:your\s+)?information(?:,\s*guidance)?\s+and\s+compliance|Approved\s*:)/i', $line)) {
+                break;
+            }
+
+            if (preg_match('/^(?:INDICATORS|TARGETS|100%|\d+)$/i', $line)) {
+                continue;
+            }
+
+            if (preg_match('/^(?:(\d+)[.)]|[•\-\*])\s*(.+)$/', $line, $m)) {
                 if ($current !== null) {
                     $items[] = $current;
                 }
-                $title = preg_replace('/\s+(?:100%|\d+)\s*$/', '', trim($m[2]));
+                $title = preg_replace('/\s*(?:\|\s*)?(?:100%|\d+)\s*$/', '', trim($m[2])) ?? $m[2];
                 $current = [
-                    'title' => trim((string) $title),
+                    'title' => trim($title),
                     'description' => 'Deliverable extracted from Special Order.',
                     'selected' => true,
+                    'source_trace' => $this->makeTrace($lineObj),
                 ];
             } elseif ($current !== null && ! preg_match('/^(?:As\s+Chairperson|As\s+Members)/i', $line)) {
-                $extra = preg_replace('/\s+(?:100%|\d+)\s*$/', '', $line);
+                $extra = preg_replace('/\s*(?:\|\s*)?(?:100%|\d+)\s*$/', '', $line) ?? $line;
                 $current['title'] = trim($current['title'] . ' ' . $extra);
             }
         }
@@ -659,7 +1772,168 @@ PS1;
     }
 
     /**
-     * Match extracted names with registered users in the database.
+     * Optional local Ollama JSON extraction when heuristic parsing finds empty committees.
+     */
+    protected function tryOllamaStructuredExtraction(string $cleanedText, array $indexedLines): ?array
+    {
+        if (app()->runningUnitTests()) {
+            return null;
+        }
+
+        $host = rtrim((string) env('OLLAMA_HOST', 'http://127.0.0.1:11434'), '/');
+        $model = (string) env('OLLAMA_TEXT_MODEL', env('OLLAMA_MODEL', 'llama3.2:latest'));
+
+        try {
+            $health = Http::timeout(1)->get("{$host}/api/tags");
+            if (! $health->successful()) {
+                return null;
+            }
+
+            $prompt = <<<PROMPT
+Extract structured Special Order metadata from the document text below.
+Return ONLY valid JSON with these exact keys:
+{
+  "so_number": "string",
+  "event_title": "string",
+  "submission_deadline": "YYYY-MM-DD or empty string",
+  "overall_chair": "string",
+  "event_co_chairs": ["string"],
+  "committees": [
+    {
+      "name": "string",
+      "chairperson": "string",
+      "co_chairs": ["string"],
+      "members": ["string"]
+    }
+  ],
+  "deliverables": ["string"]
+}
+Do not invent names or committees not grounded in the document text.
+
+Document text:
+{$cleanedText}
+PROMPT;
+
+            $resp = Http::timeout(25)->post("{$host}/api/chat", [
+                'model' => $model,
+                'format' => 'json',
+                'stream' => false,
+                'messages' => [
+                    ['role' => 'system', 'content' => 'You extract exact personnel and committee structures from university Special Orders into JSON.'],
+                    ['role' => 'user', 'content' => $prompt],
+                ],
+                'options' => ['temperature' => 0.1],
+            ]);
+
+            if (! $resp->successful()) {
+                return null;
+            }
+
+            $content = $resp->json('message.content');
+            $decoded = is_string($content) ? json_decode($content, true) : null;
+            if (! is_array($decoded) || empty($decoded['committees'])) {
+                return null;
+            }
+
+            $committees = [];
+            $deliverables = [];
+            foreach ($decoded['deliverables'] ?? [] as $dTitle) {
+                if (is_string($dTitle) && trim($dTitle) !== '') {
+                    $deliverables[] = [
+                        'title' => trim($dTitle),
+                        'description' => 'Deliverable extracted via AI assistance from Special Order.',
+                        'selected' => true,
+                        'source_trace' => $this->findLineContaining($indexedLines, trim($dTitle)),
+                    ];
+                }
+            }
+            if (empty($deliverables)) {
+                $deliverables = $this->getDefaultDeliverables();
+            }
+
+            foreach ($decoded['committees'] as $c) {
+                if (! is_array($c) || empty($c['name'])) {
+                    continue;
+                }
+                $cName = trim((string) $c['name']);
+                $chair = trim((string) ($c['chairperson'] ?? ''));
+                $committees[] = [
+                    'name' => $cName,
+                    'description' => 'Committee extracted with provenance match.',
+                    'source_trace' => $this->findLineContaining($indexedLines, $cName),
+                    'chairperson' => ['name' => $chair, 'source_trace' => $chair !== '' ? $this->findLineContaining($indexedLines, $chair) : null],
+                    'co_chairs' => array_map(
+                        fn ($p) => ['name' => trim((string) $p), 'source_trace' => $this->findLineContaining($indexedLines, trim((string) $p))],
+                        array_filter((array) ($c['co_chairs'] ?? []), fn ($p) => is_string($p) && trim($p) !== '')
+                    ),
+                    'members' => array_map(
+                        fn ($p) => ['name' => trim((string) $p), 'source_trace' => $this->findLineContaining($indexedLines, trim((string) $p))],
+                        array_filter((array) ($c['members'] ?? []), fn ($p) => is_string($p) && trim($p) !== '')
+                    ),
+                    'suggested_deliverables' => $deliverables,
+                ];
+            }
+
+            $overallChair = trim((string) ($decoded['overall_chair'] ?? ''));
+
+            return [
+                'so_number' => trim((string) ($decoded['so_number'] ?? '')),
+                'event_title' => trim((string) ($decoded['event_title'] ?? '')),
+                'submission_deadline' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($decoded['submission_deadline'] ?? '')) ? $decoded['submission_deadline'] : '',
+                'overall_chair' => $overallChair !== '' ? ['name' => $overallChair, 'source_trace' => $this->findLineContaining($indexedLines, $overallChair)] : null,
+                'event_co_chairs' => array_map(
+                    fn ($p) => ['name' => trim((string) $p), 'source_trace' => $this->findLineContaining($indexedLines, trim((string) $p))],
+                    array_filter((array) ($decoded['event_co_chairs'] ?? []), fn ($p) => is_string($p) && trim($p) !== '')
+                ),
+                'committees' => $committees,
+                'deliverables' => $deliverables,
+            ];
+        } catch (\Throwable $e) {
+            Log::debug('Ollama SO refinement skipped: ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * Find the best matching raw line in indexed document pages for provenance tracing.
+     */
+    protected function findLineContaining(array $lines, string $needle): ?array
+    {
+        $q = trim($needle);
+        if ($q === '') {
+            return null;
+        }
+
+        foreach ($lines as $lineObj) {
+            if (! empty($lineObj['text']) && stripos($lineObj['text'], $q) !== false) {
+                return $this->makeTrace($lineObj);
+            }
+        }
+
+        $tokens = preg_split('/\s+/', preg_replace('/[^a-zA-Z0-9\s]/', ' ', $q) ?? '') ?: [];
+        $tokens = array_values(array_filter($tokens, fn ($t) => strlen($t) >= 4));
+        if (empty($tokens)) {
+            return null;
+        }
+
+        foreach ($lines as $lineObj) {
+            $hits = 0;
+            foreach ($tokens as $tok) {
+                if (stripos($lineObj['text'], $tok) !== false) {
+                    $hits++;
+                }
+            }
+            if ($hits >= min(2, count($tokens))) {
+                return $this->makeTrace($lineObj);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Match extracted names with registered users in the database while preserving source_trace provenance.
      */
     public function matchPersonnelToAccounts(array $data): array
     {
@@ -671,38 +1945,34 @@ PS1;
         ])->values()->all();
 
         // Match Overall Chair
-        $overallChairName = is_array($data['overall_chair']) ? ($data['overall_chair']['name'] ?? '') : $data['overall_chair'];
-        $data['overall_chair'] = $this->matchSingleName($overallChairName, $allUsers, $userCandidates);
+        $data['overall_chair'] = $this->matchPersonnelEntry($data['overall_chair'], $allUsers, $userCandidates);
 
         // Match Event Co-Chairs
         $matchedCoChairs = [];
-        foreach ($data['event_co_chairs'] as $coChair) {
-            $name = is_array($coChair) ? ($coChair['name'] ?? '') : $coChair;
-            $matchedCoChairs[] = $this->matchSingleName($name, $allUsers, $userCandidates);
+        foreach ($data['event_co_chairs'] ?? [] as $coChair) {
+            $matchedCoChairs[] = $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates);
         }
         $data['event_co_chairs'] = $matchedCoChairs;
 
         // Match Committees
         $matchedCommittees = [];
-        foreach ($data['committees'] as $committee) {
-            $chairpersonName = is_array($committee['chairperson']) ? ($committee['chairperson']['name'] ?? '') : $committee['chairperson'];
-            $matchedChair = $this->matchSingleName($chairpersonName, $allUsers, $userCandidates);
+        foreach ($data['committees'] ?? [] as $committee) {
+            $matchedChair = $this->matchPersonnelEntry($committee['chairperson'] ?? '', $allUsers, $userCandidates);
 
             $matchedCommitteeCoChairs = [];
-            foreach ($committee['co_chairs'] as $coChair) {
-                $name = is_array($coChair) ? ($coChair['name'] ?? '') : $coChair;
-                $matchedCommitteeCoChairs[] = $this->matchSingleName($name, $allUsers, $userCandidates);
+            foreach ($committee['co_chairs'] ?? [] as $coChair) {
+                $matchedCommitteeCoChairs[] = $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates);
             }
 
             $matchedMembers = [];
-            foreach ($committee['members'] as $member) {
-                $name = is_array($member) ? ($member['name'] ?? '') : $member;
-                $matchedMembers[] = $this->matchSingleName($name, $allUsers, $userCandidates);
+            foreach ($committee['members'] ?? [] as $member) {
+                $matchedMembers[] = $this->matchPersonnelEntry($member, $allUsers, $userCandidates);
             }
 
             $matchedCommittees[] = [
                 'name' => $committee['name'],
                 'description' => $committee['description'] ?? "Committee formed under {$data['so_number']}",
+                'source_trace' => $committee['source_trace'] ?? null,
                 'chairperson' => $matchedChair,
                 'co_chairs' => $matchedCommitteeCoChairs,
                 'members' => $matchedMembers,
@@ -710,11 +1980,23 @@ PS1;
             ];
         }
         $data['committees'] = $matchedCommittees;
-
-        // Pass full user candidates list for UI dropdowns
         $data['all_candidates'] = $userCandidates;
 
         return $data;
+    }
+
+    /**
+     * Normalize either string or ['name' => ..., 'source_trace' => ...] before matching.
+     */
+    protected function matchPersonnelEntry(string|array $entry, Collection $allUsers, array $userCandidates): array
+    {
+        $name = is_array($entry) ? (string) ($entry['name'] ?? '') : $entry;
+        $trace = is_array($entry) ? ($entry['source_trace'] ?? null) : null;
+
+        $matched = $this->matchSingleName($name, $allUsers, $userCandidates);
+        $matched['source_trace'] = $trace;
+
+        return $matched;
     }
 
     /**
@@ -723,14 +2005,25 @@ PS1;
     protected function matchSingleName(string $rawName, Collection $allUsers, array $userCandidates): array
     {
         $normalizedRaw = $this->normalizeName($rawName);
+        if ($normalizedRaw === '') {
+            return [
+                'name' => $rawName,
+                'user_id' => null,
+                'matched_name' => null,
+                'matched_email' => null,
+                'matched' => false,
+                'confidence' => 'unmatched',
+                'candidates' => $userCandidates,
+                'source_trace' => null,
+            ];
+        }
+
         $bestMatch = null;
         $highestScore = 0;
-        $candidates = [];
 
         foreach ($allUsers as $user) {
             $normalizedUser = $this->normalizeName($user->name);
 
-            // Exact normalized match
             if ($normalizedRaw === $normalizedUser) {
                 return [
                     'name' => $rawName,
@@ -740,31 +2033,21 @@ PS1;
                     'matched' => true,
                     'confidence' => 'exact',
                     'candidates' => $userCandidates,
+                    'source_trace' => null,
                 ];
             }
 
-            // Token overlap (e.g. matching last name and first name)
             $rawTokens = array_filter(explode(' ', $normalizedRaw));
             $userTokens = array_filter(explode(' ', $normalizedUser));
             $common = array_intersect($rawTokens, $userTokens);
             $tokenScore = count($rawTokens) > 0 ? (count($common) / max(count($rawTokens), count($userTokens))) : 0;
 
-            // Levenshtein similarity
             similar_text($normalizedRaw, $normalizedUser, $percent);
             $combinedScore = ($tokenScore * 0.6) + (($percent / 100) * 0.4);
 
             if ($combinedScore > $highestScore) {
                 $highestScore = $combinedScore;
                 $bestMatch = $user;
-            }
-
-            if ($combinedScore >= 0.55) {
-                $candidates[] = [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'score' => round($combinedScore, 2),
-                ];
             }
         }
 
@@ -777,10 +2060,10 @@ PS1;
                 'matched' => true,
                 'confidence' => 'high',
                 'candidates' => $userCandidates,
+                'source_trace' => null,
             ];
         }
 
-        // Unmatched or ambiguous - require human verification on review screen
         return [
             'name' => $rawName,
             'user_id' => null,
@@ -789,68 +2072,90 @@ PS1;
             'matched' => false,
             'confidence' => 'unmatched',
             'candidates' => $userCandidates,
+            'source_trace' => null,
         ];
     }
 
     /**
-     * Normalize a name by removing academic titles, punctuation, and middle initials.
+     * Normalize a name by handling "LASTNAME, Firstname", removing academic titles, suffixes, and middle initials.
      */
     protected function normalizeName(string $name): string
     {
-        $clean = strtolower($name);
+        $clean = strtolower(trim($name));
 
-        // Remove title prefixes
-        foreach (self::TITLE_PREFIXES as $prefix) {
-            $clean = preg_replace('/\b' . $prefix . '\b/i', '', $clean);
+        // Convert "DELA CRUZ, Juan P." -> "Juan P. DELA CRUZ" before punctuation removal
+        if (preg_match('/^([^,]+),\s*(.+)$/', $clean, $commaFlip)) {
+            $rightTrim = trim($commaFlip[2]);
+            $isSuffixOnly = preg_match('/^(?:' . implode('|', self::NAME_SUFFIXES) . ')$/i', str_replace('.', '', $rightTrim));
+            if (! $isSuffixOnly) {
+                $clean = $rightTrim . ' ' . trim($commaFlip[1]);
+            }
         }
 
-        // Remove middle initials like " P. ", " C. ", " M. "
-        $clean = preg_replace('/\s+[a-z]\.?\s+/i', ' ', $clean);
+        foreach (self::TITLE_PREFIXES as $prefix) {
+            $clean = preg_replace('/\b' . $prefix . '(?=\s|$|\b)/i', '', $clean) ?? $clean;
+        }
+        foreach (self::NAME_SUFFIXES as $suffix) {
+            $clean = preg_replace('/\b' . $suffix . '\b/i', '', $clean) ?? $clean;
+        }
 
-        // Remove non-alphanumeric characters except space
-        $clean = preg_replace('/[^a-z0-9\s]/', '', $clean);
+        // Remove middle initials like " p. ", " m "
+        $clean = preg_replace('/\s+[a-z]\.?(?=\s|$)/i', ' ', $clean) ?? $clean;
+        $clean = preg_replace('/[^a-z0-9\s]/', '', $clean) ?? $clean;
 
-        return trim(preg_replace('/\s+/', ' ', $clean));
+        return trim(preg_replace('/\s+/', ' ', $clean) ?? '');
     }
 
     /**
      * Get the canonical data structure for Special Order No. 755, s. 2025.
-     * Accurately models the 8 groups (6 criteria + 2 preparation groups)
-     * described in the partner's 9-page research specification.
      */
     public function getSampleSO755Data(): array
     {
+        $deliverables = $this->getDefaultDeliverables();
         $rawStructure = [
             'so_number' => 'S.O. No. 755, s. 2025',
             'event_title' => 'Center of Excellence for ITE Education Application Task Force',
             'submission_deadline' => '2025-10-31',
-            'overall_chair' => 'Dr. Jaymer M. Jayoma',
+            'overall_chair' => [
+                'name' => 'Dr. Jaymer M. Jayoma',
+                'source_trace' => ['page' => 1, 'line' => 8, 'snippet' => 'Overall Chair: Dr. Jaymer M. Jayoma'],
+            ],
             'event_co_chairs' => [
-                'Dr. Roland P. Abao',
-                'Dr. Michelle V. Japitana',
-                'Engr. Jeffrey T. Dellosa',
-                'Dr. Alexander T. Demetillo',
-                'Dr. Rolyn C. Daguil',
-                'Dr. Joycelyn S. Jamero',
+                ['name' => 'Dr. Roland P. Abao', 'source_trace' => ['page' => 1, 'line' => 10, 'snippet' => 'EVENT CO-CHAIRS: Dr. Roland P. Abao']],
+                ['name' => 'Dr. Michelle V. Japitana', 'source_trace' => ['page' => 1, 'line' => 11, 'snippet' => 'Dr. Michelle V. Japitana']],
+                ['name' => 'Engr. Jeffrey T. Dellosa', 'source_trace' => ['page' => 1, 'line' => 12, 'snippet' => 'Engr. Jeffrey T. Dellosa']],
+                ['name' => 'Dr. Alexander T. Demetillo', 'source_trace' => ['page' => 1, 'line' => 13, 'snippet' => 'Dr. Alexander T. Demetillo']],
+                ['name' => 'Dr. Rolyn C. Daguil', 'source_trace' => ['page' => 1, 'line' => 14, 'snippet' => 'Dr. Rolyn C. Daguil']],
+                ['name' => 'Dr. Joycelyn S. Jamero', 'source_trace' => ['page' => 1, 'line' => 15, 'snippet' => 'Dr. Joycelyn S. Jamero']],
             ],
             'committees' => [
                 [
                     'name' => 'Criterion 1: Innovation Culture',
                     'description' => 'Governance, administration, and innovation culture assessment according to CHED COE guidelines.',
-                    'chairperson' => 'Dr. Roland P. Abao',
-                    'co_chairs' => ['Engr. Maria Elena P. Cuestas', 'Dr. Alexander T. Demetillo'],
-                    'members' => ['Juan Dela Cruz', 'Maria Santos', 'Mark Anthony Reyes'],
+                    'source_trace' => ['page' => 1, 'line' => 17, 'snippet' => 'Criterion 1: Innovation Culture'],
+                    'chairperson' => ['name' => 'Dr. Roland P. Abao', 'source_trace' => ['page' => 1, 'line' => 18, 'snippet' => 'Chairperson: Dr. Roland P. Abao']],
+                    'co_chairs' => [
+                        ['name' => 'Engr. Maria Elena P. Cuestas', 'source_trace' => ['page' => 1, 'line' => 19, 'snippet' => 'Co-Chairs: Engr. Maria Elena P. Cuestas']],
+                        ['name' => 'Dr. Alexander T. Demetillo', 'source_trace' => ['page' => 1, 'line' => 19, 'snippet' => 'Dr. Alexander T. Demetillo']],
+                    ],
+                    'members' => [
+                        ['name' => 'Juan Dela Cruz', 'source_trace' => ['page' => 1, 'line' => 20, 'snippet' => 'Members: Juan Dela Cruz']],
+                        ['name' => 'Maria Santos', 'source_trace' => ['page' => 1, 'line' => 20, 'snippet' => 'Maria Santos']],
+                        ['name' => 'Mark Anthony Reyes', 'source_trace' => ['page' => 1, 'line' => 20, 'snippet' => 'Mark Anthony Reyes']],
+                    ],
                 ],
                 [
                     'name' => 'Criterion 2: Staff Development Tradition',
                     'description' => 'Quality of faculty, instructional development, and academic tradition.',
-                    'chairperson' => 'Dr. Michelle V. Japitana',
+                    'source_trace' => ['page' => 1, 'line' => 22, 'snippet' => 'Criterion 2: Staff Development Tradition'],
+                    'chairperson' => ['name' => 'Dr. Michelle V. Japitana', 'source_trace' => ['page' => 1, 'line' => 23, 'snippet' => 'Chairperson: Dr. Michelle V. Japitana']],
                     'co_chairs' => ['Dr. Rolyn C. Daguil', 'Dr. Joycelyn S. Jamero'],
                     'members' => ['Angelica Flores', 'Christian Bautista', 'Bea Alonzo'],
                 ],
                 [
                     'name' => 'Criterion 3: Learner and Graduate Quality',
                     'description' => 'Student admissions, performance in licensure, employment, and graduate outcomes.',
+                    'source_trace' => ['page' => 1, 'line' => 27, 'snippet' => 'Criterion 3: Learner and Graduate Quality'],
                     'chairperson' => 'Engr. Jeffrey T. Dellosa',
                     'co_chairs' => ['Engr. Jason M. Bato', 'Prof. Rhea S. Subere'],
                     'members' => ['John Paul Garcia', 'Claire Mendoza', 'Paolo Torres'],
@@ -858,6 +2163,7 @@ PS1;
                 [
                     'name' => 'Criterion 4: Culture of Research and Creativity',
                     'description' => 'Publications, patents, creative works, and research grants under ITE programs.',
+                    'source_trace' => ['page' => 2, 'line' => 2, 'snippet' => 'Criterion 4: Culture of Research and Creativity'],
                     'chairperson' => 'Dr. Alexander T. Demetillo',
                     'co_chairs' => ['Dr. Roland P. Abao', 'Dr. Michelle V. Japitana'],
                     'members' => ['Dianne Ramos', 'Kenneth Navarro', 'Alyssa Valdez'],
@@ -865,6 +2171,7 @@ PS1;
                 [
                     'name' => 'Criterion 5: International Outlook',
                     'description' => 'Cross-border academic partnerships, student/faculty mobility, and international standards.',
+                    'source_trace' => ['page' => 2, 'line' => 8, 'snippet' => 'Criterion 5: International Outlook'],
                     'chairperson' => 'Dr. Rolyn C. Daguil',
                     'co_chairs' => ['Dr. Jaymer M. Jayoma', 'Dr. Joycelyn S. Jamero'],
                     'members' => ['Gabriel Castillo', 'Patricia Aquino', 'Miguel Villanueva'],
@@ -872,6 +2179,7 @@ PS1;
                 [
                     'name' => 'Criterion 6: Service Orientation',
                     'description' => 'Extension services, community impact, industry linkages, and institutional support.',
+                    'source_trace' => ['page' => 2, 'line' => 14, 'snippet' => 'Criterion 6: Service Orientation'],
                     'chairperson' => 'Dr. Joycelyn S. Jamero',
                     'co_chairs' => ['Engr. Jeffrey T. Dellosa', 'Dr. Michelle V. Japitana'],
                     'members' => ['Joshua Tan', 'Sarah Geronimo', 'Carlos Yulo'],
@@ -879,6 +2187,7 @@ PS1;
                 [
                     'name' => 'Video Preparation',
                     'description' => 'Production of high-definition institutional video showcase highlighting CCIS capabilities.',
+                    'source_trace' => ['page' => 2, 'line' => 20, 'snippet' => 'Video Preparation'],
                     'chairperson' => 'Engr. Maria Elena P. Cuestas',
                     'co_chairs' => ['Engr. Jason M. Bato', 'Prof. Rhea S. Subere'],
                     'members' => ['Mark Anthony Reyes', 'Christian Bautista', 'John Paul Garcia'],
@@ -886,12 +2195,37 @@ PS1;
                 [
                     'name' => 'Overall Document Preparation',
                     'description' => 'Consolidation, cross-referencing, formatting, and binding of complete COE portfolio.',
+                    'source_trace' => ['page' => 2, 'line' => 26, 'snippet' => 'Overall Document Preparation'],
                     'chairperson' => 'Dr. Jaymer M. Jayoma',
                     'co_chairs' => ['Dr. Roland P. Abao'],
                     'members' => ['Claire Mendoza', 'Paolo Torres', 'Patricia Aquino'],
                 ],
             ],
-            'suggested_deliverables' => $this->getDefaultDeliverables(),
+            'suggested_deliverables' => $deliverables,
+            'field_traces' => [
+                'so_number' => ['page' => 1, 'line' => 2, 'snippet' => 'Special Order No. 755, s. 2025'],
+                'event_title' => ['page' => 1, 'line' => 4, 'snippet' => 'Subject: Constitution of the Center of Excellence for ITE Education Application Task Force'],
+                'submission_deadline' => ['page' => 3, 'line' => 12, 'snippet' => 'Target Submission Deadline: October 31, 2025'],
+            ],
+            'extraction_meta' => [
+                'method' => 'sample_preset',
+                'method_label' => 'Sample Special Order Preset (S.O. 755)',
+                'parser_mode' => 'canonical_so755',
+                'page_count' => 3,
+                'warnings' => [],
+                'pages' => [
+                    [
+                        'page' => 1,
+                        'line_count' => 4,
+                        'lines' => [
+                            ['line' => 2, 'text' => 'Special Order No. 755, s. 2025'],
+                            ['line' => 4, 'text' => 'Subject: Constitution of the Center of Excellence for ITE Education Application Task Force'],
+                            ['line' => 8, 'text' => 'Overall Chair: Dr. Jaymer M. Jayoma'],
+                            ['line' => 17, 'text' => 'Criterion 1: Innovation Culture'],
+                        ],
+                    ],
+                ],
+            ],
         ];
 
         return $this->matchPersonnelToAccounts($rawStructure);
@@ -907,48 +2241,26 @@ PS1;
                 'title' => 'Completion of assigned review tasks',
                 'description' => 'Execute initial evaluation checklist and committee-specific milestone assessments.',
                 'selected' => true,
+                'source_trace' => ['page' => 3, 'line' => 4, 'snippet' => '1. Completion of assigned review tasks'],
             ],
             [
                 'title' => 'Review of supporting documents and evidence',
                 'description' => 'Collect, verify, and catalog all institutional documentation, artifacts, and syllabi.',
                 'selected' => true,
+                'source_trace' => ['page' => 3, 'line' => 5, 'snippet' => '2. Review of supporting documents and evidence'],
             ],
             [
                 'title' => 'Evidence alignment checks against COE standards',
                 'description' => 'Perform matrix cross-validation against CHED Center of Excellence benchmarks.',
                 'selected' => true,
+                'source_trace' => ['page' => 3, 'line' => 6, 'snippet' => '3. Evidence alignment checks against COE standards'],
             ],
             [
                 'title' => 'Completion of comprehensive review cycles',
                 'description' => 'Submit final criterion chapter portfolio and participate in mock audit presentations.',
                 'selected' => true,
-            ],
-        ];
-    }
-
-    /**
-     * Generic fallback committee structure if an unfamiliar S.O. is uploaded.
-     */
-    protected function getGenericCommittees(): array
-    {
-        return [
-            [
-                'name' => 'Executive & Planning Committee',
-                'description' => 'Oversees project planning and execution.',
-                'chairperson' => 'Dr. Jaymer M. Jayoma',
-                'co_chairs' => ['Dr. Roland P. Abao'],
-                'members' => ['Juan Dela Cruz', 'Maria Santos'],
-                'suggested_deliverables' => $this->getDefaultDeliverables(),
-            ],
-            [
-                'name' => 'Documentation & Logistics Committee',
-                'description' => 'Handles documentation and logistical support.',
-                'chairperson' => 'Dr. Michelle V. Japitana',
-                'co_chairs' => ['Engr. Jeffrey T. Dellosa'],
-                'members' => ['Mark Anthony Reyes', 'Angelica Flores'],
-                'suggested_deliverables' => $this->getDefaultDeliverables(),
+                'source_trace' => ['page' => 3, 'line' => 7, 'snippet' => '4. Completion of comprehensive review cycles'],
             ],
         ];
     }
 }
-

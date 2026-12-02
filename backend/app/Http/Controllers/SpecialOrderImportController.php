@@ -48,7 +48,7 @@ class SpecialOrderImportController extends Controller
      */
     public function parse(Request $request): JsonResponse
     {
-        @set_time_limit(120);
+        @set_time_limit(180);
 
         try {
             if ($request->boolean('sample') || ! $request->hasFile('file')) {
@@ -61,7 +61,7 @@ class SpecialOrderImportController extends Controller
             }
 
             $request->validate([
-                'file' => ['required', 'file', 'mimes:pdf,docx,txt', 'max:20480'],
+                'file' => ['required', 'file', 'mimes:pdf,docx,txt,png,jpg,jpeg', 'max:20480'],
             ]);
 
             $uploadedFile = $request->file('file');

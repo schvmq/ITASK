@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
 import { AppLayout } from '@/Layouts/AppLayout';
@@ -28,8 +28,38 @@ import {
     HelpCircle,
     Plus,
     Trash2,
-    Pencil
+    Pencil,
+    Eye,
+    Search,
+    ScanLine,
+    MapPin
 } from 'lucide-react';
+
+export interface SourceTrace {
+    page?: number;
+    line?: number;
+    snippet?: string;
+}
+
+export interface ExtractionPageLine {
+    line: number;
+    text: string;
+}
+
+export interface ExtractionPage {
+    page: number;
+    line_count: number;
+    lines: ExtractionPageLine[];
+}
+
+export interface ExtractionMeta {
+    method: string;
+    method_label: string;
+    parser_mode: string;
+    page_count: number;
+    warnings: string[];
+    pages: ExtractionPage[];
+}
 
 export interface CandidateUser {
     id: number;
@@ -46,6 +76,7 @@ export interface MatchedPersonnel {
     matched: boolean;
     confidence: 'exact' | 'high' | 'unmatched';
     candidates?: CandidateUser[];
+    source_trace?: SourceTrace | null;
 }
 
 export interface DeliverableItem {
@@ -53,11 +84,13 @@ export interface DeliverableItem {
     description: string;
     due_date?: string | null;
     selected: boolean;
+    source_trace?: SourceTrace | null;
 }
 
 export interface CommitteeStructure {
     name: string;
     description?: string;
+    source_trace?: SourceTrace | null;
     chairperson: MatchedPersonnel;
     co_chairs: MatchedPersonnel[];
     members: MatchedPersonnel[];
@@ -73,6 +106,12 @@ export interface ParsedSOData {
     committees: CommitteeStructure[];
     suggested_deliverables: DeliverableItem[];
     all_candidates?: CandidateUser[];
+    field_traces?: {
+        so_number?: SourceTrace | null;
+        event_title?: SourceTrace | null;
+        submission_deadline?: SourceTrace | null;
+    };
+    extraction_meta?: ExtractionMeta;
 }
 
 interface SmartSOImportProps {
@@ -82,6 +121,8 @@ interface SmartSOImportProps {
 
 export default function SmartSOImport({ users = [], currentUser }: SmartSOImportProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const traceInspectorRef = useRef<HTMLDivElement>(null);
+    const traceLineRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const [isParsing, setIsParsing] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -94,6 +135,54 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     });
     const [allowDuplicateAssignments, setAllowDuplicateAssignments] = useState(false);
     const [editingCommitteeIndex, setEditingCommitteeIndex] = useState<number | null>(null);
+    const [showTraceInspector, setShowTraceInspector] = useState(false);
+    const [activeTracePage, setActiveTracePage] = useState(1);
+    const [highlightedTrace, setHighlightedTrace] = useState<SourceTrace | null>(null);
+    const [traceSearchQuery, setTraceSearchQuery] = useState('');
+
+    useEffect(() => {
+        if (!showTraceInspector || !highlightedTrace?.page || !highlightedTrace?.line) return;
+        const key = `${highlightedTrace.page}:${highlightedTrace.line}`;
+        const el = traceLineRefs.current[key];
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, [showTraceInspector, activeTracePage, highlightedTrace]);
+
+    const handleJumpToTrace = (trace?: SourceTrace | null) => {
+        if (!trace?.page) return;
+        setShowTraceInspector(true);
+        setActiveTracePage(trace.page);
+        setHighlightedTrace(trace);
+        setTraceSearchQuery('');
+        setTimeout(() => {
+            traceInspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 60);
+    };
+
+    const renderTracePill = (trace?: SourceTrace | null, labelPrefix?: string) => {
+        if (!trace?.page) return null;
+        const badgeText = trace.line ? `P${trace.page}·L${trace.line}` : `Page ${trace.page}`;
+        const titleText = trace.snippet
+            ? `Source trace (${badgeText}): ${trace.snippet}`
+            : `Inspect source at Page ${trace.page}`;
+
+        return (
+            <button
+                type="button"
+                onClick={(e) => {
+                    e.stopPropagation();
+                    handleJumpToTrace(trace);
+                }}
+                title={titleText}
+                aria-label={`${labelPrefix ? labelPrefix + ' ' : ''}Source trace ${badgeText}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500/60 hover:text-emerald-600 dark:hover:text-emerald-400 text-[10px] font-mono text-[color:var(--muted)] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)]"
+            >
+                <MapPin className="w-2.5 h-2.5 shrink-0" />
+                <span>{badgeText}</span>
+            </button>
+        );
+    };
 
     const handleUpdateCommitteeField = (
         cIndex: number,
@@ -111,6 +200,18 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const candidateList = parsedData?.all_candidates && parsedData.all_candidates.length > 0
         ? parsedData.all_candidates
         : users;
+
+    const applyParsedResult = (data: ParsedSOData, filePath: string | null, fileName: string) => {
+        setParsedData(data);
+        setTempFilePath(filePath);
+        setOriginalFileName(fileName);
+        setShowTraceInspector(false);
+        setActiveTracePage(1);
+        setHighlightedTrace(null);
+        setTraceSearchQuery('');
+        setAllowDuplicateAssignments(false);
+        setExpandedCommittees({ 0: true, 1: true });
+    };
 
     // Handle Upload & Parse
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -130,9 +231,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
             const result = res.data;
             if (result.success && result.data) {
-                setParsedData(result.data);
-                setTempFilePath(result.temp_file_path || null);
-                setOriginalFileName(result.original_name || file.name);
+                applyParsedResult(result.data, result.temp_file_path || null, result.original_name || file.name);
             } else {
                 setErrorMsg(result.message || result.error || 'Unable to parse document. Please try again.');
             }
@@ -159,9 +258,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
             const result = res.data;
             if (result.success && result.data) {
-                setParsedData(result.data);
-                setTempFilePath(null);
-                setOriginalFileName('Special_Order_No_755_s2025.pdf');
+                applyParsedResult(result.data, null, 'Special_Order_No_755_s2025.pdf');
             } else {
                 setErrorMsg(result.message || result.error || 'Failed to load sample document.');
             }
@@ -644,17 +741,17 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 </div>
                                 <div>
                                     <h3 className="text-lg font-bold text-[color:var(--text)]">
-                                        Upload University Special Order (PDF)
+                                        Upload University Special Order (PDF, Scanned Image, DOCX, TXT)
                                     </h3>
                                     <p className="text-xs text-[color:var(--muted)] mt-1">
-                                        Drop your university Special Order or task force document (PDF, up to 20MB).
+                                        Drop any Special Order document, including scanned PDFs or images (PDF, PNG, JPG, DOCX, TXT up to 20MB). Every extracted item traces back to its exact page and line.
                                     </p>
                                 </div>
 
                                 <input
                                     ref={fileInputRef}
                                     type="file"
-                                    accept=".pdf,.docx,.txt"
+                                    accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
                                     onChange={handleFileUpload}
                                     className="hidden"
                                 />
@@ -749,7 +846,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     {parsedData.committees.length}
                                 </div>
                                 <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                    6 Criteria + 2 Prep Groups
+                                    {parsedData.committees.length} extracted committee group{parsedData.committees.length === 1 ? '' : 's'}
                                 </div>
                             </Card>
 
@@ -783,6 +880,156 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             </Card>
                         </div>
 
+                        {/* ── Extraction Provenance & Document Trace Inspector ── */}
+                        {parsedData.extraction_meta && (
+                            <div ref={traceInspectorRef}>
+                                <Card className="p-4 border-[color:var(--border)] bg-[color:var(--card)] space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex items-start sm:items-center gap-3">
+                                        <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                            <ScanLine className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="text-sm font-bold text-[color:var(--text)]">
+                                                    Document Extraction &amp; Source Trace
+                                                </span>
+                                                <Badge variant="secondary" className="text-[11px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                                    {parsedData.extraction_meta.method_label}
+                                                </Badge>
+                                                <Badge variant="secondary" className="text-[11px]">
+                                                    {parsedData.extraction_meta.page_count} {parsedData.extraction_meta.page_count === 1 ? 'Page' : 'Pages'}
+                                                </Badge>
+                                            </div>
+                                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                                Click any <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">P#·L#</span> badge below to highlight its exact source line in the Special Order.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        aria-expanded={showTraceInspector}
+                                        aria-controls="so-trace-inspector"
+                                        onClick={() => setShowTraceInspector(prev => !prev)}
+                                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-emerald-500/60 text-xs font-semibold text-[color:var(--text)] transition-colors cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)]"
+                                    >
+                                        <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                        <span>{showTraceInspector ? 'Hide Document Trace' : 'Inspect Document Trace'}</span>
+                                        {showTraceInspector ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                    </button>
+                                </div>
+
+                                {parsedData.extraction_meta.warnings && parsedData.extraction_meta.warnings.length > 0 && (
+                                    <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                                        {parsedData.extraction_meta.warnings.map((warn, wIdx) => (
+                                            <div key={wIdx} className="flex items-start gap-2">
+                                                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                                <span>{warn}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {showTraceInspector && (
+                                    <div id="so-trace-inspector" className="pt-2 border-t border-[color:var(--border)] space-y-3">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Document Pages">
+                                                {(parsedData.extraction_meta.pages || []).map((p) => {
+                                                    const isSelected = activeTracePage === p.page && traceSearchQuery.trim() === '';
+                                                    return (
+                                                        <button
+                                                            key={p.page}
+                                                            type="button"
+                                                            role="tab"
+                                                            aria-selected={isSelected}
+                                                            onClick={() => {
+                                                                setActiveTracePage(p.page);
+                                                                setTraceSearchQuery('');
+                                                            }}
+                                                            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                                                    : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)] hover:border-emerald-500/50'
+                                                            }`}
+                                                        >
+                                                            Page {p.page} ({p.line_count})
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            <div className="relative w-full sm:w-64">
+                                                <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                <input
+                                                    type="search"
+                                                    value={traceSearchQuery}
+                                                    onChange={(e) => setTraceSearchQuery(e.target.value)}
+                                                    placeholder="Search extracted S.O. lines..."
+                                                    aria-label="Search extracted document lines"
+                                                    className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="max-h-72 overflow-y-auto rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/60 p-2 font-mono text-xs space-y-0.5">
+                                            {(() => {
+                                                const q = traceSearchQuery.trim().toLowerCase();
+                                                const allPages = parsedData.extraction_meta?.pages || [];
+                                                const rowsToRender = q !== ''
+                                                    ? allPages.flatMap(p =>
+                                                        p.lines
+                                                            .filter(l => l.text.toLowerCase().includes(q))
+                                                            .map(l => ({ page: p.page, line: l.line, text: l.text }))
+                                                    )
+                                                    : (allPages.find(p => p.page === activeTracePage)?.lines || []).map(l => ({
+                                                        page: activeTracePage,
+                                                        line: l.line,
+                                                        text: l.text,
+                                                    }));
+
+                                                if (rowsToRender.length === 0) {
+                                                    return (
+                                                        <div className="p-4 text-center text-[color:var(--muted)] font-sans text-xs">
+                                                            {q !== '' ? `No extracted lines match "${traceSearchQuery}".` : 'No readable lines recorded for this page.'}
+                                                        </div>
+                                                    );
+                                                }
+
+                                                return rowsToRender.map((row) => {
+                                                    const rowKey = `${row.page}:${row.line}`;
+                                                    const isHighlighted =
+                                                        highlightedTrace?.page === row.page && highlightedTrace?.line === row.line;
+
+                                                    return (
+                                                        <div
+                                                            key={rowKey}
+                                                            ref={(el) => {
+                                                                traceLineRefs.current[rowKey] = el;
+                                                            }}
+                                                            className={`flex items-start gap-2.5 px-2.5 py-1 rounded transition-colors ${
+                                                                isHighlighted
+                                                                    ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50 text-[color:var(--text)] font-semibold'
+                                                                    : 'hover:bg-[color:var(--card)] text-[color:var(--text)]'
+                                                            }`}
+                                                        >
+                                                            <span className="text-[10px] text-[color:var(--muted)] select-none shrink-0 w-16 pt-0.5">
+                                                                P{row.page}·L{row.line}
+                                                            </span>
+                                                            <span className="break-words whitespace-pre-wrap flex-1">
+                                                                {row.text}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                });
+                                            })()}
+                                        </div>
+                                    </div>
+                                )}
+                                </Card>
+                            </div>
+                        )}
+
                         {/* ── Event Details & Executive Leadership Card ── */}
                         <Card className="p-6 space-y-6 border-[color:var(--border)]">
                             <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
@@ -799,9 +1046,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1.5">
-                                    <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                        Event Title
-                                    </label>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                            Event Title
+                                        </label>
+                                        {renderTracePill(parsedData.field_traces?.event_title, 'Event Title')}
+                                    </div>
                                     <input
                                         type="text"
                                         value={parsedData.event_title}
@@ -812,9 +1062,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1.5">
-                                        <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                            S.O. Number
-                                        </label>
+                                        <div className="flex items-center justify-between gap-1">
+                                            <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                                S.O. Number
+                                            </label>
+                                            {renderTracePill(parsedData.field_traces?.so_number, 'S.O. Number')}
+                                        </div>
                                         <input
                                             type="text"
                                             value={parsedData.so_number}
@@ -824,9 +1077,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                            Target Deadline
-                                        </label>
+                                        <div className="flex items-center justify-between gap-1">
+                                            <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                                Target Deadline
+                                            </label>
+                                            {renderTracePill(parsedData.field_traces?.submission_deadline, 'Target Deadline')}
+                                        </div>
                                         <input
                                             type="date"
                                             value={parsedData.submission_deadline}
@@ -843,9 +1099,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 <div className="p-4 rounded-xl bg-[color:var(--bg)] border border-[color:var(--border)] space-y-2">
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div>
-                                            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                                                Overall Chair (Project Leader)
-                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                                                    Overall Chair (Project Leader)
+                                                </span>
+                                                {renderTracePill(parsedData.overall_chair.source_trace, 'Overall Chair')}
+                                            </div>
                                             <div className="text-sm font-semibold text-[color:var(--text)] mt-0.5">
                                                 {parsedData.overall_chair.name}
                                             </div>
@@ -899,8 +1158,11 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             {parsedData.event_co_chairs.map((coChair, idx) => (
                                                 <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-between gap-2 text-xs">
                                                     <div className="min-w-0 flex-1">
-                                                        <div className="font-semibold text-[color:var(--text)] truncate">
-                                                            {coChair.name}
+                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                            <div className="font-semibold text-[color:var(--text)] truncate">
+                                                                {coChair.name}
+                                                            </div>
+                                                            {renderTracePill(coChair.source_trace, coChair.name)}
                                                         </div>
                                                         <div className="text-[11px] text-[color:var(--muted)] flex items-center gap-1 mt-0.5">
                                                             {coChair.matched ? (
@@ -1037,6 +1299,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                                 <h3 className="text-sm font-bold text-[color:var(--text)] truncate">
                                                                     {committee.name || 'Untitled Committee'}
                                                                 </h3>
+                                                                {renderTracePill(committee.source_trace, committee.name)}
                                                                 <button
                                                                     type="button"
                                                                     onClick={e => {
@@ -1090,10 +1353,13 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                         {/* Chairperson */}
                                                         <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                                                            <div className="flex items-center justify-between">
-                                                                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                                                                    Committee Chairperson
-                                                                </span>
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                                                                        Committee Chairperson
+                                                                    </span>
+                                                                    {renderTracePill(committee.chairperson.source_trace, 'Chairperson')}
+                                                                </div>
                                                                 {committee.chairperson.matched ? (
                                                                     <span className="text-[11px] text-emerald-500 font-medium">✓ Matched</span>
                                                                 ) : (
@@ -1136,9 +1402,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                                 ) : (
                                                                     committee.co_chairs.map((coChair, coIdx) => (
                                                                         <div key={coIdx} className="flex items-center justify-between gap-2 text-xs">
-                                                                            <span className="font-medium text-[color:var(--text)] truncate flex-1">
-                                                                                {coChair.name}
-                                                                            </span>
+                                                                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                                                                <span className="font-medium text-[color:var(--text)] truncate">
+                                                                                    {coChair.name}
+                                                                                </span>
+                                                                                {renderTracePill(coChair.source_trace, coChair.name)}
+                                                                            </div>
                                                                             <SearchableUserSelect
                                                                                 users={candidateList}
                                                                                 value={coChair.user_id}
@@ -1193,9 +1462,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                                 {committee.members.map((member, mIdx) => (
                                                                     <div key={mIdx} className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
                                                                         <div className="flex items-center justify-between gap-1">
-                                                                            <span className="font-semibold text-[color:var(--text)] truncate" title={member.name}>
-                                                                                {member.name}
-                                                                            </span>
+                                                                            <div className="flex items-center gap-1 min-w-0 flex-1">
+                                                                                <span className="font-semibold text-[color:var(--text)] truncate" title={member.name}>
+                                                                                    {member.name}
+                                                                                </span>
+                                                                                {renderTracePill(member.source_trace, member.name)}
+                                                                            </div>
                                                                             <div className="flex items-center gap-1 shrink-0">
                                                                                 {member.matched ? (
                                                                                     <span className="text-emerald-500 text-[10px]">✓</span>
@@ -1237,7 +1509,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         <div className="flex items-center justify-between gap-2 flex-wrap">
                                                             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                                                                 <FileCheck className="w-3.5 h-3.5" />
-                                                                Suggested Deliverables (Page 3 Indicators)
+                                                                Suggested Deliverables
                                                             </span>
                                                             <div className="flex items-center gap-2">
                                                                 <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
@@ -1296,16 +1568,19 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                                             placeholder="Description (optional)..."
                                                                             className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] text-[11px] focus:outline-none focus:border-emerald-500"
                                                                         />
-                                                                        <div className="flex items-center gap-2 pt-0.5">
-                                                                            <label className="text-[10px] font-medium text-[color:var(--muted)] shrink-0">
-                                                                                Deadline (optional):
-                                                                            </label>
-                                                                            <input
-                                                                                type="date"
-                                                                                value={deliv.due_date || ''}
-                                                                                onChange={e => handleUpdateDeliverable(cIndex, dIdx, { due_date: e.target.value })}
-                                                                                className="px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[11px] focus:outline-none focus:border-emerald-500"
-                                                                            />
+                                                                        <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
+                                                                            <div className="flex items-center gap-2">
+                                                                                <label className="text-[10px] font-medium text-[color:var(--muted)] shrink-0">
+                                                                                    Deadline (optional):
+                                                                                </label>
+                                                                                <input
+                                                                                    type="date"
+                                                                                    value={deliv.due_date || ''}
+                                                                                    onChange={e => handleUpdateDeliverable(cIndex, dIdx, { due_date: e.target.value })}
+                                                                                    className="px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[11px] focus:outline-none focus:border-emerald-500"
+                                                                                />
+                                                                            </div>
+                                                                            {renderTracePill(deliv.source_trace, deliv.title)}
                                                                         </div>
                                                                     </div>
                                                                 </div>

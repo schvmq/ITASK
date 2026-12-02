@@ -10,6 +10,8 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\User;
 use App\Services\SpecialOrder\SpecialOrderParserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class SmartSpecialOrderImportTest extends TestCase
@@ -192,6 +194,219 @@ class SmartSpecialOrderImportTest extends TestCase
             ->where('title', 'Review of supporting documents and evidence')
             ->first();
         $this->assertNull($unselectedActivity);
+    }
+
+    public function test_can_parse_varied_so_formats_and_attach_source_traces(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        // Format without literal "Overall Chair:", using Memorandum Order, Head/Lead/inline roles, comma-flipped names, and tabular rows
+        $rawText = <<<TXT
+Republic of the Philippines
+CARAGA STATE UNIVERSITY
+MEMORANDUM ORDER NO. 142, Series of 2026
+SUBJECT: Constitution of the 2026 Accreditation Assessment Team
+Target Date: December 12, 2026
+
+1. Program and Documentation Committee
+Head: Dr. Roland P. Abao
+Assistant Chair: Engr. Jason M. Bato
+Members: DELA CRUZ, Juan; Maria Santos, Ph.D.
+
+2. Technical & Logistics Working Group
+Dr. Jaymer M. Jayoma (Chairperson)
+Prof. Rhea S. Subere (Co-Chair)
+Mark Anthony Reyes
+
+Evaluation Committee | Dr. Michelle V. Japitana | Angelica Flores, Paolo Torres
+
+DUTIES AND RESPONSIBILITIES
+1. Compile institutional self-survey documentation
+2. Submit readiness report prior to visit
+TXT;
+
+        $parsed = $service->parseText($rawText, 'Memo_142.txt');
+        $matched = $service->matchPersonnelToAccounts($parsed);
+
+        $this->assertSame('S.O. No. 142, s. 2026', $matched['so_number']);
+        $this->assertStringContainsString('Accreditation Assessment Team', $matched['event_title']);
+        $this->assertSame('2026-12-12', $matched['submission_deadline']);
+
+        // Field provenance traces exist
+        $this->assertNotNull($matched['field_traces']['so_number']);
+        $this->assertNotNull($matched['field_traces']['event_title']);
+        $this->assertNotNull($matched['field_traces']['submission_deadline']);
+        $this->assertSame(1, $matched['field_traces']['so_number']['page']);
+
+        // Committees parsed cleanly even without Overall Chair anchor
+        $this->assertCount(3, $matched['committees']);
+
+        $c1 = $matched['committees'][0];
+        $this->assertSame('Program and Documentation Committee', $c1['name']);
+        $this->assertTrue($c1['chairperson']['matched']);
+        $this->assertSame($this->coChair1->id, $c1['chairperson']['user_id']);
+        $this->assertNotEmpty($c1['chairperson']['source_trace']['snippet']);
+        $this->assertCount(1, $c1['co_chairs']);
+        $this->assertCount(2, $c1['members']);
+        // Verify comma-flipped name "DELA CRUZ, Juan" matches Juan Dela Cruz
+        $this->assertTrue($c1['members'][0]['matched']);
+        $this->assertSame($this->member1->id, $c1['members'][0]['user_id']);
+
+        $c2 = $matched['committees'][1];
+        $this->assertSame('Technical & Logistics Working Group', $c2['name']);
+        $this->assertTrue($c2['chairperson']['matched']);
+        $this->assertSame($this->overallChair->id, $c2['chairperson']['user_id']);
+        $this->assertCount(1, $c2['co_chairs']);
+        $this->assertCount(1, $c2['members']);
+
+        $c3 = $matched['committees'][2];
+        $this->assertSame('Evaluation Committee', $c3['name']);
+        $this->assertSame('Dr. Michelle V. Japitana', $c3['chairperson']['name']);
+        $this->assertCount(2, $c3['members']);
+
+        // Deliverables extracted with trace
+        $this->assertCount(2, $matched['suggested_deliverables']);
+        $this->assertNotNull($matched['suggested_deliverables'][0]['source_trace']);
+        $this->assertSame('Compile institutional self-survey documentation', $matched['suggested_deliverables'][0]['title']);
+
+        // Overall Chair promoted automatically with warning so human review works seamlessly
+        $this->assertSame($this->coChair1->id, $matched['overall_chair']['user_id']);
+        $this->assertNotEmpty($matched['extraction_meta']['warnings']);
+        $this->assertSame(1, $matched['extraction_meta']['page_count']);
+    }
+
+    public function test_can_upload_flatedecode_pdf_and_trace_extracted_content(): void
+    {
+        $pdfTextCommands = implode("\n", [
+            'BT',
+            '/F1 12 Tf',
+            '72 720 Td',
+            '(Special Order No. 310, s. 2026) Tj',
+            '0 -20 Td',
+            '(Subject: Quality Assurance Monitoring Task Force) Tj',
+            '0 -20 Td',
+            '(Deadline: November 20, 2026) Tj',
+            '0 -20 Td',
+            '(Overall Chair: Dr. Jaymer M. Jayoma) Tj',
+            '0 -20 Td',
+            '(1. Readiness Audit Committee) Tj',
+            '0 -20 Td',
+            '(Coordinator: Dr. Roland P. Abao) Tj',
+            '0 -20 Td',
+            '(Members: Juan Dela Cruz; Angelica Flores) Tj',
+            'ET',
+        ]);
+
+        $compressed = gzcompress($pdfTextCommands);
+        $len = strlen($compressed);
+        $pdfContent = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            . "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+            . "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n"
+            . "4 0 obj\n<< /Length {$len} /Filter /FlateDecode >>\nstream\n{$compressed}\nendstream\nendobj\n"
+            . "trailer\n<< /Root 1 0 R >>\n%%EOF";
+
+        $file = UploadedFile::fake()->createWithContent('so_310_compressed.pdf', $pdfContent);
+
+        $response = $this->actingAs($this->user)->post(route('projects.smart-import.parse'), [
+            'file' => $file,
+        ], ['Accept' => 'application/json']);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.so_number', 'S.O. No. 310, s. 2026');
+        $response->assertJsonPath('data.submission_deadline', '2026-11-20');
+        $response->assertJsonPath('data.overall_chair.user_id', $this->overallChair->id);
+        $response->assertJsonPath('data.committees.0.name', 'Readiness Audit Committee');
+        $response->assertJsonPath('data.committees.0.chairperson.user_id', $this->coChair1->id);
+        $response->assertJsonPath('data.committees.0.members.0.user_id', $this->member1->id);
+        $response->assertJsonStructure([
+            'data' => [
+                'field_traces' => ['so_number', 'event_title', 'submission_deadline'],
+                'extraction_meta' => ['method', 'method_label', 'page_count', 'pages'],
+            ],
+        ]);
+    }
+
+    public function test_can_upload_plain_text_so_and_reject_invalid_extension(): void
+    {
+        $txt = "Office Order No. 099, s. 2026\nSubject: Research Symposium Steering Committee\nGeneral Chair: Dr. Jaymer M. Jayoma\nProgram Committee:\nLead: Dr. Roland P. Abao\nMembers: Juan Dela Cruz\n";
+        $txtFile = UploadedFile::fake()->createWithContent('office_order_099.txt', $txt);
+
+        $okResp = $this->actingAs($this->user)->post(route('projects.smart-import.parse'), [
+            'file' => $txtFile,
+        ], ['Accept' => 'application/json']);
+
+        $okResp->assertStatus(200);
+        $okResp->assertJsonPath('data.so_number', 'S.O. No. 099, s. 2026');
+        $okResp->assertJsonPath('data.extraction_meta.method', 'plain_text');
+
+        $badFile = UploadedFile::fake()->create('malware.exe', 10);
+        $badResp = $this->actingAs($this->user)->post(route('projects.smart-import.parse'), [
+            'file' => $badFile,
+        ], ['Accept' => 'application/json']);
+
+        $badResp->assertStatus(422);
+    }
+
+    public function test_can_ocr_scanned_image_special_order_on_windows(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('Windows WinRT OCR verification only runs on Windows.');
+        }
+
+        $tmpPng = storage_path('app/temp_test_scanned_so_' . uniqid() . '.png');
+        $ps = <<<'PS1'
+param([string]$OutPath)
+Add-Type -AssemblyName System.Drawing
+$bmp = New-Object System.Drawing.Bitmap 1200, 900
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.Clear([System.Drawing.Color]::White)
+$g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
+$font = New-Object System.Drawing.Font('Arial', 20, [System.Drawing.FontStyle]::Regular)
+$brush = [System.Drawing.Brushes]::Black
+$lines = @(
+    'SPECIAL ORDER NO. 505, s. 2026',
+    'SUBJECT: Scanned Quality Assurance Committee',
+    'Deadline: October 15, 2026',
+    'Overall Chair: Dr. Jaymer M. Jayoma',
+    '1. Documentation Committee',
+    'Chairperson: Dr. Roland P. Abao',
+    'Members: Juan Dela Cruz'
+)
+$y = 50
+foreach ($line in $lines) {
+    $g.DrawString($line, $font, $brush, 60, $y)
+    $y += 70
+}
+$g.Dispose()
+$bmp.Save($OutPath, [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
+PS1;
+        $psFile = $tmpPng . '.ps1';
+        file_put_contents($psFile, $ps);
+
+        try {
+            $proc = new Process(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $psFile, '-OutPath', $tmpPng]);
+            $proc->setTimeout(25);
+            $proc->run();
+            $this->assertTrue($proc->isSuccessful(), 'Failed to synthesize scanned PNG fixture: ' . $proc->getErrorOutput());
+
+            $upload = new UploadedFile($tmpPng, 'scanned_so_505.png', 'image/png', null, true);
+            $response = $this->actingAs($this->user)->post(route('projects.smart-import.parse'), [
+                'file' => $upload,
+            ], ['Accept' => 'application/json']);
+
+            $response->assertStatus(200);
+            $response->assertJsonPath('success', true);
+            $response->assertJsonPath('data.extraction_meta.method', 'windows_image_ocr');
+            $response->assertJsonPath('data.overall_chair.user_id', $this->overallChair->id);
+            $response->assertJsonPath('data.committees.0.chairperson.user_id', $this->coChair1->id);
+            $response->assertJsonPath('data.committees.0.members.0.user_id', $this->member1->id);
+            $this->assertNotEmpty($response->json('data.committees.0.chairperson.source_trace.snippet'));
+        } finally {
+            @unlink($tmpPng);
+            @unlink($psFile);
+        }
     }
 }
 
