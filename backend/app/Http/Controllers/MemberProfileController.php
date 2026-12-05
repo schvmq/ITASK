@@ -27,6 +27,7 @@ class MemberProfileController extends Controller
     {
         $viewer = $request->user();
         $isSelf = (int) $viewer->id === (int) $user->id;
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         // Gather candidate non-deleted events where the target user has a link
         $candidateProjects = Project::query()
@@ -44,8 +45,9 @@ class MemberProfileController extends Controller
             fn (Project $project) => $this->chatAuthService->belongsToEvent($user, $project)
         )->values();
 
-        $eventsPayload = $memberProjects->map(function (Project $project) use ($viewer, $user, $isSelf) {
-            $isShared = $isSelf || $this->chatAuthService->belongsToEvent($viewer, $project);
+        $eventsPayload = $memberProjects->map(function (Project $project) use ($viewer, $user, $isSelf, $authService) {
+            $isShared = ! $authService->isAdmin($viewer)
+                && ($isSelf || $this->chatAuthService->belongsToEvent($viewer, $project));
 
             if (! $isShared) {
                 return [
@@ -57,18 +59,23 @@ class MemberProfileController extends Controller
                 ];
             }
 
-            // Shared event: include role labels + assigned tasks & deliverables
+            // Shared event: include role labels + strictly viewable assigned tasks
             $roles = $this->resolveUserEventRoles($user, $project);
+            $hasEventWideVisibility = $isSelf
+                || $authService->isProjectLeader($viewer, $project)
+                || $authService->isEventCoChair($viewer, $project);
 
-            $tasks = Task::query()
+            $tasksQuery = Task::query()
                 ->whereHas('activity', fn ($aq) => $aq->where('project_id', $project->id))
                 ->where(function ($tq) use ($user) {
                     $tq->where('assigned_to', $user->id)
                         ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $user->id));
                 })
-                ->with(['activity.committee'])
-                ->orderByRaw('due_date IS NULL, due_date ASC')
-                ->get()
+                ->with(['activity.committee.project', 'activity.committee.roleAssignments', 'activity.committee.coChairDesignations'])
+                ->orderByRaw('due_date IS NULL, due_date ASC');
+
+            $tasks = $tasksQuery->get()
+                ->filter(fn (Task $task) => $hasEventWideVisibility || $authService->canViewTask($viewer, $task))
                 ->map(fn (Task $task) => [
                     'id' => $task->id,
                     'title' => $task->title,
@@ -119,7 +126,7 @@ class MemberProfileController extends Controller
         $labels = [];
 
         if ($this->chatAuthService->isEffectiveOverallChair($user, $project)) {
-            $labels[] = 'Overall Chair';
+            $labels[] = 'Chairperson';
         }
 
         $assignments = ProjectRoleAssignment::query()
@@ -129,15 +136,11 @@ class MemberProfileController extends Controller
             ->get();
 
         foreach ($assignments as $assignment) {
-            if ($assignment->role === RoleRegistry::ROLE_PROJECT_LEADER && $assignment->committee_id === null) {
+            if (RoleRegistry::normalizeRole($assignment->role) === RoleRegistry::ROLE_CHAIRPERSON && $assignment->committee_id === null) {
                 continue;
             }
             $commName = $assignment->committee?->name;
-            $roleName = match ($assignment->role) {
-                RoleRegistry::ROLE_PROJECT_COMMITTEE, RoleRegistry::ROLE_PROJECT_STAFF => 'Chairperson',
-                RoleRegistry::ROLE_COMMITTEE_STAFF, RoleRegistry::ROLE_PROJECT_MEMBER => 'Member',
-                default => $assignment->role,
-            };
+            $roleName = RoleRegistry::normalizeRole($assignment->role) ?? $assignment->role;
             $labels[] = $commName ? "{$roleName} · {$commName}" : $roleName;
         }
 
@@ -149,7 +152,7 @@ class MemberProfileController extends Controller
 
         foreach ($coChairs as $coChair) {
             $commName = $coChair->committee?->name;
-            $labels[] = $commName ? "Co-Chair · {$commName}" : 'Event Co-Chair';
+            $labels[] = $commName ? "Co-Chair · {$commName}" : 'Co-Chair (Event)';
         }
 
         return array_values(array_unique($labels));

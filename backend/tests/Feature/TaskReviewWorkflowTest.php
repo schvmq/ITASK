@@ -7,6 +7,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Models\TaskEvidence;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -122,8 +123,19 @@ class TaskReviewWorkflowTest extends TestCase
         $committee = $this->createCommitteeWithStaff($project, $staff);
         $activity = $this->createActivity($committee, $staff);
 
-        // Create with requires_review = true
-        $storeResponse = $this->actingAs($leader)->post(
+        // Event Chairperson is blocked (403) from creating or configuring tasks
+        $leaderStore = $this->actingAs($leader)->post(
+            route('projects.committees.activities.tasks.store', [$project, $committee, $activity]),
+            [
+                'title' => 'Review Required Task',
+                'requires_review' => true,
+            ]
+        );
+        $leaderStore->assertForbidden();
+        $this->assertDatabaseMissing('tasks', ['title' => 'Review Required Task']);
+
+        // Owning Committee Chair creates and configures requires_review
+        $storeResponse = $this->actingAs($staff)->post(
             route('projects.committees.activities.tasks.store', [$project, $committee, $activity]),
             [
                 'title' => 'Review Required Task',
@@ -135,8 +147,15 @@ class TaskReviewWorkflowTest extends TestCase
         $task = Task::where('title', 'Review Required Task')->firstOrFail();
         $this->assertTrue($task->requires_review);
 
-        // Update to requires_review = false
-        $updateResponse = $this->actingAs($leader)->patch(
+        // Event Chairperson is also blocked from updating task requires_review
+        $this->actingAs($leader)->patch(
+            route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
+            ['requires_review' => false]
+        )->assertForbidden();
+        $this->assertTrue($task->fresh()->requires_review);
+
+        // Owning Committee Chair updates requires_review to false
+        $updateResponse = $this->actingAs($staff)->patch(
             route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
             [
                 'requires_review' => false,
@@ -290,6 +309,24 @@ class TaskReviewWorkflowTest extends TestCase
             'requires_review' => true,
         ]);
 
+        // Submitting without MOV evidence is blocked
+        $noMovResponse = $this->actingAs($member)->post(
+            route('projects.committees.activities.tasks.submit', [$project, $committee, $activity, $task]),
+            ['submission_notes' => 'Draft is ready for inspection.']
+        );
+        $noMovResponse->assertSessionHasErrors('evidence');
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        // Attach MOV evidence and submit
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'mov_draft.pdf',
+            'file_path' => 'evidences/mov_draft.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
+
         $response = $this->actingAs($member)->post(
             route('projects.committees.activities.tasks.submit', [$project, $committee, $activity, $task]),
             ['submission_notes' => 'Draft is ready for inspection.']
@@ -393,6 +430,16 @@ class TaskReviewWorkflowTest extends TestCase
 
         $resubmitResponse->assertRedirect();
         $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        // Attach revised MOV and submit again
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'revised_mov.pdf',
+            'file_path' => 'evidences/revised_mov.pdf',
+            'file_size' => 2048,
+            'mime_type' => 'application/pdf',
+        ]);
 
         // 2. Member can then submit again once revised
         $submitAgainResponse = $this->actingAs($member)->post(

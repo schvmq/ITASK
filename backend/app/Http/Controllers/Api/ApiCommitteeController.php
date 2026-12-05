@@ -115,8 +115,12 @@ class ApiCommitteeController extends Controller
             'activities.tasks',
         ]);
 
-        $staffAssignment = $committee->roleAssignments->firstWhere('role', RoleRegistry::ROLE_PROJECT_STAFF);
-        $membersAssignments = $committee->roleAssignments->where('role', RoleRegistry::ROLE_PROJECT_MEMBER);
+        $staffAssignment = $committee->roleAssignments->first(
+            fn ($ra) => \App\Services\Authorization\RoleRegistry::normalizeRole($ra->role) === RoleRegistry::ROLE_COMMITTEE_CHAIR
+        );
+        $membersAssignments = $committee->roleAssignments->filter(
+            fn ($ra) => \App\Services\Authorization\RoleRegistry::normalizeRole($ra->role) === RoleRegistry::ROLE_MEMBER
+        );
 
         return response()->json([
             'committee' => [

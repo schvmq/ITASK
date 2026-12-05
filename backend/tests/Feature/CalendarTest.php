@@ -110,13 +110,13 @@ class CalendarTest extends TestCase
             'assigned_to' => $member->id,
         ]);
 
-        // Leader sees project start/end, activity start/due, and task due
+        // Leader sees deadline events: project deadline, activity due, and task due
         $response = $this->actingAs($leader)->get(route('calendar.index'));
 
         $response->assertOk();
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Calendar/Index')
-            ->has('events', 5) // project start, project deadline, activity start, activity due, task due
+            ->has('events', 3) // project deadline, activity due, task due
         );
 
         // Member who only has assignment sees the task due

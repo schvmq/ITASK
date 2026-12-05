@@ -112,6 +112,10 @@ class CommitteeController extends Controller
             'memberAssignments.user',
             'coChairDesignations.user',
             'activities.tasks.assignee',
+            'activities.tasks.assignees:id,name,email',
+            'activities.tasks.checklistItems',
+            'activities.tasks.evidences.uploader:id,name',
+            'activities.tasks.evidences.sharedBy:id,name',
             'activities.creator',
         ]);
 
@@ -129,46 +133,48 @@ class CommitteeController extends Controller
 
         // Retrieve available participants in this project who are not yet in this committee
         $availableMembers = $canManage
-            ? (function () use ($project, $committee, $alreadyInCommitteeUserIds, $eventCoChairUserIds) {
+            ? (function () use ($project, $committee, $alreadyInCommitteeUserIds, $eventCoChairUserIds, $user) {
                 $candidateAssignments = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                    ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                    ->whereNotIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Leader', 'Project Committee', 'Project Staff'])
                     ->where('user_id', '!=', $project->created_by)
                     ->whereNotIn('user_id', $alreadyInCommitteeUserIds)
                     ->whereHas('user', function ($q) {
-                        $q->whereNotNull('email_verified_at');
+                        $q->whereNotNull('email_verified_at')->where('is_admin', false);
                     })
-                    ->with(['user.resume'])
+                    ->with(['user.resume', 'user.skillRatings.skill'])
                     ->get()
                     ->unique('user_id');
 
                 $candidateUserIds = $candidateAssignments->pluck('user_id')->unique()->values();
+                $canSeeOtherCommitteeNames = $user && app(\App\Services\Authorization\AuthorizationService::class)->isProjectLeader($user, $project);
 
-                // Batch-load all other-committee assignments for these users in ONE query
                 $otherCommitteeAssignments = ProjectRoleAssignment::where('project_id', $project->id)
                     ->whereIn('user_id', $candidateUserIds)
                     ->whereNotNull('committee_id')
                     ->where('committee_id', '!=', $committee->id)
-                    ->with('committee:id,name')
-                    ->get()
+                    ->when($canSeeOtherCommitteeNames, fn ($q) => $q->with('committee:id,name'))
+                    ->get(['user_id', 'committee_id'])
                     ->groupBy('user_id');
 
-                return $candidateAssignments->map(function ($assignment) use ($otherCommitteeAssignments, $eventCoChairUserIds) {
-                    $otherCommittees = ($otherCommitteeAssignments->get($assignment->user_id) ?? collect())
-                        ->pluck('committee.name')
-                        ->filter()
-                        ->values();
+                return $candidateAssignments->map(function ($assignment) use ($otherCommitteeAssignments, $eventCoChairUserIds, $canSeeOtherCommitteeNames) {
+                    $otherRows = $otherCommitteeAssignments->get($assignment->user_id) ?? collect();
+                    $otherCount = $otherRows->count();
 
                     $context = null;
-                    if ($otherCommittees->count() === 1) {
-                        $context = "Already assigned to {$otherCommittees[0]}";
-                    } elseif ($otherCommittees->count() > 1) {
-                        $context = "Currently assigned to {$otherCommittees->count()} other committees";
+                    if ($otherCount > 0) {
+                        if ($canSeeOtherCommitteeNames && $otherCount === 1) {
+                            $committeeName = $otherRows->first()?->committee?->name;
+                            $context = $committeeName ? "Already assigned to {$committeeName}" : 'Assigned in 1 other committee';
+                        } elseif ($canSeeOtherCommitteeNames) {
+                            $context = "Currently assigned to {$otherCount} other committees";
+                        } else {
+                            $context = "Assigned in {$otherCount} other committee" . ($otherCount === 1 ? '' : 's');
+                        }
                     }
 
                     $isEventCoChair = in_array($assignment->user_id, $eventCoChairUserIds, true);
                     if ($isEventCoChair) {
-                        $context = $context ? "Event Co-Chair • {$context}" : "Event Co-Chair";
+                        $context = $context ? "Event Co-Chair • {$context}" : 'Event Co-Chair';
                     }
 
                     return [
@@ -178,7 +184,7 @@ class CommitteeController extends Controller
                         'context'                => $context,
                         'is_event_co_chair'      => $isEventCoChair,
                         'is_event_participant'   => true,
-                        'other_committees_count' => $otherCommittees->count(),
+                        'other_committees_count' => $otherCount,
                         'has_resume'             => (bool) $assignment->user->resume,
                         'resume'                 => $assignment->user->resume ? [
                             'original_name'      => $assignment->user->resume->original_name,
@@ -191,14 +197,14 @@ class CommitteeController extends Controller
             })()
             : [];
 
-        // Available participants in this project for changing committee staff
+        // Available participants in this project for changing Committee Chair
         $availableStaff = $canManage
             ? (function () use ($project, $eventCoChairUserIds) {
                 $assignments = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                    ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                     ->where('user_id', '!=', $project->created_by)
                     ->whereHas('user', function ($q) {
-                        $q->whereNotNull('email_verified_at');
+                        $q->whereNotNull('email_verified_at')->where('is_admin', false);
                     })
                     ->with(['user', 'committee'])
                     ->get()
@@ -297,6 +303,7 @@ class CommitteeController extends Controller
                 'manageMembers' => $canManage,
                 'designateCoChair' => $canDesignateCoChair,
                 'createActivity' => $user ? Gate::forUser($user)->allows('create', [Activity::class, $committee]) : false,
+                'createTask' => $user && $committee->activities->contains(fn ($act) => Gate::forUser($user)->allows('create', [Task::class, $act])),
             ],
             'activities' => $committee->activities->map(function ($act) {
                 $assigneeNames = $act->tasks
@@ -327,8 +334,219 @@ class CommitteeController extends Controller
             })->values()->all(),
         ];
 
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+
+        $committeeRole = \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
+        if ($user) {
+            if ($authService->isProjectLeader($user, $project)) {
+                $committeeRole = \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON;
+            } elseif ($authService->isStaffInCommittee($user, $committee)) {
+                $committeeRole = \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR;
+            } elseif ($authService->isCommitteeCoChair($user, $committee) || $authService->isEventCoChair($user, $project)) {
+                $committeeRole = \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR;
+            }
+        }
+
+        $formatEvidenceSize = function (int $bytes): string {
+            if ($bytes >= 1048576) {
+                return number_format($bytes / 1048576, 1) . ' MB';
+            }
+            if ($bytes >= 1024) {
+                return (int) round($bytes / 1024) . ' KB';
+            }
+            return $bytes . ' B';
+        };
+
+        $committeeFiles = [];
+        $committeeTasks = [];
+        foreach ($committee->activities as $act) {
+            foreach ($act->tasks as $task) {
+                if (! $user || ! Gate::forUser($user)->allows('view', $task)) {
+                    continue;
+                }
+
+                $taskEvidences = $task->evidences->map(function ($ev) use ($user, $project, $committee, $act, $task, $formatEvidenceSize, &$committeeFiles) {
+                    $downloadUrl = route('projects.committees.activities.tasks.evidence.download', [$project, $committee, $act, $task, $ev]);
+                    $shareUrl = route('projects.committees.activities.tasks.evidence.share', [$project, $committee, $act, $task, $ev]);
+                    $canDeleteEv = Gate::forUser($user)->allows('deleteEvidence', [$task, $ev]);
+                    $canToggleShare = Gate::forUser($user)->allows('toggleEventWideShare', [$task, $ev]);
+
+                    $evPayload = [
+                        'id' => (string) $ev->id,
+                        'task_id' => (string) $task->id,
+                        'task_title' => $task->title,
+                        'activity_id' => (string) $act->id,
+                        'activity_title' => $act->title,
+                        'original_name' => $ev->original_name,
+                        'file_size' => (int) $ev->file_size,
+                        'file_size_formatted' => $formatEvidenceSize((int) $ev->file_size),
+                        'mime_type' => $ev->mime_type,
+                        'remarks' => $ev->remarks,
+                        'uploaded_at' => $ev->created_at?->format('M d, Y g:i A'),
+                        'uploaded_ts' => $ev->created_at?->timestamp ?? 0,
+                        'uploader' => $ev->uploader ? [
+                            'id' => $ev->uploader->id,
+                            'name' => $ev->uploader->name,
+                        ] : null,
+                        'is_shared_event_wide' => (bool) $ev->is_shared_event_wide,
+                        'shared_at' => $ev->shared_at?->format('M d, Y g:i A'),
+                        'shared_by' => $ev->sharedBy ? $ev->sharedBy->name : null,
+                        'download_url' => $downloadUrl,
+                        'share_url' => $shareUrl,
+                        'can' => [
+                            'delete' => $canDeleteEv,
+                            'toggleShare' => $canToggleShare,
+                        ],
+                    ];
+
+                    $committeeFiles[] = $evPayload;
+
+                    return $evPayload;
+                })->values()->all();
+
+                $assigneeList = $task->assignees->isNotEmpty()
+                    ? $task->assignees->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values()->all()
+                    : ($task->assignee ? [['id' => $task->assignee->id, 'name' => $task->assignee->name, 'email' => $task->assignee->email]] : []);
+
+                $checklistItems = $task->checklistItems->sortBy('order')->values();
+
+                $committeeTasks[] = [
+                    'id' => (string) $task->id,
+                    'title' => $task->title,
+                    'description' => $task->description,
+                    'status' => $task->status,
+                    'priority' => $task->priority ?? 'Medium',
+                    'requires_review' => (bool) $task->requires_review,
+                    'due_date' => $task->due_date?->format('M d, Y'),
+                    'due_date_raw' => $task->due_date?->format('Y-m-d'),
+                    'is_overdue' => $task->due_date && $task->status !== Task::STATUS_COMPLETED && $task->due_date->isPast(),
+                    'is_assigned_to_me' => $authService->isUserAssignedToTask($user, $task),
+                    'assignee' => $task->assignee ? [
+                        'id' => $task->assignee->id,
+                        'name' => $task->assignee->name,
+                        'email' => $task->assignee->email,
+                    ] : null,
+                    'assignees' => $assigneeList,
+                    'activity' => [
+                        'id' => (string) $act->id,
+                        'title' => $act->title,
+                    ],
+                    'checklist_items' => $checklistItems->map(fn ($ci) => [
+                        'id' => (string) $ci->id,
+                        'content' => $ci->content,
+                        'is_completed' => (bool) $ci->is_completed,
+                        'order' => (int) $ci->order,
+                    ])->all(),
+                    'checklist_total' => $checklistItems->count(),
+                    'checklist_completed' => $checklistItems->where('is_completed', true)->count(),
+                    'evidences' => $taskEvidences,
+                    'can' => [
+                        'update' => Gate::forUser($user)->allows('update', $task),
+                        'editDetails' => Gate::forUser($user)->allows('manageConfiguration', $task),
+                        'assistAssignment' => Gate::forUser($user)->allows('assistAssignment', $task),
+                        'delete' => Gate::forUser($user)->allows('delete', $task),
+                        'updateStatus' => Gate::forUser($user)->allows('updateStatus', $task),
+                        'manageChecklist' => Gate::forUser($user)->allows('create', [\App\Models\ChecklistItem::class, $task]),
+                        'uploadEvidence' => Gate::forUser($user)->allows('uploadEvidence', $task),
+                        'submitReview' => Gate::forUser($user)->allows('submitReview', $task),
+                        'review' => Gate::forUser($user)->allows('review', $task),
+                        'resubmit' => Gate::forUser($user)->allows('resubmit', $task),
+                    ],
+                ];
+            }
+        }
+
+        usort($committeeFiles, fn ($a, $b) => ($b['uploaded_ts'] ?? 0) <=> ($a['uploaded_ts'] ?? 0));
+
+        $eligibleAssignees = collect($membersData)
+            ->map(fn ($m) => [
+                'id' => $m['id'],
+                'name' => $m['name'],
+                'email' => $m['email'],
+                'is_co_chair' => (bool) ($m['is_co_chair'] ?? false),
+            ])
+            ->values()
+            ->all();
+
+        // Committee-scoped timeline data
+        $committeeTimeline = null;
+        if ($user) {
+            try {
+                $fullTimeline = app(\App\Services\ProjectTimelineService::class)->getTimelineData($project, $user);
+                $matchedCommittees = collect($fullTimeline['committees'] ?? [])
+                    ->filter(fn ($c) => (string) ($c['id'] ?? '') === (string) $committee->id)
+                    ->values()
+                    ->all();
+                $committeeTimeline = array_merge($fullTimeline, [
+                    'committees' => $matchedCommittees,
+                    'total_committees' => count($matchedCommittees),
+                ]);
+            } catch (\Throwable $e) {
+                $committeeTimeline = null;
+            }
+        }
+
+        // Committee-scoped calendar events
+        $committeeCalendarEvents = $user
+            ? app(\App\Services\Calendar\CalendarEventService::class)
+                ->getDeadlineEventsForUser($user)
+                ->filter(fn ($ev) => (string) ($ev['committee']['id'] ?? '') === (string) $committee->id)
+                ->values()
+                ->all()
+            : [];
+
+        // Committee Chat summary (only exposed to committee chat participants)
+        $chatAuth = app(\App\Services\Chat\ChatAuthorizationService::class);
+        $canAccessCommitteeChat = $user && $chatAuth->canAccessCommitteeChat($user, $committee);
+        $committeeChatPayload = [
+            'can_access' => $canAccessCommitteeChat,
+            'id' => null,
+            'name' => "{$committee->name} Chat",
+            'url' => null,
+            'recent_messages' => [],
+        ];
+        if ($canAccessCommitteeChat) {
+            $committeeChatModel = \App\Models\Chat::where('project_id', $project->id)
+                ->where('committee_id', $committee->id)
+                ->where('type', \App\Models\Chat::TYPE_COMMITTEE)
+                ->first();
+            if (! $committeeChatModel) {
+                $committeeChatModel = app(\App\Services\Chat\ChatProvisioningService::class)
+                    ->getOrCreateCommitteeChat($project, $committee);
+            }
+            $recentMessages = $committeeChatModel->messages()
+                ->with('sender:id,name')
+                ->latest('id')
+                ->take(5)
+                ->get()
+                ->reverse()
+                ->map(fn ($m) => [
+                    'id' => (string) $m->id,
+                    'body' => $m->body,
+                    'type' => $m->type,
+                    'sender_name' => $m->sender?->name ?? 'System',
+                    'created_at_human' => $m->created_at?->diffForHumans(),
+                ])
+                ->values()
+                ->all();
+
+            $committeeChatPayload = [
+                'can_access' => true,
+                'id' => $committeeChatModel->id,
+                'name' => $committeeChatModel->name ?: "{$committee->name} Chat",
+                'url' => "/chat/{$project->id}?conversation={$committeeChatModel->id}",
+                'recent_messages' => $recentMessages,
+            ];
+        }
+
+        $requestedTab = request()->query('tab', 'tasks');
+        $allowedTabs = ['tasks', 'deliverables', 'gantt', 'calendar', 'files', 'chat', 'members'];
+        $initialTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'tasks';
+
         $userRole = ($user && $project)
-            ? $project->roleAssignments()->where('user_id', $user->id)->value('role')
+            ? \App\Services\Authorization\RoleRegistry::normalizeRole(
+                $project->roleAssignments()->where('user_id', $user->id)->value('role')
+            )
             : null;
 
         return Inertia::render('Committees/Show', [
@@ -339,6 +557,14 @@ class CommitteeController extends Controller
                 'role' => $userRole,
             ],
             'committee' => $committeeData,
+            'committeeRole' => $committeeRole,
+            'tasks' => $committeeTasks,
+            'eligibleAssignees' => $eligibleAssignees,
+            'timeline' => $committeeTimeline,
+            'calendarEvents' => $committeeCalendarEvents,
+            'committeeFiles' => $committeeFiles,
+            'committeeChat' => $committeeChatPayload,
+            'initialTab' => $initialTab,
             'availableMembers' => $availableMembers,
             'availableStaff' => $availableStaff,
         ]);
@@ -536,7 +762,7 @@ class CommitteeController extends Controller
             ->whereHas('user', function ($q) {
                 $q->whereNotNull('email_verified_at');
             })
-            ->with(['user.resume'])
+            ->with(['user.resume', 'user.skillRatings.skill'])
             ->get()
             ->unique('user_id');
 

@@ -28,9 +28,14 @@ class CoChairDesignationController extends Controller
 
         $userId = (int) $validated['user_id'];
 
-        // Prevent designating the Overall Chair themselves
-        if ((int) $project->created_by === $userId || $project->roleAssignments()->where('user_id', $userId)->where('role', 'Project Leader')->exists()) {
-            return $this->errorResponse($request, 'The Overall Chair cannot be designated as Co-Chair.', 422);
+        $targetUserCheck = User::find($userId);
+        if (! $targetUserCheck || $targetUserCheck->isAdmin()) {
+            return $this->errorResponse($request, 'System Administrators cannot be designated as Event Co-Chair.', 422);
+        }
+
+        // Prevent designating the Event Chairperson themselves
+        if ((int) $project->created_by === $userId || $project->roleAssignments()->where('user_id', $userId)->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])->exists()) {
+            return $this->errorResponse($request, 'The Event Chairperson cannot be designated as Co-Chair.', 422);
         }
 
         // Must be an existing participant in the Event
@@ -113,14 +118,19 @@ class CoChairDesignationController extends Controller
 
         $userId = (int) $validated['user_id'];
 
-        // Cannot designate the Committee Chairperson (Head)
+        $targetUserCheck = User::find($userId);
+        if (! $targetUserCheck || $targetUserCheck->isAdmin()) {
+            return $this->errorResponse($request, 'System Administrators cannot be designated as Committee Co-Chair.', 422);
+        }
+
+        // Cannot designate the Committee Chair
         $isStaffHead = $committee->roleAssignments()
             ->where('user_id', $userId)
-            ->whereIn('role', ['Project Committee', 'Project Staff'])
+            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
             ->exists();
 
         if ($isStaffHead) {
-            return $this->errorResponse($request, 'The Committee Chairperson cannot be designated as Co-Chair.', 422);
+            return $this->errorResponse($request, 'The Committee Chair cannot be designated as Co-Chair.', 422);
         }
 
         // Must be an assigned member in this committee

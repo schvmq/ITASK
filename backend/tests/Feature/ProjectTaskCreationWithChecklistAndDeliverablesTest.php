@@ -35,6 +35,7 @@ class ProjectTaskCreationWithChecklistAndDeliverablesTest extends TestCase
     public function test_leader_can_create_task_directly_in_project_with_checklist_and_deliverables(): void
     {
         $leader = $this->createVerifiedUser(['name' => 'Leader User']);
+        $chair  = $this->createVerifiedUser(['name' => 'Committee Chair User']);
         $member = $this->createVerifiedUser(['name' => 'Member User']);
 
         $project = Project::create([
@@ -53,14 +54,34 @@ class ProjectTaskCreationWithChecklistAndDeliverablesTest extends TestCase
             'committee_id' => null,
         ]);
 
+        $committee = \App\Models\Committee::create([
+            'project_id' => $project->id,
+            'name'       => 'Finance & Sponsorship',
+        ]);
+
+        ProjectRoleAssignment::create([
+            'project_id'   => $project->id,
+            'user_id'      => $chair->id,
+            'role'         => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR,
+            'committee_id' => $committee->id,
+        ]);
+
         ProjectRoleAssignment::create([
             'project_id'   => $project->id,
             'user_id'      => $member->id,
             'role'         => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-            'committee_id' => null,
+            'committee_id' => $committee->id,
         ]);
 
-        $response = $this->actingAs($leader)->post(route('projects.tasks.store', $project), [
+        // Event Chairperson is blocked (403) from creating tasks directly in the event
+        $this->actingAs($leader)->post(route('projects.tasks.store', $project), [
+            'title' => 'Unauthorized Leader Task',
+            'committee_id' => $committee->id,
+        ])->assertForbidden();
+
+        // Owning Committee Chair creates task with checklist and deliverables
+        $response = $this->actingAs($chair)->post(route('projects.tasks.store', $project), [
+            'committee_id' => $committee->id,
             'title' => 'Prepare Sponsorship Prospectus',
             'description' => 'Create and finalize sponsorship packages for industry partners.',
             'due_date' => '2026-11-15',
@@ -109,8 +130,8 @@ class ProjectTaskCreationWithChecklistAndDeliverablesTest extends TestCase
             'order' => 2,
         ]);
 
-        // Verify task appears on projects.show Inertia view
-        $showResponse = $this->actingAs($leader)->get(route('projects.show', $project));
+        // Verify task appears on owning Committee Chair's projects.show Inertia view
+        $showResponse = $this->actingAs($chair)->get(route('projects.show', $project));
         $showResponse->assertStatus(200);
         $showResponse->assertInertia(fn (Assert $page) => $page
             ->component('Projects/Show')

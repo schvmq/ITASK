@@ -147,6 +147,91 @@ class TaskEvidenceController extends Controller
     }
 
     /**
+     * Toggle event-wide visibility for an individual committee file (TaskEvidence).
+     * Strictly exclusive to the owning Committee Chair.
+     */
+    public function toggleShare(
+        Request $request,
+        Project $project,
+        Committee $committee,
+        Activity $activity,
+        Task $task,
+        TaskEvidence $evidence
+    ): RedirectResponse|\Illuminate\Http\JsonResponse {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        if ((int) $activity->committee_id !== (int) $committee->id || (int) $activity->project_id !== (int) $project->id) {
+            abort(404, 'Activity not found in this committee.');
+        }
+
+        if ((int) $task->activity_id !== (int) $activity->id) {
+            abort(404, 'Task not found in this activity.');
+        }
+
+        if ((int) $evidence->task_id !== (int) $task->id) {
+            abort(404, 'Evidence not found for this task.');
+        }
+
+        Gate::authorize('toggleEventWideShare', [$task, $evidence]);
+
+        $newState = $request->has('is_shared_event_wide')
+            ? $request->boolean('is_shared_event_wide')
+            : ! (bool) $evidence->is_shared_event_wide;
+
+        $evidence->update([
+            'is_shared_event_wide' => $newState,
+            'shared_by' => $newState ? $request->user()->id : null,
+            'shared_at' => $newState ? now() : null,
+        ]);
+
+        $msg = $newState
+            ? 'File is now shared read-only with participants of this event.'
+            : 'Event-wide sharing revoked. File is private to this committee again.';
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => $msg,
+                'is_shared_event_wide' => (bool) $evidence->is_shared_event_wide,
+                'shared_at' => $evidence->shared_at?->toIso8601String(),
+            ]);
+        }
+
+        return back()->with('status', $msg);
+    }
+
+    /**
+     * Download or stream an event-wide shared committee file (read-only for same-event participants).
+     * Does not grant access to parent task/deliverable items.
+     */
+    public function downloadShared(Request $request, Project $project, TaskEvidence $evidence): Response
+    {
+        $evidence->loadMissing('task.activity');
+
+        if ((int) $evidence->task?->activity?->project_id !== (int) $project->id) {
+            abort(404, 'Shared file not found in this event.');
+        }
+
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        if (! $authService->canDownloadSharedEvidence($request->user(), $project, $evidence)) {
+            abort(403, 'This committee file is private and not shared event-wide.');
+        }
+
+        if (! Storage::disk('local')->exists($evidence->file_path)) {
+            abort(404, 'File not found on storage.');
+        }
+
+        if ($request->boolean('inline') || $request->query('disposition') === 'inline') {
+            return Storage::disk('local')->response($evidence->file_path, $evidence->original_name, [
+                'Content-Disposition' => 'inline; filename="' . addslashes($evidence->original_name) . '"',
+            ]);
+        }
+
+        return Storage::disk('local')->download($evidence->file_path, $evidence->original_name);
+    }
+
+    /**
      * Helper to redirect either back to project tasks tab or to activity show depending on referer.
      */
     protected function redirectAfterEvidenceAction($request, Project $project, Committee $committee, Activity $activity, string $statusMessage): RedirectResponse

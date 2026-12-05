@@ -527,12 +527,12 @@ export default function Welcome({
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
-                                                Overall Chair Leadership Invitation
+                                                Event Chairperson Leadership Invitation
                                             </span>
                                             <Badge variant="accent">Response Required</Badge>
                                         </div>
                                         <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
-                                            <strong>{inv.initiator_name}</strong> has invited you to take over as the <strong>Overall Chair</strong> for the event <strong>"{inv.project_title}"</strong>.
+                                            <strong>{inv.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for the event <strong>"{inv.project_title}"</strong>.
                                         </p>
                                         {inv.reason && (
                                             <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
@@ -659,7 +659,7 @@ export default function Welcome({
                                         </span>
                                     </TooltipTrigger>
                                     <TooltipContent side="bottom" className="text-[12px] font-medium bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)] max-w-xs shadow-md">
-                                        {createProjectPerm.reason || 'Only Overall Chairs can create events.'}
+                                        {createProjectPerm.reason || 'Event management actions are reserved for faculty personnel.'}
                                     </TooltipContent>
                                 </Tooltip>
                             )}

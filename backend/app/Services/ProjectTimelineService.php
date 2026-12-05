@@ -108,10 +108,11 @@ class ProjectTimelineService
         $projectSummaries = $timelines->map(function (array $timeline) use ($projectsById, $userId) {
             $project = $projectsById->get((int) $timeline['id']);
             $userAssignment = $project?->roleAssignments->firstWhere('user_id', $userId);
-            $role = $userAssignment?->role
-                ?? ($project && (int) $project->created_by === (int) $userId
-                    ? ProjectRoleAssignment::ROLE_PROJECT_LEADER
-                    : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+            $role = $userAssignment
+                ? \App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role)
+                : ($project && (int) $project->created_by === (int) $userId
+                    ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                    : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER);
 
             return [
                 'id'               => $timeline['id'],
@@ -148,12 +149,9 @@ class ProjectTimelineService
         ]);
 
         $userId = $user->id;
-        $isLeader = $project->roleAssignments
-            ->where('user_id', $userId)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-            ->isNotEmpty() || ((int) $project->created_by === (int) $userId);
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $hasEventWideVisibility = $authService->isProjectLeader($user, $project) || $authService->isEventCoChair($user, $project);
 
-        // 3. Project progress calculation
         $projectProgress = $this->progressService->calculateProjectProgress($project);
         $projectDurationDays = $this->calculateDuration($project->start_date, $project->end_date);
 
@@ -161,12 +159,10 @@ class ProjectTimelineService
         $committeesData = [];
 
         foreach ($project->committees as $committee) {
-            // Relationship verification: ensure committee strictly belongs to this project
             if ((int) $committee->project_id !== (int) $project->id) {
                 continue;
             }
 
-            // Committee authorization check
             if (! Gate::forUser($user)->allows('view', $committee)) {
                 continue;
             }
@@ -174,6 +170,11 @@ class ProjectTimelineService
             $committeeData = $this->buildCommitteeTimeline($committee, $project, $user);
             $committeesData[] = $committeeData;
         }
+
+        $scopedActivities = collect($committeesData)->sum('total_activities');
+        $scopedCompletedActivities = collect($committeesData)->sum('completed_activities');
+        $scopedTasks = collect($committeesData)->sum('total_tasks');
+        $scopedCompletedTasks = collect($committeesData)->sum('completed_tasks');
 
         return [
             'id' => (string) $project->id,
@@ -186,12 +187,12 @@ class ProjectTimelineService
             'end_date' => $project->end_date?->format('M d, Y'),
             'end_date_raw' => $project->end_date?->format('Y-m-d'),
             'duration_days' => $projectDurationDays,
-            'progress' => $projectProgress['progress'],
+            'progress' => $hasEventWideVisibility ? $projectProgress['progress'] : ($scopedActivities > 0 ? (int) round(($scopedCompletedActivities / $scopedActivities) * 100) : 0),
             'total_committees' => count($committeesData),
-            'total_activities' => $projectProgress['total_activities'],
-            'completed_activities' => $projectProgress['completed_activities'],
-            'total_tasks' => $projectProgress['total_tasks'],
-            'completed_tasks' => $projectProgress['completed_tasks'],
+            'total_activities' => $hasEventWideVisibility ? $projectProgress['total_activities'] : $scopedActivities,
+            'completed_activities' => $hasEventWideVisibility ? $projectProgress['completed_activities'] : $scopedCompletedActivities,
+            'total_tasks' => $hasEventWideVisibility ? $projectProgress['total_tasks'] : $scopedTasks,
+            'completed_tasks' => $hasEventWideVisibility ? $projectProgress['completed_tasks'] : $scopedCompletedTasks,
             'committees' => $committeesData,
             'parent_id' => null,
             'type' => 'project',

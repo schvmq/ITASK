@@ -188,6 +188,7 @@ class ActivityController extends Controller
                     'file_size_formatted' => $this->formatFileSize($ev->file_size),
                     'mime_type'           => $ev->mime_type,
                     'remarks'             => $ev->remarks,
+                    'is_shared_event_wide'=> (bool) $ev->is_shared_event_wide,
                     'uploaded_at'         => $ev->created_at?->format('M d, Y, g:i A'),
                     'uploader'            => $ev->uploader ? [
                         'id'   => $ev->uploader->id,
@@ -202,18 +203,14 @@ class ActivityController extends Controller
                     ]),
                     'can' => [
                         'delete' => $user ? Gate::forUser($user)->allows('deleteEvidence', [$task, $ev]) : false,
+                        'toggleShare' => $user ? Gate::forUser($user)->allows('toggleEventWideShare', [$task, $ev]) : false,
                     ],
                 ])->values()->all(),
                 'can' => [
-                    'update'          => $user ? Gate::forUser($user)->allows('update', $task) : false,
-                    'editDetails'     => $user ? (
-                        $authService->isAdmin($user)
-                        || $authService->isProjectLeader($user, $project)
-                        || $authService->isEventCoChair($user, $project)
-                        || $authService->isStaffInCommittee($user, $committee)
-                        || $authService->isCommitteeCoChair($user, $committee)
-                    ) : false,
-                    'delete'          => $user ? Gate::forUser($user)->allows('delete', $task) : false,
+                    'update'           => $user ? Gate::forUser($user)->allows('update', $task) : false,
+                    'editDetails'      => $user ? Gate::forUser($user)->allows('manageConfiguration', $task) : false,
+                    'assistAssignment' => $user ? Gate::forUser($user)->allows('assistAssignment', $task) : false,
+                    'delete'           => $user ? Gate::forUser($user)->allows('delete', $task) : false,
                     'updateStatus'    => $user ? Gate::forUser($user)->allows('updateStatus', $task) : false,
                     'manageChecklist' => $user ? Gate::forUser($user)->allows('create', [ChecklistItem::class, $task]) : false,
                     'uploadEvidence'  => $user ? Gate::forUser($user)->allows('uploadEvidence', $task) : false,
@@ -319,9 +316,9 @@ class ActivityController extends Controller
                 'submission_notes' => $request->validated('submission_notes'),
             ]);
 
-            // Notify committee staff reviewer(s)
+            // Notify Committee Chair reviewer(s)
             $staffUsers = $committee->roleAssignments()
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                 ->with('user')
                 ->get()
                 ->pluck('user')

@@ -67,7 +67,7 @@ class ChatController extends Controller
                 return $sidebarData;
             }
 
-            // 1. Fetch all active projects where the user is a member
+            // 1. Fetch active projects where user is explicitly authorized for the Event Leadership Chat
             $projects = Project::query()
                 ->whereNull('deleted_at')
                 ->where(function ($q) use ($user) {
@@ -80,7 +80,9 @@ class ChatController extends Controller
                     'roleAssignments.user:id,name,email',
                     'creator:id,name,email',
                 ])
-                ->get();
+                ->get()
+                ->filter(fn (Project $p) => $this->authService->canAccessEventChat($user, $p))
+                ->values();
 
             // 2. Map and ensure each project has exactly one group chat (idempotent)
             $chatItems = $projects->map(function (Project $project) use ($user) {
@@ -316,30 +318,36 @@ class ChatController extends Controller
                 }
             }
 
-            $messages = $messagesQuery->get()->map(function (Message $m) {
+            $messages = $messagesQuery->get()->map(function (Message $m) use ($user) {
                 $isDeleted = $m->trashed();
                 $taskData = null;
 
                 if (!$isDeleted && $m->task) {
                     $t = $m->task;
-                    $assignees = $t->assignees->isNotEmpty()
-                        ? $t->assignees->map(fn($u) => ['id' => $u->id, 'name' => $u->name])->values()
-                        : ($t->assignee ? [['id' => $t->assignee->id, 'name' => $t->assignee->name]] : []);
+                    if (\Illuminate\Support\Facades\Gate::forUser($user)->allows('view', $t)) {
+                        $assignees = $t->assignees->isNotEmpty()
+                            ? $t->assignees->map(fn($u) => ['id' => $u->id, 'name' => $u->name])->values()
+                            : ($t->assignee ? [['id' => $t->assignee->id, 'name' => $t->assignee->name]] : []);
 
-                    $taskData = [
-                        'id' => $t->id,
-                        'title' => $t->title,
-                        'description' => $t->description,
-                        'status' => $t->status,
-                        'priority' => $t->priority ?? 'Medium',
-                        'due_date' => $t->due_date ? Carbon::parse($t->due_date)->format('M d, Y') : null,
-                        'assignees' => $assignees,
-                        'action_url' => $t->activity ? route('projects.committees.activities.show', [
-                            'project' => $t->activity->project_id,
-                            'committee' => $t->activity->committee_id,
-                            'activity' => $t->activity->id,
-                        ]) : null,
-                    ];
+                        $taskData = [
+                            'id' => $t->id,
+                            'title' => $t->title,
+                            'description' => $t->description,
+                            'status' => $t->status,
+                            'priority' => $t->priority ?? 'Medium',
+                            'due_date' => $t->due_date ? Carbon::parse($t->due_date)->format('M d, Y') : null,
+                            'assignees' => $assignees,
+                            'action_url' => $t->activity ? route('projects.committees.activities.show', [
+                                'project' => $t->activity->project_id,
+                                'committee' => $t->activity->committee_id,
+                                'activity' => $t->activity->id,
+                            ]) : null,
+                        ];
+                    } else {
+                        $taskData = [
+                            'is_unavailable' => true,
+                        ];
+                    }
                 } elseif ($m->task_id && !$m->task) {
                     $taskData = [
                         'is_unavailable' => true,
@@ -468,13 +476,20 @@ class ChatController extends Controller
                     'created_at' => $m->created_at->toISOString(),
                 ]);
 
-            // Pinned tasks from project
+            // Pinned tasks strictly scoped to active chat committee & viewer permissions
             $pinnedTasks = Task::query()
-                ->whereHas('activity', fn($q) => $q->where('project_id', $project->id))
-                ->with(['assignee:id,name', 'activity.committee'])
+                ->whereHas('activity', function ($q) use ($project, $selectedChat) {
+                    $q->where('project_id', $project->id);
+                    if ($selectedChat->type === Chat::TYPE_COMMITTEE && $selectedChat->committee_id) {
+                        $q->where('committee_id', $selectedChat->committee_id);
+                    }
+                })
+                ->with(['assignee:id,name', 'activity.committee.project', 'activity.committee.roleAssignments', 'activity.committee.coChairDesignations'])
                 ->latest()
-                ->take(5)
+                ->take(15)
                 ->get()
+                ->filter(fn (Task $t) => \Illuminate\Support\Facades\Gate::forUser($user)->allows('view', $t))
+                ->take(5)
                 ->map(fn($t) => [
                     'id' => (string) $t->id,
                     'title' => $t->title,
@@ -593,44 +608,22 @@ class ChatController extends Controller
     }
 
     /**
-     * Determine whether the user can create tasks from messages in this chat
-     * (Admins, Overall Chairs, Event Co-Chairs, and Committee Chairpersons / Co-Chairs).
+     * Determine whether the user can create tasks from messages in this chat.
+     * Strictly scoped to the owning Committee Chair inside a committee conversation.
      */
     protected function canCreateTaskInChat(User $user, Chat $chat): bool
     {
-        $project = $chat->relationLoaded('project') ? $chat->project : $chat->project()->first();
-        if (! $project) {
+        $taskAuth = app(\App\Services\Authorization\AuthorizationService::class);
+        if ($taskAuth->isAdmin($user) || $chat->type !== Chat::TYPE_COMMITTEE) {
             return false;
         }
 
-        $taskAuth = app(\App\Services\Authorization\AuthorizationService::class);
-
-        if ($taskAuth->isAdmin($user) || $taskAuth->isProjectLeader($user, $project) || $taskAuth->isEventCoChair($user, $project)) {
-            return true;
+        $committee = $chat->relationLoaded('committee') ? $chat->committee : $chat->committee()->first();
+        if (! $committee) {
+            return false;
         }
 
-        if ($chat->type === Chat::TYPE_COMMITTEE) {
-            $committee = $chat->relationLoaded('committee') ? $chat->committee : $chat->committee()->first();
-            if ($committee) {
-                return $taskAuth->isStaffInCommittee($user, $committee)
-                    || $taskAuth->isCommitteeCoChair($user, $committee);
-            }
-        }
-
-        if ($chat->type === Chat::TYPE_EVENT) {
-            return $project->roleAssignments()
-                ->where('user_id', $user->id)
-                ->whereIn('role', [
-                    ProjectRoleAssignment::ROLE_PROJECT_LEADER,
-                    ProjectRoleAssignment::ROLE_PROJECT_STAFF,
-                ])
-                ->exists()
-                || $project->coChairDesignations()
-                    ->where('user_id', $user->id)
-                    ->exists();
-        }
-
-        return false;
+        return $taskAuth->isStaffInCommittee($user, $committee);
     }
 
     /**
@@ -951,11 +944,16 @@ class ChatController extends Controller
         }
 
         if (!$this->canCreateTaskInChat($user, $chat)) {
-            abort(403, 'Only chairpersons and co-chairs can create tasks from messages.');
+            abort(403, 'Only the Committee Chair may create tasks inside their committee chat.');
         }
 
         if ($chat->isArchived()) {
             abort(403, 'This project is archived. Cannot create tasks.');
+        }
+
+        $committee = $chat->committee;
+        if (! $committee) {
+            return response()->json(['message' => 'Task creation is only supported inside a committee workspace chat.'], 422);
         }
 
         // 2. Validate input
@@ -990,35 +988,37 @@ class ChatController extends Controller
             return response()->json(['message' => 'Choose a date that is today or later.'], 422);
         }
 
-        // 5. Validate all assignees belong to this project
+        // 5. Validate all assignees belong to this committee (and are not System Admins)
         $assigneeIds = array_values(array_unique($validated['assignee_ids']));
-        $projectMemberIds = $project->roleAssignments()->pluck('user_id')->push($project->created_by)->unique();
+        $committeeMemberIds = $committee->roleAssignments()->pluck('user_id')
+            ->merge($committee->coChairDesignations()->pluck('user_id'))
+            ->unique();
 
         foreach ($assigneeIds as $assigneeId) {
-            if (!$projectMemberIds->contains($assigneeId)) {
-                return response()->json(['message' => 'One or more assignees are not members of this project.'], 422);
+            if (!$committeeMemberIds->contains($assigneeId)) {
+                return response()->json(['message' => 'All assignees must belong to this committee.'], 422);
             }
+        }
+
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee($committee, $validated['title']);
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['title' => [$e->getMessage()]],
+                'existing_task' => $e->conflict,
+            ], 422);
         }
 
         // 6. Atomic DB Transaction: Task -> Assignments -> Chat Message -> Notifications
         try {
-            $result = DB::transaction(function () use ($chat, $project, $user, $validated, $assigneeIds, $dueDate) {
-                $committee = ($chat->type === Chat::TYPE_COMMITTEE && $chat->committee)
-                    ? $chat->committee
-                    : $project->committees()->first();
-                if (!$committee) {
-                    $committee = $project->committees()->create([
-                        'name' => 'General Committee',
-                        'description' => 'Default committee for project collaboration',
-                    ]);
-                }
-
+            $result = DB::transaction(function () use ($chat, $project, $committee, $user, $validated, $assigneeIds, $dueDate) {
                 $activity = $committee->activities()->first();
                 if (!$activity) {
                     $activity = $committee->activities()->create([
                         'project_id' => $project->id,
                         'created_by' => $user->id,
-                        'title' => 'General Project Tasks',
+                        'title' => 'General Committee Tasks',
                         'status' => 'To Do',
                         'due_date' => $dueDate->toDateString(),
                     ]);
@@ -1399,8 +1399,12 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations cannot be renamed.');
         }
-        if (!$this->authService->canAccessChat($user, $chat)) {
-            abort(403, 'You are not authorized to edit this group chat.');
+        $canManageSettings = $this->authService->canAccessChat($user, $chat)
+            && ($chat->isEvent()
+                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
+                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
+        if (!$canManageSettings) {
+            abort(403, 'Only the Committee Chair or Event Chairperson may edit group chat settings.');
         }
 
         $validated = $request->validate([
@@ -1428,8 +1432,12 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations cannot have a group photo.');
         }
-        if (!$this->authService->canAccessChat($user, $chat)) {
-            abort(403, 'You are not authorized to update this group chat photo.');
+        $canManageSettings = $this->authService->canAccessChat($user, $chat)
+            && ($chat->isEvent()
+                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
+                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
+        if (!$canManageSettings) {
+            abort(403, 'Only the Committee Chair or Event Chairperson may update this group chat photo.');
         }
 
         $request->validate([
@@ -1462,8 +1470,12 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations do not have a group photo.');
         }
-        if (!$this->authService->canAccessChat($user, $chat)) {
-            abort(403, 'You are not authorized to remove this group chat photo.');
+        $canManageSettings = $this->authService->canAccessChat($user, $chat)
+            && ($chat->isEvent()
+                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
+                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
+        if (!$canManageSettings) {
+            abort(403, 'Only the Committee Chair or Event Chairperson may remove this group chat photo.');
         }
 
         $oldPath = $chat->avatar_path;

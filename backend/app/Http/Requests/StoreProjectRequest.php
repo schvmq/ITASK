@@ -23,6 +23,7 @@ class StoreProjectRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
+            'so_number' => ['nullable', 'string', 'max:120'],
             'description' => ['nullable', 'string'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
@@ -33,9 +34,18 @@ class StoreProjectRequest extends FormRequest
                 'max:10240', // 10 MB maximum
             ],
             'member_ids' => ['nullable', 'array'],
-            'member_ids.*' => ['integer', 'exists:users,id'],
+            'member_ids.*' => [
+                'integer',
+                'exists:users,id',
+                function ($attribute, $value, $fail) {
+                    $member = \App\Models\User::find($value);
+                    if ($member && $member->isAdmin()) {
+                        $fail('System Administrators cannot be assigned to event roles.');
+                    }
+                },
+            ],
             'member_roles' => ['nullable', 'array'],
-            'member_roles.*' => ['string', 'in:Project Member,Project Staff'],
+            'member_roles.*' => ['string', 'in:Project Member,Project Staff,Committee Chair,Member,Project Committee,Committee Staff'],
         ];
     }
 

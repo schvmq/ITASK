@@ -55,7 +55,7 @@ class DashboardService
             ->get();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter();
 
@@ -64,22 +64,17 @@ class DashboardService
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique();
 
-        $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_MEMBER;
-        if ($leaderProjectIds->isNotEmpty()) {
-            $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_LEADER;
-        } elseif ($staffCommitteeIds->isNotEmpty()) {
-            $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_STAFF;
-        }
+        $primaryRole = app(\App\Services\Authorization\AuthorizationService::class)->getPrimaryRole($user);
 
         $projects = $this->loadProjects($userId);
         $committees = $this->loadCommittees($userId, $leaderProjectIds);
         $assignedTasks = $this->loadAssignedTasks($userId);
-        $pendingReviews = $this->loadPendingReviews($primaryRole, $staffCommitteeIds, $leaderProjectIds);
+        $pendingReviews = $this->loadPendingReviews($staffCommitteeIds);
 
         $stats = [
             'activeProjectsCount' => $projects->where('status', '!=', Project::STATUS_ARCHIVED)->count(),
@@ -124,10 +119,16 @@ class DashboardService
                 $query->where('created_by', $userId)
                     ->orWhereHas('roleAssignments', function ($q) use ($userId) {
                         $q->where('user_id', $userId);
+                    })
+                    ->orWhereHas('coChairDesignations', function ($q) use ($userId) {
+                        $q->where('user_id', $userId);
                     });
             })
             ->with([
                 'roleAssignments' => function ($q) use ($userId) {
+                    $q->where('user_id', $userId);
+                },
+                'coChairDesignations' => function ($q) use ($userId) {
                     $q->where('user_id', $userId);
                 },
             ])
@@ -155,8 +156,12 @@ class DashboardService
 
         return $projectModels->map(function (Project $project) use ($userId, $projectTaskStats) {
             $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
-            $role = $userAssignment?->role
-                ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+            $isEventCoChair = $project->coChairDesignations->whereNull('committee_id')->isNotEmpty();
+            $role = $userAssignment
+                ? \App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role)
+                : ($project->created_by === $userId
+                    ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                    : ($isEventCoChair ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
             $taskStat = $projectTaskStats->get($project->id);
             $tasksCount = (int) ($taskStat->total_tasks ?? 0);
@@ -194,7 +199,7 @@ class DashboardService
                     $q->where('created_by', $userId)
                         ->orWhereHas('roleAssignments', function ($sub) use ($userId) {
                             $sub->where('user_id', $userId)
-                                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER);
+                                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader']);
                         });
                 });
             })
@@ -313,25 +318,16 @@ class DashboardService
             ->values();
     }
 
-    private function loadPendingReviews(
-        string $primaryRole,
-        Collection $staffCommitteeIds,
-        Collection $leaderProjectIds
-    ): Collection {
-        if (
-            $primaryRole !== ProjectRoleAssignment::ROLE_PROJECT_STAFF
-            && $primaryRole !== ProjectRoleAssignment::ROLE_PROJECT_LEADER
-        ) {
+    private function loadPendingReviews(Collection $staffCommitteeIds): Collection
+    {
+        if ($staffCommitteeIds->isEmpty()) {
             return collect();
         }
 
         $pendingTasks = Task::query()
             ->where('status', Task::STATUS_UNDER_REVIEW)
-            ->where(function ($q) use ($staffCommitteeIds, $leaderProjectIds) {
-                $q->whereHas('activity', function ($actQ) use ($staffCommitteeIds, $leaderProjectIds) {
-                    $actQ->whereIn('committee_id', $staffCommitteeIds)
-                        ->orWhereIn('project_id', $leaderProjectIds);
-                });
+            ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
+                $actQ->whereIn('committee_id', $staffCommitteeIds);
             })
             ->with(['assignee', 'activity.committee.project'])
             ->get()
@@ -365,10 +361,7 @@ class DashboardService
 
         $pendingActivities = Activity::query()
             ->where('status', Activity::STATUS_UNDER_REVIEW)
-            ->where(function ($q) use ($staffCommitteeIds, $leaderProjectIds) {
-                $q->whereIn('committee_id', $staffCommitteeIds)
-                    ->orWhereIn('project_id', $leaderProjectIds);
-            })
+            ->whereIn('committee_id', $staffCommitteeIds)
             ->with(['creator', 'committee.project'])
             ->get()
             ->map(function (Activity $activity) {

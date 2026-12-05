@@ -48,6 +48,22 @@ class TaskPolicy
     }
 
     /**
+     * Determine whether the user can assist assigning/reassigning members to the task.
+     */
+    public function assistAssignment(User $user, Task $task): bool
+    {
+        return $this->authService->canAssistTaskAssignment($user, $task);
+    }
+
+    /**
+     * Determine whether the user can edit full task configuration (title, deadline, requirements).
+     */
+    public function manageConfiguration(User $user, Task $task): bool
+    {
+        return $this->authService->canManageTaskConfiguration($user, $task);
+    }
+
+    /**
      * Determine whether the user can update the execution status of the task.
      */
     public function updateStatus(User $user, Task $task): bool
@@ -109,5 +125,14 @@ class TaskPolicy
     public function deleteEvidence(User $user, Task $task, ?TaskEvidence $evidence = null): bool
     {
         return $this->authService->canDeleteEvidence($user, $task, $evidence);
+    }
+
+    /**
+     * Determine whether the user can toggle event-wide sharing for a task evidence file.
+     */
+    public function toggleEventWideShare(User $user, Task $task, TaskEvidence $evidence): bool
+    {
+        return (int) $evidence->task_id === (int) $task->id
+            && $this->authService->canToggleEventWideFileSharing($user, $evidence);
     }
 }

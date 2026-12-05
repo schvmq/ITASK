@@ -62,7 +62,7 @@ class StoreTaskRequest extends FormRequest
             'checklist' => ['nullable', 'array'],
             'checklist.*' => ['required', 'string', 'max:500'],
             'assigned_to' => [
-                'required',
+                'nullable',
                 'integer',
                 'exists:users,id',
                 function ($attribute, $value, $fail) use ($projectId) {
@@ -73,6 +73,11 @@ class StoreTaskRequest extends FormRequest
                     $user = User::find($value);
                     if (! $user || ! $user->hasVerifiedEmail()) {
                         $fail('The assigned user must have a verified institutional email address.');
+                        return;
+                    }
+
+                    if ($user->isAdmin()) {
+                        $fail('System Administrators cannot be assigned to committee tasks.');
                         return;
                     }
 

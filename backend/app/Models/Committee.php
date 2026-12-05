@@ -84,10 +84,18 @@ class Committee extends Model
                         'committee_deleted'
                     );
 
+                    $safeBroadcast = function () use ($event) {
+                        try {
+                            broadcast($event);
+                        } catch (\Throwable $e) {
+                            report($e);
+                        }
+                    };
+
                     if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-                        \Illuminate\Support\Facades\DB::afterCommit(fn () => broadcast($event));
+                        \Illuminate\Support\Facades\DB::afterCommit($safeBroadcast);
                     } else {
-                        broadcast($event);
+                        $safeBroadcast();
                     }
                 }
             }

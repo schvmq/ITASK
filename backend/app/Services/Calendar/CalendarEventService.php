@@ -51,7 +51,7 @@ class CalendarEventService
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->merge(
@@ -85,9 +85,15 @@ class CalendarEventService
                 ->get(['id', 'title', 'status', 'end_date']);
 
             foreach ($projects as $project) {
-                $userRole = $leaderProjectIds->contains($project->id)
-                    ? 'Project Leader'
-                    : ($userRoleAssignments->firstWhere('project_id', $project->id)?->role ?? 'Project Member');
+                $assigned = $userRoleAssignments->firstWhere('project_id', $project->id)?->role;
+                $isEventCoChair = $coChairDesignations->where('project_id', $project->id)->whereNull('committee_id')->isNotEmpty();
+                $userRole = $assigned
+                    ? \App\Services\Authorization\RoleRegistry::normalizeRole($assigned)
+                    : ($isEventCoChair
+                        ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                        : ($leaderProjectIds->contains($project->id)
+                            ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                            : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
                 $events->push([
                     'id'             => "project-end-{$project->id}",

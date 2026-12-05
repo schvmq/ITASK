@@ -3,7 +3,6 @@ import { Link } from '@inertiajs/react';
 import {
     ChevronRight,
     ChevronDown,
-    ExternalLink,
     Layers,
     Calendar,
 } from 'lucide-react';
@@ -170,7 +169,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
         setExpandedIds(new Set());
     };
 
-    // 4. Filtered dataset based on dropdowns
+    // 4. Filtered dataset based on dropdowns (prune empty filtered committees)
     const filteredProjects = useMemo(() => {
         return allProjects
             .filter((p) => {
@@ -180,15 +179,31 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 return true;
             })
             .map((p) => {
-                // Filter committees & activities by status if requested
                 if (selectedStatus === 'all') return p;
 
-                const filteredCommittees = (p.committees || []).map((c) => {
-                    const filteredActivities = (c.activities || []).filter(
-                        (a) => a.status === selectedStatus
-                    );
-                    return { ...c, activities: filteredActivities };
-                });
+                const filteredCommittees = (p.committees || [])
+                    .map((c) => {
+                        const filteredActivities = (c.activities || [])
+                            .map((a) => {
+                                const matchingTasks = (a.tasks || []).filter(
+                                    (t) => t.status === selectedStatus
+                                );
+                                if (a.status === selectedStatus) {
+                                    return a;
+                                }
+                                if (matchingTasks.length > 0) {
+                                    return { ...a, tasks: matchingTasks };
+                                }
+                                return null;
+                            })
+                            .filter((a): a is ActivityTimelineItem => a !== null);
+
+                        if (filteredActivities.length === 0) {
+                            return null;
+                        }
+                        return { ...c, activities: filteredActivities };
+                    })
+                    .filter((c): c is CommitteeTimelineItem => c !== null);
 
                 return { ...p, committees: filteredCommittees };
             });
@@ -548,13 +563,6 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                             {project.title || project.name}
                                                         </Link>
                                                     </div>
-                                                    <Link
-                                                        href={`/projects/${project.id}`}
-                                                        className="p-1 text-[color:var(--muted)] hover:text-[color:var(--primary)] rounded-[4px] shrink-0 transition-colors"
-                                                        title="Go to event"
-                                                    >
-                                                        <ExternalLink className="w-3.5 h-3.5" />
-                                                    </Link>
                                                 </div>
 
                                                 {/* Committee Left Rows */}
@@ -597,13 +605,6 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                 </div>
                                                                             </div>
                                                                         </div>
-                                                                        <Link
-                                                                            href={`/projects/${project.id}/committees/${committee.id}`}
-                                                                            className="p-1 text-[color:var(--muted)] hover:text-[color:var(--primary)] rounded-[4px] shrink-0 transition-colors"
-                                                                            title="View committee"
-                                                                        >
-                                                                            <ExternalLink className="w-3 h-3" />
-                                                                        </Link>
                                                                     </div>
 
                                                                     {/* Activity Left Rows */}
@@ -633,7 +634,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                 ) : (
                                                                                                     <span className="w-4 shrink-0" />
                                                                                                 )}
-                                                                                                <div className="min-w-0 flex-1">
+                                                                                                                               <div className="min-w-0 flex-1">
                                                                                                     <Link
                                                                                                         href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
                                                                                                         className="text-[12px] font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
@@ -646,13 +647,6 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                     </div>
                                                                                                 </div>
                                                                                             </div>
-                                                                                            <Link
-                                                                                                href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
-                                                                                                className="p-1 text-[color:var(--muted)] hover:text-[color:var(--primary)] rounded-[4px] shrink-0 transition-colors"
-                                                                                                title="View deliverable"
-                                                                                            >
-                                                                                                <ExternalLink className="w-3 h-3" />
-                                                                                            </Link>
                                                                                         </div>
 
                                                                                         {/* Task Left Rows */}
@@ -669,20 +663,14 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                                 className={`w-2 h-2 rounded-full ${taskTheme.dotColor} shrink-0`}
                                                                                                                 title={`Status: ${task.status}`}
                                                                                                             />
-                                                                                                            <span
-                                                                                                                className="text-[12px] text-[color:var(--text)] truncate block"
+                                                                                                            <Link
+                                                                                                                href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
+                                                                                                                className="text-[12px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
                                                                                                                 title={task.title}
                                                                                                             >
                                                                                                                 {task.title}
-                                                                                                            </span>
+                                                                                                            </Link>
                                                                                                         </div>
-                                                                                                        <Link
-                                                                                                            href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
-                                                                                                            className="p-0.5 text-[color:var(--muted)] hover:text-[color:var(--primary)] rounded-[4px] shrink-0"
-                                                                                                            title="View in deliverable"
-                                                                                                        >
-                                                                                                            <ExternalLink className="w-2.5 h-2.5" />
-                                                                                                        </Link>
                                                                                                     </div>
                                                                                                 );
                                                                                             })}

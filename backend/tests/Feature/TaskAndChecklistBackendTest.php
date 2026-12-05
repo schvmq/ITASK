@@ -592,7 +592,7 @@ class TaskAndChecklistBackendTest extends TestCase
         $this->assertDatabaseHas('tasks', ['title' => 'Staff Task']);
     }
 
-    /** 27. Project Leader can create task in any committee. */
+    /** 27. Event Chairperson cannot create committee tasks. */
     public function test_project_leader_can_create_task(): void
     {
         $leader    = $this->createVerifiedUser();
@@ -603,9 +603,9 @@ class TaskAndChecklistBackendTest extends TestCase
 
         $this->actingAs($leader)
             ->post($this->taskRoute($project, $committee, $activity), ['title' => 'Leader Task', 'status' => Task::STATUS_TO_DO])
-            ->assertSessionDoesntHaveErrors();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('tasks', ['title' => 'Leader Task']);
+        $this->assertDatabaseMissing('tasks', ['title' => 'Leader Task']);
     }
 
     /** 28. Project Staff cannot create task in another committee. */
@@ -693,7 +693,7 @@ class TaskAndChecklistBackendTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'title' => 'Staff Updated Task']);
     }
 
-    /** 33. Project Leader can update task in any committee. */
+    /** 33. Event Chairperson cannot update committee tasks. */
     public function test_project_leader_can_update_task(): void
     {
         $leader    = $this->createVerifiedUser();
@@ -707,9 +707,9 @@ class TaskAndChecklistBackendTest extends TestCase
             ->patch($this->taskUpdateRoute($project, $committee, $activity, $task), [
                 'title' => 'Leader Updated Task',
             ])
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'title' => 'Leader Updated Task']);
+        $this->assertDatabaseMissing('tasks', ['id' => $task->id, 'title' => 'Leader Updated Task']);
     }
 
     /** 34. Assigned project member can update task status only. */
@@ -1019,7 +1019,7 @@ class TaskAndChecklistBackendTest extends TestCase
     // SECTION 12 — CHECKLIST AUTHORIZATION
     // =========================================================================
 
-    /** 49. Project Leader can create checklist items on project tasks. */
+    /** 49. Event Chairperson cannot create checklist items on committee tasks. */
     public function test_project_leader_cannot_create_checklist_item_on_assigned_member_task(): void
     {
         $leader    = $this->createVerifiedUser();
@@ -1033,9 +1033,9 @@ class TaskAndChecklistBackendTest extends TestCase
 
         $this->actingAs($leader)
             ->post($this->checklistRoute($project, $committee, $activity, $task), ['content' => 'Leader checklist item'])
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('checklist_items', ['task_id' => $task->id, 'content' => 'Leader checklist item']);
+        $this->assertDatabaseMissing('checklist_items', ['task_id' => $task->id, 'content' => 'Leader checklist item']);
     }
 
     /** 50. Project Staff can create checklist items on committee tasks. */

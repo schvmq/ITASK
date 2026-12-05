@@ -1,5 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { useForm, usePage } from '@inertiajs/react';
+import { Link, useForm, usePage } from '@inertiajs/react';
+import { PageProps } from '@/types';
 import {
     X,
     FolderOpen,
@@ -46,10 +47,10 @@ export function CreateProjectModal({
     availableUsers: propUsers,
     initialValues,
 }: CreateProjectModalProps) {
-    const page = usePage<{
-        auth?: { user?: { id: number; name: string; email: string } };
+    const page = usePage<PageProps & {
         available_users?: AvailableUser[];
     }>();
+    const duplicateConflict = page.props.flash?.duplicate_conflict;
 
     const currentUser = page.props.auth?.user;
     const allUsers: AvailableUser[] = useMemo(() => {
@@ -65,6 +66,7 @@ export function CreateProjectModal({
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm<{
         title: string;
+        so_number: string;
         description: string;
         start_date: string;
         end_date: string;
@@ -74,6 +76,7 @@ export function CreateProjectModal({
         member_roles: Record<number, 'Project Member' | 'Project Staff'>;
     }>({
         title: '',
+        so_number: '',
         description: '',
         start_date: '',
         end_date: '',
@@ -216,6 +219,24 @@ export function CreateProjectModal({
 
                 {/* ── Form Body (Scrollable) ── */}
                 <form id="create-project-form" onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1">
+                    {duplicateConflict && (
+                        <div className="p-3 rounded-[8px] border border-rose-500/30 bg-rose-500/10 text-[12px] text-rose-700 dark:text-rose-300 space-y-1">
+                            <p className="font-semibold flex items-center gap-1.5">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                <span>{duplicateConflict.message || 'An identical active event already exists.'}</span>
+                            </p>
+                            {duplicateConflict.url && (
+                                <Link
+                                    href={duplicateConflict.url}
+                                    onClick={() => handleClose()}
+                                    className="inline-block font-semibold underline hover:opacity-80"
+                                >
+                                    Open existing event: {duplicateConflict.title || 'View event'} →
+                                </Link>
+                            )}
+                        </div>
+                    )}
+
                     {/* Project Title */}
                     <div>
                         <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
@@ -235,6 +256,23 @@ export function CreateProjectModal({
                                 <AlertCircle className="w-3.5 h-3.5 shrink-0 stroke-[2px]" />
                                 <span>{errors.title}</span>
                             </p>
+                        )}
+                    </div>
+
+                    {/* Optional S.O. Number */}
+                    <div>
+                        <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                            Special Order No. <span className="text-[11px] text-[color:var(--muted)] font-normal">(optional)</span>
+                        </label>
+                        <input
+                            type="text"
+                            value={data.so_number}
+                            onChange={(e) => setData('so_number', e.target.value)}
+                            placeholder="e.g. S.O. No. 755, s. 2026"
+                            className="w-full px-3.5 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                        />
+                        {errors.so_number && (
+                            <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1">{errors.so_number}</p>
                         )}
                     </div>
 
@@ -484,7 +522,7 @@ export function CreateProjectModal({
                                                                 className="text-[11px] font-medium px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
                                                             >
                                                                 <option value="Project Member">Member</option>
-                                                                <option value="Project Staff">Chairperson</option>
+                                                                <option value="Project Staff">Committee Chair</option>
                                                             </select>
                                                         </div>
                                                     )}

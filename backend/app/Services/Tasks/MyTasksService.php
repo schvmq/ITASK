@@ -53,9 +53,9 @@ class MyTasksService
 
         // Reuse memoized role resolution instead of querying assignments & projects again
         $primaryRole = $this->authService->getPrimaryRole($user);
-        $roleContext = match ($primaryRole) {
-            \App\Models\ProjectRoleAssignment::ROLE_PROJECT_LEADER => 'leader',
-            \App\Models\ProjectRoleAssignment::ROLE_PROJECT_STAFF => 'staff',
+        $roleContext = match (\App\Services\Authorization\RoleRegistry::normalizeRole($primaryRole)) {
+            \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON => 'leader',
+            \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR => 'staff',
             default => 'member',
         };
 

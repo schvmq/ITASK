@@ -154,6 +154,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{projectId}/restore', [ProjectController::class, 'restore'])->name('projects.restore');
     Route::get('/projects/{project}/documents/{document}', [ProjectController::class, 'downloadApprovalDocument'])->name('projects.documents.download');
     Route::post('/projects/{project}/documents', [ProjectController::class, 'uploadDocument'])->name('projects.documents.store');
+    Route::get('/projects/{project}/shared-files/{evidence}/download', [\App\Http\Controllers\TaskEvidenceController::class, 'downloadShared'])->name('projects.shared-files.download');
 
     // Project Personnel / Roles
     Route::post('/projects/{project}/personnel', [ProjectPersonnelController::class, 'store'])->name('projects.personnel.store');
@@ -218,6 +219,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Task Evidence / MOV
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence', [\App\Http\Controllers\TaskEvidenceController::class, 'store'])->name('projects.committees.activities.tasks.evidence.store');
     Route::get('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence/{evidence}/download', [\App\Http\Controllers\TaskEvidenceController::class, 'download'])->name('projects.committees.activities.tasks.evidence.download');
+    Route::patch('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence/{evidence}/share', [\App\Http\Controllers\TaskEvidenceController::class, 'toggleShare'])->name('projects.committees.activities.tasks.evidence.share');
     Route::delete('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence/{evidence}', [\App\Http\Controllers\TaskEvidenceController::class, 'destroy'])->name('projects.committees.activities.tasks.evidence.destroy');
 
     // Administration Routes (Admin Only)

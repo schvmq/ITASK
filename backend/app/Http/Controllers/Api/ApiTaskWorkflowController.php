@@ -43,6 +43,19 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity);
         Gate::authorize('create', [Task::class, $activity]);
 
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee(
+                $committee,
+                (string) $request->validated('title')
+            );
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['title' => [$e->getMessage()]],
+                'existing_task' => $e->conflict,
+            ], 422);
+        }
+
         $task = $activity->tasks()->create([
             'title' => $request->validated('title'),
             'description' => $request->validated('description'),
@@ -132,16 +145,26 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('submitReview', $task);
 
+        if ($task->requires_review && $task->evidences()->doesntExist()) {
+            return response()->json([
+                'message' => 'Please attach at least one Evidence / MOV file before submitting this task for review.',
+                'errors' => ['evidence' => ['Please attach at least one Evidence / MOV file before submitting this task for review.']],
+            ], 422);
+        }
+
         $task->update(['status' => Task::STATUS_UNDER_REVIEW]);
 
         $staffUsers = $committee->roleAssignments()
-            ->where('role', RoleRegistry::ROLE_PROJECT_STAFF)
+            ->whereIn('role', [RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
             ->with('user')
             ->get();
 
         foreach ($staffUsers as $assignment) {
+            if (! $assignment->user || (int) $assignment->user->id === (int) $request->user()->id) {
+                continue;
+            }
             try {
-                $assignment->user->notify(new TaskSubmittedForReviewNotification($task, $activity, $committee, $project));
+                $assignment->user->notify(new TaskSubmittedForReviewNotification($task, $activity, $committee, $project, $request->user()));
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -158,7 +181,7 @@ class ApiTaskWorkflowController extends Controller
     /**
      * Approve submitted task.
      */
-    public function approveTask(Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
+    public function approveTask(\App\Http\Requests\ReviewTaskRequest $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
     {
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('review', $task);
@@ -169,9 +192,17 @@ class ApiTaskWorkflowController extends Controller
 
         $task->update(['status' => Task::STATUS_COMPLETED]);
 
-        if ($task->assignee) {
+        if ($task->assignee && (int) $task->assignee->id !== (int) $request->user()->id) {
             try {
-                $task->assignee->notify(new TaskReviewedNotification($task, $activity, $committee, $project, 'approved'));
+                $task->assignee->notify(new TaskReviewedNotification(
+                    $task,
+                    $activity,
+                    $committee,
+                    $project,
+                    $request->user(),
+                    Task::STATUS_COMPLETED,
+                    $request->validated('review_feedback')
+                ));
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -188,7 +219,7 @@ class ApiTaskWorkflowController extends Controller
     /**
      * Return submitted task for revision.
      */
-    public function returnTask(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
+    public function returnTask(\App\Http\Requests\ReviewTaskRequest $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
     {
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('review', $task);
@@ -197,12 +228,7 @@ class ApiTaskWorkflowController extends Controller
             return response()->json(['message' => 'Only tasks under review can be returned for revision.'], 422);
         }
 
-        $validated = $request->validate([
-            'reviewer_notes' => ['nullable', 'string', 'max:1000'],
-            'review_feedback' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $feedback = $validated['review_feedback'] ?? $validated['reviewer_notes'] ?? null;
+        $feedback = $request->validated('review_feedback') ?? $request->input('reviewer_notes');
 
         $task->update([
             'status' => Task::STATUS_RETURNED,

@@ -7,6 +7,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Models\TaskEvidence;
 use App\Models\User;
 use App\Notifications\ActivityAssignedNotification;
 use App\Notifications\ActivityReviewedNotification;
@@ -199,6 +200,15 @@ class NotificationWorkflowTest extends TestCase
             'assigned_to' => $this->member1->id,
             'requires_review' => true,
             'due_date' => '2026-10-10',
+        ]);
+
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'original_name' => 'itinerary.pdf',
+            'file_path' => 'evidences/itinerary.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
         ]);
 
         Notification::fake();
@@ -476,6 +486,15 @@ class NotificationWorkflowTest extends TestCase
             'assigned_to' => $this->member1->id,
             'requires_review' => true,
             'due_date' => '2026-10-10',
+        ]);
+
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'original_name' => 'scoped_mov.pdf',
+            'file_path' => 'evidences/scoped_mov.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
         ]);
 
         Notification::fake();
@@ -803,6 +822,15 @@ class NotificationWorkflowTest extends TestCase
             'assigned_to' => $this->member1->id,
             'requires_review' => true,
             'due_date' => '2026-10-10',
+        ]);
+
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'original_name' => 'review_doc.pdf',
+            'file_path' => 'evidences/review_doc.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
         ]);
 
         Notification::fake();

@@ -30,12 +30,25 @@ class Task extends Model
         'activity_id',
         'assigned_to',
         'title',
+        'normalized_title',
         'description',
         'status',
         'priority',
         'due_date',
         'requires_review',
     ];
+
+    public static function normalizeTitle(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $collapsed = preg_replace('/\s+/u', ' ', trim($value));
+        $normalized = mb_strtolower($collapsed ?? '');
+
+        return $normalized === '' ? null : $normalized;
+    }
 
     protected function casts(): array
     {
@@ -82,6 +95,10 @@ class Task extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (Task $task) {
+            $task->normalized_title = self::normalizeTitle($task->title);
+        });
+
         static::saved(function (Task $task) {
             $projectId = $task->activity?->project_id;
             if ($projectId) {

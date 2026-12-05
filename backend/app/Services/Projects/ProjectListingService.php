@@ -64,6 +64,7 @@ class ProjectListingService
         $projectModels = Project::query()
             ->with([
                 'roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
             ])
             ->withCount([
                 'committees',
@@ -72,7 +73,8 @@ class ProjectListingService
             ])
             ->where(function ($query) use ($userId) {
                 $query->where('created_by', $userId)
-                    ->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId));
+                    ->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId))
+                    ->orWhereHas('coChairDesignations', fn ($q) => $q->where('user_id', $userId));
             })
             ->latest()
             ->get();
@@ -90,8 +92,14 @@ class ProjectListingService
 
         $projects = $projectModels->map(function (Project $project) use ($userId, $taskStatsByProject) {
             $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
-            $role = $userAssignment?->role
-                ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : 'Project Member');
+            $isEventCoChair = $project->coChairDesignations->whereNull('committee_id')->isNotEmpty();
+            $role = $userAssignment
+                ? \App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role)
+                : ($project->created_by === $userId
+                    ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                    : ($isEventCoChair
+                        ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                        : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
             $totalActivities = (int) $project->activities_count;
             $completedActivities = (int) $project->completed_activities_count;

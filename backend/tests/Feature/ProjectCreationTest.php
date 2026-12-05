@@ -414,13 +414,13 @@ class ProjectCreationTest extends TestCase
         $this->assertDatabaseHas('messages', [
             'chat_id' => $chat->id,
             'type' => Message::TYPE_SYSTEM,
-            'body' => 'Member Alpha joined the project',
+            'body' => 'Member Alpha joined the event',
         ]);
 
         $this->assertDatabaseHas('messages', [
             'chat_id' => $chat->id,
             'type' => Message::TYPE_SYSTEM,
-            'body' => 'Staff Beta joined the project',
+            'body' => 'Staff Beta joined the event',
         ]);
     }
 

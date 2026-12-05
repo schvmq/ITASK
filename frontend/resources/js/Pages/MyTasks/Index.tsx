@@ -41,7 +41,7 @@ import {
     SheetTitle,
     SheetDescription,
 } from '@/Components/ui/sheet';
-import { MyTask, TaskStats, MyTasksIndexProps } from '@/Components/MyTasks/types';
+import { MyTask, ChecklistItem, TaskStats, MyTasksIndexProps } from '@/Components/MyTasks/types';
 import {
     getDaysDiff,
     renderDaysBadge,
@@ -240,7 +240,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
         if (task.status === 'Under Review') {
             setListGateError({
                 task,
-                message: `"${task.title}" is currently under Chairperson review and cannot be checked off until reviewed.`,
+                message: `"${task.title}" is currently under Committee Chair review and cannot be checked off until reviewed.`,
             });
             return;
         }
@@ -1035,7 +1035,7 @@ export default function MyTasksIndex({ tasks = [], stats, roleContext }: MyTasks
                                     <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
                                         <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                                         <span>
-                                            <strong>Under Chairperson Review</strong> — awaiting approval or revision feedback.
+                                            <strong>Under Committee Chair Review</strong> — awaiting approval or revision feedback.
                                         </span>
                                     </div>
                                 ) : (

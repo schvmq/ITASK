@@ -532,7 +532,7 @@ class TaskOwnershipAndIntegrityTest extends TestCase
         $this->assertDatabaseMissing('checklist_items', ['id' => $item->id]);
     }
 
-    /** 18. Project Leader can modify project task checklist items. */
+    /** 18. Event Chairperson cannot modify assigned person checklist items. */
     public function test_18_project_leader_cannot_modify_assigned_person_checklist(): void
     {
         $task = $this->createTask(['assigned_to' => $this->member1->id]);
@@ -545,7 +545,7 @@ class TaskOwnershipAndIntegrityTest extends TestCase
                 'activity' => $this->activity->id,
                 'task' => $task->id,
             ]), ['content' => 'Leader item'])
-            ->assertRedirect();
+            ->assertForbidden();
 
         $this->actingAs($this->leader)
             ->patch(route('projects.committees.activities.tasks.checklist.update', [
@@ -555,10 +555,10 @@ class TaskOwnershipAndIntegrityTest extends TestCase
                 'task' => $task->id,
                 'checklist_item' => $item->id,
             ]), ['is_completed' => true])
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('checklist_items', ['content' => 'Leader item']);
-        $this->assertDatabaseHas('checklist_items', ['id' => $item->id, 'is_completed' => true]);
+        $this->assertDatabaseMissing('checklist_items', ['content' => 'Leader item']);
+        $this->assertDatabaseHas('checklist_items', ['id' => $item->id, 'is_completed' => false]);
 
         $this->actingAs($this->leader)
             ->delete(route('projects.committees.activities.tasks.checklist.destroy', [
@@ -568,9 +568,9 @@ class TaskOwnershipAndIntegrityTest extends TestCase
                 'task' => $task->id,
                 'checklist_item' => $item->id,
             ]))
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseMissing('checklist_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('checklist_items', ['id' => $item->id]);
     }
 
     // =========================================================================
@@ -1090,12 +1090,11 @@ class TaskOwnershipAndIntegrityTest extends TestCase
             ->assertForbidden();
     }
 
-    /** Edge Case B: Project Leader assigned to task CAN execute task status and checklist. */
+    /** Edge Case B: Event Chairperson stays non-operational and cannot execute committee tasks or checklists. */
     public function test_edge_case_b_project_leader_assigned_to_task_can_execute(): void
     {
         $task = $this->createTask(['assigned_to' => $this->leader->id, 'status' => Task::STATUS_TO_DO]);
 
-        // Leader changes status because they are the assigned personnel
         $this->actingAs($this->leader)
             ->patch(route('projects.committees.activities.tasks.update', [
                 'project' => $this->project->id,
@@ -1103,11 +1102,10 @@ class TaskOwnershipAndIntegrityTest extends TestCase
                 'activity' => $this->activity->id,
                 'task' => $task->id,
             ]), ['status' => Task::STATUS_IN_PROGRESS])
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'status' => Task::STATUS_IN_PROGRESS]);
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'status' => Task::STATUS_TO_DO]);
 
-        // Leader adds checklist item because they are the assigned personnel
         $this->actingAs($this->leader)
             ->post(route('projects.committees.activities.tasks.checklist.store', [
                 'project' => $this->project->id,
@@ -1115,9 +1113,9 @@ class TaskOwnershipAndIntegrityTest extends TestCase
                 'activity' => $this->activity->id,
                 'task' => $task->id,
             ]), ['content' => 'Leader assignee checklist item'])
-            ->assertSessionDoesntHaveErrors();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('checklist_items', ['task_id' => $task->id, 'content' => 'Leader assignee checklist item']);
+        $this->assertDatabaseMissing('checklist_items', ['task_id' => $task->id, 'content' => 'Leader assignee checklist item']);
     }
 
     /** Edge Case C: Project Staff assigned to task CAN execute task status and checklist. */

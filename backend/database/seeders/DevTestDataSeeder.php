@@ -4,12 +4,17 @@ namespace Database\Seeders;
 
 use App\Models\Activity;
 use App\Models\ChecklistItem;
+use App\Models\CoChairDesignation;
 use App\Models\Committee;
+use App\Models\DeliverableSkillRequirement;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
+use App\Models\Skill;
 use App\Models\Task;
 use App\Models\TaskEvidence;
+use App\Models\TaskSkillRequirement;
 use App\Models\User;
+use App\Models\UserSkillRating;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +26,10 @@ class DevTestDataSeeder extends Seeder
      */
     public function run(): void
     {
+        if (Skill::count() < 18) {
+            $this->call(StandardizedSkillsSeeder::class);
+        }
+
         // ---------------------------------------------------------------------
         // 1. TEST ACCOUNTS (Admin, Leader, Staff, Members)
         // ---------------------------------------------------------------------
@@ -361,6 +370,10 @@ class DevTestDataSeeder extends Seeder
         ];
 
         foreach ($dummyProfiles as $item) {
+            $cvPath = $item['resume']['file_path'] ?? null;
+            if ($cvPath && ! Storage::disk('local')->exists($cvPath)) {
+                Storage::disk('local')->put($cvPath, $this->generateValidSamplePdf($item['user']->name . ' - Academic CV'));
+            }
             \App\Models\MemberResume::updateOrCreate(
                 ['user_id' => $item['user']->id],
                 $item['resume']
@@ -370,6 +383,10 @@ class DevTestDataSeeder extends Seeder
         foreach ($generalAccountProfiles as $email => $profileData) {
             $userRecord = User::where('email', $email)->first();
             if ($userRecord) {
+                $cvPath = $profileData['file_path'] ?? null;
+                if ($cvPath && ! Storage::disk('local')->exists($cvPath)) {
+                    Storage::disk('local')->put($cvPath, $this->generateValidSamplePdf($userRecord->name . ' - Institutional CV'));
+                }
                 \App\Models\MemberResume::updateOrCreate(
                     ['user_id' => $userRecord->id],
                     $profileData
@@ -830,6 +847,444 @@ class DevTestDataSeeder extends Seeder
                 ],
             ]);
         }
+
+        // ---------------------------------------------------------------------
+        // 10. FACULTY PILOT COHORT, 18-SKILL RATINGS & CANONICAL EVENT DEMO
+        // ---------------------------------------------------------------------
+        $this->seedFacultyPilotAndSkillProfiles($leader, $staff, $member1, $member2, $member3);
+    }
+
+    /**
+     * Seed institutional CCIS faculty personas, complete 18-skill ratings, skill requirements,
+     * and a multi-committee canonical pilot event demonstrating cross-committee boundaries and shared MOVs.
+     */
+    private function seedFacultyPilotAndSkillProfiles(
+        User $leader,
+        User $staff,
+        User $member1,
+        User $member2,
+        User $member3
+    ): void {
+        $password = Hash::make('password');
+
+        // Canonical CCIS faculty records matching Special Order & Monday 5-faculty pilot workflows
+        $facultyRoster = [
+            [
+                'name' => 'Dr. Jaymer M. Jayoma',
+                'email' => 'jaymer.jayoma@carsu.edu.ph',
+                'position_title' => 'Dean & Professor VI',
+                'department' => 'College of Computing and Information Sciences',
+                'archetype' => 'accreditation_lead',
+            ],
+            [
+                'name' => 'Dr. Roland P. Abao',
+                'email' => 'roland.abao@carsu.edu.ph',
+                'position_title' => 'Associate Professor III',
+                'department' => 'Department of Information Technology',
+                'archetype' => 'accreditation_lead',
+            ],
+            [
+                'name' => 'Dr. Michelle V. Japitana',
+                'email' => 'michelle.japitana@carsu.edu.ph',
+                'position_title' => 'Professor II',
+                'department' => 'Department of Computer Science',
+                'archetype' => 'documentation_lead',
+            ],
+            [
+                'name' => 'Engr. Jeffrey T. Dellosa',
+                'email' => 'jeffrey.dellosa@carsu.edu.ph',
+                'position_title' => 'Assistant Professor IV',
+                'department' => 'Department of Information Systems',
+                'archetype' => 'technical_lead',
+            ],
+            [
+                'name' => 'Engr. Maria Elena P. Cuestas',
+                'email' => 'mariaelena.cuestas@carsu.edu.ph',
+                'position_title' => 'Assistant Professor II',
+                'department' => 'Department of Information Technology',
+                'archetype' => 'media_lead',
+            ],
+        ];
+
+        $seededFaculty = [];
+        foreach ($facultyRoster as $entry) {
+            $user = User::updateOrCreate(
+                ['email' => $entry['email']],
+                [
+                    'name' => $entry['name'],
+                    'password' => $password,
+                    'is_admin' => false,
+                    'position_title' => $entry['position_title'],
+                    'department' => $entry['department'],
+                ]
+            );
+            $user->forceFill(['email_verified_at' => now(), 'is_admin' => false])->save();
+            $seededFaculty[$entry['email']] = ['user' => $user, 'archetype' => $entry['archetype']];
+        }
+
+        // Update test accounts with faculty metadata for realistic pilot inspection
+        $leader->forceFill(['position_title' => 'Event Chairperson / Faculty Lead', 'department' => 'College of Computing and Information Sciences'])->save();
+        $staff->forceFill(['position_title' => 'Committee Chair / Quality Assurance Officer', 'department' => 'Department of Information Technology'])->save();
+        $member1->forceFill(['position_title' => 'Assistant Professor I (Documentation)', 'department' => 'Department of Computer Science'])->save();
+        $member2->forceFill(['position_title' => 'Instructor III (Event Logistics)', 'department' => 'Department of Information Systems'])->save();
+        $member3->forceFill(['position_title' => 'Instructor II (Media & Creative)', 'department' => 'Department of Information Technology'])->save();
+
+        // Assign complete 18-skill rating matrix (scale 0-4) by faculty archetype
+        $archetypeWeights = [
+            'accreditation_lead' => [
+                'criteria_and_evidence_review' => 4,
+                'supporting_document_compilation_and_organization' => 4,
+                'report_writing' => 4,
+                'document_editing_and_formatting' => 3,
+                'data_tabulation_and_summary' => 4,
+                'official_correspondence' => 4,
+                'meeting_minutes' => 3,
+                'event_and_activity_planning' => 4,
+                'logistics_arrangement' => 2,
+                'external_and_office_coordination' => 4,
+                'presenting_and_responding_to_queries' => 4,
+                'program_hosting' => 3,
+                'publicity_and_information_dissemination' => 2,
+                'graphic_design_and_layout' => 1,
+                'event_photography' => 1,
+                'video_recording' => 1,
+                'video_editing' => 1,
+                'event_technical_support' => 2,
+            ],
+            'documentation_lead' => [
+                'criteria_and_evidence_review' => 4,
+                'supporting_document_compilation_and_organization' => 4,
+                'report_writing' => 4,
+                'document_editing_and_formatting' => 4,
+                'data_tabulation_and_summary' => 3,
+                'official_correspondence' => 4,
+                'meeting_minutes' => 4,
+                'event_and_activity_planning' => 3,
+                'logistics_arrangement' => 2,
+                'external_and_office_coordination' => 3,
+                'presenting_and_responding_to_queries' => 3,
+                'program_hosting' => 2,
+                'publicity_and_information_dissemination' => 3,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 1,
+                'video_recording' => 1,
+                'video_editing' => 1,
+                'event_technical_support' => 2,
+            ],
+            'logistics_lead' => [
+                'criteria_and_evidence_review' => 2,
+                'supporting_document_compilation_and_organization' => 2,
+                'report_writing' => 2,
+                'document_editing_and_formatting' => 2,
+                'data_tabulation_and_summary' => 3,
+                'official_correspondence' => 3,
+                'meeting_minutes' => 2,
+                'event_and_activity_planning' => 4,
+                'logistics_arrangement' => 4,
+                'external_and_office_coordination' => 4,
+                'presenting_and_responding_to_queries' => 3,
+                'program_hosting' => 3,
+                'publicity_and_information_dissemination' => 3,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 2,
+                'video_recording' => 2,
+                'video_editing' => 1,
+                'event_technical_support' => 3,
+            ],
+            'media_lead' => [
+                'criteria_and_evidence_review' => 2,
+                'supporting_document_compilation_and_organization' => 2,
+                'report_writing' => 2,
+                'document_editing_and_formatting' => 3,
+                'data_tabulation_and_summary' => 2,
+                'official_correspondence' => 2,
+                'meeting_minutes' => 2,
+                'event_and_activity_planning' => 3,
+                'logistics_arrangement' => 2,
+                'external_and_office_coordination' => 2,
+                'presenting_and_responding_to_queries' => 3,
+                'program_hosting' => 3,
+                'publicity_and_information_dissemination' => 4,
+                'graphic_design_and_layout' => 4,
+                'event_photography' => 4,
+                'video_recording' => 4,
+                'video_editing' => 4,
+                'event_technical_support' => 3,
+            ],
+            'technical_lead' => [
+                'criteria_and_evidence_review' => 3,
+                'supporting_document_compilation_and_organization' => 3,
+                'report_writing' => 3,
+                'document_editing_and_formatting' => 3,
+                'data_tabulation_and_summary' => 4,
+                'official_correspondence' => 2,
+                'meeting_minutes' => 2,
+                'event_and_activity_planning' => 3,
+                'logistics_arrangement' => 3,
+                'external_and_office_coordination' => 3,
+                'presenting_and_responding_to_queries' => 4,
+                'program_hosting' => 2,
+                'publicity_and_information_dissemination' => 2,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 2,
+                'video_recording' => 3,
+                'video_editing' => 2,
+                'event_technical_support' => 4,
+            ],
+        ];
+
+        $skillsByCode = Skill::all()->keyBy('code');
+        $skillAssignmentTargets = [
+            ['user' => $leader, 'archetype' => 'accreditation_lead'],
+            ['user' => $staff, 'archetype' => 'accreditation_lead'],
+            ['user' => $member1, 'archetype' => 'documentation_lead'],
+            ['user' => $member2, 'archetype' => 'logistics_lead'],
+            ['user' => $member3, 'archetype' => 'media_lead'],
+        ];
+        foreach ($seededFaculty as $entry) {
+            $skillAssignmentTargets[] = $entry;
+        }
+        // Also populate general CarSU seeded faculty so skill matcher works across any committee pick
+        $extraEmails = [
+            'juan.delacruz@carsu.edu.ph' => 'documentation_lead',
+            'maria.santos@carsu.edu.ph' => 'accreditation_lead',
+            'mark.reyes@carsu.edu.ph' => 'media_lead',
+            'carlos.yulo@carsu.edu.ph' => 'technical_lead',
+            'angelica.flores@carsu.edu.ph' => 'documentation_lead',
+            'christian.bautista@carsu.edu.ph' => 'media_lead',
+            'john.garcia@carsu.edu.ph' => 'logistics_lead',
+        ];
+        foreach ($extraEmails as $email => $arch) {
+            if ($u = User::where('email', $email)->first()) {
+                $skillAssignmentTargets[] = ['user' => $u, 'archetype' => $arch];
+            }
+        }
+
+        foreach ($skillAssignmentTargets as $target) {
+            $u = $target['user'];
+            $weights = $archetypeWeights[$target['archetype']];
+            foreach ($skillsByCode as $code => $skillModel) {
+                UserSkillRating::updateOrCreate(
+                    ['user_id' => $u->id, 'skill_id' => $skillModel->id],
+                    ['rating' => $weights[$code] ?? 2]
+                );
+            }
+            $u->forceFill([
+                'skill_onboarding_acknowledged_at' => $u->skill_onboarding_acknowledged_at ?? now(),
+                'skill_assessment_completed_at' => $u->skill_assessment_completed_at ?? now(),
+            ])->save();
+        }
+
+        // Canonical institutional event demonstrating Chairperson, Co-Chair, Committee Chair, Member,
+        // skill requirements, isolated committees, and event-wide shared vs private files.
+        // Uses the CarSU faculty pilot cohort so existing dev-test accounts keep ITASK Test Project clean.
+        $jayoma = $seededFaculty['jaymer.jayoma@carsu.edu.ph']['user'];
+        $abao = $seededFaculty['roland.abao@carsu.edu.ph']['user'];
+        $japitana = $seededFaculty['michelle.japitana@carsu.edu.ph']['user'];
+        $cuestas = $seededFaculty['mariaelena.cuestas@carsu.edu.ph']['user'];
+        $dellosa = $seededFaculty['jeffrey.dellosa@carsu.edu.ph']['user'];
+        $juan = User::where('email', 'juan.delacruz@carsu.edu.ph')->first() ?? $member1;
+        $maria = User::where('email', 'maria.santos@carsu.edu.ph')->first() ?? $member2;
+        $mark = User::where('email', 'mark.reyes@carsu.edu.ph')->first() ?? $member3;
+
+        $pilotEvent = Project::updateOrCreate(
+            ['title' => 'CCIS Center of Excellence Accreditation Task Force'],
+            [
+                'so_number' => 'S.O. No. 755, s. 2025',
+                'description' => 'College-wide faculty coordination workspace for CHED Center of Excellence self-survey preparation and MOV verification.',
+                'status' => Project::STATUS_ACTIVE,
+                'start_date' => '2026-11-15',
+                'end_date' => '2026-12-20',
+                'created_by' => $jayoma->id,
+            ]
+        );
+
+        $commQA = Committee::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'name' => 'Criterion 1: Governance & Quality Assurance'],
+            ['description' => 'Evaluates governance policies, quality benchmarks, and MOV portfolio compliance.']
+        );
+
+        $commMedia = Committee::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'name' => 'Documentation, Media & Showcase Production'],
+            ['description' => 'Produces narrative self-survey report, visual templates, and highlight audio-visual presentation.']
+        );
+
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $jayoma->id, 'committee_id' => null],
+            ['role' => ProjectRoleAssignment::ROLE_CHAIRPERSON]
+        );
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $abao->id, 'committee_id' => null],
+            ['role' => ProjectRoleAssignment::ROLE_MEMBER]
+        );
+        CoChairDesignation::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'committee_id' => null, 'user_id' => $abao->id],
+            ['designated_by' => $jayoma->id]
+        );
+
+        // Committee 1 roles (abao chair, juan & maria members)
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $abao->id, 'committee_id' => $commQA->id],
+            ['role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR]
+        );
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $juan->id, 'committee_id' => $commQA->id],
+            ['role' => ProjectRoleAssignment::ROLE_MEMBER]
+        );
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $maria->id, 'committee_id' => $commQA->id],
+            ['role' => ProjectRoleAssignment::ROLE_MEMBER]
+        );
+
+        // Committee 2 roles (cuestas chair, japitana co-chair, mark & dellosa members — isolated from Committee 1)
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $cuestas->id, 'committee_id' => $commMedia->id],
+            ['role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR]
+        );
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $japitana->id, 'committee_id' => $commMedia->id],
+            ['role' => ProjectRoleAssignment::ROLE_MEMBER]
+        );
+        CoChairDesignation::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'committee_id' => $commMedia->id, 'user_id' => $japitana->id],
+            ['designated_by' => $jayoma->id]
+        );
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $mark->id, 'committee_id' => $commMedia->id],
+            ['role' => ProjectRoleAssignment::ROLE_MEMBER]
+        );
+        ProjectRoleAssignment::updateOrCreate(
+            ['project_id' => $pilotEvent->id, 'user_id' => $dellosa->id, 'committee_id' => $commMedia->id],
+            ['role' => ProjectRoleAssignment::ROLE_MEMBER]
+        );
+
+        $qaDeliverable = Activity::updateOrCreate(
+            ['committee_id' => $commQA->id, 'title' => 'Criterion 1 Self-Survey Narrative & MOV Verification'],
+            [
+                'project_id' => $pilotEvent->id,
+                'created_by' => $abao->id,
+                'description' => 'Compile governance policies, align criteria evidence, and validate MOVs.',
+                'status' => Activity::STATUS_IN_PROGRESS,
+                'start_date' => '2026-11-20',
+                'due_date' => '2026-12-12',
+            ]
+        );
+
+        $mediaDeliverable = Activity::updateOrCreate(
+            ['committee_id' => $commMedia->id, 'title' => 'CCIS Institutional AVP & Visual Portfolio'],
+            [
+                'project_id' => $pilotEvent->id,
+                'created_by' => $cuestas->id,
+                'description' => 'Design standardized COE templates, graphics, and edited institutional showcase video.',
+                'status' => Activity::STATUS_IN_PROGRESS,
+                'start_date' => '2026-11-22',
+                'due_date' => '2026-12-15',
+            ]
+        );
+
+        foreach ([
+            [$qaDeliverable->id, 'criteria_and_evidence_review', 3],
+            [$qaDeliverable->id, 'report_writing', 3],
+            [$mediaDeliverable->id, 'video_editing', 3],
+            [$mediaDeliverable->id, 'graphic_design_and_layout', 3],
+        ] as [$actId, $code, $minRating]) {
+            if ($skill = $skillsByCode->get($code)) {
+                DeliverableSkillRequirement::updateOrCreate(
+                    ['activity_id' => $actId, 'skill_id' => $skill->id],
+                    ['minimum_rating' => $minRating]
+                );
+            }
+        }
+
+        $qaTaskApproved = Task::updateOrCreate(
+            ['activity_id' => $qaDeliverable->id, 'title' => 'Publish Shared CCIS COE Formatting & MOV Checklist'],
+            [
+                'assigned_to' => $juan->id,
+                'description' => 'Approved institutional formatting guide shared across all committees for reference.',
+                'status' => Task::STATUS_COMPLETED,
+                'requires_review' => true,
+                'due_date' => '2026-12-06',
+            ]
+        );
+
+        $qaTaskPendingReview = Task::updateOrCreate(
+            ['activity_id' => $qaDeliverable->id, 'title' => 'Verify Governance Exhibits & Faculty Load Matrix'],
+            [
+                'assigned_to' => $juan->id,
+                'description' => 'Attach verified MOV binder draft for Committee Chair inspection.',
+                'status' => Task::STATUS_UNDER_REVIEW,
+                'requires_review' => true,
+                'due_date' => '2026-12-08',
+            ]
+        );
+
+        $qaTaskToDo = Task::updateOrCreate(
+            ['activity_id' => $qaDeliverable->id, 'title' => 'Coordinate Facility Inspection Walkthrough Schedule'],
+            [
+                'assigned_to' => $maria->id,
+                'description' => 'Schedule lab and auditorium walkthrough logistics prior to CHED panel visit.',
+                'status' => Task::STATUS_TO_DO,
+                'requires_review' => true,
+                'due_date' => '2026-12-10',
+            ]
+        );
+
+        $mediaTask = Task::updateOrCreate(
+            ['activity_id' => $mediaDeliverable->id, 'title' => 'Edit 5-Minute CCIS Accreditation AVP & Graphics'],
+            [
+                'assigned_to' => $mark->id,
+                'description' => 'Assemble highlight clips and visual overlays per COE branding guide.',
+                'status' => Task::STATUS_IN_PROGRESS,
+                'requires_review' => true,
+                'due_date' => '2026-12-11',
+            ]
+        );
+
+        if ($editSkill = $skillsByCode->get('video_editing')) {
+            TaskSkillRequirement::updateOrCreate(
+                ['task_id' => $mediaTask->id, 'skill_id' => $editSkill->id],
+                ['minimum_rating' => 3]
+            );
+        }
+
+        // Seed shared (event-wide) vs private committee evidence files on disk
+        $sharedPdf = $this->generateValidSamplePdf('CCIS COE Formatting Guide (Event-Wide Shared)');
+        $sharedPath = 'task_evidences/pilot_coe_formatting_guide.pdf';
+        if (! Storage::disk('local')->exists($sharedPath)) {
+            Storage::disk('local')->put($sharedPath, $sharedPdf);
+        }
+        TaskEvidence::updateOrCreate(
+            ['task_id' => $qaTaskApproved->id, 'original_name' => 'CCIS_COE_Formatting_Guide_Shared.pdf'],
+            [
+                'uploaded_by' => $juan->id,
+                'file_path' => $sharedPath,
+                'file_size' => strlen($sharedPdf),
+                'mime_type' => 'application/pdf',
+                'remarks' => 'Approved reference guide shared event-wide by Committee Chair.',
+                'is_shared_event_wide' => true,
+                'shared_by' => $abao->id,
+                'shared_at' => now()->subDay(),
+            ]
+        );
+
+        $privatePdf = $this->generateValidSamplePdf('Criterion 1 Confidential Exhibit Draft');
+        $privatePath = 'task_evidences/pilot_criterion1_exhibit_draft.pdf';
+        if (! Storage::disk('local')->exists($privatePath)) {
+            Storage::disk('local')->put($privatePath, $privatePdf);
+        }
+        TaskEvidence::updateOrCreate(
+            ['task_id' => $qaTaskPendingReview->id, 'original_name' => 'Criterion1_Exhibits_Draft.pdf'],
+            [
+                'uploaded_by' => $juan->id,
+                'file_path' => $privatePath,
+                'file_size' => strlen($privatePdf),
+                'mime_type' => 'application/pdf',
+                'remarks' => 'Private committee MOV submission awaiting Committee Chair review.',
+                'is_shared_event_wide' => false,
+                'shared_by' => null,
+                'shared_at' => null,
+            ]
+        );
     }
 
     /**

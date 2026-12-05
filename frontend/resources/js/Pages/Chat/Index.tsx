@@ -80,27 +80,27 @@ interface Participant {
 
 export const getMemberRoleBadge = (role?: string) => {
     const raw = (role || 'Member').toLowerCase();
-    if (raw.includes('leader') || raw.includes('overall chair')) {
+    if (raw === 'chairperson' || raw.includes('leader') || raw.includes('overall chair')) {
         return {
-            label: 'Overall Chair',
+            label: 'Chairperson',
             style: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20',
         };
     }
     if (raw.includes('event co-chair') || (raw.includes('co-chair') && !raw.includes('committee'))) {
         return {
-            label: 'Event Co-Chair',
+            label: 'Co-Chair',
             style: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
         };
     }
     if (raw.includes('committee co-chair')) {
         return {
-            label: role || 'Committee Co-Chair',
+            label: role || 'Co-Chair',
             style: 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20',
         };
     }
-    if (raw.includes('chairperson') || raw.includes('staff')) {
+    if (raw.includes('committee chair') || raw.includes('chairperson') || raw.includes('staff')) {
         return {
-            label: role?.replace('Project Staff', 'Chairperson') || 'Chairperson',
+            label: role?.replace('Project Staff', 'Committee Chair') || 'Committee Chair',
             style: 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20',
         };
     }
@@ -114,14 +114,14 @@ export const getCleanRole = (role?: string | null): string => {
     if (!role) return 'Member';
     const firstPart = role.split('·')[0].trim();
     const raw = firstPart.toLowerCase();
-    if (raw.includes('leader') || raw.includes('overall chair')) {
-        return 'Overall Chair';
+    if (raw === 'chairperson' || raw.includes('leader') || raw.includes('overall chair')) {
+        return 'Chairperson';
     }
     if (raw.includes('co-chair')) {
-        return firstPart.includes('Event') ? 'Event Co-Chair' : 'Co-Chairperson';
+        return 'Co-Chair';
     }
-    if (raw.includes('chairperson') || raw.includes('staff')) {
-        return 'Chairperson';
+    if (raw.includes('committee chair') || raw.includes('chairperson') || raw.includes('staff')) {
+        return 'Committee Chair';
     }
     if (raw.includes('member')) {
         return 'Member';
@@ -2761,15 +2761,6 @@ export default function ChatIndex({
                                                     <span>Create task from message</span>
                                                 </button>
                                             )}
-
-                                            <button
-                                                type="button"
-                                                onClick={() => fileInputRef.current?.click()}
-                                                className="px-3 py-1 rounded-full border border-dashed border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--text)] bg-[color:var(--soft-surface)]/40 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 msg-interactive"
-                                            >
-                                                <Paperclip className="w-3.5 h-3.5" />
-                                                <span>Share file</span>
-                                            </button>
 
                                             <button
                                                 type="button"

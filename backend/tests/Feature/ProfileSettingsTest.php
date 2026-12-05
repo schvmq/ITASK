@@ -71,7 +71,8 @@ class ProfileSettingsTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $file = UploadedFile::fake()->image('avatar.png', 200, 200);
+        $pngStub = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $file = UploadedFile::fake()->createWithContent('avatar.png', $pngStub);
 
         $uploadResponse = $this->actingAs($user)
             ->from(route('profile.edit'))

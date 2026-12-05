@@ -28,6 +28,9 @@ class Project extends Model
 
     protected $fillable = [
         'title',
+        'normalized_title',
+        'so_number',
+        'normalized_so_number',
         'description',
         'status',
         'join_code',
@@ -35,6 +38,30 @@ class Project extends Model
         'start_date',
         'end_date',
     ];
+
+    public static function normalizeTitle(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $collapsed = preg_replace('/\s+/u', ' ', trim($value));
+        $normalized = mb_strtolower($collapsed ?? '');
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    public static function normalizeSoNumber(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $collapsed = preg_replace('/\s+/u', ' ', trim($value));
+        $normalized = mb_strtolower($collapsed ?? '');
+
+        return $normalized === '' ? null : $normalized;
+    }
 
     protected static function booted(): void
     {
@@ -44,6 +71,11 @@ class Project extends Model
             } else {
                 $project->join_code = strtoupper(trim($project->join_code));
             }
+        });
+
+        static::saving(function (Project $project) {
+            $project->normalized_title = self::normalizeTitle($project->title);
+            $project->normalized_so_number = self::normalizeSoNumber($project->so_number);
         });
     }
 

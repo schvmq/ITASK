@@ -225,13 +225,17 @@ export default function AdminDashboard({
                 if (selectedRoleFilter === 'leader') {
                     const isLeader =
                         u.created_projects_count > 0 ||
-                        u.project_role_assignments.some((r) => r.role === 'Project Leader');
+                        u.project_role_assignments.some((r) => r.role === 'Chairperson' || r.role === 'Project Leader');
                     if (!isLeader) return false;
                 } else if (selectedRoleFilter === 'staff') {
-                    const isStaff = u.project_role_assignments.some((r) => r.role === 'Project Staff');
+                    const isStaff = u.project_role_assignments.some(
+                        (r) => r.role === 'Committee Chair' || r.role === 'Project Staff' || r.role === 'Project Committee'
+                    );
                     if (!isStaff) return false;
                 } else if (selectedRoleFilter === 'member') {
-                    const isMember = u.project_role_assignments.some((r) => r.role === 'Project Member');
+                    const isMember = u.project_role_assignments.some(
+                        (r) => r.role === 'Member' || r.role === 'Project Member' || r.role === 'Committee Staff'
+                    );
                     if (!isMember) return false;
                 }
             }
@@ -683,8 +687,8 @@ export default function AdminDashboard({
                                 </span>
                                 {[
                                     { key: 'all', label: 'All Roles' },
-                                    { key: 'leader', label: 'Overall Chairs' },
-                                    { key: 'staff', label: 'Chairpersons' },
+                                    { key: 'leader', label: 'Chairpersons' },
+                                    { key: 'staff', label: 'Committee Chairs' },
                                     { key: 'member', label: 'Members' },
                                 ].map((filter) => {
                                     const isActive = selectedRoleFilter === filter.key;
@@ -846,16 +850,16 @@ export default function AdminDashboard({
                                                                     {u.created_projects_count > 0 && (
                                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
                                                                             <Crown className="w-3 h-3 text-indigo-500" />
-                                                                            Overall Chair ({u.created_projects_count})
+                                                                            Chairperson ({u.created_projects_count})
                                                                         </span>
                                                                     )}
                                                                     {u.project_role_assignments.map((pra) => (
                                                                         <span
                                                                             key={pra.id}
                                                                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-medium border ${
-                                                                                pra.role === 'Project Leader'
+                                                                                pra.role === 'Chairperson' || pra.role === 'Project Leader'
                                                                                     ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
-                                                                                    : pra.role === 'Project Staff'
+                                                                                    : pra.role === 'Committee Chair' || pra.role === 'Project Staff' || pra.role === 'Project Committee'
                                                                                     ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
                                                                                     : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)]'
                                                                             }`}

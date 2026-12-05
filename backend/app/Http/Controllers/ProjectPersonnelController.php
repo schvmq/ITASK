@@ -23,20 +23,20 @@ class ProjectPersonnelController extends Controller
         Gate::authorize('update', $project);
 
         $userId = (int) $request->validated('user_id');
-        $role = $request->validated('role');
+        $role = \App\Services\Authorization\RoleRegistry::normalizeRole($request->validated('role')) ?? $request->validated('role');
 
-        // Guarantee creator / Project Leader cannot be modified
+        // Guarantee creator / Event Chairperson cannot be modified
         if ((int) $project->created_by === $userId) {
-            abort(403, 'The Project Leader assignment cannot be altered.');
+            abort(403, 'The Event Chairperson assignment cannot be altered.');
         }
 
         $isExistingLeader = ProjectRoleAssignment::where('project_id', $project->id)
             ->where('user_id', $userId)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
             ->exists();
 
         if ($isExistingLeader) {
-            abort(403, 'The Project Leader assignment cannot be altered.');
+            abort(403, 'The Event Chairperson assignment cannot be altered.');
         }
 
         $isNewMember = ! ProjectRoleAssignment::where('project_id', $project->id)

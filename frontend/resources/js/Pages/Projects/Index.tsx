@@ -126,9 +126,10 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
 
             if (roleFilter !== 'ALL') {
                 const lowerRole = (project.role || '').toLowerCase();
-                if (roleFilter === 'Leader' && !lowerRole.includes('leader')) return false;
-                if (roleFilter === 'Staff' && !lowerRole.includes('staff')) return false;
-                if (roleFilter === 'Member' && !lowerRole.includes('member')) return false;
+                if (roleFilter === 'Leader' && !(lowerRole === 'chairperson' || lowerRole.includes('leader') || lowerRole.includes('overall chair'))) return false;
+                if (roleFilter === 'Staff' && !(lowerRole.includes('committee chair') || lowerRole.includes('staff'))) return false;
+                if (roleFilter === 'Co-Chair' && !lowerRole.includes('co-chair')) return false;
+                if (roleFilter === 'Member' && !(lowerRole === 'member' || lowerRole.includes('project member'))) return false;
             }
 
             if (searchTerm.trim() !== '') {
@@ -188,26 +189,8 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                 <span>View in Timeline</span>
                             </Button>
                         </Link>
-                        <Link href="/projects/smart-import" className="inline-flex min-h-[44px]">
-                            <Button
-                                variant="secondary"
-                                size="md"
-                                className="min-h-[44px] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)] flex items-center gap-1.5 cursor-pointer"
-                                leftIcon={<Sparkles className="w-4 h-4 text-emerald-500" />}
-                            >
-                                <span>Smart S.O. Import</span>
-                            </Button>
-                        </Link>
                         {!isAdmin && (
-                            <>
-                                <Button
-                                    variant="secondary"
-                                    size="md"
-                                    onClick={() => setIsJoinCodeOpen(true)}
-                                    className="min-h-[44px] cursor-pointer"
-                                >
-                                    <span>Join with code</span>
-                                </Button>
+                            <div className="flex items-center gap-2">
                                 <Button
                                     variant="primary"
                                     size="md"
@@ -217,7 +200,30 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                 >
                                     <span>Create event</span>
                                 </Button>
-                            </>
+
+                                <details className="relative">
+                                    <summary className="list-none inline-flex items-center justify-center min-h-[44px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:bg-[color:var(--card)] text-[14px] font-medium text-[color:var(--text)] cursor-pointer select-none">
+                                        •••
+                                    </summary>
+                                    <div className="absolute right-0 mt-1.5 w-56 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg py-1.5 z-30">
+                                        <Link
+                                            href="/projects/smart-import"
+                                            className="flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]"
+                                        >
+                                            <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
+                                            <span>Smart S.O. Import (Optional)</span>
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsJoinCodeOpen(true)}
+                                            className="w-full text-left flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                                        >
+                                            <Plus className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
+                                            <span>Join with code</span>
+                                        </button>
+                                    </div>
+                                </details>
+                            </div>
                         )}
                     </div>
                 </div>
@@ -274,8 +280,9 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                         aria-label="Filter by my role"
                                     >
                                         <option value="ALL">All my roles</option>
-                                        <option value="Leader">Overall Chair</option>
-                                        <option value="Staff">Chairperson</option>
+                                        <option value="Leader">Chairperson</option>
+                                        <option value="Staff">Committee Chair</option>
+                                        <option value="Co-Chair">Co-Chair</option>
                                         <option value="Member">Member</option>
                                     </select>
                                 </div>
@@ -348,7 +355,7 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                             <tbody className="divide-y divide-[color:var(--border)] text-[14px]">
                                                 {paginatedProjects.map((project) => {
                                                     const isArchived = project.status === 'Archived';
-                                                    const isLeader = (project.role || '').toLowerCase().includes('leader');
+                                                    const isLeader = ['chairperson', 'project leader', 'overall chair'].includes((project.role || '').toLowerCase());
 
                                                     return (
                                                         <tr
@@ -482,7 +489,7 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
                                         {paginatedProjects.map((project) => {
                                             const isArchived = project.status === 'Archived';
-                                            const isLeader = (project.role || '').toLowerCase().includes('leader');
+                                            const isLeader = ['chairperson', 'project leader', 'overall chair'].includes((project.role || '').toLowerCase());
 
                                             return (
                                                 <div

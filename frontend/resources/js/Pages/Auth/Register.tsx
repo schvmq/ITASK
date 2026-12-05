@@ -29,9 +29,9 @@ export default function Register() {
                 <Info className="w-4 h-4 text-[color:var(--primary)] shrink-0 mt-0.5" />
                 <span>
                     <strong>Requirement:</strong> Registration is restricted to
-                    students and personnel with an active{' '}
-                    <strong>@carsu.edu.ph</strong> address. Project-scoped
-                    roles are assigned per project by Project Leaders.
+                    university personnel with an active{' '}
+                    <strong>@carsu.edu.ph</strong> address. Event roles
+                    are assigned per event by Event Chairpersons.
                 </span>
             </div>
 

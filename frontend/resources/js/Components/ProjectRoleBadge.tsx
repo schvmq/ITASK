@@ -38,17 +38,29 @@ const ROLE_STYLES: Record<string, { bg: string; text: string; border: string; ic
         border: 'border-[color:var(--border)]',
         iconColor: 'text-[color:var(--muted)]',
     },
-    'Overall Chair': {
+    'Chairperson': {
         bg: 'bg-[color:var(--status-success-bg)]',
         text: 'text-[color:var(--status-success-text)]',
         border: 'border-[color:var(--status-success-border)]',
         iconColor: 'text-[color:var(--accent)]',
     },
-    'Chairperson': {
+    'Committee Chair': {
         bg: 'bg-[color:var(--status-neutral-bg)]',
         text: 'text-[color:var(--status-neutral-text)]',
         border: 'border-[color:var(--status-neutral-border)]',
         iconColor: 'text-[color:var(--secondary)]',
+    },
+    'Co-Chair': {
+        bg: 'bg-[color:var(--status-info-bg,var(--soft-surface))]',
+        text: 'text-[color:var(--status-info-text,var(--accent))]',
+        border: 'border-[color:var(--status-info-border,var(--border))]',
+        iconColor: 'text-[color:var(--accent)]',
+    },
+    'System Administrator': {
+        bg: 'bg-[color:var(--status-warning-bg)]',
+        text: 'text-[color:var(--status-warning-text)]',
+        border: 'border-[color:var(--status-warning-border)]',
+        iconColor: 'text-[color:var(--status-warning-text)]',
     },
     'Member': {
         bg: 'bg-[color:var(--soft-surface)]',

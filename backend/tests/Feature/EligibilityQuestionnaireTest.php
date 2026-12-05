@@ -868,8 +868,22 @@ class EligibilityQuestionnaireTest extends TestCase
 
         $endpoint = route('projects.tasks.recommend-assignees', ['project' => $this->project->id]);
 
-        // Leader with committee_id gets 200, scoped to verified users in target committee
-        $leaderResponse = $this->actingAs($this->leader)
+        // Event Chairperson & Event Co-Chair cannot assign tasks inside committees (403)
+        $this->actingAs($this->leader)
+            ->postJson($endpoint, [
+                'task_title' => 'Build React API Data Table',
+                'task_description' => 'Develop React table component and endpoint integration.',
+                'committee_id' => $this->committee->id,
+            ])
+            ->assertStatus(403);
+
+        $this->actingAs($eventCoChair)->postJson($endpoint, [
+            'task_title' => 'Build React API Data Table',
+            'committee_id' => $this->committee->id,
+        ])->assertStatus(403);
+
+        // Owning Committee Chair with committee_id gets 200, scoped strictly to target committee
+        $chairResponse = $this->actingAs($committeeChair)
             ->postJson($endpoint, [
                 'task_title' => 'Build React API Data Table',
                 'task_description' => 'Develop React table component and endpoint integration.',
@@ -893,34 +907,14 @@ class EligibilityQuestionnaireTest extends TestCase
                 ],
             ]);
 
-        $committeeCandidateIds = collect($leaderResponse->json('recommendations'))->pluck('user_id')->all();
+        $committeeCandidateIds = collect($chairResponse->json('recommendations'))->pluck('user_id')->all();
         $this->assertEquals($this->techMember->id, $committeeCandidateIds[0]);
         $this->assertContains($this->docsMember->id, $committeeCandidateIds);
         $this->assertNotContains($otherCommitteeMember->id, $committeeCandidateIds);
         $this->assertNotContains($unverifiedMember->id, $committeeCandidateIds);
         $this->assertNotContains($outsider->id, $committeeCandidateIds);
 
-        // Leader without committee_id scopes across all verified project personnel
-        $projectWideResponse = $this->actingAs($this->leader)
-            ->postJson($endpoint, [
-                'task_title' => 'Build React API Data Table',
-                'task_description' => 'Develop React table component.',
-            ])
-            ->assertStatus(200);
-        $projectWideIds = collect($projectWideResponse->json('recommendations'))->pluck('user_id')->all();
-        $this->assertContains($otherCommitteeMember->id, $projectWideIds);
-        $this->assertNotContains($unverifiedMember->id, $projectWideIds);
-
-        // Event Co-Chair, Committee Chair, and Committee Co-Chair are authorized (200)
-        $this->actingAs($eventCoChair)->postJson($endpoint, [
-            'task_title' => 'Build React API Data Table',
-        ])->assertStatus(200);
-
-        $this->actingAs($committeeChair)->postJson($endpoint, [
-            'task_title' => 'Build React API Data Table',
-            'committee_id' => $this->committee->id,
-        ])->assertStatus(200);
-
+        // Committee Co-Chair is also authorized (200) for their assigned committee
         $this->actingAs($committeeCoChair)->postJson($endpoint, [
             'task_title' => 'Build React API Data Table',
             'committee_id' => $this->committee->id,
@@ -960,14 +954,14 @@ class EligibilityQuestionnaireTest extends TestCase
             'committee_id' => $foreignCommittee->id,
         ])->assertStatus(403);
 
-        // Mismatched committee from another project returns 404 for authorized leader
-        $this->actingAs($this->leader)->postJson($endpoint, [
+        // Mismatched committee from another project returns 404 for authorized Committee Chair
+        $this->actingAs($committeeChair)->postJson($endpoint, [
             'task_title' => 'Build React API Data Table',
             'committee_id' => $foreignCommittee->id,
         ])->assertStatus(404);
 
-        // Validation requires task_title for authorized leader
-        $this->actingAs($this->leader)->postJson($endpoint, [
+        // Validation requires task_title for authorized Committee Chair
+        $this->actingAs($committeeChair)->postJson($endpoint, [
             'committee_id' => $this->committee->id,
         ])->assertStatus(422)->assertJsonValidationErrors(['task_title']);
     }
@@ -997,7 +991,7 @@ class EligibilityQuestionnaireTest extends TestCase
 
         $showUrl = route('users.resume.show', ['user' => $this->techMember->id]);
 
-        // Owner, Admin, shared Project Leader, and shared Committee Staff get 200
+        // Owner, shared Project Chairperson, and shared Committee Chair get 200; System Admin gets 403
         $this->actingAs($this->techMember)
             ->getJson($showUrl)
             ->assertStatus(200)
@@ -1005,8 +999,7 @@ class EligibilityQuestionnaireTest extends TestCase
 
         $this->actingAs($admin)
             ->getJson($showUrl)
-            ->assertStatus(200)
-            ->assertJsonPath('availability_hours', '6-10 hrs/week');
+            ->assertStatus(403);
 
         $this->actingAs($this->leader)
             ->getJson($showUrl)

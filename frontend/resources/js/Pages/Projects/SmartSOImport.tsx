@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { PageProps } from '@/types';
 import axios from 'axios';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
@@ -124,6 +125,8 @@ interface SmartSOImportProps {
 }
 
 export default function SmartSOImport({ users = [], currentUser }: SmartSOImportProps) {
+    const { flash } = usePage<PageProps>().props;
+    const duplicateConflict = flash?.duplicate_conflict;
     const fileInputRef = useRef<HTMLInputElement>(null);
     const traceInspectorRef = useRef<HTMLDivElement>(null);
     const traceLineRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -563,9 +566,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const handleConfirmImport = () => {
         if (!parsedData) return;
 
-        // Validation safeguard: Overall Chair must have an assigned account
+        // Validation safeguard: Event Chairperson must have an assigned account
         if (!parsedData.overall_chair.user_id) {
-            setErrorMsg('Please select a registered account for the Overall Chair before continuing.');
+            setErrorMsg('Please select a registered account for the Event Chairperson before continuing.');
             return;
         }
 
@@ -1165,8 +1168,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
     return (
         <AppLayout
-            title="Smart S.O. Import"
-            subtitle="Automated Special Order parsing, committee layout generation, and personnel matching with review verification."
+            title="Smart S.O. Import (Optional Helper)"
+            subtitle="Optionally convert an existing institutional Special Order document into structured committees and deliverables—or create events directly in the Events workspace."
             breadcrumbs={[
                 { label: 'Events', href: '/projects' },
                 { label: 'Smart S.O. Import' },
@@ -1191,12 +1194,20 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                     </div>
                 )}
 
-                {errorMsg && (
+                {(errorMsg || duplicateConflict) && (
                     <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm flex items-start gap-3">
                         <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-                        <div>
-                            <p className="font-semibold">Notice</p>
-                            <p>{errorMsg}</p>
+                        <div className="space-y-1.5">
+                            <p className="font-semibold">{duplicateConflict ? 'Duplicate Event Blocked' : 'Notice'}</p>
+                            <p>{duplicateConflict?.message || errorMsg}</p>
+                            {duplicateConflict?.url && (
+                                <Link
+                                    href={duplicateConflict.url}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold underline text-rose-700 dark:text-rose-300"
+                                >
+                                    Open existing event: {duplicateConflict.title || 'View event'} →
+                                </Link>
+                            )}
                         </div>
                     </div>
                 )}
@@ -1264,7 +1275,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     <span>Human Verification</span>
                                 </div>
                                 <p className="text-xs text-[color:var(--muted)] leading-relaxed">
-                                    Extraction is never committed blind. The Overall Chair reviews every extracted personnel mapping and committee deliverable before saving.
+                                    Extraction is never committed blind. The Event Chairperson reviews every extracted personnel mapping and committee deliverable before saving.
                                 </p>
                             </Card>
 
@@ -1573,9 +1584,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         <div>
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                                                    Overall Chair (Project Leader)
+                                                    Event Chairperson
                                                 </span>
-                                                {renderTracePill(parsedData.overall_chair.source_trace, 'Overall Chair')}
+                                                {renderTracePill(parsedData.overall_chair.source_trace, 'Event Chairperson')}
                                             </div>
                                             <div className="text-sm font-semibold text-[color:var(--text)] mt-0.5">
                                                 {parsedData.overall_chair.name}

@@ -604,7 +604,7 @@ class ActivityBackendFoundationTest extends TestCase
     }
 
     /**
-     * 26. Project Leader can create activity in any committee of their project.
+     * 26. Event Chairperson cannot create deliverables/activities inside a committee.
      */
     public function test_project_leader_can_create_activity_in_any_committee(): void
     {
@@ -619,8 +619,8 @@ class ActivityBackendFoundationTest extends TestCase
                 'status' => Activity::STATUS_TO_DO,
             ]);
 
-        $response->assertSessionDoesntHaveErrors();
-        $this->assertDatabaseHas('activities', ['title' => 'Leader Created Activity']);
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('activities', ['title' => 'Leader Created Activity']);
     }
 
     /**
@@ -736,7 +736,7 @@ class ActivityBackendFoundationTest extends TestCase
     }
 
     /**
-     * 32. Project Leader can update activity in any committee of their project.
+     * 32. Event Chairperson cannot update deliverables/activities inside a committee.
      */
     public function test_project_leader_can_update_activity_in_any_committee(): void
     {
@@ -752,8 +752,8 @@ class ActivityBackendFoundationTest extends TestCase
                 'status' => Activity::STATUS_IN_PROGRESS,
             ]);
 
-        $response->assertRedirect();
-        $this->assertDatabaseHas('activities', [
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('activities', [
             'id'    => $activity->id,
             'title' => 'Leader Updated Activity',
         ]);

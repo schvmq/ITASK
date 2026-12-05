@@ -294,22 +294,38 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
     }
 
     /**
-     * 6. Test task creation from chat within atomic transaction and rollback.
+     * 6. Test task creation from committee chat (Committee Chair only) within atomic transaction and rollback.
      */
     public function test_task_creation_from_chat_atomic_transaction_and_rollback(): void
     {
-        $this->actingAs($this->leader);
+        $committeeChat = Chat::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'type' => Chat::TYPE_COMMITTEE,
+            'name' => 'Development Committee Chat',
+        ]);
+
+        // Event Chairperson cannot create tasks in event/committee chat (403)
+        $this->actingAs($this->leader)
+            ->postJson("/chat/{$this->chat->id}/tasks", [
+                'title' => 'Unauthorized Leader Task',
+                'assignee_ids' => [$this->member2->id],
+            ])
+            ->assertStatus(403);
+
+        // Committee Chair ($this->member1) creates task in committee chat
+        $this->actingAs($this->member1);
 
         $payload = [
             'title' => 'Build Authentication UI',
             'description' => 'Complete the login and registration UI with tokens',
-            'assignee_ids' => [$this->member1->id, $this->member2->id],
+            'assignee_ids' => [$this->member2->id],
             'due_date' => now()->addDays(5)->toDateString(),
             'priority' => 'High',
             'idempotency_key' => 'idem_test_task_001',
         ];
 
-        $response = $this->postJson("/chat/{$this->chat->id}/tasks", $payload);
+        $response = $this->postJson("/chat/{$committeeChat->id}/tasks", $payload);
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
@@ -319,14 +335,13 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
         // Verify task exists in database
         $task = Task::where('title', 'Build Authentication UI')->first();
         $this->assertNotNull($task);
-        $this->assertDatabaseHas('task_assignees', ['task_id' => $task->id, 'user_id' => $this->member1->id]);
         $this->assertDatabaseHas('task_assignees', ['task_id' => $task->id, 'user_id' => $this->member2->id]);
 
         // Verify chat message with task link
         $this->assertDatabaseHas('messages', [
-            'chat_id' => $this->chat->id,
+            'chat_id' => $committeeChat->id,
             'task_id' => $task->id,
-            'sender_id' => $this->leader->id,
+            'sender_id' => $this->member1->id,
             'type' => Message::TYPE_TASK,
         ]);
 
@@ -342,7 +357,7 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             'priority' => 'Medium',
         ];
 
-        $invalidResponse = $this->postJson("/chat/{$this->chat->id}/tasks", $invalidPayload);
+        $invalidResponse = $this->postJson("/chat/{$committeeChat->id}/tasks", $invalidPayload);
         $invalidResponse->assertStatus(422);
 
         $this->assertEquals($initialTasksCount, Task::count());

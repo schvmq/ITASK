@@ -65,22 +65,41 @@ class StoreCommitteeRequest extends FormRequest
 
                     $user = User::find($value);
                     if (! $user || ! $user->hasVerifiedEmail()) {
-                        $fail('The selected chairperson must have a verified institutional email address.');
+                        $fail('The selected Committee Chair must have a verified institutional email address.');
+                        return;
+                    }
+
+                    if ($user->isAdmin()) {
+                        $fail('System Administrators cannot be assigned as Committee Chair.');
                         return;
                     }
 
                     if ((int) $value === (int) $leaderId) {
-                        $fail('The Overall Chair cannot be assigned as a Committee Chairperson.');
+                        $fail('The Event Chairperson cannot be assigned as a Committee Chair.');
                         return;
                     }
 
                     if ($projectId) {
                         $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
                             ->where('user_id', $value)
-                            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
                             ->exists();
                         if ($isLeader) {
-                            $fail('The Overall Chair cannot be assigned as a Committee Chairperson.');
+                            $fail('The Event Chairperson cannot be assigned as a Committee Chair.');
+                            return;
+                        }
+
+                        $isEligibleChair = ProjectRoleAssignment::where('project_id', $projectId)
+                            ->where('user_id', $value)
+                            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
+                            ->exists()
+                            || \App\Models\CoChairDesignation::where('project_id', $projectId)
+                                ->whereNull('committee_id')
+                                ->where('user_id', $value)
+                                ->exists();
+
+                        if (! $isEligibleChair) {
+                            $fail('The selected user must hold an eligible Committee Chair or Event Co-Chair role in this event.');
                         }
                     }
                 },
@@ -101,18 +120,23 @@ class StoreCommitteeRequest extends FormRequest
                         return;
                     }
 
+                    if ($user->isAdmin()) {
+                        $fail('System Administrators cannot be designated as a Committee Co-Chair.');
+                        return;
+                    }
+
                     if ((int) $value === (int) $leaderId) {
-                        $fail('The Overall Chair cannot be designated as a Committee Co-Chair.');
+                        $fail('The Event Chairperson cannot be designated as a Committee Co-Chair.');
                         return;
                     }
 
                     if ($projectId) {
                         $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
                             ->where('user_id', $value)
-                            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
                             ->exists();
                         if ($isLeader) {
-                            $fail('The Overall Chair cannot be designated as a Committee Co-Chair.');
+                            $fail('The Event Chairperson cannot be designated as a Committee Co-Chair.');
                         }
                     }
                 },
@@ -130,9 +154,9 @@ class StoreCommitteeRequest extends FormRequest
         return [
             'name.required' => 'The committee name is required.',
             'name.max' => 'The committee name cannot exceed 255 characters.',
-            'user_id.exists' => 'The selected chairperson does not exist.',
+            'user_id.exists' => 'The selected Committee Chair does not exist.',
             'co_chair_id.exists' => 'The selected Co-Chair does not exist.',
-            'co_chair_id.different' => 'The Committee Chairperson and Co-Chair cannot be the same person.',
+            'co_chair_id.different' => 'The Committee Chair and Co-Chair cannot be the same person.',
         ];
     }
 }

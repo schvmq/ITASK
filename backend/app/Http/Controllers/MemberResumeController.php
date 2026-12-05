@@ -91,8 +91,7 @@ class MemberResumeController extends Controller
     {
         $currentUser = Auth::user();
 
-        // Allow user to upload their own resume, or admin/project leader
-        if ($currentUser->id !== $user->id && !$currentUser->isAdmin()) {
+        if (! $currentUser || $currentUser->isAdmin() || (int) $currentUser->id !== (int) $user->id) {
             abort(403, 'Unauthorized to upload resume for this user.');
         }
 
@@ -207,42 +206,36 @@ class MemberResumeController extends Controller
     {
         $currentUser = $request->user();
 
-        if (! $currentUser) {
+        if (! $currentUser || $authService->isAdmin($currentUser)) {
             abort(403, 'Unauthorized to view eligibility profile for this user.');
         }
 
-        $isOwnerOrAdmin = (int) $currentUser->id === (int) $user->id
-            || $authService->isAdmin($currentUser);
-
-        if (! $isOwnerOrAdmin) {
-            $canManageInSharedProject = Project::query()
-                ->where('status', '!=', Project::STATUS_ARCHIVED)
-                ->where(function ($projectQuery) use ($currentUser) {
-                    $projectQuery->where('created_by', $currentUser->id)
-                        ->orWhereHas('roleAssignments', function ($roleQuery) use ($currentUser) {
-                            $roleQuery->where('user_id', $currentUser->id)
-                                ->whereIn('role', [
-                                    RoleRegistry::ROLE_PROJECT_LEADER,
-                                    RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                                    RoleRegistry::ROLE_PROJECT_STAFF,
-                                ]);
-                        })
-                        ->orWhereHas('coChairDesignations', function ($coChairQuery) use ($currentUser) {
-                            $coChairQuery->where('user_id', $currentUser->id);
-                        });
+        if ((int) $currentUser->id !== (int) $user->id) {
+            $canInspect = \App\Models\Committee::query()
+                ->whereHas('project', fn ($pq) => $pq->where('status', '!=', Project::STATUS_ARCHIVED))
+                ->where(function ($cq) use ($currentUser) {
+                    $cq->whereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $currentUser->id)
+                        ->whereIn('role', [RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff']))
+                        ->orWhereHas('coChairDesignations', fn ($dq) => $dq->where('user_id', $currentUser->id));
                 })
-                ->where(function ($targetQuery) use ($user) {
-                    $targetQuery->where('created_by', $user->id)
-                        ->orWhereHas('roleAssignments', function ($roleQuery) use ($user) {
-                            $roleQuery->where('user_id', $user->id);
-                        })
-                        ->orWhereHas('coChairDesignations', function ($coChairQuery) use ($user) {
-                            $coChairQuery->where('user_id', $user->id);
-                        });
-                })
-                ->exists();
+                ->whereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                ->exists()
+                || Project::query()
+                    ->where('status', '!=', Project::STATUS_ARCHIVED)
+                    ->where(function ($pq) use ($currentUser) {
+                        $pq->where('created_by', $currentUser->id)
+                            ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $currentUser->id)
+                                ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader']))
+                            ->orWhereHas('coChairDesignations', fn ($dq) => $dq->where('user_id', $currentUser->id)->whereNull('committee_id'));
+                    })
+                    ->where(function ($tq) use ($user) {
+                        $tq->where('created_by', $user->id)
+                            ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                            ->orWhereHas('coChairDesignations', fn ($dq) => $dq->where('user_id', $user->id));
+                    })
+                    ->exists();
 
-            if (! $canManageInSharedProject) {
+            if (! $canInspect) {
                 abort(403, 'Unauthorized to view eligibility profile for this user.');
             }
         }

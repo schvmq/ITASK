@@ -917,8 +917,9 @@ export default function ActivityShow({
             ? Math.round(activity.progress)
             : (tasksList.length > 0 ? Math.round((completedTasksCount / tasksList.length) * 100) : 0);
 
-    const [taskFilter, setTaskFilter] = useState<'all' | 'under_review' | 'in_progress' | 'returned' | 'completed' | 'my_tasks'>('all');
+    const [taskFilter, setTaskFilter] = useState<'all' | 'to_do' | 'under_review' | 'in_progress' | 'returned' | 'completed' | 'my_tasks'>('all');
 
+    const toDoTasks = tasksList.filter((t) => t.status === 'To Do');
     const tasksAwaitingReview = tasksList.filter((t) => t.status === 'Under Review');
     const inProgressTasks = tasksList.filter((t) => t.status === 'In Progress');
     const returnedTasks = tasksList.filter((t) => t.status === 'Returned');
@@ -926,6 +927,7 @@ export default function ActivityShow({
     const myTasks = tasksList.filter((t) => t.is_assigned_to_me);
 
     const filteredTasks = tasksList.filter((task) => {
+        if (taskFilter === 'to_do') return task.status === 'To Do';
         if (taskFilter === 'under_review') return task.status === 'Under Review';
         if (taskFilter === 'in_progress') return task.status === 'In Progress';
         if (taskFilter === 'returned') return task.status === 'Returned';
@@ -987,7 +989,7 @@ export default function ActivityShow({
                                 </div>
                                 {activity.review_feedback && (
                                     <div className="mt-1 p-3 rounded-lg bg-[color:var(--card)] border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
-                                        <span className="font-semibold block mb-0.5 text-rose-900 dark:text-rose-200">Chairperson Review Feedback:</span>
+                                        <span className="font-semibold block mb-0.5 text-rose-900 dark:text-rose-200">Committee Chair Review Feedback:</span>
                                         {activity.review_feedback}
                                     </div>
                                 )}
@@ -1018,7 +1020,7 @@ export default function ActivityShow({
                             <div className="space-y-1">
                                 <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">Deliverable is Under Review</h3>
                                 <p className="text-xs text-amber-700 dark:text-amber-400">
-                                    This deliverable has been submitted and is currently awaiting verification by the committee head (Chairperson).
+                                    This deliverable has been submitted and is currently awaiting verification by the Committee Chair.
                                 </p>
                                 {activity.submission_notes && (
                                     <div className="mt-2 p-2.5 rounded-lg bg-[color:var(--card)] border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300">
@@ -1224,7 +1226,7 @@ export default function ActivityShow({
                                     All {activity.tasks.length} Tasks Completed!
                                 </p>
                                 <p className="text-[11px] text-emerald-800">
-                                    This deliverable is ready for submission. Submit it to Chairperson for committee-level verification and approval.
+                                    This deliverable is ready for submission. Submit it to your Committee Chair for verification and approval.
                                 </p>
                             </div>
                         </div>
@@ -1273,11 +1275,11 @@ export default function ActivityShow({
                                 <div className="flex items-center gap-2">
                                     <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                                     <h4 className="text-xs font-bold text-amber-950 dark:text-amber-200 uppercase tracking-wider">
-                                        Chairperson Review Queue ({tasksAwaitingReview.length} awaiting review)
+                                        Committee Chair Review Queue ({tasksAwaitingReview.length} awaiting review)
                                     </h4>
                                 </div>
                                 <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                                    {activity.can.review ? 'Action required: Review task deliverables below' : 'Awaiting Chairperson review'}
+                                    {activity.can.review ? 'Action required: Review task deliverables below' : 'Awaiting Committee Chair review'}
                                 </span>
                             </div>
 
@@ -1385,6 +1387,17 @@ export default function ActivityShow({
                                 }`}
                             >
                                 All ({activity.tasks.length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTaskFilter('to_do')}
+                                className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                                    taskFilter === 'to_do'
+                                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                                }`}
+                            >
+                                To Do ({toDoTasks.length})
                             </button>
 
                             <button
@@ -1812,11 +1825,11 @@ export default function ActivityShow({
                                     <div className="flex items-start gap-2.5">
                                         <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                         <div className="space-y-0.5">
-                                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">Task is Under Chairperson Review</p>
+                                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">Task is Under Committee Chair Review</p>
                                             <p className="text-[11px] text-amber-700 dark:text-amber-400">
                                                 {viewingTask.can.review
                                                     ? 'The assignee has submitted this task for verification.'
-                                                    : 'Awaiting review and approval by Chairperson.'}
+                                                    : 'Awaiting review and approval by the Committee Chair.'}
                                             </p>
                                         </div>
                                     </div>
@@ -1987,7 +2000,7 @@ export default function ActivityShow({
                                                                 title={
                                                                     viewingTask.can.manageChecklist
                                                                         ? (item.is_completed ? 'Mark as incomplete' : 'Mark as complete')
-                                                                        : 'Only assigned personnel, Chairperson, or Overall Chair can toggle checklist items'
+                                                                        : 'Only assigned personnel or the Committee Chair can toggle checklist items'
                                                                 }
                                                             >
                                                                 {item.is_completed && (
@@ -2371,7 +2384,7 @@ export default function ActivityShow({
                     isOpen={isSubmitModalOpen}
                     onClose={() => !submitProcessing && setIsSubmitModalOpen(false)}
                     title={activity.status === 'Returned for Revision' || activity.status === 'Returned' ? 'Resubmit Deliverable for Review' : 'Submit Deliverable for Review'}
-                    description={`Submit "${activity.title}" to Chairperson for verification and approval.`}
+                    description={`Submit "${activity.title}" to the Committee Chair for verification and approval.`}
                     maxWidth="md"
                 >
                     <form onSubmit={handleSubmitActivity} className="space-y-4 pt-1">
@@ -2391,7 +2404,7 @@ export default function ActivityShow({
 
                         <div className="p-3 bg-[color:var(--soft-surface)] rounded-lg border border-[color:var(--border)] text-xs text-slate-600 dark:text-slate-400">
                             <p>
-                                Submitting will change the deliverable status to <span className="font-semibold text-amber-700 dark:text-amber-400">Under Review</span>. Your committee chairperson will be notified to review the completed tasks.
+                                Submitting will change the deliverable status to <span className="font-semibold text-amber-700 dark:text-amber-400">Under Review</span>. Your Committee Chair will be notified to review the completed tasks.
                             </p>
                         </div>
 
@@ -2582,6 +2595,7 @@ export default function ActivityShow({
                         <TaskAssigneeDeliberationPanel
                             projectId={project.id}
                             committeeId={committee.id}
+                            activityId={activity.id}
                             taskTitle={taskData.title}
                             taskDescription={taskData.description}
                             selectedUserId={taskData.assigned_to}
@@ -2631,10 +2645,10 @@ export default function ActivityShow({
                             />
                             <div className="space-y-0.5">
                                 <Label htmlFor="create-task-requires-review" className="cursor-pointer font-medium text-slate-900 dark:text-slate-100">
-                                    Requires Chairperson Review
+                                    Requires Committee Chair Review
                                 </Label>
                                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
-                                    When enabled, this task must be submitted to Chairperson for review before it can be completed.
+                                    When enabled, this task must be submitted to the Committee Chair for review before it can be completed.
                                 </p>
                             </div>
                         </div>
@@ -2764,10 +2778,10 @@ export default function ActivityShow({
                                 />
                                 <div className="space-y-0.5">
                                     <Label htmlFor="edit-task-requires-review" className="cursor-pointer font-medium text-slate-900 dark:text-slate-100">
-                                        Requires Chairperson Review
+                                        Requires Committee Chair Review
                                     </Label>
                                     <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
-                                        When enabled, this task must be submitted to Chairperson for review before it can be completed.
+                                        When enabled, this task must be submitted to the Committee Chair for review before it can be completed.
                                     </p>
                                 </div>
                             </div>
@@ -2966,7 +2980,7 @@ export default function ActivityShow({
                     isOpen={submittingTask !== null}
                     onClose={() => !taskActionProcessing && setSubmittingTask(null)}
                     title="Submit Task for Review"
-                    description={`Submit "${submittingTask?.title}" to Chairperson for verification and approval.`}
+                    description={`Submit "${submittingTask?.title}" to the Committee Chair for verification and approval.`}
                     maxWidth="md"
                 >
                     <form onSubmit={handleSubmitTaskReview} className="space-y-4 pt-1">
@@ -2988,7 +3002,7 @@ export default function ActivityShow({
 
                         <div className="p-3 bg-purple-50 dark:bg-purple-950/20 rounded-lg border border-purple-200 dark:border-purple-900/40 text-xs text-purple-800 dark:text-purple-300">
                             <p>
-                                Submitting will transition this task to <span className="font-semibold text-purple-900 dark:text-purple-200">Under Review</span>. The Chairperson will review your submission and either approve it or return it for revision.
+                                Submitting will transition this task to <span className="font-semibold text-purple-900 dark:text-purple-200">Under Review</span>. The Committee Chair will review your submission and either approve it or return it for revision.
                             </p>
                         </div>
 

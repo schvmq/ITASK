@@ -3,16 +3,28 @@
 namespace App\Services\Authorization;
 
 use App\Models\Activity;
-use App\Models\ChecklistItem;
+use App\Models\CoChairDesignation;
 use App\Models\Committee;
 use App\Models\Project;
-use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\TaskEvidence;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 class AuthorizationService
 {
+    private const COMMITTEE_CHAIR_ROLES = [
+        RoleRegistry::ROLE_COMMITTEE_CHAIR,
+        'Project Committee',
+        'Project Staff',
+    ];
+
+    private const MEMBER_ROLES = [
+        RoleRegistry::ROLE_MEMBER,
+        'Committee Staff',
+        'Project Member',
+    ];
+
     /**
      * Check if a user has system administrator privileges.
      */
@@ -22,17 +34,18 @@ class AuthorizationService
     }
 
     /**
-     * Check if a user is the creator or assigned leader of a project.
+     * Check if a user is the Event Chairperson (overall chair) of a project.
+     * System Administrators are always excluded from event/committee roles.
      */
     public function isProjectLeader(?User $user, Project $project): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
         if ($project->relationLoaded('roleAssignments')) {
             $leaderAssignments = $project->roleAssignments
-                ->where('role', RoleRegistry::ROLE_PROJECT_LEADER);
+                ->filter(fn ($a) => RoleRegistry::normalizeRole($a->role) === RoleRegistry::ROLE_CHAIRPERSON);
 
             if ($leaderAssignments->isNotEmpty()) {
                 return $leaderAssignments->where('user_id', $user->id)->isNotEmpty();
@@ -42,13 +55,13 @@ class AuthorizationService
         }
 
         $hasExplicitLeader = $project->roleAssignments()
-            ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
+            ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
             ->exists();
 
         if ($hasExplicitLeader) {
             return $project->roleAssignments()
                 ->where('user_id', $user->id)
-                ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
+                ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
                 ->exists();
         }
 
@@ -56,58 +69,46 @@ class AuthorizationService
     }
 
     /**
-     * Check if a user is staff in a committee or project.
+     * Check if a user is designated as the Committee Chair of the given committee.
      */
     public function isStaffInCommittee(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
         if ($committee->relationLoaded('roleAssignments')) {
             return $committee->roleAssignments
                 ->where('user_id', $user->id)
-                ->whereIn('role', [
-                    RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                    RoleRegistry::ROLE_PROJECT_STAFF,
-                ])
+                ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
                 ->isNotEmpty();
         }
 
         return $committee->roleAssignments()
             ->where('user_id', $user->id)
-            ->whereIn('role', [
-                RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                RoleRegistry::ROLE_PROJECT_STAFF,
-            ])
+            ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
             ->exists();
     }
 
     /**
-     * Check if a user is a member in a committee.
+     * Check if a user is a Member of the given committee.
      */
     public function isMemberInCommittee(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
         if ($committee->relationLoaded('roleAssignments')) {
             return $committee->roleAssignments
                 ->where('user_id', $user->id)
-                ->whereIn('role', [
-                    RoleRegistry::ROLE_COMMITTEE_STAFF,
-                    RoleRegistry::ROLE_PROJECT_MEMBER,
-                ])
+                ->whereIn('role', self::MEMBER_ROLES)
                 ->isNotEmpty();
         }
 
         return $committee->roleAssignments()
             ->where('user_id', $user->id)
-            ->whereIn('role', [
-                RoleRegistry::ROLE_COMMITTEE_STAFF,
-                RoleRegistry::ROLE_PROJECT_MEMBER,
-            ])
+            ->whereIn('role', self::MEMBER_ROLES)
             ->exists();
     }
 
@@ -116,7 +117,7 @@ class AuthorizationService
      */
     public function isEventCoChair(?User $user, Project $project): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -144,7 +145,7 @@ class AuthorizationService
      */
     public function isCommitteeCoChair(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -161,11 +162,11 @@ class AuthorizationService
 
     /**
      * Determine whether the user can designate or remove an Event-level Co-Chair.
-     * Exclusive to the Overall Chair (Project Leader).
+     * Exclusive to the Event Chairperson.
      */
     public function canDesignateEventCoChair(?User $user, Project $project): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -174,11 +175,11 @@ class AuthorizationService
 
     /**
      * Determine whether the user can designate or remove a Committee-level Co-Chair.
-     * Accessible by Committee Chairperson (staff in committee) or Overall Chair.
+     * Accessible by Committee Chair of the committee or Event Chairperson.
      */
     public function canDesignateCommitteeCoChair(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -187,8 +188,8 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can create projects.
-     * In the general peer system, all non-admin verified users can create their own projects.
+     * Determine whether the user can create events/projects.
+     * All verified non-admin users may create events.
      */
     public function canCreateProject(?User $user): bool
     {
@@ -200,20 +201,20 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can view the project.
+     * Determine whether the user can view the project shell (committees summary + event monitoring).
      */
     public function canViewProject(?User $user, Project $project): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
-        if ((int) $project->created_by === (int) $user->id) {
+        if ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project)) {
             return true;
         }
 
-        if ($this->isEventCoChair($user, $project)) {
-            return true;
+        if ($project->relationLoaded('roleAssignments')) {
+            return $project->roleAssignments->where('user_id', $user->id)->isNotEmpty();
         }
 
         return $project->roleAssignments()
@@ -222,34 +223,28 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can update the project.
+     * Determine whether the user can update event governance details or personnel.
+     * Exclusive to the Event Chairperson.
      */
     public function canUpdateProject(?User $user, Project $project): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
-        return $project->roleAssignments()
-            ->where('user_id', $user->id)
-            ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
-            ->exists();
+        return $this->isProjectLeader($user, $project);
     }
 
     /**
-     * Determine whether the user can initiate an Overall Chair transfer for the project.
+     * Determine whether the user can initiate an Event Chairperson transfer.
      */
     public function canInitiateLeaderTransfer(?User $user, Project $project): bool
     {
-        if (! $user) {
-            return false;
-        }
-
         return $this->canUpdateProject($user, $project);
     }
 
     /**
-     * Determine whether the user can archive the project.
+     * Determine whether the user can archive the event (Event Chairperson or System Admin via admin route).
      */
     public function canArchiveProject(?User $user, Project $project): bool
     {
@@ -257,11 +252,12 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can view a committee.
+     * Determine whether the user can open a committee's internal workspace (deliverables/tasks/roster/docs).
+     * Cross-committee users receive summary progress on the Event view only and are denied internal workspace access.
      */
     public function canViewCommittee(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -275,6 +271,10 @@ class AuthorizationService
             return true;
         }
 
+        if ($committee->relationLoaded('roleAssignments')) {
+            return $committee->roleAssignments->where('user_id', $user->id)->isNotEmpty();
+        }
+
         return $committee->roleAssignments()
             ->where('user_id', $user->id)
             ->exists();
@@ -285,15 +285,20 @@ class AuthorizationService
      */
     public function canCreateCommittee(?User $user, Project $project): bool
     {
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
         return $this->isProjectLeader($user, $project);
     }
 
     /**
-     * Determine whether the user can update/delete/manage a committee.
+     * Determine whether the user can edit/delete/designate members of a committee.
+     * Exclusive to the Event Chairperson ("establish committees & designate personnel").
      */
     public function canManageCommittee(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -301,109 +306,91 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can assign or remove members for this committee.
-     * Both the Project Leader and the designated Committee Head (Project Committee) can manage committee staff.
+     * Determine whether the user can manage committee roster membership.
      */
     public function canManageCommitteeMembers(?User $user, Committee $committee): bool
     {
-        if (! $user) {
-            return false;
-        }
-
-        return $this->isProjectLeader($user, $committee->project)
-            || $this->isStaffInCommittee($user, $committee);
+        return $this->canManageCommittee($user, $committee);
     }
 
     /**
-     * Determine whether the user can view an activity.
+     * Determine whether the user can view an activity (deliverable).
+     * Strictly enforced per committee (only Event Chairperson, Event Co-Chair, or designated personnel of that committee).
      */
     public function canViewActivity(?User $user, Activity $activity): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
-        $project = $activity->project ?? ($activity->project_id ? Project::find($activity->project_id) : null);
         $committee = $activity->committee ?? ($activity->committee_id ? Committee::find($activity->committee_id) : null);
+        $project = $activity->project ?? $committee?->project ?? ($activity->project_id ? Project::find($activity->project_id) : null);
 
-        if ($project && $this->canViewProject($user, $project)) {
+        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
             return true;
         }
 
-        if ($committee && $this->isCommitteeCoChair($user, $committee)) {
-            return true;
+        if (! $committee) {
+            return false;
         }
 
-        if ($committee?->relationLoaded('roleAssignments')) {
-            return $committee->roleAssignments->where('user_id', $user->id)->isNotEmpty();
-        }
-
-        return $committee?->roleAssignments()
-            ->where('user_id', $user->id)
-            ->exists() ?? false;
+        return $this->canViewCommittee($user, $committee);
     }
 
     /**
-     * Determine whether the user can create an activity within the committee.
+     * Determine whether the user can create a deliverable within the committee.
+     * Exclusive to the Committee Chair of that committee.
      */
     public function canCreateActivity(?User $user, Committee $committee): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
-        }
-
-        $project = $committee->project;
-
-        if ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project)) {
-            return true;
         }
 
         return $this->isStaffInCommittee($user, $committee);
     }
 
     /**
-     * Determine whether the user can update or delete an activity.
+     * Determine whether the user can edit or delete a deliverable.
+     * Exclusive to the Committee Chair of that committee.
      */
     public function canManageActivity(?User $user, Activity $activity): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user) || ! $activity->committee) {
             return false;
-        }
-
-        $project = $activity->committee->project;
-
-        if ($this->isProjectLeader($user, $project)) {
-            return true;
         }
 
         return $this->isStaffInCommittee($user, $activity->committee);
     }
 
     /**
-     * Determine whether the user can submit an activity for review.
+     * Determine whether a Member can submit an activity (deliverable) for Committee Chair review.
      */
     public function canSubmitActivity(?User $user, Activity $activity): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user) || ! $activity->committee) {
             return false;
         }
 
-        $isMember = $this->isMemberInCommittee($user, $activity->committee);
-        if (! $isMember) {
+        if (! $this->isMemberInCommittee($user, $activity->committee)) {
             return false;
         }
 
         return $activity->tasks()
-            ->where('assigned_to', $user->id)
+            ->where(function ($q) use ($user) {
+                $q->where('assigned_to', $user->id)
+                    ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $user->id));
+            })
             ->exists();
     }
 
     /**
-     * Determine whether the user can review an activity.
+     * Determine whether the user can approve or return a deliverable.
+     * Strictly exclusive to the owning Committee Chair.
      */
     public function canReviewActivity(?User $user, Activity $activity): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user) || ! $activity->committee) {
             return false;
         }
 
@@ -411,135 +398,151 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can send a manual reminder for the activity.
+     * Determine whether the user can send manual reminders for a committee deliverable.
+     * Scoped strictly to owning Committee Chair or owning Committee Co-Chair.
      */
     public function canSendActivityReminder(?User $user, Activity $activity): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user) || ! $activity->committee) {
             return false;
         }
 
-        $project = $activity->project ?? $activity->committee?->project;
-
-        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
-            return true;
-        }
-
-        return $activity->committee?->roleAssignments()
-            ->where('user_id', $user->id)
-            ->whereIn('role', [
-                RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                RoleRegistry::ROLE_PROJECT_STAFF,
-            ])
-            ->exists() ?? false;
+        return $this->isStaffInCommittee($user, $activity->committee)
+            || $this->isCommitteeCoChair($user, $activity->committee);
     }
 
     /**
-     * Determine whether the user can view the task.
+     * Determine whether the user can view a task.
      */
     public function canViewTask(?User $user, Task $task): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
         $activity = $task->activity;
-        $project = $activity?->project;
-        $committee = $activity?->committee;
-
-        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
-            return true;
+        if (! $activity) {
+            return false;
         }
 
-        if ($committee && $this->isCommitteeCoChair($user, $committee)) {
-            return true;
-        }
-
-        if ($committee?->relationLoaded('roleAssignments')) {
-            return $committee->roleAssignments->where('user_id', $user->id)->isNotEmpty();
-        }
-
-        return $committee?->roleAssignments()
-            ->where('user_id', $user->id)
-            ->exists() ?? false;
+        return $this->canViewActivity($user, $activity);
     }
 
     /**
-     * Determine whether the user can create a task under the activity.
+     * Determine whether the user can create a task under an activity (deliverable).
+     * Exclusive to the owning Committee Chair.
      */
     public function canCreateTask(?User $user, Activity $activity): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user) || ! $activity->committee) {
             return false;
         }
 
-        $project = $activity->committee?->project;
-
-        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
-            return true;
-        }
-
-        if ($this->isStaffInCommittee($user, $activity->committee) || $this->isCommitteeCoChair($user, $activity->committee)) {
-            return true;
-        }
-
-        return false;
+        return $this->isStaffInCommittee($user, $activity->committee);
     }
 
     /**
-     * Determine whether the user can create a task inside the project.
+     * Determine whether the user can create a task inside the project (optionally scoped to a target committee).
+     * Exclusive to Committee Chairs (and only for their assigned committee).
      */
-    public function canCreateProjectTask(?User $user, Project $project): bool
+    public function canCreateProjectTask(?User $user, Project $project, ?Committee $committee = null): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
-        if ($this->isProjectLeader($user, $project)) {
-            return true;
+        if ($committee !== null) {
+            return (int) $committee->project_id === (int) $project->id
+                && $this->isStaffInCommittee($user, $committee);
         }
 
         return $project->roleAssignments()
             ->where('user_id', $user->id)
-            ->whereIn('role', [
-                RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                RoleRegistry::ROLE_PROJECT_STAFF,
-            ])
+            ->whereNotNull('committee_id')
+            ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
             ->exists();
     }
 
     /**
-     * Determine whether the user can update the task configuration or execution.
+     * Determine whether the user is assigned to the task via primary assignee or pivot table.
      */
-    public function canUpdateTask(?User $user, Task $task): bool
+    public function isUserAssignedToTask(?User $user, Task $task): bool
     {
         if (! $user) {
             return false;
         }
 
-        $project = $task->activity?->committee?->project;
-
-        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
-            return true;
-        }
-
-        if ($this->isStaffInCommittee($user, $task->activity->committee) || $this->isCommitteeCoChair($user, $task->activity->committee)) {
-            return true;
-        }
-
         if ($task->assigned_to && (int) $task->assigned_to === (int) $user->id) {
-            return $this->isAssignedUserAuthorizedInCommittee($user, $task);
+            return true;
         }
 
-        return false;
+        if ($task->relationLoaded('assignees')) {
+            return $task->assignees->contains('id', $user->id);
+        }
+
+        return $task->assignees()->where('users.id', $user->id)->exists();
     }
 
     /**
-     * Determine whether the user can update the status of the task.
+     * Determine whether the user can edit full task configuration (title, description, deadlines, review flags).
+     * Exclusive to the owning Committee Chair.
+     */
+    public function canManageTaskConfiguration(?User $user, Task $task): bool
+    {
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        $committee = $task->activity?->committee;
+        if (! $committee) {
+            return false;
+        }
+
+        return $this->isStaffInCommittee($user, $committee);
+    }
+
+    /**
+     * Determine whether the user can assign/reassign members to a task within its committee.
+     * Allowed for owning Committee Chair or owning Committee Co-Chair.
+     */
+    public function canAssistTaskAssignment(?User $user, Task $task): bool
+    {
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        $committee = $task->activity?->committee;
+        if (! $committee) {
+            return false;
+        }
+
+        return $this->isStaffInCommittee($user, $committee)
+            || $this->isCommitteeCoChair($user, $committee);
+    }
+
+    /**
+     * Determine whether the user can update the task (full config by Chair, assignment by Co-Chair, or status by assignee).
+     */
+    public function canUpdateTask(?User $user, Task $task): bool
+    {
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        if ($this->canManageTaskConfiguration($user, $task) || $this->canAssistTaskAssignment($user, $task)) {
+            return true;
+        }
+
+        return $this->isUserAssignedToTask($user, $task)
+            && $this->isAssignedUserAuthorizedInCommittee($user, $task);
+    }
+
+    /**
+     * Determine whether the user can update the execution status of a task.
      */
     public function canUpdateTaskStatus(?User $user, Task $task): bool
     {
-        if (! $user || ! $task->assigned_to || (int) $task->assigned_to !== (int) $user->id) {
+        if (! $user || $this->isAdmin($user) || ! $this->isUserAssignedToTask($user, $task)) {
             return false;
         }
 
@@ -548,18 +551,11 @@ class AuthorizationService
 
     /**
      * Determine whether the user can delete the task.
+     * Exclusive to owning Committee Chair on unstarted To Do tasks with no evidences.
      */
     public function canDeleteTask(?User $user, Task $task): bool
     {
-        if (! $user) {
-            return false;
-        }
-
-        $project = $task->activity->committee->project;
-        $isLeader = $this->isProjectLeader($user, $project);
-        $isStaff = $this->isStaffInCommittee($user, $task->activity->committee);
-
-        if (! $isLeader && ! $isStaff) {
+        if (! $this->canManageTaskConfiguration($user, $task)) {
             return false;
         }
 
@@ -579,23 +575,20 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can submit the task for staff review.
+     * Determine whether the user can submit the task for Committee Chair review.
      */
     public function canSubmitTaskReview(?User $user, Task $task): bool
     {
-        if (! $user || ! $task->assigned_to || (int) $task->assigned_to !== (int) $user->id) {
-            return false;
-        }
-
-        return $this->isAssignedUserAuthorizedInCommittee($user, $task);
+        return $this->canUpdateTaskStatus($user, $task);
     }
 
     /**
-     * Determine whether the user can review (approve/return) the task.
+     * Determine whether the user can review (approve or return) a task submission.
+     * Strictly exclusive to the owning Committee Chair.
      */
     public function canReviewTask(?User $user, Task $task): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
@@ -604,8 +597,7 @@ class AuthorizationService
             return false;
         }
 
-        return $this->isStaffInCommittee($user, $committee)
-            || $this->isCommitteeCoChair($user, $committee);
+        return $this->isStaffInCommittee($user, $committee);
     }
 
     /**
@@ -621,11 +613,7 @@ class AuthorizationService
      */
     public function canUploadEvidence(?User $user, Task $task): bool
     {
-        if (! $user || ! $task->assigned_to || (int) $task->assigned_to !== (int) $user->id) {
-            return false;
-        }
-
-        if (! $this->isAssignedUserAuthorizedInCommittee($user, $task)) {
+        if (! $this->canUpdateTaskStatus($user, $task)) {
             return false;
         }
 
@@ -641,15 +629,11 @@ class AuthorizationService
      */
     public function canDeleteEvidence(?User $user, Task $task, ?TaskEvidence $evidence = null): bool
     {
-        if (! $user || ! $task->assigned_to || (int) $task->assigned_to !== (int) $user->id) {
+        if (! $this->canUpdateTaskStatus($user, $task)) {
             return false;
         }
 
         if ($evidence && (int) $evidence->uploaded_by !== (int) $user->id) {
-            return false;
-        }
-
-        if (! $this->isAssignedUserAuthorizedInCommittee($user, $task)) {
             return false;
         }
 
@@ -661,155 +645,182 @@ class AuthorizationService
     }
 
     /**
-     * Check if user is authorized to manage the task checklist.
+     * Determine whether the user can toggle event-wide sharing on a specific committee file (TaskEvidence).
+     * Strictly exclusive to the owning Committee Chair.
+     */
+    public function canToggleEventWideFileSharing(?User $user, TaskEvidence $evidence): bool
+    {
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        if (! $evidence->relationLoaded('task')) {
+            $evidence->load('task.activity.committee');
+        }
+
+        $committee = $evidence->task?->activity?->committee;
+        if (! $committee) {
+            return false;
+        }
+
+        return $this->isStaffInCommittee($user, $committee);
+    }
+
+    /**
+     * Determine whether a user can access an event-wide shared TaskEvidence file read-only.
+     */
+    public function canDownloadSharedEvidence(?User $user, Project $project, TaskEvidence $evidence): bool
+    {
+        if (! $user || $this->isAdmin($user) || ! $evidence->is_shared_event_wide) {
+            return false;
+        }
+
+        if (! $evidence->relationLoaded('task')) {
+            $evidence->load('task.activity');
+        }
+
+        $activity = $evidence->task?->activity;
+        if (! $activity || (int) $activity->project_id !== (int) $project->id) {
+            return false;
+        }
+
+        return $this->canViewProject($user, $project);
+    }
+
+    /**
+     * Check if user is authorized to manage checklist items on a task.
+     * Allowed for owning Committee Chair or task assignee(s) in that committee.
      */
     public function canManageChecklist(?User $user, Task $task): bool
     {
-        if (! $user) {
+        if (! $user || $this->isAdmin($user)) {
             return false;
         }
 
         if (! $task->relationLoaded('activity')) {
-            $task->load('activity.committee.project');
+            $task->load('activity.committee');
         }
 
-        $activity = $task->activity;
-        $committee = $activity?->committee;
-        $project = $committee?->project;
-
-        if (! $activity || ! $committee || ! $project) {
+        $committee = $task->activity?->committee;
+        if (! $committee) {
             return false;
         }
 
-        if ($this->isProjectLeader($user, $project)) {
+        if ($this->isStaffInCommittee($user, $committee)) {
             return true;
         }
 
-        $isStaff = $this->isStaffInCommittee($user, $committee)
-            || $this->isCommitteeCoChair($user, $committee);
-
-        if ($isStaff) {
-            return true;
-        }
-
-        $hasAssignee = (bool) $task->assigned_to;
-        $isAssignee = false;
-        if ($task->assigned_to && (int) $task->assigned_to === (int) $user->id) {
-            $isAssignee = true;
-        } elseif ($task->relationLoaded('assignees') ? $task->assignees->contains('id', $user->id) : $task->assignees()->where('users.id', $user->id)->exists()) {
-            $isAssignee = true;
-        }
-
-        if ($isAssignee) {
-            return true;
-        }
-
-        if (! $hasAssignee) {
-            $isMember = $this->isMemberInCommittee($user, $committee);
-
-            if ($isMember) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->isUserAssignedToTask($user, $task)
+            && $this->isAssignedUserAuthorizedInCommittee($user, $task);
     }
 
     /**
-     * Check if the assigned user is authorized within the committee/project.
+     * Check if the assigned user still holds valid membership/chair authority within the task's committee.
      */
     public function isAssignedUserAuthorizedInCommittee(User $user, Task $task): bool
     {
+        if ($this->isAdmin($user)) {
+            return false;
+        }
+
         $committee = $task->activity?->committee;
-        $project = $committee?->project;
+        if (! $committee) {
+            return false;
+        }
 
-        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
+        if ($this->isCommitteeCoChair($user, $committee)) {
             return true;
         }
 
-        if ($committee && $this->isCommitteeCoChair($user, $committee)) {
-            return true;
-        }
-
-        if ($committee?->relationLoaded('roleAssignments')) {
+        if ($committee->relationLoaded('roleAssignments')) {
             return $committee->roleAssignments->where('user_id', $user->id)->isNotEmpty();
         }
 
-        return $committee?->roleAssignments()
+        return $committee->roleAssignments()
             ->where('user_id', $user->id)
-            ->exists() ?? false;
+            ->exists();
     }
 
     /**
-     * Compute primary role for a user across projects (for UI navigation & display).
-     *
-     * Memoised per request via once() — subsequent calls within the same PHP
-     * process (e.g., from middleware AND a controller policy) return the cached
-     * value without firing additional DB queries.
+     * Compute primary display/nav role for a user across events (canonical role strings).
      */
     public function getPrimaryRole(User $user): string
     {
+        if ($this->isAdmin($user)) {
+            return RoleRegistry::ROLE_SYSTEM_ADMIN;
+        }
+
         $userId = $user->id;
 
         return once(function () use ($userId) {
-            $isLeader = Project::where('created_by', $userId)
-                ->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId)->where('role', RoleRegistry::ROLE_PROJECT_LEADER))
+            $isChairperson = Project::where('created_by', $userId)
+                ->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId)->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader']))
                 ->exists();
 
-            if ($isLeader) {
-                return RoleRegistry::ROLE_PROJECT_LEADER;
+            if ($isChairperson) {
+                return RoleRegistry::ROLE_CHAIRPERSON;
             }
 
-            $isCommittee = ProjectRoleAssignment::where('user_id', $userId)
-                ->whereIn('role', [RoleRegistry::ROLE_PROJECT_COMMITTEE, RoleRegistry::ROLE_PROJECT_STAFF])
+            $isCommitteeChair = DB::table('project_role_assignments')
+                ->where('user_id', $userId)
+                ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
                 ->exists();
 
-            if ($isCommittee) {
-                return RoleRegistry::ROLE_PROJECT_COMMITTEE;
+            if ($isCommitteeChair) {
+                return RoleRegistry::ROLE_COMMITTEE_CHAIR;
             }
 
-            $isStaff = ProjectRoleAssignment::where('user_id', $userId)
-                ->whereIn('role', [RoleRegistry::ROLE_COMMITTEE_STAFF, RoleRegistry::ROLE_PROJECT_MEMBER])
-                ->exists();
-
-            if ($isStaff) {
-                return RoleRegistry::ROLE_COMMITTEE_STAFF;
+            if (CoChairDesignation::where('user_id', $userId)->exists()) {
+                return RoleRegistry::ROLE_CO_CHAIR;
             }
 
-            return RoleRegistry::ROLE_COMMITTEE_STAFF;
+            return RoleRegistry::ROLE_MEMBER;
         });
     }
 
     /**
-     * Compute all distinct roles held by a user across all projects.
-     *
-     * Memoised per request via once() — subsequent calls within the same PHP
-     * process return the cached value without firing additional DB queries.
+     * Compute all distinct canonical roles held by a user across projects.
      */
     public function getUserRoles(User $user): array
     {
+        if ($this->isAdmin($user)) {
+            return [RoleRegistry::ROLE_SYSTEM_ADMIN];
+        }
+
         $userId = $user->id;
 
         return once(function () use ($userId) {
             $roles = [];
 
-            if (Project::where('created_by', $userId)->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId)->where('role', RoleRegistry::ROLE_PROJECT_LEADER))->exists()) {
-                $roles[] = RoleRegistry::ROLE_PROJECT_LEADER;
+            if (
+                Project::where('created_by', $userId)
+                    ->orWhereHas('roleAssignments', fn ($q) => $q->where('user_id', $userId)->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader']))
+                    ->exists()
+            ) {
+                $roles[] = RoleRegistry::ROLE_CHAIRPERSON;
             }
 
-            if (ProjectRoleAssignment::where('user_id', $userId)->whereIn('role', [RoleRegistry::ROLE_PROJECT_COMMITTEE, RoleRegistry::ROLE_PROJECT_STAFF])->exists()) {
-                $roles[] = RoleRegistry::ROLE_PROJECT_COMMITTEE;
-                $roles[] = RoleRegistry::ROLE_PROJECT_STAFF;
+            if (
+                DB::table('project_role_assignments')
+                    ->where('user_id', $userId)
+                    ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
+                    ->exists()
+            ) {
+                $roles[] = RoleRegistry::ROLE_COMMITTEE_CHAIR;
             }
 
-            if (ProjectRoleAssignment::where('user_id', $userId)->whereIn('role', [RoleRegistry::ROLE_COMMITTEE_STAFF, RoleRegistry::ROLE_PROJECT_MEMBER])->exists()) {
-                $roles[] = RoleRegistry::ROLE_COMMITTEE_STAFF;
-                $roles[] = RoleRegistry::ROLE_PROJECT_MEMBER;
+            if (CoChairDesignation::where('user_id', $userId)->exists()) {
+                $roles[] = RoleRegistry::ROLE_CO_CHAIR;
             }
 
-            if (empty($roles)) {
-                $roles[] = RoleRegistry::ROLE_COMMITTEE_STAFF;
-                $roles[] = RoleRegistry::ROLE_PROJECT_MEMBER;
+            if (
+                empty($roles)
+                || DB::table('project_role_assignments')
+                    ->where('user_id', $userId)
+                    ->whereIn('role', self::MEMBER_ROLES)
+                    ->exists()
+            ) {
+                $roles[] = RoleRegistry::ROLE_MEMBER;
             }
 
             return array_values(array_unique($roles));

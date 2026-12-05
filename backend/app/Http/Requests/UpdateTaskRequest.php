@@ -50,35 +50,25 @@ class UpdateTaskRequest extends FormRequest
             return false;
         }
 
-        $project = $task->activity->committee->project;
-        $isLeader = (int) $project->created_by === (int) $user->id
-            || $project->roleAssignments()
-                ->where('user_id', $user->id)
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                ->exists();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
-        $isStaff = $task->activity->committee->roleAssignments()
-            ->where('user_id', $user->id)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
-            ->exists();
-
-        $isCoChair = $task->activity->committee->coChairDesignations()
-            ->where('user_id', $user->id)
-            ->exists();
-
-        $isAssignee = ($task->assigned_to && (int) $task->assigned_to === (int) $user->id)
-            || ($task->relationLoaded('assignees') ? $task->assignees->contains('id', $user->id) : $task->assignees()->where('users.id', $user->id)->exists());
-
-        // 1. Task Status Modification: ONLY the assigned personnel can change execution status!
+        // 1. Task Status Modification: ONLY assigned task personnel can change execution status!
         if ($this->has('status')) {
-            if (! $isAssignee) {
+            if (! $authService->canUpdateTaskStatus($user, $task)) {
                 return false;
             }
         }
 
-        // 2. Task Configuration Modification: ONLY Project Leader, Committee Staff, or Committee Co-Chair can change config!
-        if ($this->hasAny(['title', 'description', 'due_date', 'priority', 'assigned_to', 'requires_review'])) {
-            if (! $isLeader && ! $isStaff && ! $isCoChair) {
+        // 2. Task Requirements / Schedule Modification: ONLY the owning Committee Chair!
+        if ($this->hasAny(['title', 'description', 'due_date', 'priority', 'requires_review'])) {
+            if (! $authService->canManageTaskConfiguration($user, $task)) {
+                return false;
+            }
+        }
+
+        // 3. Task Assignment / Reassignment: Owning Committee Chair OR Committee Co-Chair!
+        if ($this->hasAny(['assigned_to', 'assignee_ids'])) {
+            if (! $authService->canAssistTaskAssignment($user, $task)) {
                 return false;
             }
         }
@@ -97,51 +87,28 @@ class UpdateTaskRequest extends FormRequest
         if (! $task instanceof Task) {
             $task = Task::find($task);
         }
-        $projectId = $task instanceof Task ? $task->activity?->project_id : null;
+
         $user = $this->user();
-
-        $isLeader = false;
-        if ($task && $user) {
-            $project = $task->activity?->committee?->project;
-            $isLeader = ($project && (int) $project->created_by === (int) $user->id)
-                || ($project && $project->roleAssignments()
-                    ->where('user_id', $user->id)
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                    ->exists());
-        }
-
-        $isStaff = false;
-        $isCoChair = false;
-        if ($task && $user) {
-            $committee = $task->activity?->committee;
-            $isStaff = $committee?->roleAssignments()
-                ->where('user_id', $user->id)
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
-                ->exists() ?? false;
-            $isCoChair = $committee?->coChairDesignations()
-                ->where('user_id', $user->id)
-                ->exists() ?? false;
-        }
-
-        $isAssignee = $task && $user && (
-            ($task->assigned_to && (int) $task->assigned_to === (int) $user->id)
-            || ($task->relationLoaded('assignees') ? $task->assignees->contains('id', $user->id) : $task->assignees()->where('users.id', $user->id)->exists())
-        );
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $canManageConfig = $task && $user && $authService->canManageTaskConfiguration($user, $task);
+        $canAssistAssign = $task && $user && $authService->canAssistTaskAssignment($user, $task);
+        $canUpdateStatus = $task && $user && $authService->canUpdateTaskStatus($user, $task);
 
         $rules = [];
 
-        // Execution status is validated for the assigned personnel
-        if ($isAssignee) {
+        if ($canUpdateStatus) {
             $rules['status'] = ['sometimes', 'required', 'string', Rule::in(Task::STATUSES)];
         }
 
-        // Configuration fields are validated for Leader, Staff, or Committee Co-Chair
-        if ($isLeader || $isStaff || $isCoChair) {
+        if ($canManageConfig) {
             $rules['title'] = ['sometimes', 'required', 'string', 'max:255'];
             $rules['description'] = ['nullable', 'string'];
             $rules['due_date'] = ['nullable', 'date'];
             $rules['priority'] = ['nullable', 'string', 'max:50'];
             $rules['requires_review'] = ['sometimes', 'boolean'];
+        }
+
+        if ($canAssistAssign) {
             $rules['assigned_to'] = [
                 'sometimes',
                 'required',
@@ -152,12 +119,19 @@ class UpdateTaskRequest extends FormRequest
                         return;
                     }
 
-                    $user = User::find($value);
-                    if (! $user || ! $user->hasVerifiedEmail()) {
+                    $assigned = User::find($value);
+                    if (! $assigned || ! $assigned->hasVerifiedEmail()) {
                         $fail('The assigned user must have a verified institutional email address.');
+                        return;
+                    }
+
+                    if ($assigned->isAdmin()) {
+                        $fail('System Administrators cannot be assigned to committee tasks.');
                     }
                 },
             ];
+            $rules['assignee_ids'] = ['sometimes', 'array'];
+            $rules['assignee_ids.*'] = ['integer', 'exists:users,id'];
         }
 
         return $rules;

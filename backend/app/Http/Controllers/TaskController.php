@@ -61,30 +61,42 @@ class TaskController extends Controller
             }
         }
 
-        // Auto-provision committee and activity if project has none yet or none selected
         if (! $committee) {
-            $committee = $project->committees()->first();
+            $authService = app(AuthorizationService::class);
+            $committee = $project->committees->first(fn ($c) => $authService->isStaffInCommittee($user, $c));
             if (! $committee) {
-                $committee = $project->committees()->create([
-                    'name' => 'General Committee',
-                    'description' => 'Default committee for project activities',
-                ]);
+                abort(403, 'Only a Committee Chair may create tasks inside their committee.');
             }
         }
 
         if (! $activity) {
             $activity = $committee->activities()->first();
             if (! $activity) {
+                Gate::authorize('create', [Activity::class, $committee]);
                 $activity = $committee->activities()->create([
                     'project_id' => $project->id,
                     'created_by' => $user->id,
-                    'title' => 'General Project Tasks',
-                    'description' => 'Default activity for project tasks and deliverables',
+                    'title' => 'General Committee Tasks',
+                    'description' => 'Default deliverable for committee tasks',
                     'status' => Activity::STATUS_TO_DO,
                     'start_date' => now()->toDateString(),
                     'due_date' => $request->validated('due_date') ?? now()->addDays(14)->toDateString(),
                 ]);
             }
+        }
+
+        Gate::authorize('create', [Task::class, $activity]);
+
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee(
+                $committee,
+                (string) $request->validated('title')
+            );
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['title' => $e->getMessage()])
+                ->with('duplicate_conflict', $e->conflict);
         }
 
         $description = $request->validated('description');
@@ -94,7 +106,7 @@ class TaskController extends Controller
             $description = $description ? ($description . $guidelineBlock) : trim($deliverableGuidelines);
         }
 
-        $task = DB::transaction(function () use ($activity, $request, $description) {
+        $task = DB::transaction(function () use ($activity, $request, $description, $project, $committee) {
             $task = $activity->tasks()->create([
                 'title' => $request->validated('title'),
                 'description' => $description,
@@ -169,6 +181,18 @@ class TaskController extends Controller
 
         // 2. Authorize
         Gate::authorize('create', [Task::class, $activity]);
+
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee(
+                $committee,
+                (string) $request->validated('title')
+            );
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['title' => $e->getMessage()])
+                ->with('duplicate_conflict', $e->conflict);
+        }
 
         $task = DB::transaction(function () use ($activity, $request, $project, $committee) {
             $task = $activity->tasks()->create([
@@ -247,34 +271,35 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('update', $task);
 
-        $authService = app(\App\Services\Authorization\AuthorizationService::class);
-        $canEditDetails = $authService->isAdmin($request->user())
-            || $authService->isProjectLeader($request->user(), $project)
-            || $authService->isEventCoChair($request->user(), $project)
-            || $authService->isStaffInCommittee($request->user(), $committee)
-            || $authService->isCommitteeCoChair($request->user(), $committee);
+        $authService = app(AuthorizationService::class);
+        $canManageConfig = $authService->canManageTaskConfiguration($request->user(), $task);
+        $canAssistAssign = $authService->canAssistTaskAssignment($request->user(), $task);
 
         $validated = $request->validated();
-        if (! $canEditDetails) {
-            $restrictedKeys = array_intersect(
+        if (! $canManageConfig) {
+            $configKeys = array_intersect(
                 array_keys($validated),
-                ['title', 'description', 'due_date', 'assigned_to', 'requires_review']
+                ['title', 'description', 'due_date', 'priority', 'requires_review']
             );
-            if (! empty($restrictedKeys)) {
-                abort(403, 'Members cannot edit assigned task details.');
+            if (! empty($configKeys)) {
+                abort(403, 'Only the Committee Chair may edit task requirements and schedule.');
             }
+        }
 
-            if ($task->requires_review && isset($validated['status'])) {
-                if ($validated['status'] === Task::STATUS_COMPLETED) {
-                    return back()->withErrors([
-                        'status' => 'Tasks requiring review must be submitted for Chairperson approval.',
-                    ]);
-                }
-                if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->count() === 0) {
-                    return back()->withErrors([
-                        'status' => 'Please attach at least one Evidence / MOV file before submitting for review.',
-                    ]);
-                }
+        if (! $canAssistAssign && array_key_exists('assigned_to', $validated)) {
+            abort(403, 'Members cannot assign tasks to others.');
+        }
+
+        if ($task->requires_review && isset($validated['status'])) {
+            if ($validated['status'] === Task::STATUS_COMPLETED) {
+                return back()->withErrors([
+                    'status' => 'Tasks requiring review must be approved by the Committee Chair.',
+                ]);
+            }
+            if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->count() === 0) {
+                return back()->withErrors([
+                    'status' => 'Please attach at least one Evidence / MOV file before submitting for review.',
+                ]);
             }
         }
 
@@ -362,9 +387,9 @@ class TaskController extends Controller
                 'status' => Task::STATUS_UNDER_REVIEW,
             ]);
 
-            // Notify committee staff reviewer(s)
+            // Notify Committee Chair reviewer(s)
             $staffUsers = $committee->roleAssignments()
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                 ->with('user')
                 ->get()
                 ->pluck('user')
@@ -515,11 +540,15 @@ class TaskController extends Controller
     ): JsonResponse {
         $user = $request->user();
 
-        $canAccessProjectRecommendations = $authService->canCreateProjectTask($user, $project)
-            || $authService->isEventCoChair($user, $project)
-            || ($user && $project->coChairDesignations()->where('user_id', $user->id)->exists());
+        if (! $user || $authService->isAdmin($user)) {
+            abort(403, 'System Administrators cannot deliberate task assignees.');
+        }
 
-        if (! $canAccessProjectRecommendations) {
+        $hasCommitteeLeadershipInProject = $project->committees->contains(function ($c) use ($user, $authService) {
+            return $authService->isStaffInCommittee($user, $c) || $authService->isCommitteeCoChair($user, $c);
+        });
+
+        if (! $hasCommitteeLeadershipInProject) {
             abort(403, 'Unauthorized to deliberate task assignees.');
         }
 
@@ -527,6 +556,8 @@ class TaskController extends Controller
             'task_title' => ['required', 'string', 'max:255'],
             'task_description' => ['nullable', 'string', 'max:5000'],
             'committee_id' => ['nullable', 'integer', 'exists:committees,id'],
+            'activity_id' => ['nullable', 'integer', 'exists:activities,id'],
+            'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
             'use_ollama' => ['nullable', 'boolean'],
         ]);
 
@@ -537,47 +568,69 @@ class TaskController extends Controller
                 abort(404, 'Selected committee not found in this project.');
             }
 
-            $authorized = $authService->isAdmin($user)
-                || $authService->isProjectLeader($user, $project)
-                || $authService->isEventCoChair($user, $project)
-                || $authService->isStaffInCommittee($user, $committee)
+            $authorized = $authService->isStaffInCommittee($user, $committee)
                 || $authService->isCommitteeCoChair($user, $committee);
+
+            if (! $authorized) {
+                abort(403, 'Unauthorized to deliberate task assignees.');
+            }
         } else {
-            $authorized = $authService->canCreateProjectTask($user, $project)
-                || $authService->isEventCoChair($user, $project);
+            $committee = $project->committees->first(function ($c) use ($user, $authService) {
+                return $authService->isStaffInCommittee($user, $c) || $authService->isCommitteeCoChair($user, $c);
+            });
+
+            if (! $committee) {
+                abort(403, 'Unauthorized to deliberate task assignees.');
+            }
         }
 
-        if (! $authorized) {
-            abort(403, 'Unauthorized to deliberate task assignees.');
+        $activityId = null;
+        if (! empty($validated['activity_id'])) {
+            $activityModel = $committee->activities()->where('id', (int) $validated['activity_id'])->first();
+            if (! $activityModel) {
+                abort(404, 'Selected deliverable not found in this committee.');
+            }
+            $activityId = (int) $activityModel->id;
         }
 
-        if ($committee) {
-            $candidateIds = $committee->roleAssignments()->pluck('user_id')
-                ->merge($committee->coChairDesignations()->pluck('user_id'))
-                ->unique()
-                ->values();
-        } else {
-            $candidateIds = $project->roleAssignments()->pluck('user_id')
-                ->merge($project->coChairDesignations()->pluck('user_id'))
-                ->push($project->created_by)
-                ->filter()
-                ->unique()
-                ->values();
+        $taskId = null;
+        if (! empty($validated['task_id'])) {
+            $taskModel = \App\Models\Task::query()
+                ->where('id', (int) $validated['task_id'])
+                ->whereHas('activity', fn ($q) => $q->where('committee_id', $committee->id))
+                ->first();
+            if (! $taskModel) {
+                abort(404, 'Selected task not found in this committee.');
+            }
+            $taskId = (int) $taskModel->id;
+            $activityId = $activityId ?? (int) $taskModel->activity_id;
         }
+
+        $candidateIds = $committee->roleAssignments()->pluck('user_id')
+            ->merge($committee->coChairDesignations()->pluck('user_id'))
+            ->unique()
+            ->values();
 
         $candidates = User::query()
             ->whereIn('id', $candidateIds)
             ->whereNotNull('email_verified_at')
             ->where('is_admin', false)
-            ->with('resume')
+            ->with(['resume', 'skillRatings.skill'])
             ->get();
+
+        $skillRequirements = $screeningService->resolveSkillRequirementsForScope(
+            trim($validated['task_title'] . ' ' . ($validated['task_description'] ?? '')),
+            $taskId,
+            $activityId
+        );
 
         $recommendations = $screeningService->rankCandidatesForTask(
             $validated['task_title'],
             $validated['task_description'] ?? null,
             $committee?->name,
             $candidates,
-            (bool) ($validated['use_ollama'] ?? false)
+            (bool) ($validated['use_ollama'] ?? false),
+            $skillRequirements
         );
 
         $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)

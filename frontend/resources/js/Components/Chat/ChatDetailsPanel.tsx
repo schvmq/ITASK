@@ -42,7 +42,7 @@ interface ChatDetailsActiveChat {
     id: number;
     project_id: number;
     title: string;
-    type?: 'event' | 'committee' | 'direct';
+    type?: 'event' | 'committee' | 'direct' | 'project';
     avatar_url?: string | null;
     is_leader?: boolean;
     project?: {

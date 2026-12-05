@@ -21,7 +21,7 @@ class ChatAuthorizationService
      */
     public function belongsToEvent(?User $user, Project $project): bool
     {
-        if (!$user) {
+        if (!$user || $user->isAdmin()) {
             return false;
         }
 
@@ -47,16 +47,14 @@ class ChatAuthorizationService
     }
 
     /**
-     * Resolve the current effective Overall Chair of the project.
-     * Uses authoritative event-level ProjectRoleAssignment (role = Project Leader, committee_id IS NULL).
-     * Fallback to project.created_by only applies to legacy records lacking any leader assignment.
+     * Resolve the current effective Event Chairperson of the project.
      */
     public function getEffectiveOverallChair(Project $project): ?User
     {
         $leaderAssignment = ProjectRoleAssignment::query()
             ->with('user')
             ->where('project_id', $project->id)
-            ->where('role', RoleRegistry::ROLE_PROJECT_LEADER)
+            ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
             ->whereNull('committee_id')
             ->first();
 
@@ -79,11 +77,11 @@ class ChatAuthorizationService
     }
 
     /**
-     * Determine whether a user is the current effective Overall Chair of the project.
+     * Determine whether a user is the current effective Chairperson of the project.
      */
     public function isEffectiveOverallChair(?User $user, Project $project): bool
     {
-        if (!$user) {
+        if (!$user || $user->isAdmin()) {
             return false;
         }
 
@@ -93,11 +91,11 @@ class ChatAuthorizationService
     }
 
     /**
-     * Check if a user is a designated committee Chairperson within the project.
+     * Check if a user is a designated Committee Chair within the project.
      */
     public function isCommitteeChairpersonInEvent(?User $user, Project $project): bool
     {
-        if (!$user) {
+        if (!$user || $user->isAdmin()) {
             return false;
         }
 
@@ -105,18 +103,19 @@ class ChatAuthorizationService
             ->where('project_id', $project->id)
             ->where('user_id', $user->id)
             ->whereIn('role', [
-                RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                RoleRegistry::ROLE_PROJECT_STAFF,
+                RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                'Project Committee',
+                'Project Staff',
             ])
             ->exists();
     }
 
     /**
-     * Check if a user is the designated Chairperson of a specific committee.
+     * Check if a user is the designated Committee Chair of a specific committee.
      */
     public function isCommitteeChairperson(?User $user, Committee $committee): bool
     {
-        if (!$user) {
+        if (!$user || $user->isAdmin()) {
             return false;
         }
 
@@ -124,8 +123,9 @@ class ChatAuthorizationService
             ->where('committee_id', $committee->id)
             ->where('user_id', $user->id)
             ->whereIn('role', [
-                RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                RoleRegistry::ROLE_PROJECT_STAFF,
+                RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                'Project Committee',
+                'Project Staff',
             ])
             ->exists();
     }
@@ -135,7 +135,7 @@ class ChatAuthorizationService
      */
     public function isCommitteeCoChair(?User $user, Committee $committee): bool
     {
-        if (!$user) {
+        if (!$user || $user->isAdmin()) {
             return false;
         }
 
@@ -150,7 +150,7 @@ class ChatAuthorizationService
      */
     public function isCommitteeMember(?User $user, Committee $committee): bool
     {
-        if (!$user) {
+        if (!$user || $user->isAdmin()) {
             return false;
         }
 
@@ -158,8 +158,9 @@ class ChatAuthorizationService
             ->where('committee_id', $committee->id)
             ->where('user_id', $user->id)
             ->whereIn('role', [
-                RoleRegistry::ROLE_COMMITTEE_STAFF,
-                RoleRegistry::ROLE_PROJECT_MEMBER,
+                RoleRegistry::ROLE_MEMBER,
+                'Committee Staff',
+                'Project Member',
             ])
             ->exists();
     }
@@ -568,14 +569,18 @@ class ChatAuthorizationService
 
         $dispatchRevocation = function (int $chatId, int $userId, int $projectId, string $reason) {
             $event = new \App\Events\ConversationAccessRevoked($chatId, $userId, $projectId, $reason);
-            try {
-                if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-                    \Illuminate\Support\Facades\DB::afterCommit(fn () => broadcast($event));
-                } else {
+            $safeBroadcast = function () use ($event) {
+                try {
                     broadcast($event);
+                } catch (\Throwable $e) {
+                    report($e);
                 }
-            } catch (\Throwable $e) {
-                report($e);
+            };
+
+            if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+                \Illuminate\Support\Facades\DB::afterCommit($safeBroadcast);
+            } else {
+                $safeBroadcast();
             }
         };
 

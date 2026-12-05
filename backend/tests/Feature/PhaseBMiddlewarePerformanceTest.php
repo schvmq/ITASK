@@ -37,14 +37,19 @@ class PhaseBMiddlewarePerformanceTest extends TestCase
                 'created_by' => $leader->id,
             ]);
 
+            $committee = $project->committees()->create(['name' => "Committee $i"]);
+
             ProjectRoleAssignment::create([
                 'project_id' => $project->id,
                 'user_id' => $member->id,
-                'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                'committee_id' => $committee->id,
+                'role' => ProjectRoleAssignment::ROLE_MEMBER,
             ]);
 
             $chat = Chat::create([
                 'project_id' => $project->id,
+                'committee_id' => $committee->id,
+                'type' => Chat::TYPE_COMMITTEE,
                 'name' => "Chat $i",
             ]);
 
@@ -138,19 +143,19 @@ class PhaseBMiddlewarePerformanceTest extends TestCase
             ->where('status', '!=', Project::STATUS_COMPLETED)
             ->count();
 
-        // G. Pending reviews
+        // G. Pending reviews (Committee Chair only)
         $basePendingReviews = Task::query()
             ->where('status', Task::STATUS_UNDER_REVIEW)
-            ->whereHas('activity.committee', function ($q) use ($member) {
-                $q->whereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $member->id)->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF))
-                  ->orWhereHas('project', fn ($pq) => $pq->where('created_by', $member->id)->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $member->id)->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)));
+            ->whereHas('activity.committee.roleAssignments', function ($rq) use ($member) {
+                $rq->where('user_id', $member->id)->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff']);
             })
             ->count();
 
-        // H. Available users (Uncached full table scan)
+        // H. Available users (Uncached full table scan, excluding admins)
         $baseAvailableUsers = User::query()
             ->where('id', '!=', $member->id)
             ->whereNotNull('email_verified_at')
+            ->where('is_admin', false)
             ->select(['id', 'name', 'email'])
             ->orderBy('name')
             ->get();

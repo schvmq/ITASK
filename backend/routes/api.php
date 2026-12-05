@@ -72,7 +72,9 @@ Route::middleware(['web'])->group(function () {
         // Evidence Endpoints
         Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence', [ApiTaskWorkflowController::class, 'storeEvidence'])->name('api.tasks.evidence.store');
         Route::get('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence/{evidence}/download', [ApiTaskWorkflowController::class, 'downloadEvidence'])->name('api.tasks.evidence.download');
+        Route::patch('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence/{evidence}/share', [\App\Http\Controllers\TaskEvidenceController::class, 'toggleShare'])->name('api.tasks.evidence.share');
         Route::delete('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/evidence/{evidence}', [ApiTaskWorkflowController::class, 'deleteEvidence'])->name('api.tasks.evidence.destroy');
+        Route::get('/projects/{project}/shared-files/{evidence}/download', [\App\Http\Controllers\TaskEvidenceController::class, 'downloadShared'])->name('api.projects.shared-files.download');
 
         // Workspace Endpoints (Dashboard, My Tasks, Calendar, Timeline)
         Route::get('/dashboard', [ApiWorkspaceController::class, 'dashboard'])->name('api.workspace.dashboard');

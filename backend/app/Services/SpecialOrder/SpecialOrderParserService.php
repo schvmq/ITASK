@@ -46,7 +46,7 @@ class SpecialOrderParserService
      *
      * @throws \RuntimeException when no readable text can be extracted.
      */
-    public function parseFile(string $filePath, ?string $originalFilename = null): array
+    public function parseFile(string $filePath, ?string $originalFilename = null, bool $allowSamplePreset = true): array
     {
         $doc = $this->extractDocumentContent($filePath, $originalFilename);
 
@@ -56,6 +56,7 @@ class SpecialOrderParserService
             );
         }
 
+        $doc['disable_sample_preset'] = ! $allowSamplePreset;
         $parsed = $this->parseText($doc['raw_text'], $originalFilename, $doc);
 
         return $this->matchPersonnelToAccounts($parsed);
@@ -299,7 +300,7 @@ class SpecialOrderParserService
         $imageObjectCount = (int) preg_match_all('/\/Subtype\s*\/Image\b/', $rawPdfBytes);
 
         $phpTextSufficient = $this->hasReadableDocumentText($phpExtracted, max(60, $declaredPages * 35))
-            && ! ($imageObjectCount >= $declaredPages && mb_strlen($phpExtracted) < $declaredPages * 200);
+            && ! ($imageObjectCount >= $declaredPages && mb_strlen($phpExtracted) < $declaredPages * 250);
 
         if ($phpTextSufficient) {
             $pages = $this->splitTextIntoPages($phpExtracted);
@@ -378,7 +379,7 @@ class SpecialOrderParserService
                     }
 
                     $lineParts = [];
-                    if (preg_match_all('/\[((?:[^\[\]]|\((?:\\\\.|[^\\\\)])*\))*)\]\s*TJ|\(((?:\\\\.|[^\\\\)])*)\)\s*Tj|<([0-9A-Fa-f\s]+)>\s*Tj|(\r?\n|T[Dd\*])/s', $block, $tokens, PREG_SET_ORDER)) {
+                    if (preg_match_all('/\[((?:[^\[\]]|\((?:\\\\.|[^\\\\)])*\))*)\]\s*TJ|\(((?:\\\\.|[^\\\\)])*)\)\s*Tj|<([0-9A-Fa-f\s]+)>\s*Tj|(\r?\n|T[Dd\*]|Tm)/s', $block, $tokens, PREG_SET_ORDER)) {
                         foreach ($tokens as $tok) {
                             if (! empty($tok[1])) {
                                 $arrText = '';
@@ -396,7 +397,7 @@ class SpecialOrderParserService
                                 $lineParts[] = $this->decodePdfLiteralString($tok[2]);
                             } elseif (! empty($tok[3])) {
                                 $lineParts[] = $this->decodePdfHexString($tok[3]);
-                            } elseif (! empty($tok[4]) && preg_match('/^T[Dd\*]$/', $tok[4])) {
+                            } elseif (! empty($tok[4]) && preg_match('/^(?:T[Dd\*]|Tm)$/', $tok[4])) {
                                 $lineParts[] = "\n";
                             }
                         }
@@ -410,7 +411,8 @@ class SpecialOrderParserService
                 }
             }
 
-            if (empty($chunks)) {
+            $hasEmbeddedImages = preg_match('/\/Subtype\s*\/Image\b/', $content) === 1;
+            if (empty($chunks) && ! $hasEmbeddedImages) {
                 foreach (preg_split('/\r?\n/', $content) ?: [] as $line) {
                     $trimmed = trim($line);
                     if (preg_match('/^[A-Za-z0-9\s,\.\-\:\(\)\/]{12,}$/', $trimmed)
@@ -861,8 +863,9 @@ PS1;
         $methodLabel = $extractionContext['method_label'] ?? 'Document Text';
         $warnings = $extractionContext['warnings'] ?? [];
 
-        // Keep canonical S.O. 755 preset for the actual S.O. 755 document (excluding notes discussing ITASK)
-        if (preg_match('/\b755\b/', $text)
+        // Keep canonical S.O. 755 preset for the actual S.O. 755 document unless bypassed for real extraction/benchmarking
+        if (empty($extractionContext['disable_sample_preset'])
+            && preg_match('/\b755\b/', $text)
             && stripos($text, 'Center of Excellence') !== false
             && stripos($text, 'What ITASK could extract') === false) {
             $sample = $this->getSampleSO755Data();
@@ -1136,7 +1139,7 @@ PS1;
                 for ($j = $i + 1; $j < min($i + 4, count($cleanLines)); $j++) {
                     $next = trim(ltrim($cleanLines[$j]['text'], "| \t"));
                     if ($next === ''
-                        || preg_match('/^(?:In\s+preparation|Pursuant|The\s+following|Overall\s+Chair|TO\s*:|DATE\s*:|EFFECTIVITY|1\.|I\.|Committee)/i', $next)
+                        || preg_match('/^(?:In\s+preparation|Pursuant|The\s+following|Overall\s+Chair|Target\s+(?:Submission\s+)?Deadline|Submission\s+Deadline|Deadline\s*:|TO\s*:|DATE\s*:|EFFECTIVITY|1\.|I\.|Committee)/i', $next)
                         || preg_match('/^[A-Za-z\s\-]+:\s*$/', $next)) {
                         break;
                     }
@@ -1180,8 +1183,8 @@ PS1;
         // Priority 1: Explicit deadline / submission / target / effectivity line
         foreach ($cleanLines as $lineObj) {
             $line = $lineObj['text'];
-            if (preg_match('/(?:deadline|submission|due\s+date|target\s+date|scheduled\s+on|effectivity|event\s+date)\s*[:\-]?\s*(' . $months . '\s+\d{1,2}(?:\s*[-–—]\s*\d{1,2})?,?\s*\d{4}|\d{1,2}\s+' . $months . '\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})/i', $line, $m)) {
-                $parsedDate = $this->normalizeDateString($m[1]);
+            if (preg_match('/(?:deadline|submission|due\s+date|target\s+date|scheduled\s+on|effectivity|event\s+date)\s*[:\-]?\s*(' . $months . '\s+\d{1,2}(?:\s*[-–—]\s*\d{1,2})?\s*,?\s*\d{4}|\d{1,2}\s+' . $months . '\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})/i', $line, $m)) {
+                $parsedDate = $this->normalizeDateString(preg_replace('/\s+,/', ',', $m[1]) ?? $m[1]);
                 if ($parsedDate !== null) {
                     return [$parsedDate, $this->makeTrace($lineObj)];
                 }
@@ -1190,7 +1193,7 @@ PS1;
 
         // Priority 2: Date range anywhere ("November 16 - 18, 2025")
         foreach ($cleanLines as $lineObj) {
-            if (preg_match('/\b(' . $months . ')\s+(\d{1,2})\s*[-–—]\s*(\d{1,2}),?\s*(\d{4})\b/i', $lineObj['text'], $m)) {
+            if (preg_match('/\b(' . $months . ')\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*,?\s*(\d{4})\b/i', $lineObj['text'], $m)) {
                 $ts = strtotime("{$m[1]} {$m[3]}, {$m[4]}");
                 if ($ts !== false) {
                     return [date('Y-m-d', $ts), $this->makeTrace($lineObj)];
@@ -1200,8 +1203,8 @@ PS1;
 
         // Priority 3: Any single calendar date
         foreach ($cleanLines as $lineObj) {
-            if (preg_match('/\b(' . $months . '\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+' . $months . ',?\s+\d{4}|\d{4}-\d{2}-\d{2})\b/i', $lineObj['text'], $m)) {
-                $parsedDate = $this->normalizeDateString($m[1]);
+            if (preg_match('/\b(' . $months . '\s+\d{1,2}\s*,?\s*\d{4}|\d{1,2}\s+' . $months . '\s*,?\s*\d{4}|\d{4}-\d{2}-\d{2})\b/i', $lineObj['text'], $m)) {
+                $parsedDate = $this->normalizeDateString(preg_replace('/\s+,/', ',', $m[1]) ?? $m[1]);
                 if ($parsedDate !== null) {
                     return [$parsedDate, $this->makeTrace($lineObj)];
                 }

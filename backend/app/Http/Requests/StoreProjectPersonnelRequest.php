@@ -46,19 +46,24 @@ class StoreProjectPersonnelRequest extends FormRequest
                         return;
                     }
 
+                    if ($user->isAdmin()) {
+                        $fail('System Administrators cannot hold event or committee roles.');
+                        return;
+                    }
+
                     $project = Project::find($projectId);
                     if ($project && (int) $project->created_by === (int) $value) {
-                        $fail('The Project Leader assignment cannot be changed.');
+                        $fail('The Event Chairperson assignment cannot be changed.');
                         return;
                     }
 
                     $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
                         ->where('user_id', $value)
-                        ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                        ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
                         ->exists();
 
                     if ($isLeader) {
-                        $fail('The Project Leader assignment cannot be changed.');
+                        $fail('The Event Chairperson assignment cannot be changed.');
                     }
                 },
             ],
@@ -66,10 +71,12 @@ class StoreProjectPersonnelRequest extends FormRequest
                 'required',
                 'string',
                 Rule::in([
-                    ProjectRoleAssignment::ROLE_PROJECT_COMMITTEE,
-                    ProjectRoleAssignment::ROLE_COMMITTEE_STAFF,
-                    ProjectRoleAssignment::ROLE_PROJECT_STAFF,
-                    ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                    \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                    \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+                    'Project Committee',
+                    'Committee Staff',
+                    'Project Staff',
+                    'Project Member',
                 ]),
             ],
         ];
@@ -86,7 +93,7 @@ class StoreProjectPersonnelRequest extends FormRequest
             'user_id.required' => 'A valid user must be selected.',
             'user_id.exists' => 'The selected user was not found.',
             'role.required' => 'A project role must be selected.',
-            'role.in' => 'The role must be either Project Staff or Project Member.',
+            'role.in' => 'The role must be either Committee Chair or Member.',
         ];
     }
 }

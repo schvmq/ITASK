@@ -64,6 +64,7 @@ class HandleInertiaRequests extends Middleware
                 'status'  => $request->session()->get('status'),
                 'success' => $request->session()->get('success') ?: $request->session()->get('status'),
                 'error'   => $request->session()->get('error'),
+                'duplicate_conflict' => $request->session()->get('duplicate_conflict'),
             ],
             'notifications' => $user ? [
                 'unread_count' => $this->sharedProps->unreadNotificationCount($user),

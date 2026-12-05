@@ -23,13 +23,31 @@ import {
 } from 'lucide-react';
 
 // ─── Project-Scoped Roles ────────────────────────────────────────────────────
-export type ProjectRole = 'Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member';
+export type ProjectRole =
+    | 'Chairperson'
+    | 'Committee Chair'
+    | 'Co-Chair'
+    | 'Member'
+    | 'System Administrator'
+    | 'Project Leader'
+    | 'Project Committee'
+    | 'Committee Staff'
+    | 'Project Staff'
+    | 'Project Member';
 
 export const ROLE_DISPLAY_NAMES: Record<string, string> = {
-    'Project Leader': 'Overall Chair',
-    'Project Committee': 'Chairperson',
+    'Chairperson': 'Chairperson',
+    'Committee Chair': 'Committee Chair',
+    'Co-Chair': 'Co-Chair',
+    'Event Co-Chair': 'Co-Chair',
+    'Committee Co-Chair': 'Co-Chair',
+    'Member': 'Member',
+    'System Administrator': 'System Administrator',
+    'Project Leader': 'Chairperson',
+    'Overall Chair': 'Chairperson',
+    'Project Committee': 'Committee Chair',
     'Committee Staff': 'Member',
-    'Project Staff': 'Chairperson',
+    'Project Staff': 'Committee Chair',
     'Project Member': 'Member',
 };
 
@@ -81,11 +99,11 @@ export interface RoleConfig {
     quickActions: RoleQuickAction[];
 }
 
-export const ROLE_CONFIGS: Record<ProjectRole, RoleConfig> = {
-    'Project Leader': {
-        role: 'Project Leader',
-        shortTitle: 'Overall Chair',
-        tagline: 'Event Governance, Scope & Timeline',
+export const ROLE_CONFIGS: Record<string, RoleConfig> = {
+    'Chairperson': {
+        role: 'Chairperson',
+        shortTitle: 'Chairperson',
+        tagline: 'Event Governance, Committees & Timeline',
         icon: Crown,
         accentColor: '#4F46E5', // Indigo
         badgeBg: 'rgba(79, 70, 229, 0.12)',
@@ -94,19 +112,19 @@ export const ROLE_CONFIGS: Record<ProjectRole, RoleConfig> = {
         quickActions: [
             {
                 name: 'New Event',
-                description: 'Initiate a new CCIS event workspace',
+                description: 'Create an event directly or import from Special Order',
                 icon: PlusCircle,
                 actionEvent: 'itask:open-create-project',
             },
             {
                 name: 'Import from S.O.',
-                description: 'Auto-parse Special Order PDF into committees',
+                description: 'Optional helper to parse a Special Order into committees',
                 icon: Sparkles,
                 href: '/projects/smart-import',
             },
             {
-                name: 'Manage Committees',
-                description: 'Organize event committees & assign members',
+                name: 'Manage Events',
+                description: 'Organize committees & assign personnel',
                 icon: Users,
                 href: '/projects',
             },
@@ -118,10 +136,10 @@ export const ROLE_CONFIGS: Record<ProjectRole, RoleConfig> = {
             },
         ],
     },
-    'Project Committee': {
-        role: 'Project Committee',
-        shortTitle: 'Chairperson',
-        tagline: 'Committee Operations, Deliverables & Review',
+    'Committee Chair': {
+        role: 'Committee Chair',
+        shortTitle: 'Committee Chair',
+        tagline: 'Committee Deliverables, Task Assignment & Review',
         icon: Shield,
         accentColor: '#059669', // Emerald
         badgeBg: 'rgba(5, 150, 105, 0.12)',
@@ -130,113 +148,126 @@ export const ROLE_CONFIGS: Record<ProjectRole, RoleConfig> = {
         quickActions: [
             {
                 name: 'Review Submissions',
-                description: 'Inspect tasks & deliverables awaiting approval',
+                description: 'Inspect committee tasks & MOVs awaiting approval',
                 icon: FileCheck,
                 href: '/my-tasks?status=Under+Review',
             },
             {
-                name: 'Assign Committee Members',
-                description: 'Assign members to committee deliverables',
-                icon: Users,
-                href: '/projects',
-            },
-            {
-                name: 'Committee Hub',
-                description: 'Monitor committee deliverables and tasks',
+                name: 'Committee Workspace',
+                description: 'Filter tasks, deliverables & review committee work',
                 icon: FolderOpen,
                 href: '/projects',
             },
         ],
     },
+    'Co-Chair': {
+        role: 'Co-Chair',
+        shortTitle: 'Co-Chair',
+        tagline: 'Acting Governance & Committee Support',
+        icon: ShieldCheck,
+        accentColor: '#0284C7', // Sky
+        badgeBg: 'rgba(2, 132, 199, 0.12)',
+        badgeBorder: 'rgba(2, 132, 199, 0.35)',
+        badgeText: '#0369A1',
+        quickActions: [
+            {
+                name: 'My Events',
+                description: 'Monitor co-chaired event or committee workflows',
+                icon: FolderOpen,
+                href: '/projects',
+            },
+            {
+                name: 'My Tasks',
+                description: 'Track assigned tasks and checklists',
+                icon: CheckSquare,
+                href: '/my-tasks',
+            },
+        ],
+    },
+    'Member': {
+        role: 'Member',
+        shortTitle: 'Member',
+        tagline: 'Assigned Tasks, Checklists & MOV Submissions',
+        icon: Zap,
+        accentColor: '#EA580C', // Orange
+        badgeBg: 'rgba(234, 88, 12, 0.12)',
+        badgeBorder: 'rgba(234, 88, 12, 0.35)',
+        badgeText: '#C2410C',
+        quickActions: [
+            {
+                name: 'My Assigned Tasks',
+                description: 'Focus on your pending deliverables & checklists',
+                icon: CheckSquare,
+                href: '/my-tasks',
+            },
+            {
+                name: 'Deadlines Calendar',
+                description: 'Check dates, approaching milestones & urgency',
+                icon: CalendarDays,
+                href: '/calendar',
+            },
+            {
+                name: 'Event Messages',
+                description: 'Collaborate with committee & team members',
+                icon: MessageSquare,
+                href: '/messages',
+            },
+        ],
+    },
+    'Project Leader': {
+        role: 'Chairperson',
+        shortTitle: 'Chairperson',
+        tagline: 'Event Governance, Committees & Timeline',
+        icon: Crown,
+        accentColor: '#4F46E5',
+        badgeBg: 'rgba(79, 70, 229, 0.12)',
+        badgeBorder: 'rgba(79, 70, 229, 0.35)',
+        badgeText: '#4338CA',
+        quickActions: [],
+    },
+    'Project Committee': {
+        role: 'Committee Chair',
+        shortTitle: 'Committee Chair',
+        tagline: 'Committee Operations, Deliverables & Review',
+        icon: Shield,
+        accentColor: '#059669',
+        badgeBg: 'rgba(5, 150, 105, 0.12)',
+        badgeBorder: 'rgba(5, 150, 105, 0.35)',
+        badgeText: '#047857',
+        quickActions: [],
+    },
     'Committee Staff': {
-        role: 'Committee Staff',
+        role: 'Member',
         shortTitle: 'Member',
         tagline: 'Tasks, Checklists & Deliverables',
         icon: Zap,
-        accentColor: '#EA580C', // Orange
+        accentColor: '#EA580C',
         badgeBg: 'rgba(234, 88, 12, 0.12)',
         badgeBorder: 'rgba(234, 88, 12, 0.35)',
         badgeText: '#C2410C',
-        quickActions: [
-            {
-                name: 'My Assigned Tasks',
-                description: 'Focus on your pending deliverables & checklists',
-                icon: CheckSquare,
-                href: '/my-tasks',
-            },
-            {
-                name: 'Deadlines Calendar',
-                description: 'Check dates, approaching milestones & urgency',
-                icon: CalendarDays,
-                href: '/calendar',
-            },
-            {
-                name: 'Event Messages',
-                description: 'Collaborate with committee & team members',
-                icon: MessageSquare,
-                href: '/messages',
-            },
-        ],
+        quickActions: [],
     },
     'Project Staff': {
-        role: 'Project Staff',
-        shortTitle: 'Chairperson',
+        role: 'Committee Chair',
+        shortTitle: 'Committee Chair',
         tagline: 'Committee Operations, Deliverables & Review',
         icon: Shield,
-        accentColor: '#059669', // Emerald
+        accentColor: '#059669',
         badgeBg: 'rgba(5, 150, 105, 0.12)',
         badgeBorder: 'rgba(5, 150, 105, 0.35)',
         badgeText: '#047857',
-        quickActions: [
-            {
-                name: 'Review Submissions',
-                description: 'Inspect tasks & deliverables awaiting approval',
-                icon: FileCheck,
-                href: '/my-tasks?status=Under+Review',
-            },
-            {
-                name: 'New Committee Task',
-                description: 'Assign a task with checklist to members',
-                icon: ListTodo,
-                actionEvent: 'itask:open-create-task',
-            },
-            {
-                name: 'Committee Hub',
-                description: 'Monitor committee deliverables and tasks',
-                icon: FolderOpen,
-                href: '/projects',
-            },
-        ],
+        quickActions: [],
     },
     'Project Member': {
-        role: 'Project Member',
+        role: 'Member',
         shortTitle: 'Member',
         tagline: 'Tasks, Interactive Checklists & Deliverables',
         icon: Zap,
-        accentColor: '#EA580C', // Orange
+        accentColor: '#EA580C',
         badgeBg: 'rgba(234, 88, 12, 0.12)',
         badgeBorder: 'rgba(234, 88, 12, 0.35)',
         badgeText: '#C2410C',
-        quickActions: [
-            {
-                name: 'My Assigned Tasks',
-                description: 'Focus on your pending deliverables & checklists',
-                icon: CheckSquare,
-                href: '/my-tasks',
-            },
-            {
-                name: 'Deadlines Calendar',
-                description: 'Check dates, approaching milestones & urgency',
-                icon: CalendarDays,
-                href: '/calendar',
-            },
-            {
-                name: 'Event Messages',
-                description: 'Collaborate with committee & team members',
-                icon: MessageSquare,
-                href: '/messages',
-            },
-        ],
+        quickActions: [],
     },
 };
 

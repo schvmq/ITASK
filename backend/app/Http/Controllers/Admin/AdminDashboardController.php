@@ -257,7 +257,16 @@ class AdminDashboardController extends Controller
             'is_admin' => ['nullable', 'boolean'],
             'project_id' => ['nullable', 'exists:projects,id'],
             'committee_id' => ['nullable', 'exists:committees,id'],
-            'role' => ['nullable', Rule::in(RoleRegistry::PROJECT_ROLES)],
+            'role' => ['nullable', Rule::in([
+                RoleRegistry::ROLE_CHAIRPERSON,
+                RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                RoleRegistry::ROLE_MEMBER,
+                'Project Leader',
+                'Project Committee',
+                'Project Staff',
+                'Committee Staff',
+                'Project Member',
+            ])],
             'remove_assignment_id' => ['nullable', 'exists:project_role_assignments,id'],
         ]);
 
@@ -278,8 +287,13 @@ class AdminDashboardController extends Controller
                     ->delete();
             }
 
-            // Assign or update a project/committee role using RoleRegistry constants
+            // Assign or update a project/committee role (never on admin accounts)
             if (! empty($validated['project_id']) && ! empty($validated['role'])) {
+                $targetIsAdmin = $user->fresh()->isAdmin();
+                if ($targetIsAdmin) {
+                    throw new \InvalidArgumentException('System Administrators cannot hold event or committee roles.');
+                }
+
                 ProjectRoleAssignment::updateOrCreate(
                     [
                         'project_id' => $validated['project_id'],
@@ -287,7 +301,7 @@ class AdminDashboardController extends Controller
                         'committee_id' => $validated['committee_id'] ?? null,
                     ],
                     [
-                        'role' => $validated['role'],
+                        'role' => RoleRegistry::normalizeRole($validated['role']) ?? $validated['role'],
                     ]
                 );
             }

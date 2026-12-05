@@ -36,7 +36,7 @@ class ApiWorkspaceController extends Controller
             ->get();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter();
 
@@ -45,17 +45,12 @@ class ApiWorkspaceController extends Controller
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique();
 
-        $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_MEMBER;
-        if ($leaderProjectIds->isNotEmpty()) {
-            $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_LEADER;
-        } elseif ($staffCommitteeIds->isNotEmpty()) {
-            $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_STAFF;
-        }
+        $primaryRole = app(\App\Services\Authorization\AuthorizationService::class)->getPrimaryRole($user);
 
         // 2. My Projects
         $projects = Project::query()
@@ -63,10 +58,16 @@ class ApiWorkspaceController extends Controller
                 $query->where('created_by', $userId)
                     ->orWhereHas('roleAssignments', function ($q) use ($userId) {
                         $q->where('user_id', $userId);
+                    })
+                    ->orWhereHas('coChairDesignations', function ($q) use ($userId) {
+                        $q->where('user_id', $userId);
                     });
             })
             ->with([
                 'roleAssignments' => function ($q) use ($userId) {
+                    $q->where('user_id', $userId);
+                },
+                'coChairDesignations' => function ($q) use ($userId) {
                     $q->where('user_id', $userId);
                 },
                 'committees',
@@ -76,8 +77,12 @@ class ApiWorkspaceController extends Controller
             ->get()
             ->map(function (Project $project) use ($userId) {
                 $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
-                $role = $userAssignment?->role
-                    ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+                $isEventCoChair = $project->coChairDesignations->whereNull('committee_id')->isNotEmpty();
+                $role = $userAssignment
+                    ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                    : ($project->created_by === $userId
+                        ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                        : ($isEventCoChair ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
                 $projectProgress = $this->progressService->calculateProjectProgress($project);
 
@@ -190,16 +195,13 @@ class ApiWorkspaceController extends Controller
             })
             ->values();
 
-        // 5. Pending review items
+        // 5. Pending review items (strictly scoped to own Committee Chair committees)
         $pendingReviews = collect();
-        if ($primaryRole === ProjectRoleAssignment::ROLE_PROJECT_STAFF || $primaryRole === ProjectRoleAssignment::ROLE_PROJECT_LEADER) {
+        if ($staffCommitteeIds->isNotEmpty()) {
             $pendingTasks = Task::query()
                 ->where('status', Task::STATUS_UNDER_REVIEW)
-                ->where(function ($q) use ($staffCommitteeIds, $leaderProjectIds) {
-                    $q->whereHas('activity', function ($actQ) use ($staffCommitteeIds, $leaderProjectIds) {
-                        $actQ->whereIn('committee_id', $staffCommitteeIds)
-                            ->orWhereIn('project_id', $leaderProjectIds);
-                    });
+                ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
+                    $actQ->whereIn('committee_id', $staffCommitteeIds);
                 })
                 ->with(['assignee', 'activity.committee.project'])
                 ->get()
@@ -228,10 +230,7 @@ class ApiWorkspaceController extends Controller
 
             $pendingActivities = Activity::query()
                 ->where('status', Activity::STATUS_UNDER_REVIEW)
-                ->where(function ($q) use ($staffCommitteeIds, $leaderProjectIds) {
-                    $q->whereIn('committee_id', $staffCommitteeIds)
-                        ->orWhereIn('project_id', $leaderProjectIds);
-                })
+                ->whereIn('committee_id', $staffCommitteeIds)
                 ->with(['creator', 'committee.project'])
                 ->get()
                 ->map(function (Activity $activity) {
@@ -313,7 +312,7 @@ class ApiWorkspaceController extends Controller
             ->get();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter()
             ->values();
@@ -323,7 +322,7 @@ class ApiWorkspaceController extends Controller
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique()
@@ -416,31 +415,40 @@ class ApiWorkspaceController extends Controller
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique()
             ->values();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter()
             ->values();
 
         $memberCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_MEMBER)
             ->pluck('committee_id')
             ->filter()
             ->values();
 
+        $coChairDesignations = \App\Models\CoChairDesignation::query()
+            ->where('user_id', $userId)
+            ->get(['project_id', 'committee_id']);
+
+        $eventCoChairProjectIds = $coChairDesignations->whereNull('committee_id')->pluck('project_id');
+        $leaderProjectIds = $leaderProjectIds->merge($eventCoChairProjectIds)->unique()->values();
+
         $allAccessibleProjectIds = $leaderProjectIds
             ->merge($userRoleAssignments->pluck('project_id')->filter())
+            ->merge($coChairDesignations->pluck('project_id')->filter())
             ->unique()
             ->values();
 
         $allAccessibleCommitteeIds = $staffCommitteeIds
             ->merge($memberCommitteeIds)
+            ->merge($coChairDesignations->pluck('committee_id')->filter())
             ->unique()
             ->values();
 
@@ -455,9 +463,14 @@ class ApiWorkspaceController extends Controller
             ->get();
 
         foreach ($projects as $project) {
-            $userRole = $leaderProjectIds->contains($project->id)
-                ? 'Project Leader'
-                : ($userRoleAssignments->where('project_id', $project->id)->first()?->role ?? 'Project Member');
+            $assigned = $userRoleAssignments->where('project_id', $project->id)->first()?->role;
+            $userRole = $assigned
+                ? (\App\Services\Authorization\RoleRegistry::normalizeRole($assigned) ?? $assigned)
+                : ($eventCoChairProjectIds->contains($project->id)
+                    ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                    : ($leaderProjectIds->contains($project->id)
+                        ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                        : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
             if ($project->start_date) {
                 $events->push([

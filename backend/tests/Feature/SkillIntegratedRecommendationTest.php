@@ -1,0 +1,177 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Activity;
+use App\Models\Committee;
+use App\Models\DeliverableSkillRequirement;
+use App\Models\Project;
+use App\Models\ProjectRoleAssignment;
+use App\Models\Skill;
+use App\Models\Task;
+use App\Models\TaskSkillRequirement;
+use App\Models\User;
+use App\Models\UserSkillRating;
+use Database\Seeders\StandardizedSkillsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class SkillIntegratedRecommendationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_task_recommendations_rank_candidates_by_explicit_18_skill_requirements(): void
+    {
+        $this->seed(StandardizedSkillsSeeder::class);
+
+        $chair = User::factory()->create(['email' => 'chair@carsu.edu.ph', 'email_verified_at' => now()]);
+        $committeeChair = User::factory()->create(['email' => 'cchair@carsu.edu.ph', 'email_verified_at' => now()]);
+        $strongMember = User::factory()->create(['name' => 'Dr. Elena Media', 'email' => 'elena@carsu.edu.ph', 'email_verified_at' => now()]);
+        $weakMember = User::factory()->create(['name' => 'Prof. Marco Ops', 'email' => 'marco@carsu.edu.ph', 'email_verified_at' => now()]);
+
+        $project = Project::create([
+            'title' => 'CCIS COE Application 2026',
+            'status' => Project::STATUS_ACTIVE,
+            'created_by' => $chair->id,
+        ]);
+
+        $committee = Committee::create([
+            'project_id' => $project->id,
+            'name' => 'Documentation & Media Committee',
+            'description' => 'Handles AVP editing and brochure layout.',
+        ]);
+
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'user_id' => $committeeChair->id,
+            'role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR,
+        ]);
+
+        foreach ([$strongMember, $weakMember] as $m) {
+            ProjectRoleAssignment::create([
+                'project_id' => $project->id,
+                'committee_id' => $committee->id,
+                'user_id' => $m->id,
+                'role' => ProjectRoleAssignment::ROLE_MEMBER,
+            ]);
+        }
+
+        $videoEditSkill = Skill::where('code', 'video_editing')->firstOrFail();
+        $graphicSkill = Skill::where('code', 'graphic_design_and_layout')->firstOrFail();
+
+        UserSkillRating::create(['user_id' => $strongMember->id, 'skill_id' => $videoEditSkill->id, 'rating' => 4]);
+        UserSkillRating::create(['user_id' => $strongMember->id, 'skill_id' => $graphicSkill->id, 'rating' => 4]);
+        UserSkillRating::create(['user_id' => $weakMember->id, 'skill_id' => $videoEditSkill->id, 'rating' => 1]);
+        UserSkillRating::create(['user_id' => $weakMember->id, 'skill_id' => $graphicSkill->id, 'rating' => 0]);
+
+        $activity = Activity::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'created_by' => $committeeChair->id,
+            'title' => 'AVP Production Portfolio',
+            'status' => 'In Progress',
+        ]);
+
+        DeliverableSkillRequirement::create([
+            'activity_id' => $activity->id,
+            'skill_id' => $videoEditSkill->id,
+            'minimum_rating' => 3,
+        ]);
+
+        $task = Task::create([
+            'activity_id' => $activity->id,
+            'title' => 'Produce Final Accreditation Highlight Reel',
+            'status' => Task::STATUS_TO_DO,
+        ]);
+
+        TaskSkillRequirement::create([
+            'task_id' => $task->id,
+            'skill_id' => $graphicSkill->id,
+            'minimum_rating' => 3,
+        ]);
+
+        $response = $this->actingAs($committeeChair)->postJson(
+            "/projects/{$project->id}/tasks/recommend-assignees",
+            [
+                'committee_id' => $committee->id,
+                'activity_id' => $activity->id,
+                'task_id' => $task->id,
+                'task_title' => $task->title,
+                'task_description' => 'Produce visual title cards and edit highlight footage.',
+            ]
+        );
+
+        $response->assertOk()->assertJson(['success' => true]);
+
+        $recs = collect($response->json('recommendations'));
+        $strongRec = $recs->firstWhere('user_id', $strongMember->id);
+        $weakRec = $recs->firstWhere('user_id', $weakMember->id);
+
+        $this->assertNotNull($strongRec);
+        $this->assertNotNull($weakRec);
+
+        // Candidate meeting explicit 3/4 thresholds in UserSkillRating ranks #1 ahead of lower-rated member
+        $this->assertEquals($strongMember->id, $recs->first()['user_id']);
+        $this->assertTrue((bool) $strongRec['has_skill_profile']);
+        $this->assertGreaterThan($weakRec['suitability_score'], $strongRec['suitability_score']);
+
+        $matchedNames = collect($strongRec['matched_skill_details'])->pluck('name')->all();
+        $this->assertContains('Video Editing', $matchedNames);
+        $this->assertContains('Graphic Design and Layout', $matchedNames);
+        $this->assertTrue(collect($strongRec['matched_skill_details'])->every(fn ($d) => $d['met'] === true));
+    }
+
+    public function test_faculty_seeder_populates_complete_18_skill_profiles_and_pilot_event(): void
+    {
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->seed(\Database\Seeders\DevTestDataSeeder::class);
+
+        $this->assertEquals(18, Skill::count());
+
+        $drJayoma = User::where('email', 'jaymer.jayoma@carsu.edu.ph')->firstOrFail();
+        $this->assertEquals(18, $drJayoma->skillRatings()->count());
+
+        $pilotProject = Project::where('title', 'CCIS Center of Excellence Accreditation Task Force')->firstOrFail();
+        $this->assertEquals('S.O. No. 755, s. 2025', $pilotProject->so_number);
+        $this->assertGreaterThanOrEqual(2, $pilotProject->committees()->count());
+        $this->assertDatabaseHas('co_chair_designations', ['project_id' => $pilotProject->id]);
+        $this->assertDatabaseHas('task_evidences', ['is_shared_event_wide' => true]);
+    }
+
+    public function test_foreign_activity_id_cannot_be_queried_via_recommend_assignees(): void
+    {
+        $this->seed(StandardizedSkillsSeeder::class);
+
+        $chair = User::factory()->create(['email_verified_at' => now()]);
+        $committeeChair = User::factory()->create(['email_verified_at' => now()]);
+
+        $project = Project::create(['title' => 'Event Alpha', 'status' => Project::STATUS_ACTIVE, 'created_by' => $chair->id]);
+        $comm1 = Committee::create(['project_id' => $project->id, 'name' => 'Committee One']);
+        $comm2 = Committee::create(['project_id' => $project->id, 'name' => 'Committee Two']);
+
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'committee_id' => $comm1->id,
+            'user_id' => $committeeChair->id,
+            'role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR,
+        ]);
+
+        $foreignActivity = Activity::create([
+            'project_id' => $project->id,
+            'committee_id' => $comm2->id,
+            'created_by' => $chair->id,
+            'title' => 'Confidential Committee Two Deliverable',
+            'status' => 'Pending',
+        ]);
+
+        $this->actingAs($committeeChair)->postJson(
+            "/projects/{$project->id}/tasks/recommend-assignees",
+            [
+                'committee_id' => $comm1->id,
+                'activity_id' => $foreignActivity->id,
+                'task_title' => 'Cross committee probe',
+            ]
+        )->assertNotFound();
+    }
+}

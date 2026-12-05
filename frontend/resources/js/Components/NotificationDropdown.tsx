@@ -17,7 +17,7 @@ import {
     DropdownMenuTrigger,
 } from '@/Components/ui/dropdown-menu';
 
-function getNotificationIcon(type: string, status?: string) {
+function getNotificationIcon(type?: string, status?: string) {
     if (type === 'task_assigned') {
         return <CheckSquare className="w-4 h-4 text-[color:var(--accent)] stroke-[2px]" />;
     }

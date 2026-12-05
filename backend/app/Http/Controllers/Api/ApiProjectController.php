@@ -103,86 +103,119 @@ class ApiProjectController extends Controller
 
         $file = $request->file('approval_document');
         $storedFilePath = null;
+        $duplicateGuard = app(\App\Services\DuplicateGuardService::class);
+        $titleInput = (string) $request->validated('title');
+        $soNumberInput = $request->validated('so_number');
 
-        $project = DB::transaction(function () use ($request, $file, &$storedFilePath) {
-            $project = Project::create([
-                'title' => $request->validated('title'),
-                'description' => $request->validated('description'),
-                'start_date' => $request->validated('start_date'),
-                'end_date' => $request->validated('end_date'),
-                'status' => Project::STATUS_PLANNING,
-                'created_by' => $request->user()->id,
-            ]);
+        try {
+            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, $duplicateGuard, $titleInput, $soNumberInput) {
+                $duplicateGuard->assertUniqueEvent($titleInput, $soNumberInput);
 
-            ProjectRoleAssignment::create([
-                'project_id' => $project->id,
-                'user_id' => $request->user()->id,
-                'role' => RoleRegistry::ROLE_PROJECT_LEADER,
-                'committee_id' => null,
-            ]);
+                $project = Project::create([
+                    'title' => $titleInput,
+                    'so_number' => $soNumberInput,
+                    'description' => $request->validated('description'),
+                    'start_date' => $request->validated('start_date'),
+                    'end_date' => $request->validated('end_date'),
+                    'status' => Project::STATUS_PLANNING,
+                    'created_by' => $request->user()->id,
+                ]);
 
-            $chat = Chat::create([
-                'project_id' => $project->id,
-            ]);
+                ProjectRoleAssignment::create([
+                    'project_id' => $project->id,
+                    'user_id' => $request->user()->id,
+                    'role' => RoleRegistry::ROLE_CHAIRPERSON,
+                    'committee_id' => null,
+                ]);
 
-            $chat->messages()->create([
-                'sender_id' => null,
-                'type' => Message::TYPE_SYSTEM,
-                'body' => 'Group chat created. Everyone in this event can message here.',
-            ]);
+                $chat = Chat::create([
+                    'project_id' => $project->id,
+                ]);
 
-            $memberIds = $request->validated('member_ids') ?? [];
-            $memberRoles = $request->validated('member_roles') ?? [];
+                $chat->messages()->create([
+                    'sender_id' => null,
+                    'type' => Message::TYPE_SYSTEM,
+                    'body' => 'Group chat created. Everyone in this event can message here.',
+                ]);
 
-            $uniqueMemberIds = array_values(array_unique(array_filter(
-                $memberIds,
-                fn ($id) => (int) $id !== (int) $request->user()->id
-            )));
+                $memberIds = $request->validated('member_ids') ?? [];
+                $memberRoles = $request->validated('member_roles') ?? [];
 
-            if (! empty($uniqueMemberIds)) {
-                $selectedUsers = User::whereIn('id', $uniqueMemberIds)->get(['id', 'name', 'email']);
+                $uniqueMemberIds = array_values(array_unique(array_filter(
+                    $memberIds,
+                    fn ($id) => (int) $id !== (int) $request->user()->id
+                )));
 
-                foreach ($selectedUsers as $memberUser) {
-                    $role = $memberRoles[$memberUser->id] ?? RoleRegistry::ROLE_PROJECT_MEMBER;
-                    if (! in_array($role, [RoleRegistry::ROLE_PROJECT_MEMBER, RoleRegistry::ROLE_PROJECT_STAFF])) {
-                        $role = RoleRegistry::ROLE_PROJECT_MEMBER;
+                if (! empty($uniqueMemberIds)) {
+                    $selectedUsers = User::whereIn('id', $uniqueMemberIds)->where('is_admin', false)->get(['id', 'name', 'email']);
+
+                    foreach ($selectedUsers as $memberUser) {
+                        $normalizedRole = RoleRegistry::normalizeRole($memberRoles[$memberUser->id] ?? RoleRegistry::ROLE_MEMBER) ?? RoleRegistry::ROLE_MEMBER;
+                        if (! in_array($normalizedRole, [RoleRegistry::ROLE_MEMBER, RoleRegistry::ROLE_COMMITTEE_CHAIR], true)) {
+                            $normalizedRole = RoleRegistry::ROLE_MEMBER;
+                        }
+
+                        ProjectRoleAssignment::create([
+                            'project_id' => $project->id,
+                            'user_id' => $memberUser->id,
+                            'role' => $normalizedRole,
+                            'committee_id' => null,
+                        ]);
+
+                        $chat->messages()->create([
+                            'sender_id' => null,
+                            'type' => Message::TYPE_SYSTEM,
+                            'body' => "{$memberUser->name} joined the project",
+                        ]);
                     }
-
-                    ProjectRoleAssignment::create([
-                        'project_id' => $project->id,
-                        'user_id' => $memberUser->id,
-                        'role' => $role,
-                        'committee_id' => null,
-                    ]);
-
-                    $chat->messages()->create([
-                        'sender_id' => null,
-                        'type' => Message::TYPE_SYSTEM,
-                        'body' => "{$memberUser->name} joined the project",
-                    ]);
                 }
+
+                $directory = "project_approvals/{$project->id}";
+                $storedFilePath = $file->store($directory, 'local');
+
+                ProjectApprovalDocument::create([
+                    'project_id' => $project->id,
+                    'uploaded_by' => $request->user()->id,
+                    'original_name' => $file->getClientOriginalName(),
+                    'file_path' => $storedFilePath,
+                    'file_size' => $file->getSize(),
+                    'mime_type' => $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream'),
+                ]);
+
+                return $project;
+            });
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            if ($storedFilePath && \Illuminate\Support\Facades\Storage::disk('local')->exists($storedFilePath)) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($storedFilePath);
             }
 
-            $directory = "project_approvals/{$project->id}";
-            $storedFilePath = $file->store($directory, 'local');
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => [$e->field => [$e->getMessage()]],
+                'existing_project' => $e->conflict,
+            ], 422);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($storedFilePath && \Illuminate\Support\Facades\Storage::disk('local')->exists($storedFilePath)) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($storedFilePath);
+            }
 
-            ProjectApprovalDocument::create([
-                'project_id' => $project->id,
-                'uploaded_by' => $request->user()->id,
-                'original_name' => $file->getClientOriginalName(),
-                'file_path' => $storedFilePath,
-                'file_size' => $file->getSize(),
-                'mime_type' => $file->getClientMimeType(),
-            ]);
+            if ($dup = $duplicateGuard->convertUniqueViolation($e, $titleInput, $soNumberInput)) {
+                return response()->json([
+                    'message' => $dup->getMessage(),
+                    'errors' => [$dup->field => [$dup->getMessage()]],
+                    'existing_project' => $dup->conflict,
+                ], 422);
+            }
 
-            return $project;
-        });
+            throw $e;
+        }
 
         return response()->json([
             'message' => 'Project created successfully.',
             'project' => [
                 'id' => (string) $project->id,
                 'title' => $project->title,
+                'so_number' => $project->so_number,
                 'status' => $project->status,
             ],
         ], 201);
@@ -195,27 +228,42 @@ class ApiProjectController extends Controller
     {
         Gate::authorize('view', $project);
 
-        $userId = $request->user()->id;
+        $viewer = $request->user();
+        $userId = $viewer->id;
 
         $projectModel = Project::query()
             ->with([
                 'creator:id,name,email',
                 'roleAssignments.user:id,name,email',
+                'coChairDesignations.user:id,name,email',
                 'committees.roleAssignments.user:id,name,email',
+                'committees.coChairDesignations.user:id,name,email',
                 'approvalDocuments.uploader:id,name',
             ])
             ->findOrFail($project->id);
 
         $userAssignment = $projectModel->roleAssignments->firstWhere('user_id', $userId);
-        $userRole = $userAssignment?->role
-            ?? ($projectModel->created_by === $userId ? RoleRegistry::ROLE_PROJECT_LEADER : RoleRegistry::ROLE_PROJECT_MEMBER);
+        $isLeader = $this->authService->isProjectLeader($viewer, $projectModel);
+        $isEventCoChair = $this->authService->isEventCoChair($viewer, $projectModel);
+        $hasEventWideVisibility = $isLeader || $isEventCoChair;
+
+        $userRole = $userAssignment
+            ? (RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+            : ($isLeader
+                ? RoleRegistry::ROLE_CHAIRPERSON
+                : ($isEventCoChair ? RoleRegistry::ROLE_CO_CHAIR : RoleRegistry::ROLE_MEMBER));
 
         $progressData = $this->progressService->calculateProjectProgress($projectModel);
+        $viewableCommitteeIds = $projectModel->committees
+            ->filter(fn ($c) => $this->authService->canViewCommittee($viewer, $c))
+            ->pluck('id')
+            ->all();
 
         return response()->json([
             'project' => [
                 'id' => (string) $projectModel->id,
                 'title' => $projectModel->title,
+                'so_number' => $projectModel->so_number,
                 'description' => $projectModel->description,
                 'status' => $projectModel->status,
                 'start_date' => $projectModel->start_date?->format('Y-m-d'),
@@ -224,24 +272,33 @@ class ApiProjectController extends Controller
                 'creator' => $projectModel->creator,
                 'role' => $userRole,
                 'progress' => $progressData,
-                'committees' => $projectModel->committees->map(fn ($c) => [
-                    'id' => $c->id,
-                    'name' => $c->name,
-                    'description' => $c->description,
-                    'members_count' => $c->roleAssignments->count(),
-                ]),
-                'personnel' => $projectModel->roleAssignments->map(fn ($ra) => [
-                    'id' => $ra->id,
-                    'user_id' => $ra->user_id,
-                    'user_name' => $ra->user?->name,
-                    'user_email' => $ra->user?->email,
-                    'role' => $ra->role,
-                ]),
+                'committees' => $projectModel->committees->map(function ($c) use ($viewer) {
+                    $canView = $this->authService->canViewCommittee($viewer, $c);
+                    return [
+                        'id' => $c->id,
+                        'name' => $c->name,
+                        'description' => $canView ? $c->description : null,
+                        'progress' => $this->progressService->calculateCommitteeProgress($c)['progress'],
+                        'members_count' => $canView ? $c->roleAssignments->count() : 0,
+                        'can' => ['view' => $canView],
+                    ];
+                }),
+                'personnel' => $projectModel->roleAssignments
+                    ->filter(fn ($ra) => $hasEventWideVisibility || ! $ra->committee_id || in_array($ra->committee_id, $viewableCommitteeIds, true))
+                    ->values()
+                    ->map(fn ($ra) => [
+                        'id' => $ra->id,
+                        'user_id' => $ra->user_id,
+                        'committee_id' => $ra->committee_id,
+                        'user_name' => $ra->user?->name,
+                        'user_email' => $ra->user?->email,
+                        'role' => RoleRegistry::normalizeRole($ra->role) ?? $ra->role,
+                    ]),
             ],
             'can' => [
-                'update' => $this->authService->canUpdateProject($request->user(), $projectModel),
-                'archive' => $this->authService->canArchiveProject($request->user(), $projectModel),
-                'manage_personnel' => $this->authService->isProjectLeader($request->user(), $projectModel),
+                'update' => $this->authService->canUpdateProject($viewer, $projectModel),
+                'archive' => $this->authService->canArchiveProject($viewer, $projectModel),
+                'manage_personnel' => $isLeader,
             ],
         ]);
     }

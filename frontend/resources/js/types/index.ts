@@ -23,13 +23,23 @@ export type PageProps<T extends Record<string, unknown> = Record<string, unknown
         success?: string;
         error?: string;
         info?: string;
+        duplicate_conflict?: {
+            type?: 'event' | 'task';
+            reason?: string;
+            field?: string;
+            id?: string | number | null;
+            title?: string;
+            so_number?: string | null;
+            url?: string;
+            message?: string;
+        } | null;
     };
     notifications?: {
         unread_count: number;
         recent: NotificationItem[];
     };
-    primaryRole?: 'Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member' | string;
-    userRoles?: ('Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member' | string)[];
+    primaryRole?: 'Chairperson' | 'Committee Chair' | 'Co-Chair' | 'Member' | 'System Administrator' | 'Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member' | string;
+    userRoles?: string[];
     active_projects_count?: number;
     pending_reviews_count?: number;
     my_tasks_count?: number;

@@ -30,26 +30,27 @@ class DatabaseSeeder extends Seeder
         );
 
         // 2. 19 Verified Faculty & Student Users (General system peer accounts)
+        // 2. Verified Institutional Faculty / Personnel Accounts (CarSU CCIS Pilot Cohort)
         $users = [
-            ['name' => 'Bryan Jay Oja', 'email' => 'bryanjay.oja@carsu.edu.ph'],
-            ['name' => 'Juan Dela Cruz', 'email' => 'juan.delacruz@carsu.edu.ph'],
-            ['name' => 'Maria Santos', 'email' => 'maria.santos@carsu.edu.ph'],
-            ['name' => 'Mark Anthony Reyes', 'email' => 'mark.reyes@carsu.edu.ph'],
-            ['name' => 'Angelica Flores', 'email' => 'angelica.flores@carsu.edu.ph'],
-            ['name' => 'Christian Bautista', 'email' => 'christian.bautista@carsu.edu.ph'],
-            ['name' => 'Bea Alonzo', 'email' => 'bea.alonzo@carsu.edu.ph'],
-            ['name' => 'John Paul Garcia', 'email' => 'john.garcia@carsu.edu.ph'],
-            ['name' => 'Claire Mendoza', 'email' => 'claire.mendoza@carsu.edu.ph'],
-            ['name' => 'Paolo Torres', 'email' => 'paolo.torres@carsu.edu.ph'],
-            ['name' => 'Dianne Ramos', 'email' => 'dianne.ramos@carsu.edu.ph'],
-            ['name' => 'Kenneth Navarro', 'email' => 'kenneth.navarro@carsu.edu.ph'],
-            ['name' => 'Alyssa Valdez', 'email' => 'alyssa.valdez@carsu.edu.ph'],
-            ['name' => 'Gabriel Castillo', 'email' => 'gabriel.castillo@carsu.edu.ph'],
-            ['name' => 'Patricia Aquino', 'email' => 'patricia.aquino@carsu.edu.ph'],
-            ['name' => 'Miguel Villanueva', 'email' => 'miguel.villanueva@carsu.edu.ph'],
-            ['name' => 'Joshua Tan', 'email' => 'joshua.tan@carsu.edu.ph'],
-            ['name' => 'Sarah Geronimo', 'email' => 'sarah.geronimo@carsu.edu.ph'],
-            ['name' => 'Carlos Yulo', 'email' => 'carlos.yulo@carsu.edu.ph'],
+            ['name' => 'Bryan Jay Oja', 'email' => 'bryanjay.oja@carsu.edu.ph', 'position_title' => 'Faculty Coordinator', 'department' => 'College of Computing and Information Sciences'],
+            ['name' => 'Juan Dela Cruz', 'email' => 'juan.delacruz@carsu.edu.ph', 'position_title' => 'Instructor I', 'department' => 'Department of Information Technology'],
+            ['name' => 'Maria Santos', 'email' => 'maria.santos@carsu.edu.ph', 'position_title' => 'Assistant Professor II', 'department' => 'Department of Computer Science'],
+            ['name' => 'Mark Anthony Reyes', 'email' => 'mark.reyes@carsu.edu.ph', 'position_title' => 'Instructor III', 'department' => 'Department of Information Systems'],
+            ['name' => 'Angelica Flores', 'email' => 'angelica.flores@carsu.edu.ph', 'position_title' => 'Assistant Professor I', 'department' => 'Department of Information Technology'],
+            ['name' => 'Christian Bautista', 'email' => 'christian.bautista@carsu.edu.ph', 'position_title' => 'Instructor II', 'department' => 'Department of Computer Science'],
+            ['name' => 'Bea Alonzo', 'email' => 'bea.alonzo@carsu.edu.ph', 'position_title' => 'Assistant Professor III', 'department' => 'Department of Information Systems'],
+            ['name' => 'John Paul Garcia', 'email' => 'john.garcia@carsu.edu.ph', 'position_title' => 'Instructor I', 'department' => 'Department of Information Technology'],
+            ['name' => 'Claire Mendoza', 'email' => 'claire.mendoza@carsu.edu.ph', 'position_title' => 'Assistant Professor II', 'department' => 'Department of Computer Science'],
+            ['name' => 'Paolo Torres', 'email' => 'paolo.torres@carsu.edu.ph', 'position_title' => 'Instructor III', 'department' => 'Department of Information Systems'],
+            ['name' => 'Dianne Ramos', 'email' => 'dianne.ramos@carsu.edu.ph', 'position_title' => 'Assistant Professor I', 'department' => 'Department of Information Technology'],
+            ['name' => 'Kenneth Navarro', 'email' => 'kenneth.navarro@carsu.edu.ph', 'position_title' => 'Instructor II', 'department' => 'Department of Computer Science'],
+            ['name' => 'Alyssa Valdez', 'email' => 'alyssa.valdez@carsu.edu.ph', 'position_title' => 'Instructor I', 'department' => 'Department of Information Systems'],
+            ['name' => 'Gabriel Castillo', 'email' => 'gabriel.castillo@carsu.edu.ph', 'position_title' => 'Assistant Professor I', 'department' => 'Department of Information Technology'],
+            ['name' => 'Patricia Aquino', 'email' => 'patricia.aquino@carsu.edu.ph', 'position_title' => 'Instructor II', 'department' => 'Department of Computer Science'],
+            ['name' => 'Miguel Villanueva', 'email' => 'miguel.villanueva@carsu.edu.ph', 'position_title' => 'Instructor I', 'department' => 'Department of Information Systems'],
+            ['name' => 'Joshua Tan', 'email' => 'joshua.tan@carsu.edu.ph', 'position_title' => 'Assistant Professor I', 'department' => 'Department of Information Technology'],
+            ['name' => 'Sarah Geronimo', 'email' => 'sarah.geronimo@carsu.edu.ph', 'position_title' => 'Instructor III', 'department' => 'Department of Computer Science'],
+            ['name' => 'Carlos Yulo', 'email' => 'carlos.yulo@carsu.edu.ph', 'position_title' => 'Assistant Professor II', 'department' => 'Department of Information Systems'],
         ];
 
         foreach ($users as $userData) {
@@ -60,6 +61,8 @@ class DatabaseSeeder extends Seeder
                     'password' => $password,
                     'email_verified_at' => now(),
                     'is_admin' => false,
+                    'position_title' => $userData['position_title'],
+                    'department' => $userData['department'],
                 ]
             );
         }

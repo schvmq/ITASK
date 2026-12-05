@@ -13,6 +13,16 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 
+export interface MatchedSkillDetail {
+    skill_id: number;
+    code: string;
+    name: string;
+    rating: number;
+    minimum_rating: number;
+    met: boolean;
+    explicit?: boolean;
+}
+
 export interface DeliberationRecommendation {
     user_id: number;
     name: string;
@@ -22,15 +32,20 @@ export interface DeliberationRecommendation {
     reason: string;
     has_cv: boolean;
     has_questionnaire: boolean;
+    has_skill_profile?: boolean;
+    skill_rating_count?: number;
     top_strengths?: string[];
     availability?: string | null;
     matched_skills?: string[];
+    matched_skill_details?: MatchedSkillDetail[];
     is_event_participant?: boolean;
 }
 
 export interface TaskAssigneeDeliberationPanelProps {
     projectId: string | number;
     committeeId?: string | number | null;
+    activityId?: string | number | null;
+    taskId?: string | number | null;
     taskTitle: string;
     taskDescription?: string;
     selectedUserId?: string | number | null;
@@ -51,11 +66,14 @@ function normalizeRecommendation(raw: any): DeliberationRecommendation {
         reason: String(raw?.recommendation_reason ?? raw?.reason ?? ''),
         has_cv: Boolean(raw?.has_resume ?? raw?.has_cv),
         has_questionnaire: Boolean(raw?.has_questionnaire),
+        has_skill_profile: Boolean(raw?.has_skill_profile),
+        skill_rating_count: Number(raw?.skill_rating_count ?? 0),
         top_strengths: Array.isArray(raw?.top_strengths) ? raw.top_strengths : [],
         availability: raw?.availability_hours ?? raw?.availability ?? null,
         matched_skills: Array.isArray(raw?.extracted_skills ?? raw?.matched_skills)
             ? raw.extracted_skills ?? raw.matched_skills
             : [],
+        matched_skill_details: Array.isArray(raw?.matched_skill_details) ? raw.matched_skill_details : [],
         is_event_participant: raw?.is_event_participant !== undefined ? Boolean(raw.is_event_participant) : true,
     };
 }
@@ -63,6 +81,8 @@ function normalizeRecommendation(raw: any): DeliberationRecommendation {
 export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPanelProps> = ({
     projectId,
     committeeId,
+    activityId,
+    taskId,
     taskTitle,
     taskDescription,
     selectedUserId,
@@ -93,6 +113,12 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
 
             if (committeeId) {
                 payload.committee_id = Number(committeeId);
+            }
+            if (activityId) {
+                payload.activity_id = Number(activityId);
+            }
+            if (taskId) {
+                payload.task_id = Number(taskId);
             }
 
             const response = await axios.post(
@@ -261,6 +287,12 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                             Event Member
                                                         </span>
                                                     )}
+                                                    {rec.has_skill_profile && (
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
+                                                            <Sparkles className="w-3 h-3" />
+                                                            18-Skill Profile
+                                                        </span>
+                                                    )}
                                                     {rec.has_questionnaire && (
                                                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
                                                             <UserCheck className="w-3 h-3" />
@@ -279,6 +311,27 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                     <p className="text-[11px] text-[color:var(--muted)] leading-snug">
                                                         {rec.reason}
                                                     </p>
+                                                )}
+
+                                                {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1 pt-0.5">
+                                                        {rec.matched_skill_details.slice(0, 4).map((sd) => (
+                                                            <span
+                                                                key={sd.skill_id}
+                                                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                                                                    sd.met
+                                                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                                                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                                                }`}
+                                                                title={`Proficiency: ${sd.rating}/4 (Target: ${sd.minimum_rating}/4)`}
+                                                            >
+                                                                <span>{sd.name}</span>
+                                                                <span className="tabular-nums font-bold">
+                                                                    {sd.rating}/4
+                                                                </span>
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 )}
 
                                                 {rec.top_strengths && rec.top_strengths.length > 0 && (

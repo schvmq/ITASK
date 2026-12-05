@@ -168,7 +168,7 @@ class ProjectLeaderTransferController extends Controller
                 $project->chat->messages()->create([
                     'sender_id' => null,
                     'type' => Message::TYPE_SYSTEM,
-                    'body' => "Overall Chair designation was successfully transferred from {$oldUser?->name} to {$newUser?->name}.",
+                    'body' => "Chairperson designation was successfully transferred from {$oldUser?->name} to {$newUser?->name}.",
                 ]);
             }
 
