@@ -35,6 +35,8 @@ import {
     LayoutList,
     ArrowRight,
     ArrowUpDown,
+    Undo2,
+    X,
 } from 'lucide-react';
 
 export interface SourceTrace {
@@ -154,6 +156,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const [committeeSearch, setCommitteeSearch] = useState('');
     const [committeeViewMode, setCommitteeViewMode] = useState<'focused' | 'list'>('focused');
     const [selectedCommitteeIndex, setSelectedCommitteeIndex] = useState<number>(0);
+    const [removedCommitteeHistory, setRemovedCommitteeHistory] = useState<
+        Array<{ committee: CommitteeStructure; index: number; wasExpanded: boolean }>
+    >([]);
 
     useEffect(() => {
         if (!showTraceInspector || !highlightedTrace?.page || !highlightedTrace?.line) return;
@@ -212,6 +217,70 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setParsedData({ ...parsedData, committees: updatedCommittees });
     };
 
+    const reindexMap = (
+        map: Record<number, boolean>,
+        transform: (idx: number) => number | null
+    ): Record<number, boolean> => {
+        const next: Record<number, boolean> = {};
+        Object.entries(map).forEach(([k, val]) => {
+            const mapped = transform(Number(k));
+            if (mapped !== null) next[mapped] = val;
+        });
+        return next;
+    };
+
+    const handleRemoveCommittee = (cIndex: number) => {
+        if (!parsedData || parsedData.committees.length <= 1) return;
+        const target = parsedData.committees[cIndex];
+        if (!target) return;
+
+        const updatedCommittees = parsedData.committees.filter((_, idx) => idx !== cIndex);
+        const wasExpanded = Boolean(expandedCommittees[cIndex]);
+
+        setRemovedCommitteeHistory(prev => [
+            ...prev,
+            { committee: target, index: cIndex, wasExpanded },
+        ]);
+        setParsedData({ ...parsedData, committees: updatedCommittees });
+        setExpandedCommittees(prev =>
+            reindexMap(prev, idx => (idx === cIndex ? null : idx > cIndex ? idx - 1 : idx))
+        );
+        setEditingCommitteeIndex(prev =>
+            prev === null || prev === cIndex ? null : prev > cIndex ? prev - 1 : prev
+        );
+        setSelectedCommitteeIndex(prev => {
+            if (prev === cIndex) {
+                const neighbor = sortedCommitteeMeta.entries[activeCommitteePos + 1]
+                    ?? sortedCommitteeMeta.entries[activeCommitteePos - 1];
+                if (neighbor) {
+                    return neighbor.originalIndex > cIndex
+                        ? neighbor.originalIndex - 1
+                        : neighbor.originalIndex;
+                }
+                return Math.max(0, Math.min(cIndex, updatedCommittees.length - 1));
+            }
+            return prev > cIndex ? prev - 1 : prev;
+        });
+    };
+
+    const handleUndoRemoveCommittee = () => {
+        if (!parsedData || removedCommitteeHistory.length === 0) return;
+        const lastRemoved = removedCommitteeHistory[removedCommitteeHistory.length - 1];
+        const insertAt = Math.max(0, Math.min(lastRemoved.index, parsedData.committees.length));
+
+        const updatedCommittees = [...parsedData.committees];
+        updatedCommittees.splice(insertAt, 0, lastRemoved.committee);
+
+        setParsedData({ ...parsedData, committees: updatedCommittees });
+        setRemovedCommitteeHistory(prev => prev.slice(0, -1));
+        setExpandedCommittees(prev => ({
+            ...reindexMap(prev, idx => (idx >= insertAt ? idx + 1 : idx)),
+            [insertAt]: lastRemoved.wasExpanded,
+        }));
+        setEditingCommitteeIndex(prev => (prev !== null && prev >= insertAt ? prev + 1 : prev));
+        setSelectedCommitteeIndex(insertAt);
+    };
+
     const candidateList = parsedData?.all_candidates && parsedData.all_candidates.length > 0
         ? parsedData.all_candidates
         : users;
@@ -227,6 +296,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setAllowDuplicateAssignments(false);
         setExpandedCommittees({ 0: true, 1: true });
         setSelectedCommitteeIndex(0);
+        setRemovedCommitteeHistory([]);
         setCommitteeSearch('');
         setCommitteeStatusFilter('all');
     };
@@ -989,10 +1059,27 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                         <Badge variant="secondary" className="text-xs">
                             {selectedDelivsCount} Deliverables
                         </Badge>
+                        <button
+                            type="button"
+                            onClick={e => {
+                                e.stopPropagation();
+                                handleRemoveCommittee(cIndex);
+                            }}
+                            disabled={parsedData.committees.length <= 1}
+                            title={
+                                parsedData.committees.length <= 1
+                                    ? 'At least one committee is required'
+                                    : `Delete committee ${committee.name || 'Untitled Committee'}`
+                            }
+                            aria-label={`Delete committee ${committee.name || 'Untitled Committee'}`}
+                            className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-red-500 hover:bg-red-500/10 disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:text-[color:var(--muted)] disabled:hover:bg-transparent transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)]"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                         {!alwaysExpanded && (
                             isExpanded ? (
                                 <ChevronDown className="w-4 h-4 text-[color:var(--muted)]" />
@@ -2035,6 +2122,41 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 </div>
                             </Card>
 
+                            {removedCommitteeHistory.length > 0 && (() => {
+                                const latestRemoved = removedCommitteeHistory[removedCommitteeHistory.length - 1];
+                                return (
+                                    <div
+                                        role="status"
+                                        className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs"
+                                    >
+                                        <span className="text-[color:var(--text)] truncate">
+                                            Removed committee{' '}
+                                            <strong>{latestRemoved.committee.name || 'Untitled Committee'}</strong>
+                                            {removedCommitteeHistory.length > 1 ? ` (${removedCommitteeHistory.length} removed)` : ''}.
+                                        </span>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={handleUndoRemoveCommittee}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[color:var(--card)] border border-[color:var(--border)] text-xs font-semibold text-[color:var(--primary)] hover:border-[color:var(--primary)] cursor-pointer transition-colors"
+                                            >
+                                                <Undo2 className="w-3.5 h-3.5" />
+                                                <span>Undo</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setRemovedCommitteeHistory([])}
+                                                title="Dismiss"
+                                                aria-label="Dismiss undo notice"
+                                                className="p-1 rounded text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
                             {sortedCommitteeMeta.entries.length === 0 ? (
                                 <Card className="p-8 text-center border-[color:var(--border)] space-y-2">
                                     <p className="text-sm font-semibold text-[color:var(--text)]">
@@ -2235,7 +2357,10 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 <Button
                                     variant="secondary"
                                     size="md"
-                                    onClick={() => setParsedData(null)}
+                                    onClick={() => {
+                                        setParsedData(null);
+                                        setRemovedCommitteeHistory([]);
+                                    }}
                                     disabled={isSubmitting}
                                     className="min-h-[44px]"
                                 >
@@ -2246,7 +2371,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     variant="primary"
                                     size="md"
                                     onClick={handleConfirmImport}
-                                    disabled={isSubmitting || !parsedData.overall_chair.user_id}
+                                    disabled={isSubmitting || !parsedData.overall_chair.user_id || parsedData.committees.length === 0}
                                     className="min-h-[44px] px-6 font-semibold"
                                     leftIcon={isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                                 >
