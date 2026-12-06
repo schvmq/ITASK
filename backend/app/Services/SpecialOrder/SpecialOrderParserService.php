@@ -925,9 +925,11 @@ PS1;
         [$overallChair, $overallChairTrace, $overallChairSourceLabel] = $this->extractOverallChair($bodyLines);
         $eventCoChairs = $this->extractEventCoChairs($bodyLines);
 
-        // 5. Deliverables & Committees
-        $deliverables = $this->parseDeliverablesFromLines(! empty($deliverableLines) ? $deliverableLines : $cleanLines);
+        // 5. Deliverables & Committees (with per-section/per-committee deliverable attribution)
+        $deliverableBundle = $this->parseDeliverableBundles(! empty($deliverableLines) ? $deliverableLines : $cleanLines);
+        $deliverables = $deliverableBundle['all'];
         $committees = $this->parseCommitteesFromLines($bodyLines, $soNumber, $deliverables, $overallChair, $overallChairTrace);
+        $committees = $this->assignDeliverablesToCommittees($committees, $deliverableBundle['sections'], $deliverables);
 
         $parserMode = 'heuristic';
         $detectedFormat = $this->detectLayoutFormat($bodyLines);
@@ -977,7 +979,7 @@ PS1;
                     $deliverables = $aiResult['deliverables'];
                 }
                 if (! empty($aiResult['committees'])) {
-                    $committees = $aiResult['committees'];
+                    $committees = $this->assignDeliverablesToCommittees($aiResult['committees'], $deliverableBundle['sections'], $deliverables);
                 }
             }
         }
@@ -2966,21 +2968,53 @@ PS1;
      */
     protected function parseDeliverablesFromLines(array $cleanLines): array
     {
+        return $this->parseDeliverableBundles($cleanLines)['all'];
+    }
+
+    /**
+     * Extract deliverables grouped by section/designation header so each committee gets its exact indicators
+     * while preserving complete multi-line indicator text across vertically centered targets.
+     *
+     * @return array{all: array<int, array>, sections: array<int, array{scope: string, is_shared: bool, is_generic: bool, items: array}>}
+     */
+    protected function parseDeliverableBundles(array $cleanLines): array
+    {
         $inBlock = false;
         $inIndicatorTable = false;
-        $items = [];
+        $sections = [];
+        $activeSecIdx = null;
+        $collectScopeLines = 0;
         $current = null;
+        $lastAppended = '';
 
-        $pushCurrent = function () use (&$items, &$current): void {
+        $startSection = function (string $initialScope) use (&$sections, &$activeSecIdx, &$collectScopeLines): void {
+            $sections[] = [
+                'scope' => trim($initialScope),
+                'is_shared' => false,
+                'is_generic' => false,
+                'items' => [],
+            ];
+            $activeSecIdx = count($sections) - 1;
+            $collectScopeLines = 2;
+        };
+
+        $pushCurrent = function () use (&$sections, &$activeSecIdx, &$current, &$lastAppended): void {
             if ($current === null) {
                 return;
             }
             $title = trim(preg_replace('/\s+/', ' ', $current['title']) ?? $current['title']);
+            // Clean inline target artifacts only when trailing/isolated (e.g., "100% participants..." vs valid numbers)
+            $title = trim(preg_replace('/\s+\b100%\b/', '', $title) ?? $title);
             if ($title !== '' && strlen($title) >= 4 && ! preg_match('/^(?:INDICATORS|TARGET|100%|\d+)$/i', $title)) {
                 $current['title'] = $title;
-                $items[] = $current;
+                if ($activeSecIdx === null) {
+                    $sections[] = ['scope' => '', 'is_shared' => false, 'is_generic' => true, 'items' => []];
+                    $activeSecIdx = count($sections) - 1;
+                }
+                $sections[$activeSecIdx]['items'][] = $current;
             }
             $current = null;
+            $lastAppended = '';
         };
 
         foreach ($cleanLines as $lineObj) {
@@ -2989,13 +3023,21 @@ PS1;
                 continue;
             }
 
+            // Detect start of a scoped DELIVERABLES / DESIGNATION DELIVERABLES / EXPECTED DELIVERABLES table
             if (preg_match('/(?:COMMITTEE|DESIGNATION|EXPECTED)\s+DELIVERABLES\b/i', $line)
-                || preg_match('/^(?:(?:[IVXLCDM]+|Ill|\d+)\.\s*)?DELIVERABLES\b/i', $line)) {
+                || preg_match('/^(?:(?:[IVXLCDM]+|Ill|\d+)\.\s*)?DELIVERABLES(?:\s*:|\s*$)/', $line)) {
                 $pushCurrent();
                 $inBlock = true;
                 if (str_contains($line, '|') || stripos($line, 'COMMITTEE DELIVERABLES') !== false || stripos($line, 'DESIGNATION DELIVERABLES') !== false) {
                     $inIndicatorTable = true;
                 }
+                $leftHeader = trim((string) preg_replace('/\s*\|\s*(?:COMMITTEE|DESIGNATION|EXPECTED)\s+DELIVERABLES.*$/i', '', $line));
+                if ($lineObj['right_col'] ?? false || strcasecmp($leftHeader, $line) === 0 && stripos($line, 'DELIVERABLES') !== false) {
+                    $leftHeader = (! ($lineObj['right_col'] ?? false) && str_contains($line, '|'))
+                        ? trim(explode('|', $line)[0])
+                        : '';
+                }
+                $startSection(str_replace('  |  ', ' ', $leftHeader));
                 continue;
             }
 
@@ -3004,6 +3046,7 @@ PS1;
                 if (preg_match('/INDICATORS\s*\|\s*TARGET/i', $line)) {
                     $inIndicatorTable = true;
                 }
+                $startSection($line);
                 continue;
             }
 
@@ -3015,8 +3058,33 @@ PS1;
                 break;
             }
 
-            if (preg_match('/^(?:INDICATORS(?:\s*\|\s*TARGETS?)?|TARGETS?|100%|\d{1,3}%?)$/i', $line)) {
+            // Capture wrapped left-column designation/committee name lines immediately after a section trigger
+            if ($collectScopeLines > 0 && $activeSecIdx !== null) {
+                $leftPart = (! ($lineObj['right_col'] ?? false))
+                    ? trim(str_contains($line, '|') ? explode('|', $line)[0] : $line)
+                    : '';
+                if ($leftPart !== ''
+                    && ! preg_match('/^(?:INDICATORS|TARGET|\d+[.)]\s+)/i', $leftPart)) {
+                    $sections[$activeSecIdx]['scope'] = trim($sections[$activeSecIdx]['scope'] . ' ' . $leftPart);
+                    $collectScopeLines--;
+                    if (preg_match('/(?:functions\s*:|Chairperson\s*:|Member\/?\s*s\s*:)$/i', $leftPart)) {
+                        $collectScopeLines = 0;
+                    }
+                } else {
+                    $collectScopeLines = 0;
+                }
+            }
+
+            if (preg_match('/^(?:INDICATORS(?:\s*\|\s*TARGETS?)?|TARGETS?)$/i', $line)) {
                 $pushCurrent();
+                continue;
+            }
+
+            // Never close an open multi-line indicator just because its vertically-centered Target value sits on its own row!
+            if (preg_match('/^(?:100%|80%|\d{1,3}%?)$/i', $line)) {
+                if (! $inIndicatorTable) {
+                    $pushCurrent();
+                }
                 continue;
             }
 
@@ -3029,12 +3097,12 @@ PS1;
                 }
                 if ($lineObj['right_col'] ?? false) {
                     $parts = array_values(array_filter(array_map('trim', explode('|', $line)), fn ($c) => $c !== ''));
-                    $parts = array_values(array_filter($parts, fn ($c) => ! preg_match('/^(?:100%|\d{1,3}%?)$/', $c)));
+                    $parts = array_values(array_filter($parts, fn ($c) => ! preg_match('/^(?:100%|80%|\d{1,3}%?)$/', $c)));
                     $candidateText = implode(' ', $parts);
                 } elseif (str_contains($line, '|')) {
                     $parts = array_map('trim', explode('|', $line));
                     $rightParts = array_slice($parts, 1);
-                    $rightParts = array_values(array_filter($rightParts, fn ($c) => $c !== '' && ! preg_match('/^(?:100%|\d{1,3}%?)$/', $c)));
+                    $rightParts = array_values(array_filter($rightParts, fn ($c) => $c !== '' && ! preg_match('/^(?:100%|80%|\d{1,3}%?)$/', $c)));
                     // If justified left-column text produced extra pipes, jump directly to any numbered indicator segment
                     foreach ($rightParts as $rpIdx => $rp) {
                         if (preg_match('/^\d+[.)]\s+[A-Za-z]/', $rp)) {
@@ -3044,10 +3112,7 @@ PS1;
                     }
                     $candidateText = implode(' ', $rightParts);
                 } else {
-                    // Left-column duty/function line -> ignore in indicator-table mode
-                    if (preg_match('/^(?:As\s+(?:the\s+)?[A-Z0-9].{3,100},|The\s+(?:CCIS|said)\b)/i', $line)) {
-                        $pushCurrent();
-                    }
+                    // Left-column duty/function prose -> ignore in indicator-table mode
                     continue;
                 }
 
@@ -3055,43 +3120,227 @@ PS1;
                 if ($candidateText === '') {
                     continue;
                 }
+
+                // Handle OCR vertical offset where bare "2." / "1." lands on the row below the first line of the indicator
+                if (preg_match('/^\d+[.)]$/', $candidateText)) {
+                    if ($current !== null
+                        && $lastAppended !== ''
+                        && ! preg_match('/^\d+[.)]/', $lastAppended)
+                        && preg_match('/^(?:Number\s+of|Percentage\s+of|Completion\s+(?:rate|status)|Progress\s+reports?|Submission\s+of|Draft\s+of|Count\s+of)/i', $lastAppended)) {
+                        $trimmedBase = trim((string) substr($current['title'], 0, max(0, strlen($current['title']) - strlen($lastAppended))));
+                        $current['title'] = $trimmedBase;
+                        $seed = $lastAppended;
+                        $pushCurrent();
+                        $current = [
+                            'title' => trim($seed),
+                            'description' => 'Deliverable extracted from Special Order.',
+                            'selected' => true,
+                            'source_trace' => $this->makeTrace($lineObj),
+                        ];
+                        $lastAppended = trim($seed);
+                    }
+                    continue;
+                }
             } elseif (preg_match('/^(?:As\s+(?:the\s+)?[A-Z0-9].{3,100},|The\s+(?:CCIS|said)\b)/i', $line)) {
                 $pushCurrent();
                 continue;
             }
 
-            // Numbered/bulleted deliverable start (fix OCR missing dot like "6 Number of..." too)
-            if (preg_match('/^(?:(\d+)[.)\s]|[\x{2022}\-\*])\s*(.+)$/u', $candidateText, $m)) {
+            // Numbered/bulleted deliverable start (supports OCR "." or "," after numeral, e.g. "2, Percentage...")
+            if (preg_match('/^(?:(\d+)[.,)\s]|[\x{2022}\-\*])\s*(.+)$/u', $candidateText, $m)) {
                 $pushCurrent();
-                $title = preg_replace('/\s*(?:\|\s*)?(?:100%|\d{1,3}%?)\s*$/', '', trim($m[2])) ?? $m[2];
+                $title = preg_replace('/\s*(?:\|\s*)?(?:100%|80%|\d{1,3}%?)\s*$/', '', trim($m[2])) ?? $m[2];
+                $cleanTitle = trim($title);
                 $current = [
-                    'title' => trim($title),
+                    'title' => $cleanTitle,
                     'description' => 'Deliverable extracted from Special Order.',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
                 ];
+                $lastAppended = $cleanTitle;
+            } elseif ($current === null && $inIndicatorTable
+                && preg_match('/^(?:Number\s+of|Percentage\s+of|Completion\s+(?:rate|status)|Progress\s+reports?|Submission\s+of|Draft\s+of|Count\s+of)/i', $candidateText)) {
+                $cleanTitle = trim(preg_replace('/\s*(?:\|\s*)?(?:100%|80%|\d{1,3}%?)\s*$/', '', $candidateText) ?? $candidateText);
+                $current = [
+                    'title' => $cleanTitle,
+                    'description' => 'Deliverable extracted from Special Order.',
+                    'selected' => true,
+                    'source_trace' => $this->makeTrace($lineObj),
+                ];
+                $lastAppended = $cleanTitle;
             } elseif ($current !== null) {
-                $extra = preg_replace('/\s*(?:\|\s*)?(?:100%|\d{1,3}%?)\s*$/', '', $candidateText) ?? $candidateText;
+                $extra = preg_replace('/\s*(?:\|\s*)?(?:100%|80%|\d{1,3}%?)\s*$/', '', $candidateText) ?? $candidateText;
+                $extra = trim($extra);
                 if ($extra !== '') {
                     $current['title'] = trim($current['title'] . ' ' . $extra);
+                    $lastAppended = $extra;
                 }
             }
         }
 
         $pushCurrent();
 
-        // Deduplicate repetitive committee deliverables by normalized title while preserving first occurrence order
-        $unique = [];
-        $seen = [];
-        foreach ($items as $item) {
-            $key = strtolower(preg_replace('/[^a-z0-9]+/i', '', $item['title']) ?? $item['title']);
-            if ($key !== '' && ! isset($seen[$key])) {
-                $seen[$key] = true;
-                $unique[] = $item;
+        // Deduplicate within each section and classify shared / generic vs committee-specific sections
+        $allUnique = [];
+        $seenAll = [];
+        foreach ($sections as &$sec) {
+            $secUnique = [];
+            $seenSec = [];
+            foreach ($sec['items'] as $item) {
+                $key = strtolower(preg_replace('/[^a-z0-9]+/i', '', $item['title']) ?? $item['title']);
+                if ($key !== '' && ! isset($seenSec[$key])) {
+                    $seenSec[$key] = true;
+                    $secUnique[] = $item;
+                    if (! isset($seenAll[$key])) {
+                        $seenAll[$key] = true;
+                        $allUnique[] = $item;
+                    }
+                }
+            }
+            $sec['items'] = $secUnique;
+            $scope = trim($sec['scope']);
+            $hasSpecificDomain = (bool) preg_match('/\b(?:Compliance|Narrative|Technical|Venue|Hall|Finance|Procurement|Accommodation|Transportation|Stage|Decoration|Tarpaulin|Reception|Ushers|Multimedia|Social\s+Media|Documentation|Registration|Certificate|Certificates|Leis|Tokens|Plaques|Food|Evaluation|Peace|Order|International|Engagement|Resource|Sponsorship|Cultural|Performances|Subconference|Secretariat|Programs?|Invitations?|Awards?|Website|Steering|Organizing)\b/i', $scope);
+
+            if (! $hasSpecificDomain && preg_match('/\b(?:Member\s*\/?\s*s|Members?)\b/i', $scope)) {
+                $sec['is_shared'] = true;
+            } elseif ($scope === ''
+                || preg_match('/^(?:EXPECTED\s+DELIVERABLES|DUTIES\s+AND\s+RESPONSIBILITIES|DELIVERABLES|TERMS\s+OF\s+REFERENCE|INDICATORS)/i', $scope)
+                || (! $hasSpecificDomain && preg_match('/\b(?:Overall\s+Chair|Overall\s+Co-?chair|Program\s+Chair)\b/i', $scope))) {
+                $sec['is_generic'] = true;
+            }
+        }
+        unset($sec);
+
+        $sections = array_values(array_filter($sections, fn ($s) => ! empty($s['items'])));
+        $finalAll = ! empty($allUnique) ? $allUnique : $this->getDefaultDeliverables();
+
+        return [
+            'all' => $finalAll,
+            'sections' => $sections,
+        ];
+    }
+
+    /**
+     * Attribute section-specific and shared deliverables accurately to each committee.
+     *
+     * @param  array<int, array>  $committees
+     * @param  array<int, array{scope: string, is_shared: bool, is_generic: bool, items: array}>  $sections
+     * @param  array<int, array>  $allDeliverables
+     * @return array<int, array>
+     */
+    protected function assignDeliverablesToCommittees(array $committees, array $sections, array $allDeliverables): array
+    {
+        if (empty($sections) || count($sections) === 1 && ($sections[0]['is_generic'] ?? false)) {
+            return $committees;
+        }
+
+        $tokenize = function (string $text): array {
+            $norm = strtolower(str_replace(
+                ['hall', 'usherette', 'usherettes', 'kits', 'tokens', 'invitations', 'programs', 'certificates', 'performances', 'reviews'],
+                ['venue', 'usher', 'usher', 'kit', 'token', 'invitation', 'program', 'certificate', 'performance', 'review'],
+                $text
+            ));
+            $words = preg_split('/[^a-z0-9]+/', $norm) ?: [];
+            $stop = [
+                'as', 'the', 'of', 'and', 'for', 'in', 'on', 'to', 'by', 'with', 'shall', 'discharge',
+                'following', 'functions', 'assigned', 'person', 'committee', 'committees', 'task', 'force',
+                'chairperson', 'chair', 'member', 'members', 'deliverables', 'designation', 'report',
+                'ccis', 'accreditation', 'expected', 'he', 'she', 'they',
+            ];
+
+            return array_values(array_unique(array_filter(
+                $words,
+                fn (string $w) => strlen($w) >= 3 && ! in_array($w, $stop, true) && ! ctype_digit($w)
+            )));
+        };
+
+        $sharedItems = [];
+        $genericItems = [];
+        $specificSections = [];
+        foreach ($sections as $sec) {
+            if ($sec['is_shared']) {
+                $sharedItems = array_merge($sharedItems, $sec['items']);
+            } elseif ($sec['is_generic']) {
+                $genericItems = array_merge($genericItems, $sec['items']);
+            } else {
+                $sec['tokens'] = $tokenize($sec['scope']);
+                $specificSections[] = $sec;
             }
         }
 
-        return ! empty($unique) ? $unique : $this->getDefaultDeliverables();
+        if (empty($specificSections)) {
+            return $committees;
+        }
+
+        foreach ($committees as &$committee) {
+            $cName = (string) ($committee['name'] ?? '');
+            $cTokens = $tokenize($cName);
+            $matchedItems = [];
+            $bestScore = 0;
+
+            foreach ($specificSections as $sec) {
+                $scope = $sec['scope'];
+                $score = 0;
+
+                // Report section pairing (Compliance Report vs Narrative Report)
+                if (stripos($scope, 'Compliance Report') !== false) {
+                    if (stripos($cName, 'Compliance Report') !== false) {
+                        $score = 100;
+                    } else {
+                        continue;
+                    }
+                } elseif (stripos($scope, 'Narrative Report') !== false) {
+                    if (stripos($cName, 'Narrative Report') !== false) {
+                        $score = 100;
+                    } else {
+                        continue;
+                    }
+                } elseif (stripos($scope, 'Subconference') !== false) {
+                    if (preg_match('/\b(?:Conference|ICARES|HuESSCon|CISCon|Geo-STEMS|B2C)\b/i', $cName)) {
+                        $score = 100;
+                    } else {
+                        continue;
+                    }
+                } else {
+                    $overlap = count(array_intersect($cTokens, $sec['tokens']));
+                    $minLen = min(count($cTokens), count($sec['tokens']));
+                    $requiredOverlap = $minLen <= 1 ? 1 : 2;
+                    if ($overlap >= $requiredOverlap) {
+                        $score = $overlap * 10 - abs(count($cTokens) - count($sec['tokens']));
+                    }
+                }
+
+                if ($score > 0) {
+                    if ($score > $bestScore) {
+                        $bestScore = $score;
+                        $matchedItems = $sec['items'];
+                    } elseif ($score === $bestScore) {
+                        $matchedItems = array_merge($matchedItems, $sec['items']);
+                    }
+                }
+            }
+
+            $combined = ! empty($matchedItems)
+                ? array_merge($matchedItems, $sharedItems)
+                : (! empty($sharedItems) || ! empty($genericItems)
+                    ? array_merge($sharedItems, $genericItems)
+                    : (count($specificSections) >= 2 ? $this->getDefaultDeliverables() : $allDeliverables));
+
+            $unique = [];
+            $seen = [];
+            foreach ($combined as $item) {
+                $key = strtolower(preg_replace('/[^a-z0-9]+/i', '', $item['title']) ?? $item['title']);
+                if ($key !== '' && ! isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $unique[] = $item;
+                }
+            }
+
+            $committee['suggested_deliverables'] = ! empty($unique) ? $unique : $allDeliverables;
+        }
+        unset($committee);
+
+        return $committees;
     }
 
     /**

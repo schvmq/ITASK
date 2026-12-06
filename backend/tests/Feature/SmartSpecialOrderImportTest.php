@@ -519,7 +519,22 @@ TXT;
         $this->assertSame('Mr. Victor T. Manalo', $parsed['committees'][5]['chairperson']['name']);
         $this->assertCount(2, $parsed['committees'][5]['members']);
 
-        $this->assertCount(3, $parsed['suggested_deliverables']);
+        // Global deliverables union = 7 Compliance + 2 Narrative + 3 Task Force Member/s = 12
+        $this->assertCount(12, $parsed['suggested_deliverables']);
+
+        // Compliance committees get 7 Compliance + 3 shared Member deliverables = 10 complete items
+        $this->assertCount(10, $parsed['committees'][0]['suggested_deliverables']);
+        $this->assertSame(
+            'Percentage of survey instrument sections reviewed for clarity and alignment.',
+            $parsed['committees'][0]['suggested_deliverables'][0]['title']
+        );
+
+        // Narrative committees get 2 Narrative + 3 shared Member deliverables = 5 complete items
+        $this->assertCount(5, $parsed['committees'][5]['suggested_deliverables']);
+        $this->assertSame(
+            'Completion status of all mandatory sections within Narrative Report.',
+            $parsed['committees'][5]['suggested_deliverables'][0]['title']
+        );
     }
 
     public function test_parses_dual_column_committee_cards_and_two_column_member_lists(): void
@@ -612,6 +627,9 @@ TXT;
         $this->assertCount(4, $bsgd['members']);
         $this->assertSame('Committee Member (FS - Financial)', $bsgd['members'][2]['source_role_label']);
         $this->assertCount(4, $parsed['suggested_deliverables']);
+        $this->assertSame('Progress reports or updates submitted to the Dean', $bsda['suggested_deliverables'][1]['title']);
+        $this->assertSame('Percentage of scheduled meetings conducted/attended', $bsda['suggested_deliverables'][2]['title']);
+        $this->assertSame('Percentage of assigned tasks completed on or before deadline', $bsda['suggested_deliverables'][3]['title']);
     }
 }
 
