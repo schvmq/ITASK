@@ -357,7 +357,7 @@ export default function ProjectShow({
 
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
     const [newMemberUserId, setNewMemberUserId] = useState<string>('');
-    const [newMemberRole, setNewMemberRole] = useState<'Project Member' | 'Project Staff'>('Project Member');
+    const [newMemberRole, setNewMemberRole] = useState<'Member' | 'Committee Chair'>('Member');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
     const [copiedJoinCode, setCopiedJoinCode] = useState(false);
@@ -646,7 +646,7 @@ export default function ProjectShow({
 
     const handleCancelTransfer = () => {
         if (!initialProject.pendingTransfer) return;
-        if (!confirm('Are you sure you want to cancel this Overall Chair transfer invitation?')) return;
+        if (!confirm('Are you sure you want to cancel this Chairperson transfer invitation?')) return;
         setIsTransferResponding(true);
         router.post(
             `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/cancel`,
@@ -857,7 +857,7 @@ export default function ProjectShow({
                 preserveScroll: true,
                 onSuccess: () => {
                     setNewMemberUserId('');
-                    setNewMemberRole('Project Member');
+                    setNewMemberRole('Member');
                 },
                 onError: (errs) => {
                     setMemberError((Object.values(errs)[0] as string) || 'Failed to add participant to event.');
@@ -1984,7 +1984,7 @@ export default function ProjectShow({
                 isOpen={isCoChairModalOpen}
                 onClose={() => !coChairProcessing && setIsCoChairModalOpen(false)}
                 title="Event Co-Chair Designations"
-                description="Support the Overall Chair with event-wide coordination and deliverable tracking."
+                description="Support the Chairperson with event-wide coordination and deliverable tracking."
                 icon={<UserCheck className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
@@ -2133,11 +2133,11 @@ export default function ProjectShow({
                                             <select
                                                 id="add-event-member-role"
                                                 value={newMemberRole}
-                                                onChange={(e) => setNewMemberRole(e.target.value as 'Project Member' | 'Project Staff')}
+                                                onChange={(e) => setNewMemberRole(e.target.value as 'Member' | 'Committee Chair')}
                                                 className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                             >
-                                                <option value="Project Member">Member</option>
-                                                <option value="Project Staff">Committee Chair</option>
+                                                <option value="Member">Member</option>
+                                                <option value="Committee Chair">Committee Chair</option>
                                             </select>
                                         </div>
                                     </div>
