@@ -384,7 +384,7 @@ class ApiProjectController extends Controller
         $role = $request->validated('role');
 
         if ((int) $project->created_by === $userId) {
-            return response()->json(['message' => 'The Project Leader assignment cannot be altered.'], 403);
+            return response()->json(['message' => 'The Chairperson assignment cannot be altered.'], 403);
         }
 
         $isExistingLeader = ProjectRoleAssignment::where('project_id', $project->id)
@@ -393,7 +393,7 @@ class ApiProjectController extends Controller
             ->exists();
 
         if ($isExistingLeader) {
-            return response()->json(['message' => 'The Project Leader assignment cannot be altered.'], 403);
+            return response()->json(['message' => 'The Chairperson assignment cannot be altered.'], 403);
         }
 
         $isNewMember = ! ProjectRoleAssignment::where('project_id', $project->id)
@@ -445,7 +445,7 @@ class ApiProjectController extends Controller
         Gate::authorize('update', $project);
 
         if ((int) $project->created_by === (int) $user->id) {
-            return response()->json(['message' => 'Cannot remove the Project Leader.'], 403);
+            return response()->json(['message' => 'Cannot remove the Chairperson.'], 403);
         }
 
         $assignment = ProjectRoleAssignment::where('project_id', $project->id)
@@ -453,7 +453,7 @@ class ApiProjectController extends Controller
             ->firstOrFail();
 
         if ($assignment->isLeader()) {
-            return response()->json(['message' => 'Cannot remove the Project Leader.'], 403);
+            return response()->json(['message' => 'Cannot remove the Chairperson.'], 403);
         }
 
         $assignment->delete();

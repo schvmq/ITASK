@@ -475,7 +475,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const { auth, flash, primaryRole, stats, projects, assignedTasks, notifications } = pageProps;
 
     // Role & identity
-    const userRole: ProjectRole = (primaryRole as ProjectRole) || 'Project Member';
+    const userRole: ProjectRole = (primaryRole as ProjectRole) || 'Member';
     const isAdmin = Boolean(auth?.user?.is_admin);
     const user = auth?.user
         ? {

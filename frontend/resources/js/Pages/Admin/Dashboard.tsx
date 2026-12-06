@@ -176,7 +176,7 @@ export default function AdminDashboard({
 
     // Role assignment form state
     const [selectedProject, setSelectedProject] = useState<string>('');
-    const [selectedRole, setSelectedRole] = useState<string>('Project Member');
+    const [selectedRole, setSelectedRole] = useState<string>('Member');
     const [isAdminChecked, setIsAdminChecked] = useState<boolean>(false);
     const [isSubmittingRole, setIsSubmittingRole] = useState<boolean>(false);
     const [isDeletingUser, setIsDeletingUser] = useState<boolean>(false);
@@ -302,7 +302,7 @@ export default function AdminDashboard({
         setRoleModalUser(user);
         setIsAdminChecked(user.is_admin);
         setSelectedProject(projects.length > 0 ? String(projects[0].id) : '');
-        setSelectedRole('Project Member');
+        setSelectedRole('Member');
     };
 
     const handleSaveRoleAssignments = (e: React.FormEvent) => {

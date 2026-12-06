@@ -77,7 +77,7 @@ function getInitials(name: string): string {
 }
 
 export default function Welcome({
-    primaryRole = 'Project Member',
+    primaryRole = 'Member',
     stats,
     projects = [],
     assignedTasks = [],
@@ -795,7 +795,7 @@ export default function Welcome({
                                             </span>
                                         </TooltipTrigger>
                                         <TooltipContent side="bottom" className="text-[12px] font-medium bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)] max-w-xs shadow-md">
-                                            {createProjectPerm.reason || 'Only Overall Chairs can create events.'}
+                                            {createProjectPerm.reason || 'Only authorized users can create events.'}
                                         </TooltipContent>
                                     </Tooltip>
                                 )}
