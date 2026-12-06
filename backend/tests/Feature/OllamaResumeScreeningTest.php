@@ -73,6 +73,15 @@ class OllamaResumeScreeningTest extends TestCase
 
     public function test_recommend_members_endpoint_ranks_candidates(): void
     {
+        $this->seed(\Database\Seeders\StandardizedSkillsSeeder::class);
+
+        $minutesSkill = \App\Models\Skill::where('code', 'meeting_minutes')->firstOrFail();
+        \App\Models\UserSkillRating::create([
+            'user_id' => $this->member->id,
+            'skill_id' => $minutesSkill->id,
+            'rating' => 4,
+        ]);
+
         MemberResume::create([
             'user_id' => $this->member->id,
             'original_name' => 'candidate_cv.pdf',
@@ -82,19 +91,23 @@ class OllamaResumeScreeningTest extends TestCase
             'extracted_skills' => ['Documentation', 'Secretariat', 'Technical Writing'],
             'certifications' => ['Accreditation Officer Training'],
             'experience_summary' => '3 years committee documentation lead at CarSU.',
-            'eligibility_status' => 'Highly Recommended',
+            'eligibility_status' => 'Eligible',
         ]);
 
         $response = $this->actingAs($this->leader)
             ->postJson(route('projects.committees.members.recommend', [
                 'project' => $this->project->id,
                 'committee' => $this->committee->id,
-            ]));
+            ]), [
+                'use_ollama' => false,
+            ]);
 
         $response->assertStatus(200);
         $response->assertJsonStructure([
             'success',
             'ollama_active',
+            'needs_clarification',
+            'llm_provenance' => ['requested', 'server_reachable', 'used', 'mode'],
             'recommendations' => [
                 '*' => [
                     'user_id',
@@ -114,7 +127,7 @@ class OllamaResumeScreeningTest extends TestCase
         $firstMatch = $recommendations[0];
         $this->assertEquals($this->member->id, $firstMatch['user_id']);
         $this->assertTrue($firstMatch['has_resume']);
-        $this->assertGreaterThanOrEqual(70, $firstMatch['suitability_score']);
+        $this->assertSame(100, $firstMatch['suitability_score']);
     }
 
     public function test_member_can_upload_resume(): void

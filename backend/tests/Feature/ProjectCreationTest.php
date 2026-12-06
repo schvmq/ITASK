@@ -83,21 +83,30 @@ class ProjectCreationTest extends TestCase
     }
 
     /**
-     * 3. Verified user cannot create a project without an approval document.
+     * 3. Verified user can create a project without an immediate approval document (optional upload).
      */
-    public function test_verified_user_cannot_create_a_project_without_an_approval_document(): void
+    public function test_verified_user_can_create_a_project_without_an_approval_document(): void
     {
         Storage::fake('local');
         $user = $this->createVerifiedUser();
 
         $response = $this->actingAs($user)->post('/projects', [
             'title' => 'Project Without Document',
-            'description' => 'Should fail validation',
+            'description' => 'Created before official approval order is uploaded',
         ]);
 
-        $response->assertSessionHasErrors('approval_document');
-        $this->assertDatabaseCount('projects', 0);
+        $project = Project::where('title', 'Project Without Document')->first();
+        $this->assertNotNull($project);
+        $response->assertRedirect(route('projects.show', $project));
         $this->assertDatabaseCount('project_approval_documents', 0);
+
+        // API creation without approval_document also succeeds cleanly
+        $apiResponse = $this->actingAs($user)->postJson('/api/projects', [
+            'title' => 'API Project Without Document',
+            'description' => 'Optional document API check',
+        ]);
+        $apiResponse->assertCreated();
+        $this->assertDatabaseHas('projects', ['title' => 'API Project Without Document']);
     }
 
     /**

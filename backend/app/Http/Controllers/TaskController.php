@@ -122,17 +122,12 @@ class TaskController extends Controller
                     ['task_id' => $task->id, 'user_id' => $task->assigned_to],
                     ['created_at' => now(), 'updated_at' => now()]
                 );
+            }
 
-                // Ensure the assigned user is formally enrolled in this committee
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $task->assigned_to,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
+            if ($request->filled('required_skill_ids')) {
+                app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                    $task,
+                    $request->validated('required_skill_ids') ?? []
                 );
             }
 
@@ -210,17 +205,12 @@ class TaskController extends Controller
                     ['task_id' => $task->id, 'user_id' => $task->assigned_to],
                     ['created_at' => now(), 'updated_at' => now()]
                 );
+            }
 
-                // Ensure the assigned user is formally enrolled in this committee
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $task->assigned_to,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
+            if ($request->filled('required_skill_ids')) {
+                app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                    $task,
+                    $request->validated('required_skill_ids') ?? []
                 );
             }
 
@@ -306,21 +296,16 @@ class TaskController extends Controller
         $oldAssigneeId = $task->assigned_to;
         $task->update($validated);
 
-        // Notify newly assigned member if assignment changed
+        if ($request->has('required_skill_ids') && $canManageConfig) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                $task,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
+        // Notify newly assigned member if assignment changed (no indirect committee enrollment)
         if ($request->has('assigned_to')) {
             $newAssigneeId = $task->assigned_to;
-            if ($newAssigneeId) {
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $newAssigneeId,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
-                );
-            }
             if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
                 $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
             }
@@ -558,6 +543,8 @@ class TaskController extends Controller
             'committee_id' => ['nullable', 'integer', 'exists:committees,id'],
             'activity_id' => ['nullable', 'integer', 'exists:activities,id'],
             'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'use_ollama' => ['nullable', 'boolean'],
         ]);
 
@@ -606,7 +593,7 @@ class TaskController extends Controller
             $activityId = $activityId ?? (int) $taskModel->activity_id;
         }
 
-        $candidateIds = $committee->roleAssignments()->pluck('user_id')
+        $candidateIds = $committee->memberAssignments()->pluck('user_id')
             ->merge($committee->coChairDesignations()->pluck('user_id'))
             ->unique()
             ->values();
@@ -618,19 +605,21 @@ class TaskController extends Controller
             ->with(['resume', 'skillRatings.skill'])
             ->get();
 
-        $skillRequirements = $screeningService->resolveSkillRequirementsForScope(
+        $resolvedReq = $screeningService->resolveSkillRequirementsWithSource(
             trim($validated['task_title'] . ' ' . ($validated['task_description'] ?? '')),
             $taskId,
-            $activityId
+            $activityId,
+            $validated['required_skill_ids'] ?? null
         );
 
-        $recommendations = $screeningService->rankCandidatesForTask(
+        $deliberation = $screeningService->deliberateCandidatesForTask(
             $validated['task_title'],
             $validated['task_description'] ?? null,
             $committee?->name,
             $candidates,
             (bool) ($validated['use_ollama'] ?? false),
-            $skillRequirements
+            $resolvedReq['requirements'],
+            $resolvedReq['source']
         );
 
         $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)
@@ -639,15 +628,24 @@ class TaskController extends Controller
         $coChairUserIds = $project->coChairDesignations()->pluck('user_id')->all();
         $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
 
-        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
+        $mapParticipant = function ($rec) use ($allEventUserIds) {
             $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
+
             return $rec;
-        });
+        };
+
+        $recommendations = $deliberation['recommendations']->map($mapParticipant)->values();
+        $excludedCandidates = $deliberation['excluded_candidates']->map($mapParticipant)->values();
 
         return response()->json([
             'success' => true,
-            'ollama_active' => $screeningService->isAvailable(),
+            'ollama_active' => $deliberation['llm_provenance']['server_reachable'],
+            'needs_clarification' => $deliberation['needs_clarification'],
+            'clarification_message' => $deliberation['clarification_message'],
+            'required_skills' => $deliberation['required_skills'],
             'recommendations' => $recommendations,
+            'excluded_candidates' => $excludedCandidates,
+            'llm_provenance' => $deliberation['llm_provenance'],
         ]);
     }
 

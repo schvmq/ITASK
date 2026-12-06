@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
+import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
 
 // ─── Types & Definitions ──────────────────────────────────────────────────────
@@ -294,6 +295,7 @@ export interface ProjectShowProps {
     timeline?: ProjectTimelineData | null;
     calendarEvents?: WorkspaceCalendarEvent[];
     initialTab?: TabKey | string | null;
+    skillCatalog?: SkillCategoryOption[];
 }
 
 type TabKey = 'overview' | 'committees' | 'gantt' | 'calendar' | 'files' | 'chat';
@@ -320,6 +322,7 @@ export default function ProjectShow({
     timeline: propTimeline,
     calendarEvents = [],
     initialTab = 'overview',
+    skillCatalog = [],
 }: ProjectShowProps) {
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         if (initialTab === 'deliverables' || initialTab === 'tasks') return 'committees';
@@ -357,7 +360,7 @@ export default function ProjectShow({
 
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
     const [newMemberUserId, setNewMemberUserId] = useState<string>('');
-    const [newMemberRole, setNewMemberRole] = useState<'Project Member' | 'Project Staff'>('Project Member');
+    const [newMemberRole, setNewMemberRole] = useState<'Member' | 'Committee Chair'>('Member');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
     const [copiedJoinCode, setCopiedJoinCode] = useState(false);
@@ -379,6 +382,7 @@ export default function ProjectShow({
         description: '',
         start_date: '',
         due_date: '',
+        required_skill_ids: [] as number[],
     });
     const {
         data: editData,
@@ -646,7 +650,7 @@ export default function ProjectShow({
 
     const handleCancelTransfer = () => {
         if (!initialProject.pendingTransfer) return;
-        if (!confirm('Are you sure you want to cancel this Overall Chair transfer invitation?')) return;
+        if (!confirm('Are you sure you want to cancel this Chairperson transfer invitation?')) return;
         setIsTransferResponding(true);
         router.post(
             `/projects/${initialProject.id}/transfers/${initialProject.pendingTransfer.id}/cancel`,
@@ -857,7 +861,7 @@ export default function ProjectShow({
                 preserveScroll: true,
                 onSuccess: () => {
                     setNewMemberUserId('');
-                    setNewMemberRole('Project Member');
+                    setNewMemberRole('Member');
                 },
                 onError: (errs) => {
                     setMemberError((Object.values(errs)[0] as string) || 'Failed to add participant to event.');
@@ -2031,6 +2035,14 @@ export default function ProjectShow({
                         />
                     </div>
 
+                    <SkillRequirementPicker
+                        skillCatalog={skillCatalog}
+                        selectedIds={deliverableData.required_skill_ids}
+                        onChange={(ids) => setDeliverableData('required_skill_ids', ids)}
+                        disabled={deliverableProcessing}
+                        label="Relevant Deliverable Competencies (Optional)"
+                    />
+
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
                         <Button
                             type="button"
@@ -2061,7 +2073,7 @@ export default function ProjectShow({
             >
                 <div className="space-y-5">
                     <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
-                        Designate existing event participants as Event-level Co-Chairs to support the Overall Chair with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
+                        Designate existing event participants as Event-level Co-Chairs to support the Chairperson with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
                     </p>
 
                     {/* Current Event Co-Chairs */}
@@ -2257,11 +2269,11 @@ export default function ProjectShow({
                                             <select
                                                 id="add-event-member-role"
                                                 value={newMemberRole}
-                                                onChange={(e) => setNewMemberRole(e.target.value as 'Project Member' | 'Project Staff')}
+                                                onChange={(e) => setNewMemberRole(e.target.value as 'Member' | 'Committee Chair')}
                                                 className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                             >
-                                                <option value="Project Member">Member</option>
-                                                <option value="Project Staff">Committee Chair</option>
+                                                <option value="Member">Member</option>
+                                                <option value="Committee Chair">Committee Chair</option>
                                             </select>
                                         </div>
                                     </div>

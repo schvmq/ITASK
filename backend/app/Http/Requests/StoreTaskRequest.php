@@ -49,8 +49,10 @@ class StoreTaskRequest extends FormRequest
      */
     public function rules(): array
     {
-        $activity = $this->route('activity');
-        $projectId = $activity instanceof Activity ? $activity->project_id : null;
+        $committee = $this->route('committee');
+        if (! $committee instanceof Committee) {
+            $committee = Committee::find($committee);
+        }
 
         return [
             'title' => ['required', 'string', 'max:255'],
@@ -61,12 +63,14 @@ class StoreTaskRequest extends FormRequest
             'priority' => ['nullable', 'string', 'in:Low,Medium,High'],
             'checklist' => ['nullable', 'array'],
             'checklist.*' => ['required', 'string', 'max:500'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'assigned_to' => [
                 'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($projectId) {
-                    if (! $value) {
+                function ($attribute, $value, $fail) use ($committee) {
+                    if (! $value || ! $committee) {
                         return;
                     }
 
@@ -81,14 +85,8 @@ class StoreTaskRequest extends FormRequest
                         return;
                     }
 
-                    if ($projectId) {
-                        $isProjectPersonnel = ProjectRoleAssignment::where('project_id', $projectId)
-                            ->where('user_id', $value)
-                            ->exists();
-
-                        if (! $isProjectPersonnel && ! $this->boolean('from_deliberation', false)) {
-                            $fail('The assigned user must belong to this project.');
-                        }
+                    if (! app(\App\Services\Authorization\AuthorizationService::class)->isCommitteeMemberAssignable((int) $value, $committee)) {
+                        $fail('The assigned user must already be enrolled as a Member of this committee.');
                     }
                 },
             ],

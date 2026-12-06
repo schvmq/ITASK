@@ -106,15 +106,22 @@ class UpdateTaskRequest extends FormRequest
             $rules['due_date'] = ['nullable', 'date'];
             $rules['priority'] = ['nullable', 'string', 'max:50'];
             $rules['requires_review'] = ['sometimes', 'boolean'];
+            $rules['required_skill_ids'] = ['nullable', 'array'];
+            $rules['required_skill_ids.*'] = ['integer', 'exists:skills,id'];
+        }
+
+        $committee = $this->route('committee');
+        if (! $committee instanceof Committee) {
+            $committee = Committee::find($committee);
         }
 
         if ($canAssistAssign) {
             $rules['assigned_to'] = [
                 'sometimes',
-                'required',
+                'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) {
+                function ($attribute, $value, $fail) use ($committee, $authService) {
                     if (! $value) {
                         return;
                     }
@@ -127,11 +134,24 @@ class UpdateTaskRequest extends FormRequest
 
                     if ($assigned->isAdmin()) {
                         $fail('System Administrators cannot be assigned to committee tasks.');
+                        return;
+                    }
+
+                    if ($committee && ! $authService->isCommitteeMemberAssignable((int) $value, $committee)) {
+                        $fail('The assigned user must already be enrolled as a Member of this committee.');
                     }
                 },
             ];
             $rules['assignee_ids'] = ['sometimes', 'array'];
-            $rules['assignee_ids.*'] = ['integer', 'exists:users,id'];
+            $rules['assignee_ids.*'] = [
+                'integer',
+                'exists:users,id',
+                function ($attribute, $value, $fail) use ($committee, $authService) {
+                    if ($committee && ! $authService->isCommitteeMemberAssignable((int) $value, $committee)) {
+                        $fail('Every assigned user must already be enrolled as a Member of this committee.');
+                    }
+                },
+            ];
         }
 
         return $rules;

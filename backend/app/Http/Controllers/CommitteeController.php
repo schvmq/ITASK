@@ -116,6 +116,8 @@ class CommitteeController extends Controller
             'activities.tasks.checklistItems',
             'activities.tasks.evidences.uploader:id,name',
             'activities.tasks.evidences.sharedBy:id,name',
+            'activities.tasks.skillRequirements',
+            'activities.skillRequirements',
             'activities.creator',
         ]);
 
@@ -330,6 +332,7 @@ class CommitteeController extends Controller
                         'name' => $act->creator->name,
                     ] : null,
                     'assignee_names' => $assigneeNames,
+                    'required_skill_ids' => $act->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                 ];
             })->values()->all(),
         ];
@@ -567,6 +570,7 @@ class CommitteeController extends Controller
             'initialTab' => $initialTab,
             'availableMembers' => $availableMembers,
             'availableStaff' => $availableStaff,
+            'skillCatalog' => app(\App\Services\Skills\SkillProfileService::class)->getCatalogForPicker(),
         ]);
     }
 
@@ -657,8 +661,12 @@ class CommitteeController extends Controller
     /**
      * Assign a Project Member to this committee.
      */
-    public function assignMember(AssignCommitteeMemberRequest $request, Project $project, Committee $committee): RedirectResponse
-    {
+    public function assignMember(
+        AssignCommitteeMemberRequest $request,
+        Project $project,
+        Committee $committee,
+        \App\Services\Committees\CommitteeMembershipService $membershipService
+    ): RedirectResponse {
         if ((int) $committee->project_id !== (int) $project->id) {
             abort(404, 'Committee not found in this project.');
         }
@@ -666,32 +674,7 @@ class CommitteeController extends Controller
         Gate::authorize('manageMembers', $committee);
 
         $userIds = $request->validatedUserIds();
-
-        DB::transaction(function () use ($project, $committee, $userIds) {
-            foreach ($userIds as $userId) {
-                $nullAssignment = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->where('user_id', $userId)
-                    ->whereNull('committee_id')
-                    ->first();
-
-                if ($nullAssignment) {
-                    $nullAssignment->update([
-                        'committee_id' => $committee->id,
-                        'role' => $nullAssignment->role === ProjectRoleAssignment::ROLE_PROJECT_STAFF
-                            ? ProjectRoleAssignment::ROLE_PROJECT_STAFF
-                            : ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]);
-                } else {
-                    ProjectRoleAssignment::firstOrCreate([
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $userId,
-                    ], [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]);
-                }
-            }
-        });
+        $membershipService->assignMembers($project, $committee, $userIds);
 
         $message = count($userIds) > 1
             ? 'Members assigned to committee successfully.'
@@ -704,32 +687,21 @@ class CommitteeController extends Controller
     }
 
     /**
-     * Remove a Project Member from this committee.
+     * Remove a Project Member from this committee without deleting historical task/evidence records.
      */
-    public function removeMember(Project $project, Committee $committee, User $user): RedirectResponse
-    {
+    public function removeMember(
+        Project $project,
+        Committee $committee,
+        User $user,
+        \App\Services\Committees\CommitteeMembershipService $membershipService
+    ): RedirectResponse {
         if ((int) $committee->project_id !== (int) $project->id) {
             abort(404, 'Committee not found in this project.');
         }
 
         Gate::authorize('manageMembers', $committee);
 
-        $assignment = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('committee_id', $committee->id)
-            ->where('user_id', $user->id)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER)
-            ->firstOrFail();
-
-        $otherAssignments = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $user->id)
-            ->where('id', '!=', $assignment->id)
-            ->exists();
-
-        if ($otherAssignments) {
-            $assignment->delete();
-        } else {
-            $assignment->update(['committee_id' => null]);
-        }
+        $membershipService->removeMember($project, $committee, $user);
 
         return redirect()->route('projects.committees.show', [
             'project' => $project->id,
@@ -741,6 +713,7 @@ class CommitteeController extends Controller
      * AI-Powered Candidate Ranking and Recommendation using Ollama.
      */
     public function recommendMembers(
+        \Illuminate\Http\Request $request,
         Project $project,
         Committee $committee,
         \App\Services\AI\OllamaResumeScreeningService $screeningService
@@ -751,6 +724,12 @@ class CommitteeController extends Controller
 
         Gate::authorize('manageMembers', $committee);
 
+        $validated = $request->validate([
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
+            'use_ollama' => ['nullable', 'boolean'],
+        ]);
+
         $alreadyInCommitteeUserIds = ProjectRoleAssignment::where('project_id', $project->id)
             ->where('committee_id', $committee->id)
             ->pluck('user_id');
@@ -760,14 +739,19 @@ class CommitteeController extends Controller
             ->where('user_id', '!=', $project->created_by)
             ->whereNotIn('user_id', $alreadyInCommitteeUserIds)
             ->whereHas('user', function ($q) {
-                $q->whereNotNull('email_verified_at');
+                $q->whereNotNull('email_verified_at')->where('is_admin', false);
             })
             ->with(['user.resume', 'user.skillRatings.skill'])
             ->get()
             ->unique('user_id');
 
         $candidates = $candidateAssignments->map(fn ($assignment) => $assignment->user);
-        $recommendations = $screeningService->rankCandidatesForCommittee($committee, $candidates);
+        $deliberation = $screeningService->deliberateCandidatesForCommittee(
+            $committee,
+            $candidates,
+            (bool) ($validated['use_ollama'] ?? false),
+            $validated['required_skill_ids'] ?? null
+        );
 
         $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)
             ->pluck('user_id')
@@ -775,15 +759,21 @@ class CommitteeController extends Controller
         $coChairUserIds = \App\Models\CoChairDesignation::where('project_id', $project->id)->pluck('user_id')->all();
         $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
 
-        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
+        $mapParticipant = function ($rec) use ($allEventUserIds) {
             $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
+
             return $rec;
-        });
+        };
 
         return response()->json([
             'success' => true,
-            'ollama_active' => $screeningService->isAvailable(),
-            'recommendations' => $recommendations,
+            'ollama_active' => $deliberation['llm_provenance']['server_reachable'],
+            'needs_clarification' => $deliberation['needs_clarification'],
+            'clarification_message' => $deliberation['clarification_message'],
+            'required_skills' => $deliberation['required_skills'],
+            'recommendations' => $deliberation['recommendations']->map($mapParticipant)->values(),
+            'excluded_candidates' => $deliberation['excluded_candidates']->map($mapParticipant)->values(),
+            'llm_provenance' => $deliberation['llm_provenance'],
         ]);
     }
 }

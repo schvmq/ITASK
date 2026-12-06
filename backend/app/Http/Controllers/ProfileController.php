@@ -28,11 +28,11 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $skillProfileData = $this->skillProfileService->getProfileData($user);
-        $eligibilityData = $this->screeningService->getProfileWorkspaceData($user);
+        $cvData = $this->screeningService->getCvProfileData($user);
 
         return Inertia::render('Profile/Settings', array_merge(
             $skillProfileData,
-            $eligibilityData,
+            $cvData,
             [
                 'account' => [
                     'id' => $user->id,

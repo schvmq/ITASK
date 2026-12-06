@@ -227,26 +227,19 @@ class ApiCommitteeController extends Controller
     /**
      * Assign member to committee.
      */
-    public function assignMember(AssignCommitteeMemberRequest $request, Project $project, Committee $committee): JsonResponse
-    {
+    public function assignMember(
+        AssignCommitteeMemberRequest $request,
+        Project $project,
+        Committee $committee,
+        \App\Services\Committees\CommitteeMembershipService $membershipService
+    ): JsonResponse {
         if ((int) $committee->project_id !== (int) $project->id) {
             return response()->json(['message' => 'Committee not found in this project.'], 404);
         }
 
         Gate::authorize('manageMembers', $committee);
 
-        $userId = (int) $request->validated('user_id');
-
-        ProjectRoleAssignment::updateOrCreate(
-            [
-                'project_id' => $project->id,
-                'user_id' => $userId,
-            ],
-            [
-                'committee_id' => $committee->id,
-                'role' => RoleRegistry::ROLE_PROJECT_MEMBER,
-            ]
-        );
+        $membershipService->assignMembers($project, $committee, $request->validatedUserIds());
 
         return response()->json([
             'message' => 'Member added to committee successfully.',
@@ -254,20 +247,21 @@ class ApiCommitteeController extends Controller
     }
 
     /**
-     * Remove member from committee.
+     * Remove member from committee without deleting historical records.
      */
-    public function removeMember(Project $project, Committee $committee, User $user): JsonResponse
-    {
+    public function removeMember(
+        Project $project,
+        Committee $committee,
+        User $user,
+        \App\Services\Committees\CommitteeMembershipService $membershipService
+    ): JsonResponse {
         if ((int) $committee->project_id !== (int) $project->id) {
             return response()->json(['message' => 'Committee not found in this project.'], 404);
         }
 
         Gate::authorize('manageMembers', $committee);
 
-        ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('committee_id', $committee->id)
-            ->where('user_id', $user->id)
-            ->delete();
+        $membershipService->removeMember($project, $committee, $user);
 
         return response()->json([
             'message' => 'Member removed from committee successfully.',

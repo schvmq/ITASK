@@ -209,18 +209,20 @@ class ProjectController extends Controller
                     }
                 }
 
-                // Store approval document on the PRIVATE 'local' disk under project_approvals/{project_id}
-                $directory = "project_approvals/{$project->id}";
-                $storedFilePath = $file->store($directory, 'local');
+                // Store optional approval document on the PRIVATE 'local' disk under project_approvals/{project_id}
+                if ($file) {
+                    $directory = "project_approvals/{$project->id}";
+                    $storedFilePath = $file->store($directory, 'local');
 
-                ProjectApprovalDocument::create([
-                    'project_id' => $project->id,
-                    'uploaded_by' => $request->user()->id,
-                    'original_name' => $file->getClientOriginalName(),
-                    'file_path' => $storedFilePath,
-                    'file_size' => $file->getSize(),
-                    'mime_type' => $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream'),
-                ]);
+                    ProjectApprovalDocument::create([
+                        'project_id' => $project->id,
+                        'uploaded_by' => $request->user()->id,
+                        'original_name' => $file->getClientOriginalName(),
+                        'file_path' => $storedFilePath,
+                        'file_size' => $file->getSize(),
+                        'mime_type' => $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream'),
+                    ]);
+                }
 
                 return $project;
             });
@@ -735,6 +737,7 @@ class ProjectController extends Controller
             'timeline' => $timelineData,
             'calendarEvents' => $calendarEvents,
             'initialTab' => $currentTab,
+            'skillCatalog' => app(\App\Services\Skills\SkillProfileService::class)->getCatalogForPicker(),
         ]);
     }
 

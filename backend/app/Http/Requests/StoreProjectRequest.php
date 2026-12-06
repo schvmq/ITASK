@@ -28,7 +28,7 @@ class StoreProjectRequest extends FormRequest
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'approval_document' => [
-                'required',
+                'nullable',
                 'file',
                 'mimes:pdf,doc,docx,jpg,jpeg,png',
                 'max:10240', // 10 MB maximum

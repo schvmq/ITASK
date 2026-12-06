@@ -306,11 +306,45 @@ class AuthorizationService
     }
 
     /**
-     * Determine whether the user can manage committee roster membership.
+     * Determine whether the user can manage committee roster membership (add/remove Members).
+     * Allowed for the Event Chairperson or the owning Committee Chair; disallowed for Committee Co-Chair.
      */
     public function canManageCommitteeMembers(?User $user, Committee $committee): bool
     {
-        return $this->canManageCommittee($user, $committee);
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        return $this->isProjectLeader($user, $committee->project)
+            || $this->isStaffInCommittee($user, $committee);
+    }
+
+    /**
+     * Determine whether a user is an existing assignable Member within the given committee.
+     * Task assignment must not indirectly enroll non-members or assign excluded platform admins.
+     */
+    public function isCommitteeMemberAssignable(int $userId, Committee $committee): bool
+    {
+        $user = User::find($userId);
+        if (! $user || $this->isAdmin($user) || ! $user->hasVerifiedEmail()) {
+            return false;
+        }
+
+        if ($this->isCommitteeCoChair($user, $committee)) {
+            return true;
+        }
+
+        if ($committee->relationLoaded('roleAssignments')) {
+            return $committee->roleAssignments
+                ->where('user_id', $userId)
+                ->whereIn('role', self::MEMBER_ROLES)
+                ->isNotEmpty();
+        }
+
+        return $committee->roleAssignments()
+            ->where('user_id', $userId)
+            ->whereIn('role', self::MEMBER_ROLES)
+            ->exists();
     }
 
     /**

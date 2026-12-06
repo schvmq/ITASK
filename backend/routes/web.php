@@ -175,9 +175,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/committees/{committee}/staff', [CommitteeController::class, 'assignStaff'])->name('projects.committees.staff.store');
     Route::delete('/projects/{project}/committees/{committee}', [CommitteeController::class, 'destroy'])->name('projects.committees.destroy');
 
-    // Member Eligibility & Strengths Profile (Questionnaire + CV OCR)
-    Route::get('/eligibility-profile', [\App\Http\Controllers\MemberResumeController::class, 'profile'])->name('eligibility-profile.index');
-    Route::post('/eligibility-profile', [\App\Http\Controllers\MemberResumeController::class, 'storeQuestionnaire'])->name('eligibility-profile.store');
+    // Member CV Profile & Skill Alias Route
+    Route::get('/eligibility-profile', [\App\Http\Controllers\UserSkillProfileController::class, 'showProfile'])->name('eligibility-profile.index');
 
     // Committee Members
     Route::post('/projects/{project}/committees/{committee}/members', [CommitteeController::class, 'assignMember'])->name('projects.committees.members.store');

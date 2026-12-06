@@ -157,4 +157,68 @@ class SkillProfileService
             return $this->getProfileData($lockedUser);
         });
     }
+
+    /**
+     * Retrieve the standardized 18-skill catalog grouped by category for optional requirement pickers.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getCatalogForPicker(): array
+    {
+        return SkillCategory::with(['skills' => fn ($q) => $q->orderBy('display_order')])
+            ->orderBy('display_order')
+            ->get()
+            ->map(fn (SkillCategory $cat) => [
+                'id' => $cat->id,
+                'name' => $cat->name,
+                'skills' => $cat->skills->map(fn (Skill $skill) => [
+                    'id' => $skill->id,
+                    'code' => $skill->code,
+                    'name' => $skill->name,
+                    'statement' => $skill->statement,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Sync optional explicit competency selections on a deliverable (Activity).
+     *
+     * @param  array<int>  $skillIds
+     */
+    public function syncDeliverableRequirements(\App\Models\Activity $activity, array $skillIds): void
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $skillIds)));
+        \App\Models\DeliverableSkillRequirement::where('activity_id', $activity->id)
+            ->when(! empty($uniqueIds), fn ($q) => $q->whereNotIn('skill_id', $uniqueIds))
+            ->delete();
+
+        foreach ($uniqueIds as $skillId) {
+            \App\Models\DeliverableSkillRequirement::firstOrCreate(
+                ['activity_id' => $activity->id, 'skill_id' => $skillId],
+                ['minimum_rating' => 1]
+            );
+        }
+    }
+
+    /**
+     * Sync optional explicit competency selections on a Task.
+     *
+     * @param  array<int>  $skillIds
+     */
+    public function syncTaskRequirements(\App\Models\Task $task, array $skillIds): void
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $skillIds)));
+        \App\Models\TaskSkillRequirement::where('task_id', $task->id)
+            ->when(! empty($uniqueIds), fn ($q) => $q->whereNotIn('skill_id', $uniqueIds))
+            ->delete();
+
+        foreach ($uniqueIds as $skillId) {
+            \App\Models\TaskSkillRequirement::firstOrCreate(
+                ['task_id' => $task->id, 'skill_id' => $skillId],
+                ['minimum_rating' => 1]
+            );
+        }
+    }
 }

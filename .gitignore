@@ -41,6 +41,9 @@ genOS/
 .agents/
 .cursor/
 CLAUDE.md
+.mcp.json
+.graphifyignore
+graphify-out/
 
 # Capstone Manuscript Drafts & Figures (strictly local)
 CHAPTER_*.md

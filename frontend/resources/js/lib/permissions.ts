@@ -96,30 +96,51 @@ export function can(
 
         case 'invite_members':
         case 'remove_members': {
-            if (hasChairRole) {
+            if (hasChairRole || isCommitteeChair) {
                 return { allowed: true };
             }
             return {
                 allowed: false,
-                reason: 'Only the Event Chairperson can manage event and committee membership.',
+                reason: 'Only the Event Chairperson or owning Committee Chair can manage committee membership.',
             };
         }
 
         case 'create_tasks':
-        case 'assign_tasks':
         case 'review_tasks': {
+            if (isCommitteeChair) {
+                return { allowed: true };
+            }
+            if (isCoChair) {
+                return {
+                    allowed: false,
+                    reason: 'Committee Co-Chairs assist with task assignment and progress follow-ups; only the owning Committee Chair creates or reviews tasks.',
+                };
+            }
+            if (hasChairRole) {
+                return {
+                    allowed: false,
+                    reason: 'Committee Chairs create and review tasks inside their committee.',
+                };
+            }
+            return {
+                allowed: false,
+                reason: 'Only the owning Committee Chair can create or review committee tasks.',
+            };
+        }
+
+        case 'assign_tasks': {
             if (isCommitteeChair || isCoChair) {
                 return { allowed: true };
             }
             if (hasChairRole) {
                 return {
                     allowed: false,
-                    reason: 'Committee Chairs create, assign, and review tasks inside their committee.',
+                    reason: 'Committee Chairs and Committee Co-Chairs manage task assignment inside their committee.',
                 };
             }
             return {
                 allowed: false,
-                reason: 'Only the owning Committee Chair or Co-Chair can create, assign, or review committee tasks.',
+                reason: 'Only the owning Committee Chair or Committee Co-Chair can assign committee tasks.',
             };
         }
 

@@ -34,7 +34,7 @@ class ProjectLeaderTransferController extends Controller
 
         if ($recipientId === $currentUserId) {
             throw ValidationException::withMessages([
-                'recipient_id' => 'You cannot transfer Overall Chair designation to yourself.',
+                'recipient_id' => 'You cannot transfer Chairperson designation to yourself.',
             ]);
         }
 
@@ -48,7 +48,7 @@ class ProjectLeaderTransferController extends Controller
 
         if ((int) $project->created_by === $recipientId) {
             throw ValidationException::withMessages([
-                'recipient_id' => 'The proposed recipient is already the Overall Chair of this event.',
+                'recipient_id' => 'The proposed recipient is already the Chairperson of this event.',
             ]);
         }
 
@@ -69,7 +69,7 @@ class ProjectLeaderTransferController extends Controller
 
         $recipient->notify(new OverallChairTransferInitiatedNotification($project, $transfer, $request->user()));
 
-        return back()->with('success', "Overall Chair transfer invitation sent to {$recipient->name}.");
+        return back()->with('success', "Chairperson transfer invitation sent to {$recipient->name}.");
     }
 
     /**
@@ -88,7 +88,7 @@ class ProjectLeaderTransferController extends Controller
             'responded_at' => now(),
         ]);
 
-        return back()->with('success', 'Overall Chair transfer invitation was cancelled.');
+        return back()->with('success', 'Chairperson transfer invitation was cancelled.');
     }
 
     /**
@@ -185,7 +185,7 @@ class ProjectLeaderTransferController extends Controller
         });
 
         return redirect()->route('projects.show', $project->id)
-            ->with('success', "You have accepted the transfer. You are now the Overall Chair of {$project->title}.");
+            ->with('success', "You have accepted the transfer. You are now the Chairperson of {$project->title}.");
     }
 
     /**
@@ -216,6 +216,6 @@ class ProjectLeaderTransferController extends Controller
             ));
         }
 
-        return back()->with('info', "You declined the Overall Chair invitation for {$project->title}.");
+        return back()->with('info', "You declined the Chairperson invitation for {$project->title}.");
     }
 }

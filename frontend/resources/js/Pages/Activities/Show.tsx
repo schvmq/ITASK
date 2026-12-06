@@ -10,6 +10,7 @@ import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import {
     ArrowLeft,
     Bell,
@@ -79,6 +80,7 @@ export interface TaskItem {
     due_date_raw: string | null;
     assignee: AssigneeItem | null;
     is_assigned_to_me?: boolean;
+    required_skill_ids?: number[];
     checklist_items: ChecklistItemData[];
     evidences?: TaskEvidenceData[];
     can: {
@@ -109,6 +111,7 @@ export interface ActivityData {
     reviewed_at?: string | null;
     reviewed_at_raw?: string | null;
     created_at: string | null;
+    required_skill_ids?: number[];
     creator: {
         id: number;
         name: string;
@@ -151,6 +154,7 @@ export interface ActivityShowProps {
     };
     activity: ActivityData;
     eligibleAssignees: EligibleAssignee[];
+    skillCatalog?: SkillCategoryOption[];
 }
 
 export default function ActivityShow({
@@ -158,6 +162,7 @@ export default function ActivityShow({
     committee,
     activity,
     eligibleAssignees = [],
+    skillCatalog = [],
 }: ActivityShowProps) {
     // Modals state
     const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
@@ -197,7 +202,6 @@ export default function ActivityShow({
     const [evidenceSuccess, setEvidenceSuccess] = useState<string | null>(null);
     const [deletingEvidence, setDeletingEvidence] = useState<{ task: TaskItem; evidence: TaskEvidenceData } | null>(null);
     const [deletingEvidenceProcessing, setDeletingEvidenceProcessing] = useState(false);
-    const [deliberatedCandidate, setDeliberatedCandidate] = useState<{ id: number; name: string; email: string } | null>(null);
 
     const [tasksList, setTasksList] = useState<TaskItem[]>(activity.tasks);
 
@@ -259,7 +263,7 @@ export default function ActivityShow({
         status: 'To Do' as TaskStatus,
         requires_review: false,
         assigned_to: '',
-        from_deliberation: false,
+        required_skill_ids: [] as number[],
     });
 
     // Edit Task Form
@@ -278,7 +282,7 @@ export default function ActivityShow({
         status: 'To Do' as TaskStatus,
         requires_review: false,
         assigned_to: '',
-        from_deliberation: false,
+        required_skill_ids: [] as number[],
     });
 
     // Edit Activity Form
@@ -295,6 +299,7 @@ export default function ActivityShow({
         start_date: activity.start_date_raw ?? '',
         due_date: activity.due_date_raw ?? '',
         status: activity.status,
+        required_skill_ids: (activity.required_skill_ids ?? []) as number[],
     });
 
     // Submit Activity Form
@@ -379,7 +384,6 @@ export default function ActivityShow({
     const handleOpenCreateTask = () => {
         resetTaskForm();
         clearTaskErrors();
-        setDeliberatedCandidate(null);
         setTaskData({
             title: '',
             description: '',
@@ -387,6 +391,7 @@ export default function ActivityShow({
             status: 'To Do',
             requires_review: false,
             assigned_to: '',
+            required_skill_ids: [],
         });
         setIsCreateTaskModalOpen(true);
     };
@@ -403,7 +408,6 @@ export default function ActivityShow({
                 onSuccess: () => {
                     setIsCreateTaskModalOpen(false);
                     resetTaskForm();
-                    setDeliberatedCandidate(null);
                 },
             }
         );
@@ -419,6 +423,7 @@ export default function ActivityShow({
             status: task.status,
             requires_review: task.requires_review ?? false,
             assigned_to: task.assignee ? String(task.assignee.id) : '',
+            required_skill_ids: task.required_skill_ids ?? [],
         });
     };
 
@@ -607,6 +612,7 @@ export default function ActivityShow({
             start_date: activity.start_date_raw ?? '',
             due_date: activity.due_date_raw ?? '',
             status: activity.status,
+            required_skill_ids: activity.required_skill_ids ?? [],
         });
         setIsEditActivityModalOpen(true);
     };
@@ -2592,19 +2598,24 @@ export default function ActivityShow({
                             </div>
                         </div>
 
+                        <SkillRequirementPicker
+                            skillCatalog={skillCatalog}
+                            selectedIds={taskData.required_skill_ids}
+                            onChange={(ids) => setTaskData('required_skill_ids', ids)}
+                            disabled={taskProcessing}
+                            label="Relevant Task Competencies (Optional)"
+                        />
+
                         <TaskAssigneeDeliberationPanel
                             projectId={project.id}
                             committeeId={committee.id}
                             activityId={activity.id}
                             taskTitle={taskData.title}
                             taskDescription={taskData.description}
+                            requiredSkillIds={taskData.required_skill_ids}
                             selectedUserId={taskData.assigned_to}
-                            onSelectAssignee={(userId, candidate) => {
+                            onSelectAssignee={(userId) => {
                                 setTaskData('assigned_to', userId);
-                                setTaskData('from_deliberation', Boolean(candidate));
-                                if (candidate) {
-                                    setDeliberatedCandidate(candidate);
-                                }
                             }}
                         />
 
@@ -2619,11 +2630,6 @@ export default function ActivityShow({
                                 className="w-full px-3 py-2 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
                             >
                                 <option value="" disabled>-- Select an Assignee --</option>
-                                {deliberatedCandidate && !eligibleAssignees.some((a) => String(a.id) === String(deliberatedCandidate.id)) && (
-                                    <option value={deliberatedCandidate.id}>
-                                        {deliberatedCandidate.name} (Deliberated Match)
-                                    </option>
-                                )}
                                 {eligibleAssignees.map((assignee) => (
                                     <option key={assignee.id} value={assignee.id}>
                                         {assignee.name} ({assignee.role})
@@ -2739,6 +2745,14 @@ export default function ActivityShow({
                                 <InputError message={editTaskErrors.status} />
                             </div>
                         </div>
+
+                        <SkillRequirementPicker
+                            skillCatalog={skillCatalog}
+                            selectedIds={editTaskData.required_skill_ids}
+                            onChange={(ids) => setEditTaskData('required_skill_ids', ids)}
+                            disabled={editTaskProcessing}
+                            label="Relevant Task Competencies (Optional)"
+                        />
 
                         <div className="space-y-1.5">
                             <Label htmlFor="edit-task-assignee">Assignee *</Label>
@@ -2916,6 +2930,14 @@ export default function ActivityShow({
                             </select>
                             <InputError message={editActivityErrors.status} />
                         </div>
+
+                        <SkillRequirementPicker
+                            skillCatalog={skillCatalog}
+                            selectedIds={editActivityData.required_skill_ids}
+                            onChange={(ids) => setEditActivityData('required_skill_ids', ids)}
+                            disabled={editActivityProcessing}
+                            label="Relevant Deliverable Competencies (Optional)"
+                        />
 
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
                             <Button

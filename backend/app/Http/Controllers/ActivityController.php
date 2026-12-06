@@ -55,6 +55,13 @@ class ActivityController extends Controller
             'status'      => $request->validated('status', Activity::STATUS_TO_DO),
         ]);
 
+        if ($request->filled('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
         // Notify assigned committee staff and members of the new activity assignment
         $assignedUsers = $committee->roleAssignments()
             ->with('user')
@@ -100,25 +107,30 @@ class ActivityController extends Controller
         $activity->load([
             'creator',
             'reviewer',
+            'skillRequirements',
             'committee.staffAssignment.user',
             'tasks.assignee',
             'tasks.checklistItems',
             'tasks.evidences.uploader',
+            'tasks.skillRequirements',
         ]);
 
         $user = Auth::user();
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
-        // Eligible assignees for tasks: members and staff assigned to this committee
-        $eligibleAssignees = $committee->roleAssignments()
+        // Eligible assignees for tasks: strictly existing assignable Members (including Committee Co-Chairs)
+        $coChairUserIds = $committee->coChairDesignations()->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $eligibleAssignees = $committee->memberAssignments()
             ->with('user')
             ->get()
+            ->filter(fn ($assignment) => $assignment->user && $authService->isCommitteeMemberAssignable((int) $assignment->user->id, $committee))
             ->map(fn ($assignment) => [
                 'id' => $assignment->user->id,
                 'name' => $assignment->user->name,
                 'email' => $assignment->user->email,
-                'role' => $assignment->role,
+                'role' => in_array((int) $assignment->user->id, $coChairUserIds, true) ? 'Co-Chair' : 'Member',
             ])
+            ->unique('id')
             ->values()
             ->all();
 
@@ -141,6 +153,7 @@ class ActivityController extends Controller
             'reviewed_at' => $activity->reviewed_at?->format('M d, Y, g:i A'),
             'reviewed_at_raw' => $activity->reviewed_at?->toISOString(),
             'created_at' => $activity->created_at?->format('M d, Y'),
+            'required_skill_ids' => $activity->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
             'creator' => $activity->creator ? [
                 'id' => $activity->creator->id,
                 'name' => $activity->creator->name,
@@ -175,6 +188,7 @@ class ActivityController extends Controller
                     'name'  => $task->assignee->name,
                     'email' => $task->assignee->email,
                 ] : null,
+                'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                 'checklist_items' => $task->checklistItems->map(fn ($item) => [
                     'id'           => (string) $item->id,
                     'content'      => $item->content,
@@ -238,6 +252,7 @@ class ActivityController extends Controller
             ],
             'activity' => $activityData,
             'eligibleAssignees' => $eligibleAssignees,
+            'skillCatalog' => app(\App\Services\Skills\SkillProfileService::class)->getCatalogForPicker(),
         ]);
     }
 
@@ -259,6 +274,13 @@ class ActivityController extends Controller
         Gate::authorize('update', $activity);
 
         $activity->update($request->validated());
+
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
 
         return redirect()->route('projects.committees.activities.show', [
             'project' => $project->id,

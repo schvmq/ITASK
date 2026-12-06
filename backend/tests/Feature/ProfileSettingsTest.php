@@ -31,7 +31,7 @@ class ProfileSettingsTest extends TestCase
             ->where('account.email', 'faculty@carsu.edu.ph')
             ->has('categories')
             ->has('profile')
-            ->has('framework')
+            ->where('profile.has_resume', false)
         );
     }
 

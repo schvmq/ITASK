@@ -215,7 +215,7 @@ class CommitteeAuthorizationTest extends TestCase
             ->where('committee.id', (string) $committee->id)
             ->where('committee.can.update', false)
             ->where('committee.can.delete', false)
-            ->where('committee.can.manageMembers', false)
+            ->where('committee.can.manageMembers', true)
         );
     }
 
@@ -235,30 +235,29 @@ class CommitteeAuthorizationTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_staff_cannot_manage_committee_membership(): void
+    public function test_owning_committee_chair_can_manage_own_committee_membership_only(): void
     {
         $leader = $this->createVerifiedUser();
         $staff = $this->createVerifiedUser();
         $member = $this->createVerifiedUser();
         $project = $this->createProjectWithLeader($leader);
         $committee = $this->createCommittee($project);
+        $otherCommittee = $this->createCommittee($project);
         $this->assignProjectRole($project, $staff, ProjectRoleAssignment::ROLE_PROJECT_STAFF, $committee->id);
         $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
 
-        // Staff attempts to assign a member to their committee
-        $assignResponse = $this->actingAs($staff)->post("/projects/{$project->id}/committees/{$committee->id}/members", [
+        // Owning Committee Chair can assign and remove a member in their own committee
+        $this->actingAs($staff)->post("/projects/{$project->id}/committees/{$committee->id}/members", [
             'user_id' => $member->id,
-        ]);
-        $assignResponse->assertStatus(403);
+        ])->assertRedirect();
 
-        // Leader assigns the member
-        ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $member->id)
-            ->update(['committee_id' => $committee->id]);
+        $this->actingAs($staff)->delete("/projects/{$project->id}/committees/{$committee->id}/members/{$member->id}")
+            ->assertRedirect();
 
-        // Staff attempts to remove the member
-        $removeResponse = $this->actingAs($staff)->delete("/projects/{$project->id}/committees/{$committee->id}/members/{$member->id}");
-        $removeResponse->assertStatus(403);
+        // Owning Committee Chair cannot assign into another committee
+        $this->actingAs($staff)->post("/projects/{$project->id}/committees/{$otherCommittee->id}/members", [
+            'user_id' => $member->id,
+        ])->assertStatus(403);
     }
 
     public function test_staff_cannot_assign_or_change_committee_staff(): void

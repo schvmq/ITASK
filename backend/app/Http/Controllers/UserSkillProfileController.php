@@ -25,9 +25,9 @@ class UserSkillProfileController extends Controller
     {
         $user = $request->user();
         $profileData = $this->profileService->getProfileData($user);
-        $eligibilityData = $this->screeningService->getProfileWorkspaceData($user);
+        $cvData = $this->screeningService->getCvProfileData($user);
 
-        return Inertia::render('Profile/Skills', array_merge($profileData, $eligibilityData));
+        return Inertia::render('Profile/Skills', array_merge($profileData, $cvData));
     }
 
     /**

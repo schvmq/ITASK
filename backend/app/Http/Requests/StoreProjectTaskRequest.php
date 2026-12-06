@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
@@ -35,7 +36,24 @@ class StoreProjectTaskRequest extends FormRequest
     public function rules(): array
     {
         $project = $this->route('project');
-        $projectId = $project instanceof Project ? $project->id : $project;
+        $projectModel = $project instanceof Project ? $project : Project::find($project);
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+
+        $targetCommittee = null;
+        if ($projectModel) {
+            if ($this->filled('committee_id')) {
+                $targetCommittee = Committee::where('project_id', $projectModel->id)
+                    ->where('id', (int) $this->input('committee_id'))
+                    ->first();
+            } elseif ($this->filled('activity_id')) {
+                $act = \App\Models\Activity::where('project_id', $projectModel->id)
+                    ->where('id', (int) $this->input('activity_id'))
+                    ->first();
+                $targetCommittee = $act?->committee;
+            } elseif ($this->user()) {
+                $targetCommittee = $projectModel->committees->first(fn ($c) => $authService->isStaffInCommittee($this->user(), $c));
+            }
+        }
 
         return [
             'title' => ['required', 'string', 'max:255'],
@@ -48,11 +66,13 @@ class StoreProjectTaskRequest extends FormRequest
             'checklist' => ['nullable', 'array'],
             'checklist.*' => ['required', 'string', 'max:500'],
             'deliverable_guidelines' => ['nullable', 'string', 'max:2000'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'assigned_to' => [
                 'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($projectId) {
+                function ($attribute, $value, $fail) use ($targetCommittee, $authService) {
                     if (! $value) {
                         return;
                     }
@@ -68,14 +88,8 @@ class StoreProjectTaskRequest extends FormRequest
                         return;
                     }
 
-                    if ($projectId) {
-                        $isProjectPersonnel = ProjectRoleAssignment::where('project_id', $projectId)
-                            ->where('user_id', $value)
-                            ->exists();
-
-                        if (! $isProjectPersonnel && ! $this->boolean('from_deliberation', false)) {
-                            $fail('The assigned user must belong to this project.');
-                        }
+                    if ($targetCommittee && ! $authService->isCommitteeMemberAssignable((int) $value, $targetCommittee)) {
+                        $fail('The assigned user must already be enrolled as a Member of this committee.');
                     }
                 },
             ],

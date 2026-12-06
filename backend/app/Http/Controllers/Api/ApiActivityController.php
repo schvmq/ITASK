@@ -49,6 +49,13 @@ class ApiActivityController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
+        if ($request->filled('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
         ProjectProgressService::clearProjectProgressCache($project->id);
 
         return response()->json([
@@ -118,6 +125,13 @@ class ApiActivityController extends Controller
         Gate::authorize('update', $activity);
 
         $activity->update($request->validated());
+
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
         ProjectProgressService::clearProjectProgressCache($project->id);
 
         return response()->json([

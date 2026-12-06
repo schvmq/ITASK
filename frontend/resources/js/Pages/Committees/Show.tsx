@@ -15,6 +15,7 @@ import { Button } from '@/Components/Button';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     DropdownMenu,
@@ -71,16 +72,23 @@ interface MemberRecommendation {
     name: string;
     email: string;
     has_resume: boolean;
-    has_questionnaire?: boolean;
     resume_name?: string;
-    suitability_score: number;
+    suitability_score: number | null;
     eligibility_status: string;
+    exclusion_reason?: string | null;
     recommendation_reason: string;
     extracted_skills: string[];
-    top_strengths?: string[];
-    availability?: string | null;
     certifications?: string[];
     is_event_participant?: boolean;
+}
+
+interface MemberLlmProvenance {
+    requested?: boolean;
+    server_reachable?: boolean;
+    used?: boolean;
+    mode?: string;
+    model?: string | null;
+    fallback_reason?: string | null;
 }
 
 interface MemberItem {
@@ -255,6 +263,7 @@ export interface CommitteeShowProps {
     initialTab?: CommitteeTabKey | string;
     availableMembers: MemberItem[];
     availableStaff: StaffItem[];
+    skillCatalog?: SkillCategoryOption[];
 }
 
 function formatShortContext(ctx?: string | null): string {
@@ -278,6 +287,7 @@ export default function CommitteeShow({
     initialTab = 'tasks',
     availableMembers = [],
     availableStaff = [],
+    skillCatalog = [],
 }: CommitteeShowProps) {
     const pageProps = usePage<PageProps & { flash?: { duplicate_conflict?: any } }>().props;
     const { auth } = pageProps;
@@ -339,6 +349,7 @@ export default function CommitteeShow({
     const [createTaskPriority, setCreateTaskPriority] = useState<'Low' | 'Medium' | 'High'>('Medium');
     const [createTaskAssigneeId, setCreateTaskAssigneeId] = useState('');
     const [createTaskRequiresReview, setCreateTaskRequiresReview] = useState(false);
+    const [createTaskSkillIds, setCreateTaskSkillIds] = useState<number[]>([]);
     const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(false);
     const [createTaskProcessing, setCreateTaskProcessing] = useState(false);
     const [createTaskErrors, setCreateTaskErrors] = useState<Record<string, string>>({});
@@ -401,9 +412,13 @@ export default function CommitteeShow({
 
     // AI Screening & Recommendation state
     const [recommendations, setRecommendations] = useState<MemberRecommendation[] | null>(null);
+    const [excludedRecommendations, setExcludedRecommendations] = useState<MemberRecommendation[]>([]);
+    const [useOllamaForMembers, setUseOllamaForMembers] = useState(false);
+    const [memberLlmProvenance, setMemberLlmProvenance] = useState<MemberLlmProvenance | null>(null);
+    const [memberNeedsClarification, setMemberNeedsClarification] = useState(false);
+    const [memberClarificationMessage, setMemberClarificationMessage] = useState<string | null>(null);
     const [isRecommending, setIsRecommending] = useState(false);
     const [recommendationError, setRecommendationError] = useState<string | null>(null);
-    const [ollamaActive, setOllamaActive] = useState<boolean | null>(null);
 
     // Resume Upload Modal state
     const [isResumeModalOpen, setIsResumeModalOpen] = useState(false);
@@ -419,15 +434,18 @@ export default function CommitteeShow({
         try {
             const res = await axios.post(
                 `/projects/${project.id}/committees/${committee.id}/recommend-members`,
-                {},
+                { use_ollama: useOllamaForMembers },
                 { headers: { Accept: 'application/json' } }
             );
             const data = res.data;
             if (data.success) {
-                setRecommendations(data.recommendations);
-                setOllamaActive(data.ollama_active);
+                setRecommendations(Array.isArray(data.recommendations) ? data.recommendations : []);
+                setExcludedRecommendations(Array.isArray(data.excluded_candidates) ? data.excluded_candidates : []);
+                setMemberLlmProvenance(data.llm_provenance ?? null);
+                setMemberNeedsClarification(Boolean(data.needs_clarification));
+                setMemberClarificationMessage(data.clarification_message ?? null);
             } else {
-                setRecommendationError(data.message || 'Unable to generate AI recommendations.');
+                setRecommendationError(data.message || 'Unable to generate recommendations.');
             }
         } catch (err: any) {
             const msg = err?.response?.data?.message || err?.message;
@@ -533,6 +551,7 @@ export default function CommitteeShow({
         description: '',
         start_date: '',
         due_date: '',
+        required_skill_ids: [] as number[],
     });
 
     // Edit Committee form
@@ -566,12 +585,15 @@ export default function CommitteeShow({
     // Ensure best fit candidate always shows up first when recommendations are present
     const sortedEligibleMembers = React.useMemo(() => {
         const base = [...filteredEligibleMembers];
-        if (!recommendations || recommendations.length === 0) {
+        if (!recommendations && excludedRecommendations.length === 0) {
             return base;
         }
 
         const recMap = new Map<number, MemberRecommendation>();
-        recommendations.forEach((r) => recMap.set(r.user_id, r));
+        (recommendations ?? []).forEach((r) => recMap.set(r.user_id, r));
+        excludedRecommendations.forEach((r) => {
+            if (!recMap.has(r.user_id)) recMap.set(r.user_id, r);
+        });
 
         return base.sort((a, b) => {
             const scoreA = recMap.get(a.id)?.suitability_score ?? -1;
@@ -908,6 +930,7 @@ export default function CommitteeShow({
         setCreateTaskPriority('Medium');
         setCreateTaskAssigneeId('');
         setCreateTaskRequiresReview(false);
+        setCreateTaskSkillIds([]);
         setShowTaskSkillSuggestion(false);
         setCreateTaskErrors({});
         setIsCreateTaskModalOpen(true);
@@ -928,6 +951,7 @@ export default function CommitteeShow({
                 priority: createTaskPriority,
                 assigned_to: createTaskAssigneeId ? Number(createTaskAssigneeId) : null,
                 requires_review: createTaskRequiresReview,
+                required_skill_ids: createTaskSkillIds,
             },
             {
                 preserveScroll: true,
@@ -1999,33 +2023,49 @@ export default function CommitteeShow({
                                         </div>
                                         <div>
                                             <h4 className="text-xs font-bold text-[color:var(--text)] flex items-center gap-1.5 flex-wrap">
-                                                <span>Ollama AI Resume & Eligibility Screening</span>
-                                                {ollamaActive !== null && (
+                                                <span>Competency &amp; Resume Eligibility Screening</span>
+                                                {memberLlmProvenance && (
                                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                                        {ollamaActive ? '● Ollama Active' : '● Heuristic Mode'}
+                                                        {memberLlmProvenance.used
+                                                            ? `● Ollama Assisted (${memberLlmProvenance.model || 'LLM'})`
+                                                            : memberLlmProvenance.mode === 'ollama_fallback'
+                                                            ? '● Ollama Unavailable — Fallback'
+                                                            : '● Deterministic Formula'}
                                                     </span>
                                                 )}
                                             </h4>
                                             <p className="text-[11px] text-[color:var(--muted)]">
-                                                Ranks candidates against <strong>{committee.name}</strong> deliverables by combining questionnaire strengths and CV credentials.{' '}
+                                                Ranks candidates against <strong>{committee.name}</strong> competencies using the deterministic 18-skill formula (&ge;60% fit, no 0/4 disqualifiers).{' '}
                                                 <Link
                                                     href="/profile?tab=skills"
                                                     className="text-[color:var(--primary)] underline hover:no-underline font-medium"
                                                 >
-                                                    Update skills &amp; eligibility &rarr;
+                                                    Update skills &amp; CV &rarr;
                                                 </Link>
                                             </p>
                                         </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={handleFetchRecommendations}
-                                        disabled={isRecommending}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold rounded-lg bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-50 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
-                                    >
-                                        <Sparkles className={`w-3.5 h-3.5 ${isRecommending ? 'animate-spin' : ''}`} />
-                                        <span>{isRecommending ? 'Screening CVs...' : 'Rank by Suitability'}</span>
-                                    </button>
+                                    <div className="flex items-center gap-2 flex-wrap shrink-0 self-start sm:self-auto">
+                                        <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--text)] cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={useOllamaForMembers}
+                                                onChange={(e) => setUseOllamaForMembers(e.target.checked)}
+                                                disabled={isRecommending}
+                                                className="rounded border-[color:var(--border)] text-[color:var(--primary)]"
+                                            />
+                                            <span>Use Ollama AI</span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={handleFetchRecommendations}
+                                            disabled={isRecommending}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold rounded-lg bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-50 transition-colors cursor-pointer"
+                                        >
+                                            <Sparkles className={`w-3.5 h-3.5 ${isRecommending ? 'animate-spin' : ''}`} />
+                                            <span>{isRecommending ? 'Evaluating...' : 'Rank by Suitability'}</span>
+                                        </button>
+                                    </div>
                                 </div>
 
                                 {recommendationError && (
@@ -2034,10 +2074,16 @@ export default function CommitteeShow({
                                     </p>
                                 )}
 
+                                {memberNeedsClarification && (
+                                    <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                                        {memberClarificationMessage || 'No relevant competencies could be identified from the committee deliverables yet. Manual selection remains available below.'}
+                                    </p>
+                                )}
+
                                 {recommendations && recommendations.length > 0 && (
                                     <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[11px]">
                                         <span className="text-[color:var(--text)] truncate">
-                                            Top match: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{recommendations[0].name}</strong> ({recommendations[0].suitability_score}% Match)
+                                            Top qualifying match: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{recommendations[0].name}</strong> ({recommendations[0].suitability_score}% Match)
                                         </span>
                                         <button
                                             type="button"
@@ -2097,9 +2143,10 @@ export default function CommitteeShow({
                             <div className="max-h-80 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-xl">
                                 {sortedEligibleMembers.map((member) => {
                                     const isSelected = assignData.user_ids.includes(member.id);
-                                    const rec = recommendations?.find((r) => r.user_id === member.id);
+                                    const rec = recommendations?.find((r) => r.user_id === member.id)
+                                        ?? excludedRecommendations.find((r) => r.user_id === member.id);
                                     const skills = rec?.extracted_skills || member.resume?.skills || [];
-                                    const score = rec?.suitability_score;
+                                    const score = rec?.suitability_score ?? undefined;
                                     const status = rec?.eligibility_status || member.resume?.eligibility_status;
                                     const isOutsideEvent = member.is_event_participant === false || rec?.is_event_participant === false;
                                     const shortContext = formatShortContext(member.context);
@@ -2144,28 +2191,26 @@ export default function CommitteeShow({
                                                 </div>
 
                                                 {/* Row 2: Match eligibility */}
-                                                {score !== undefined && (
+                                                {(score !== undefined || rec?.exclusion_reason) && (
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${score >= 85
-                                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                                                            : score >= 75
-                                                                ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
-                                                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${
+                                                            rec?.exclusion_reason
+                                                                ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+                                                                : (score ?? 0) >= 85
+                                                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                                                : (score ?? 0) >= 60
+                                                                    ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
+                                                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                                                             }`}>
-                                                            {score}% Match • {status || 'Eligible'}
+                                                            {score !== undefined ? `${score}% Match` : 'Insufficient Info'} • {status || 'Not Qualified'}
                                                         </span>
-                                                        {rec?.has_questionnaire && (
-                                                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap shrink-0">
-                                                                Questionnaire
-                                                            </span>
-                                                        )}
                                                     </div>
                                                 )}
 
-                                                {/* Row 3: CV Skills (left blank if no cv skills) */}
+                                                {/* Row 3: Matched / CV Skills */}
                                                 {skills.length > 0 && (
                                                     <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                                        <span className="text-[10px] text-[color:var(--muted)] font-medium shrink-0">CV Skills:</span>
+                                                        <span className="text-[10px] text-[color:var(--muted)] font-medium shrink-0">Skills:</span>
                                                         {skills.map((s, idx) => (
                                                             <span
                                                                 key={idx}
@@ -2309,7 +2354,7 @@ export default function CommitteeShow({
                             {memberToRemove?.name} ({memberToRemove?.email})
                         </div>
                         <p className="leading-relaxed">
-                            This member will be removed from {committee.name}. If they belong to other committees in {project.title}, those assignments will remain intact.
+                            This will remove {memberToRemove?.name} from {committee.name}. Historical tasks, submissions, and uploaded evidence remain preserved, while any open incomplete assignments in this committee will be unassigned. Assignments in other committees remain intact.
                         </p>
                     </div>
 
@@ -2339,21 +2384,21 @@ export default function CommitteeShow({
             <Modal
                 isOpen={isStaffModalOpen}
                 onClose={handleCloseStaffModal}
-                title={committee.head ? 'Change Chairperson' : 'Assign Chairperson'}
-                description={`Designate an eligible Chairperson to oversee ${committee.name}.`}
+                title={committee.head ? 'Change Committee Chair' : 'Assign Committee Chair'}
+                description={`Designate an eligible Committee Chair to oversee ${committee.name}.`}
                 maxWidth="md"
             >
                 <form onSubmit={handleAssignStaffSubmit} className="space-y-4 pt-1">
                     {committee.head && (
                         <div className="p-3 rounded-lg bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/40 text-xs text-orange-950 dark:text-orange-200 space-y-1">
                             <span className="font-bold text-[11px] uppercase tracking-wider text-[color:var(--color-brand-action-orange)]">
-                                Current Chairperson
+                                Current Committee Chair
                             </span>
                             <div className="font-semibold text-slate-900 dark:text-slate-100">
                                 {committee.head.name} ({committee.head.email})
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Role: Chairperson
+                                Role: Committee Chair
                             </div>
                         </div>
                     )}
@@ -2361,7 +2406,7 @@ export default function CommitteeShow({
                     {availableStaff.length > 0 ? (
                         <div className="space-y-2">
                             <Label htmlFor="assign-staff-select" required>
-                                Select Chairperson
+                                Select Committee Chair
                             </Label>
                             <select
                                 id="assign-staff-select"
@@ -2370,7 +2415,7 @@ export default function CommitteeShow({
                                 className="w-full px-3 py-2 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors cursor-pointer"
                                 required
                             >
-                                <option value="">-- Choose an eligible Chairperson --</option>
+                                <option value="">-- Choose an eligible Committee Chair --</option>
                                 {availableStaff.map((staff) => {
                                     const isCurrent = staff.id === committee.head?.id;
                                     const otherCommittee = staff.committee_id && staff.committee_id !== committee.id ? staff.committee_name : null;
@@ -2462,8 +2507,8 @@ export default function CommitteeShow({
             <Modal
                 isOpen={isUnassignStaffModalOpen}
                 onClose={() => !unassignProcessing && setIsUnassignStaffModalOpen(false)}
-                title="Unassign Chairperson"
-                description={`Remove Chairperson assignment from ${committee.name}?`}
+                title="Unassign Committee Chair"
+                description={`Remove Committee Chair assignment from ${committee.name}?`}
                 maxWidth="md"
             >
                 <div className="space-y-4 pt-1">
@@ -2474,7 +2519,7 @@ export default function CommitteeShow({
                             </div>
                         )}
                         <p className="leading-relaxed">
-                            This will unassign {committee.head?.name} as the committee chairperson. The committee will be left without a designated Chairperson supervisor until another chairperson is assigned.
+                            This will unassign {committee.head?.name} as the Committee Chair. The committee will be left without a designated Committee Chair supervisor until another Committee Chair is assigned.
                         </p>
                     </div>
 
@@ -2494,7 +2539,7 @@ export default function CommitteeShow({
                             isLoading={unassignProcessing}
                             disabled={unassignProcessing}
                         >
-                            Unassign Chairperson
+                            Unassign Committee Chair
                         </Button>
                     </div>
                 </div>
@@ -2505,7 +2550,7 @@ export default function CommitteeShow({
                 isOpen={isEditModalOpen}
                 onClose={handleCloseEditModal}
                 title="Edit Committee"
-                description="Update committee name, charter description, or designated Chairperson head."
+                description="Update committee name, charter description, or designated Committee Chair."
                 maxWidth="md"
             >
                 <form onSubmit={handleEditCommitteeSubmit} className="space-y-4 pt-1">
@@ -2534,7 +2579,7 @@ export default function CommitteeShow({
 
                     <div className="space-y-1.5">
                         <Label htmlFor="edit-committee-staff">
-                            Committee Head (Chairperson - Optional)
+                            Committee Chair (Optional)
                         </Label>
                         {staffOptions.length > 0 ? (
                             <select
@@ -2543,7 +2588,7 @@ export default function CommitteeShow({
                                 onChange={(e) => setEditData('user_id', e.target.value)}
                                 className="w-full px-3 py-2 text-xs bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors cursor-pointer"
                             >
-                                <option value="">-- Unassigned (No Chairperson) --</option>
+                                <option value="">-- Unassigned (No Committee Chair) --</option>
                                 {staffOptions.map((staff) => (
                                     <option key={staff.id} value={staff.id}>
                                         {staff.name} ({staff.email})
@@ -2552,7 +2597,7 @@ export default function CommitteeShow({
                             </select>
                         ) : (
                             <div className="p-3 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-xs text-slate-500 dark:text-slate-400">
-                                <p>No eligible Chairperson assigned to this event yet.</p>
+                                <p>No eligible Committee Chair assigned to this event yet.</p>
                             </div>
                         )}
                         <InputError message={editErrors.user_id} />
@@ -2672,6 +2717,14 @@ export default function CommitteeShow({
                             error={activityErrors.due_date}
                         />
                     </div>
+
+                    <SkillRequirementPicker
+                        skillCatalog={skillCatalog}
+                        selectedIds={activityData.required_skill_ids}
+                        onChange={(ids) => setActivityData('required_skill_ids', ids)}
+                        disabled={activityProcessing}
+                        label="Relevant Deliverable Competencies (Optional)"
+                    />
 
                     <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
                         <Button
@@ -2886,6 +2939,14 @@ export default function CommitteeShow({
                         </div>
                     </div>
 
+                    <SkillRequirementPicker
+                        skillCatalog={skillCatalog}
+                        selectedIds={createTaskSkillIds}
+                        onChange={setCreateTaskSkillIds}
+                        disabled={createTaskProcessing}
+                        label="Relevant Task Competencies (Optional)"
+                    />
+
                     <div>
                         <div className="flex items-center justify-between gap-2">
                             <Label htmlFor="comm-task-assignee">Assign To (Committee Member)</Label>
@@ -2921,6 +2982,7 @@ export default function CommitteeShow({
                             activityId={createTaskActivityId}
                             taskTitle={createTaskTitle}
                             taskDescription={createTaskDescription}
+                            requiredSkillIds={createTaskSkillIds}
                             selectedUserId={createTaskAssigneeId}
                             onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
                         />

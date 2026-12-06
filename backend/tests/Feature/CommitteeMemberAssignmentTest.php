@@ -428,38 +428,44 @@ class CommitteeMemberAssignmentTest extends TestCase
     // 5. Authorization Restrictions
     // ─────────────────────────────────────────────────────────────────────────────
 
-    public function test_project_staff_cannot_assign_or_remove_project_members(): void
+    public function test_owning_committee_chair_can_manage_own_members_but_foreign_chair_cannot(): void
     {
         $leader = $this->createVerifiedUser();
-        $staff = $this->createVerifiedUser();
+        $staffA = $this->createVerifiedUser();
+        $staffB = $this->createVerifiedUser();
         $member1 = $this->createVerifiedUser();
         $member2 = $this->createVerifiedUser();
         $project = $this->createProjectWithLeader($leader);
 
-        $this->assignProjectRole($project, $staff, ProjectRoleAssignment::ROLE_PROJECT_STAFF);
+        $committeeA = $this->createCommittee($project, ['name' => 'Committee Alpha']);
+        $committeeB = $this->createCommittee($project, ['name' => 'Committee Beta']);
+        $this->assignProjectRole($project, $staffA, ProjectRoleAssignment::ROLE_PROJECT_STAFF, $committeeA->id);
+        $this->assignProjectRole($project, $staffB, ProjectRoleAssignment::ROLE_PROJECT_STAFF, $committeeB->id);
         $this->assignProjectRole($project, $member1, ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
-        $committee = $this->createCommittee($project, ['name' => 'Restricted Member Committee']);
-        $this->assignProjectRole($project, $member2, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $this->assignProjectRole($project, $member2, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committeeA->id);
 
-        // Staff attempts to assign Member 1
-        $assignResponse = $this->actingAs($staff)->post(route('projects.committees.members.store', [$project, $committee]), [
+        // Foreign Committee Chair B cannot assign/remove in Committee A
+        $this->actingAs($staffB)->post(route('projects.committees.members.store', [$project, $committeeA]), [
             'user_id' => $member1->id,
+        ])->assertForbidden();
+        $this->actingAs($staffB)->delete(route('projects.committees.members.destroy', [$project, $committeeA, $member2]))
+            ->assertForbidden();
+
+        // Owning Committee Chair A CAN assign Member 1 and remove Member 2 inside Committee A
+        $this->actingAs($staffA)->post(route('projects.committees.members.store', [$project, $committeeA]), [
+            'user_id' => $member1->id,
+        ])->assertRedirect();
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'user_id' => $member1->id,
+            'committee_id' => $committeeA->id,
         ]);
-        $assignResponse->assertForbidden();
 
-        // Staff attempts to remove Member 2
-        $removeResponse = $this->actingAs($staff)->delete(route('projects.committees.members.destroy', [$project, $committee, $member2]));
-        $removeResponse->assertForbidden();
-
-        // Membership remains unchanged
+        $this->actingAs($staffA)->delete(route('projects.committees.members.destroy', [$project, $committeeA, $member2]))
+            ->assertRedirect();
         $this->assertDatabaseHas('project_role_assignments', [
             'project_id' => $project->id,
             'user_id' => $member2->id,
-            'committee_id' => $committee->id,
-        ]);
-        $this->assertDatabaseHas('project_role_assignments', [
-            'project_id' => $project->id,
-            'user_id' => $member1->id,
             'committee_id' => null,
         ]);
     }

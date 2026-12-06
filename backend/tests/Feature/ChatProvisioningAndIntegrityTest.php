@@ -335,7 +335,7 @@ class ChatProvisioningAndIntegrityTest extends TestCase
         $env = [
             'APP_ENV' => 'testing',
             'DB_DATABASE' => 'itask_testing',
-            'DB_PORT' => '5433',
+            'DB_PORT' => (string) (getenv('DB_PORT') ?: config('database.connections.pgsql.port', '5432')),
             'SystemRoot' => getenv('SystemRoot') ?: 'C:\\Windows',
             'PATH' => getenv('PATH') ?: '',
         ];

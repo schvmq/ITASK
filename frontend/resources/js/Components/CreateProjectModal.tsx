@@ -73,7 +73,7 @@ export function CreateProjectModal({
         status: string;
         approval_document: File | null;
         member_ids: number[];
-        member_roles: Record<number, 'Project Member' | 'Project Staff'>;
+        member_roles: Record<number, 'Member' | 'Committee Chair'>;
     }>({
         title: '',
         so_number: '',
@@ -149,13 +149,13 @@ export function CreateProjectModal({
                 member_ids: [...prev.member_ids, userId],
                 member_roles: {
                     ...prev.member_roles,
-                    [userId]: 'Project Member',
+                    [userId]: 'Member',
                 },
             }));
         }
     };
 
-    const setMemberRole = (userId: number, role: 'Project Member' | 'Project Staff') => {
+    const setMemberRole = (userId: number, role: 'Member' | 'Committee Chair') => {
         setData('member_roles', {
             ...data.member_roles,
             [userId]: role,
@@ -343,11 +343,11 @@ export function CreateProjectModal({
                         </div>
                     </div>
 
-                    {/* Approval / Supporting Document (REQUIRED) */}
+                    {/* Approval / Supporting Document (Optional) */}
                     <div>
                         <div className="flex items-center justify-between mb-1">
                             <label className="text-[13px] font-medium text-[color:var(--text)]">
-                                Special Order / designation document <span className="text-[color:var(--primary)]">*</span>
+                                Special Order / approval document <span className="text-[11px] text-[color:var(--muted)] font-normal">(optional)</span>
                             </label>
                             <span className="text-[11px] text-[color:var(--muted)]">
                                 PDF, Word, or Image · Max 10MB
@@ -424,7 +424,7 @@ export function CreateProjectModal({
                                     <span>Personnel & Committee Members</span>
                                 </label>
                                 <p className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                    Add faculty and committee members. You are automatically set as Overall Chair.
+                                    Add faculty and committee members. You are automatically set as Chairperson.
                                 </p>
                             </div>
 
@@ -467,7 +467,7 @@ export function CreateProjectModal({
                                     ) : (
                                         filteredUsers.map((user) => {
                                             const isSelected = data.member_ids.includes(user.id);
-                                            const role = data.member_roles[user.id] || 'Project Member';
+                                            const role = data.member_roles[user.id] || 'Member';
                                             return (
                                                 <div
                                                     key={user.id}
@@ -516,13 +516,13 @@ export function CreateProjectModal({
                                                                 onChange={(e) =>
                                                                     setMemberRole(
                                                                         user.id,
-                                                                        e.target.value as 'Project Member' | 'Project Staff'
+                                                                        e.target.value as 'Member' | 'Committee Chair'
                                                                     )
                                                                 }
                                                                 className="text-[11px] font-medium px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
                                                             >
-                                                                <option value="Project Member">Member</option>
-                                                                <option value="Project Staff">Committee Chair</option>
+                                                                <option value="Member">Member</option>
+                                                                <option value="Committee Chair">Committee Chair</option>
                                                             </select>
                                                         </div>
                                                     )}
@@ -554,7 +554,7 @@ export function CreateProjectModal({
                         variant="primary"
                         size="md"
                         isLoading={processing}
-                        disabled={processing || !data.title.trim() || !data.approval_document}
+                        disabled={processing || !data.title.trim()}
                     >
                         Create event
                     </Button>

@@ -2,11 +2,7 @@ import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
 import { Sparkles, User as UserIcon } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
-import { SkillProfileData } from '@/types/skills';
-import {
-    FrameworkData,
-    ProfileData,
-} from '@/Components/Profile/EligibilityStrengthsPanel';
+import { CvProfileData, SkillProfileData } from '@/types/skills';
 import {
     AccountInfo,
     AccountProfilePanel,
@@ -17,8 +13,7 @@ export type ProfileSettingsTab = 'account' | 'skills';
 
 export interface UnifiedSkillsEligibilityProps extends SkillProfileData {
     account?: AccountInfo;
-    profile: ProfileData;
-    framework: FrameworkData;
+    profile: CvProfileData;
     ollamaActive: boolean;
     defaultTab?: ProfileSettingsTab;
 }
@@ -47,7 +42,6 @@ export function SkillsEligibilityWorkspace({
     rated_count = 0,
     is_completed = false,
     profile,
-    framework,
     ollamaActive,
     defaultTab = 'account',
 }: UnifiedSkillsEligibilityProps) {
@@ -111,7 +105,7 @@ export function SkillsEligibilityWorkspace({
                             }`}
                         >
                             <Sparkles className="w-3.5 h-3.5 text-[color:var(--primary)]" />
-                            <span>Skills &amp; Eligibility</span>
+                            <span>Skills &amp; CV</span>
                             <span
                                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${
                                     skillsComplete
@@ -134,7 +128,6 @@ export function SkillsEligibilityWorkspace({
                         rated_count={rated_count}
                         is_completed={is_completed}
                         profile={profile}
-                        framework={framework}
                         ollamaActive={ollamaActive}
                         onProgressChange={(rated, total) => {
                             setLiveRatedCount(rated);

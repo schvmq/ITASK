@@ -117,7 +117,7 @@ export default function AdminDashboard({
     users = [],
     stats,
     projects = [],
-    availableRoles = ['Project Leader', 'Project Staff', 'Project Member'],
+    availableRoles = ['Chairperson', 'Committee Chair', 'Member'],
     activeTab = 'all',
     filters = {},
 }: AdminDashboardProps) {
