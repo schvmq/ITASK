@@ -490,5 +490,189 @@ TXT;
         $this->assertSame('Committee Member', $c1['members'][0]['system_role']);
         $this->assertGreaterThan(0, $matched['extraction_meta']['role_translations_count']);
     }
+
+    public function test_parses_bordered_multi_section_report_area_tables_with_ocr_clips(): void
+    {
+        $service = new SpecialOrderParserService();
+        $path = base_path('tests/Fixtures/so/so_anonymized_bordered_areas.txt');
+        $parsed = $service->parseFile($path, basename($path), false);
+
+        $this->assertSame('S.O. No. 842, s. 2025', $parsed['so_number']);
+        $this->assertStringContainsString('BSIT', $parsed['event_title']);
+        $this->assertSame('2025-10-18', $parsed['submission_deadline']);
+        $this->assertCount(8, $parsed['committees']);
+
+        $this->assertSame('Compliance Report - 1. Vision, Mission, Goals, Objectives', $parsed['committees'][0]['name']);
+        $this->assertSame('Prof. Elena M. Navarro', $parsed['committees'][0]['chairperson']['name']);
+        $this->assertSame('Dr. Gabriel R. Bautista', $parsed['committees'][0]['members'][0]['name']);
+
+        $this->assertSame('Compliance Report - 6. Extension & Community Involvement', $parsed['committees'][3]['name']);
+        $this->assertSame('Mr. Eduardo V. Pascual', $parsed['committees'][3]['chairperson']['name']);
+        $this->assertSame('Ms. Clarissa J. Halili', $parsed['committees'][3]['members'][0]['name']);
+
+        // Generic office placeholder retained for manual linking/review
+        $this->assertSame('Compliance Report - 7. Library', $parsed['committees'][4]['name']);
+        $this->assertSame('Librarian', $parsed['committees'][4]['members'][0]['name']);
+
+        // Narrative section distinct from Compliance Report
+        $this->assertSame('Narrative Report - 1. Research', $parsed['committees'][5]['name']);
+        $this->assertSame('Mr. Victor T. Manalo', $parsed['committees'][5]['chairperson']['name']);
+        $this->assertCount(2, $parsed['committees'][5]['members']);
+
+        // Global deliverables union = 7 Compliance + 2 Narrative + 3 Task Force Member/s = 12
+        $this->assertCount(12, $parsed['suggested_deliverables']);
+
+        // Compliance committees get 7 Compliance + 3 shared Member deliverables = 10 complete items
+        $this->assertCount(10, $parsed['committees'][0]['suggested_deliverables']);
+        $this->assertSame(
+            'Percentage of survey instrument sections reviewed for clarity and alignment.',
+            $parsed['committees'][0]['suggested_deliverables'][0]['title']
+        );
+
+        // Narrative committees get 2 Narrative + 3 shared Member deliverables = 5 complete items
+        $this->assertCount(5, $parsed['committees'][5]['suggested_deliverables']);
+        $this->assertSame(
+            'Completion status of all mandatory sections within Narrative Report.',
+            $parsed['committees'][5]['suggested_deliverables'][0]['title']
+        );
+    }
+
+    public function test_parses_dual_column_committee_cards_and_two_column_member_lists(): void
+    {
+        $service = new SpecialOrderParserService();
+        $path = base_path('tests/Fixtures/so/so_anonymized_dual_column_summit.txt');
+        $parsed = $service->parseFile($path, basename($path), false);
+
+        $this->assertSame('S.O. No. 612, s. 2026', $parsed['so_number']);
+        $this->assertStringContainsString('Research and Innovation Summit 2026 of Caraga State University', $parsed['event_title']);
+        $this->assertSame('2026-09-17', $parsed['submission_deadline']);
+        $this->assertSame('Dr. Elena M. Navarro', $parsed['overall_chair']['name']);
+
+        $this->assertCount(7, $parsed['committees']);
+        $names = array_column($parsed['committees'], 'name');
+        $this->assertSame([
+            'Steering Committee',
+            'Organizing Committee',
+            'Program Secretariat Committee',
+            'Registration and Certificate Committee',
+            'Reception, Ushers, and Usherettes Committee',
+            'Stage Decoration & Tarpaulin Committee',
+            '1st Computing & Information Sciences Conference (CISCon) 2026',
+        ], $names);
+
+        // Wrapped surname initial continuation merged cleanly in Left card
+        $secretariatMembers = array_column($parsed['committees'][2]['members'], 'name');
+        $this->assertContains('Engr. Mateo C. Navarro', $secretariatMembers);
+
+        // Generic group placeholder ("College Deans") retained in Organizing Committee
+        $orgMembers = array_column($parsed['committees'][1]['members'], 'name');
+        $this->assertContains('College Deans', $orgMembers);
+
+        // Dual-column Stage Decoration card keeps all 3 members & clean co-chair
+        $this->assertSame('Dr. Hector L. Quintero', $parsed['committees'][5]['chairperson']['name']);
+        $this->assertCount(1, $parsed['committees'][5]['co_chairs']);
+        $this->assertCount(3, $parsed['committees'][5]['members']);
+
+        // 2-column member list under single conference keeps all 4 people as Members (not Co-Chairs)
+        $this->assertCount(1, $parsed['committees'][6]['co_chairs']);
+        $this->assertCount(4, $parsed['committees'][6]['members']);
+        $this->assertCount(3, $parsed['suggested_deliverables']);
+    }
+
+    public function test_parses_single_column_with_continuation_header_spillover_and_bare_co_chair(): void
+    {
+        $service = new SpecialOrderParserService();
+        $path = base_path('tests/Fixtures/so/so_anonymized_single_col_continuation.txt');
+        $parsed = $service->parseFile($path, basename($path), false);
+
+        $this->assertSame('S.O. No. Draft, s. 2025', $parsed['so_number']);
+        $this->assertSame('2025-10-31', $parsed['submission_deadline']);
+        $this->assertSame('Prof. Samuel P. Alvarez', $parsed['overall_chair']['name']);
+        $this->assertCount(1, $parsed['event_co_chairs']);
+        $this->assertSame('Prof. Melinda R. Vergara', $parsed['event_co_chairs'][0]['name']);
+
+        $this->assertCount(2, $parsed['committees']);
+        $this->assertSame('Secretariat and Documentation', $parsed['committees'][1]['name']);
+        // Spillover members after CONTINUATION header stay attached to Secretariat and Documentation
+        $this->assertCount(4, $parsed['committees'][1]['members']);
+        $this->assertSame('Ms. Clarissa J. Halili', $parsed['committees'][1]['members'][3]['name']);
+        $this->assertCount(2, $parsed['suggested_deliverables']);
+    }
+
+    public function test_parses_multi_program_area_tables_with_trailing_so_number_and_effectivity_date(): void
+    {
+        $service = new SpecialOrderParserService();
+        $path = base_path('tests/Fixtures/so/so_anonymized_multi_program_offering.txt');
+        $parsed = $service->parseFile($path, basename($path), false);
+
+        $this->assertSame('S.O. No. 942, s. 2026', $parsed['so_number']);
+        $this->assertSame('2026-12-31', $parsed['submission_deadline']);
+        $this->assertSame('Dr. Elena M. Navarro', $parsed['overall_chair']['name']);
+        $this->assertCount(1, $parsed['event_co_chairs']);
+        $this->assertSame('Assoc. Prof. Gabriel R. Bautista', $parsed['event_co_chairs'][0]['name']);
+
+        $this->assertCount(2, $parsed['committees']);
+        $bsda = $parsed['committees'][0];
+        $bsgd = $parsed['committees'][1];
+
+        $this->assertSame('Bachelor of Science in Data Analytics (BSDA)', $bsda['name']);
+        $this->assertSame('Ms. Camille S. Mercado', $bsda['chairperson']['name']);
+        $this->assertSame('Dr. Samuel P. Alvarez', $bsda['co_chairs'][0]['name']);
+        $this->assertCount(6, $bsda['members']);
+        $this->assertSame('Committee Member (Laboratory Equipment)', $bsda['members'][4]['source_role_label']);
+
+        $this->assertSame('Bachelor of Science in Game Development (BSGD)', $bsgd['name']);
+        $this->assertSame('Mr. Paolo S. Alcantara', $bsgd['chairperson']['name']);
+        $this->assertSame('Mr. Victor T. Manalo', $bsgd['co_chairs'][0]['name']);
+        $this->assertCount(4, $bsgd['members']);
+        $this->assertSame('Committee Member (FS - Financial)', $bsgd['members'][2]['source_role_label']);
+        $this->assertCount(4, $parsed['suggested_deliverables']);
+        $this->assertSame('Progress reports or updates submitted to the Dean', $bsda['suggested_deliverables'][1]['title']);
+        $this->assertSame('Percentage of scheduled meetings conducted/attended', $bsda['suggested_deliverables'][2]['title']);
+        $this->assertSame('Percentage of assigned tasks completed on or before deadline', $bsda['suggested_deliverables'][3]['title']);
+    }
+
+    public function test_ignores_ocr_letterhead_noise_and_sentence_fragments_across_multipage_so(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        $syntheticOcr = implode("\n", [
+            "•---SSxß'Republic of the Philippines",
+            "CARAGA STATE UNIVERSITY",
+            "Ampayon, Butuan City 8600, Philippines",
+            "Competence Service Uptightness",
+            "SOCOTEC",
+            "BAGONG PIUP'NAS",
+            "OFFICE OF THE L'NVÆR.SITY PRESIDENT",
+            "Special Order",
+            "No. 4 3 5 s. 2025",
+            "SUBJECT: ACCREDITATION TASK FORCE REVIEW",
+            "",
+            "1. Committee on Evaluation:",
+            "Chair: Dr. Elena M. Navarro",
+            "Members:",
+            "areas.",
+            "attached.",
+            "accreditation standards.",
+            "benchmark statements.",
+            "Mr. Eduardo V. Pascual",
+            "----SE—Ä'RepubIic of the Philippines",
+            "•tsa",
+            "",
+            "The CCIS Accreditation Narrative Report Task Force Chairperson:",
+            "1. Oversee the preparation of the Narrative Report.",
+            "DESIGNATION DELIVERABLES",
+            "INDICATORS TARGET",
+            "1. Completion status of all mandatory sections. 100%",
+        ]);
+
+        $parsed = $service->parseText($syntheticOcr, 'scan_noise.pdf', ['disable_sample_preset' => true]);
+
+        $this->assertSame('S.O. No. 435, s. 2025', $parsed['so_number']);
+        $this->assertCount(1, $parsed['committees']);
+        $this->assertSame('Committee on Evaluation', $parsed['committees'][0]['name']);
+        $this->assertSame('Dr. Elena M. Navarro', $parsed['committees'][0]['chairperson']['name']);
+        $this->assertSame(['Mr. Eduardo V. Pascual'], array_column($parsed['committees'][0]['members'], 'name'));
+    }
 }
 
