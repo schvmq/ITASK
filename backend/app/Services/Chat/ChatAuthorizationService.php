@@ -91,6 +91,22 @@ class ChatAuthorizationService
     }
 
     /**
+     * Determine whether a user is designated as an Event-level Co-Chair for the project.
+     */
+    public function isEventCoChair(?User $user, Project $project): bool
+    {
+        if (!$user || $user->isAdmin()) {
+            return false;
+        }
+
+        return CoChairDesignation::query()
+            ->where('project_id', $project->id)
+            ->where('user_id', $user->id)
+            ->whereNull('committee_id')
+            ->exists();
+    }
+
+    /**
      * Check if a user is a designated Committee Chair within the project.
      */
     public function isCommitteeChairpersonInEvent(?User $user, Project $project): bool
@@ -182,8 +198,8 @@ class ChatAuthorizationService
 
     /**
      * Determine whether a user can access the Event Group Chat.
-     * Authorized: Current effective Overall Chair AND Committee Chairpersons within that event.
-     * Excluded: Committee Members, Co-Chairs, Event-level Co-Chairs, unrelated events, admins without designation.
+     * Authorized: Current effective Overall Chair, Event-level Co-Chairs, AND Committee Chairpersons within that event.
+     * Excluded: Committee Members, Committee-level Co-Chairs (without Event Co-Chair or Chair designation), unrelated events, admins without designation.
      */
     public function canAccessEventChat(?User $user, Project $project): bool
     {
@@ -192,6 +208,7 @@ class ChatAuthorizationService
         }
 
         return $this->isEffectiveOverallChair($user, $project)
+            || $this->isEventCoChair($user, $project)
             || $this->isCommitteeChairpersonInEvent($user, $project);
     }
 
@@ -316,18 +333,33 @@ class ChatAuthorizationService
                 $participants->push($overallChair);
             }
 
+            // Event-level Co-Chairs
+            $eventCoChairUserIds = CoChairDesignation::query()
+                ->where('project_id', $project->id)
+                ->whereNull('committee_id')
+                ->pluck('user_id');
+
             // Committee Chairpersons in this event
             $chairUserIds = ProjectRoleAssignment::query()
                 ->where('project_id', $project->id)
                 ->whereIn('role', [
-                    RoleRegistry::ROLE_PROJECT_COMMITTEE,
-                    RoleRegistry::ROLE_PROJECT_STAFF,
+                    RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                    'Project Committee',
+                    'Project Staff',
                 ])
                 ->pluck('user_id');
 
-            if ($chairUserIds->isNotEmpty()) {
-                $chairUsers = User::whereIn('id', $chairUserIds)->get();
-                $participants = $participants->concat($chairUsers);
+            $leadershipUserIds = $eventCoChairUserIds
+                ->concat($chairUserIds)
+                ->unique()
+                ->filter()
+                ->values();
+
+            if ($leadershipUserIds->isNotEmpty()) {
+                $leadershipUsers = User::whereIn('id', $leadershipUserIds)
+                    ->get()
+                    ->reject(fn (User $u) => $u->isAdmin());
+                $participants = $participants->concat($leadershipUsers);
             }
 
             return $participants->unique('id')->values();

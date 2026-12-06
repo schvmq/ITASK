@@ -6,6 +6,8 @@ use App\Models\CoChairDesignation;
 use App\Models\Committee;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\Chat\ChatConversationListService;
+use App\Services\SharedPropsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,6 +63,9 @@ class CoChairDesignationController extends Controller
             'designated_by' => Auth::id(),
         ]);
 
+        SharedPropsService::forgetMessageCountCache($userId);
+        ChatConversationListService::forgetForUser($userId);
+
         $targetUser = User::find($userId);
 
         if ($request->wantsJson()) {
@@ -90,6 +95,9 @@ class CoChairDesignationController extends Controller
         }
 
         $designation->delete();
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -192,6 +200,9 @@ class CoChairDesignationController extends Controller
         }
 
         $designation->delete();
+
+        SharedPropsService::forgetMessageCountCache($user->id);
+        ChatConversationListService::forgetForUser($user->id);
 
         if ($request->wantsJson()) {
             return response()->json([

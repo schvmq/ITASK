@@ -72,12 +72,14 @@ class ChatController extends Controller
                 ->whereNull('deleted_at')
                 ->where(function ($q) use ($user) {
                     $q->where('created_by', $user->id)
-                        ->orWhereHas('roleAssignments', fn($rq) => $rq->where('user_id', $user->id));
+                        ->orWhereHas('roleAssignments', fn($rq) => $rq->where('user_id', $user->id))
+                        ->orWhereHas('coChairDesignations', fn($cq) => $cq->where('user_id', $user->id)->whereNull('committee_id'));
                 })
                 ->with([
                     'chat.latestMessage.sender:id,name,email',
                     'chat.latestMessage.task',
                     'roleAssignments.user:id,name,email',
+                    'coChairDesignations:id,project_id,user_id,committee_id',
                     'creator:id,name,email',
                 ])
                 ->get()
@@ -134,6 +136,7 @@ class ChatController extends Controller
 
                 // Active members count
                 $memberCount = $project->roleAssignments->pluck('user_id')
+                    ->concat($project->coChairDesignations->whereNull('committee_id')->pluck('user_id'))
                     ->push($project->created_by)
                     ->unique()
                     ->count();
