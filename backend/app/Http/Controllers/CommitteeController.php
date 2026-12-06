@@ -714,22 +714,8 @@ class CommitteeController extends Controller
 
         Gate::authorize('manageMembers', $committee);
 
-        $assignment = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('committee_id', $committee->id)
-            ->where('user_id', $user->id)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER)
-            ->firstOrFail();
-
-        $otherAssignments = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $user->id)
-            ->where('id', '!=', $assignment->id)
-            ->exists();
-
-        if ($otherAssignments) {
-            $assignment->delete();
-        } else {
-            $assignment->update(['committee_id' => null]);
-        }
+        app(\App\Services\Committees\CommitteeMembershipService::class)
+            ->removeMember($project, $committee, $user);
 
         return redirect()->route('projects.committees.show', [
             'project' => $project->id,

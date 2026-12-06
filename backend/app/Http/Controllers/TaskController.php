@@ -123,18 +123,6 @@ class TaskController extends Controller
                     ['task_id' => $task->id, 'user_id' => $task->assigned_to],
                     ['created_at' => now(), 'updated_at' => now()]
                 );
-
-                // Ensure the assigned user is formally enrolled in this committee
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $task->assigned_to,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
-                );
             }
 
             // Save checklist items
@@ -210,18 +198,6 @@ class TaskController extends Controller
                 DB::table('task_assignees')->updateOrInsert(
                     ['task_id' => $task->id, 'user_id' => $task->assigned_to],
                     ['created_at' => now(), 'updated_at' => now()]
-                );
-
-                // Ensure the assigned user is formally enrolled in this committee
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $task->assigned_to,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
                 );
             }
 
@@ -310,18 +286,6 @@ class TaskController extends Controller
         // Notify newly assigned member if assignment changed
         if ($request->has('assigned_to')) {
             $newAssigneeId = $task->assigned_to;
-            if ($newAssigneeId) {
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $newAssigneeId,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
-                );
-            }
             if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
                 $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
             }
@@ -608,59 +572,19 @@ class TaskController extends Controller
         }
 
         $memberRoleIds = $committee->roleAssignments()
-            ->whereIn('role', [RoleRegistry::ROLE_MEMBER, 'Committee Staff', 'Project Member', 'Member'])
+            ->whereIn('role', [RoleRegistry::ROLE_MEMBER, 'Project Member', 'Member', RoleRegistry::ROLE_CO_CHAIR, 'Co-Chair'])
             ->pluck('user_id');
         $coChairIds = $committee->coChairDesignations()->pluck('user_id');
         $committeeScopedIds = $memberRoleIds->merge($coChairIds)->unique()->values();
 
-        // When a newly created or S.O.-imported committee has no members yet, expand safely to Committee Chair,
-        // then Event Participants, then verified institutional faculty so Eligibility never appears empty.
-        $candidateIds = $committeeScopedIds;
-        if ($candidateIds->isEmpty()) {
-            $candidateIds = $committee->roleAssignments()
-                ->pluck('user_id')
-                ->merge($coChairIds)
-                ->unique()
-                ->values();
-        }
-
+        // Scope strictly to existing committee Members (including committee Co-Chairs) — never auto-enroll outsiders.
         $candidates = User::query()
-            ->whereIn('id', $candidateIds)
+            ->whereIn('id', $committeeScopedIds)
             ->whereNotNull('email_verified_at')
             ->where('is_admin', false)
             ->where('id', '!=', $user->id)
             ->with(['resume', 'skillRatings.skill'])
             ->get();
-
-        if ($candidates->isEmpty()) {
-            $eventIds = ProjectRoleAssignment::where('project_id', $project->id)
-                ->pluck('user_id')
-                ->merge($project->coChairDesignations()->pluck('user_id'))
-                ->push($project->created_by)
-                ->filter(fn ($id) => (int) $id !== (int) $user->id)
-                ->unique()
-                ->values();
-
-            if ($eventIds->isNotEmpty()) {
-                $candidates = User::query()
-                    ->whereIn('id', $eventIds)
-                    ->whereNotNull('email_verified_at')
-                    ->where('is_admin', false)
-                    ->with(['resume', 'skillRatings.skill'])
-                    ->get();
-            }
-        }
-
-        if ($candidates->isEmpty()) {
-            $candidates = User::query()
-                ->whereNotNull('email_verified_at')
-                ->where('is_admin', false)
-                ->where('id', '!=', $user->id)
-                ->with(['resume', 'skillRatings.skill'])
-                ->orderBy('name')
-                ->limit(15)
-                ->get();
-        }
 
         $committeeMemberLookup = $committeeScopedIds->map(fn ($id) => (int) $id)->all();
 

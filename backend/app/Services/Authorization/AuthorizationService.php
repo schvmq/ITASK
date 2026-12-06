@@ -307,10 +307,16 @@ class AuthorizationService
 
     /**
      * Determine whether the user can manage committee roster membership.
+     * Allowed for the Event Chairperson or the owning Committee Chair.
      */
     public function canManageCommitteeMembers(?User $user, Committee $committee): bool
     {
-        return $this->canManageCommittee($user, $committee);
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        return $this->canManageCommittee($user, $committee)
+            || $this->isStaffInCommittee($user, $committee);
     }
 
     /**
@@ -738,6 +744,41 @@ class AuthorizationService
 
         return $committee->roleAssignments()
             ->where('user_id', $user->id)
+            ->exists();
+    }
+
+    /**
+     * Check whether a candidate holds verified committee Member or Co-Chair standing
+     * within the target committee (required for task assignment validation).
+     */
+    public function isEligibleCommitteeTaskAssignee(User $user, Committee $committee): bool
+    {
+        if ($this->isAdmin($user) || ! $user->hasVerifiedEmail()) {
+            return false;
+        }
+
+        if ($this->isCommitteeCoChair($user, $committee)) {
+            return true;
+        }
+
+        $memberRoles = [
+            RoleRegistry::ROLE_MEMBER,
+            'Project Member',
+            'Member',
+            RoleRegistry::ROLE_CO_CHAIR,
+            'Co-Chair',
+        ];
+
+        if ($committee->relationLoaded('roleAssignments')) {
+            return $committee->roleAssignments
+                ->where('user_id', $user->id)
+                ->whereIn('role', $memberRoles)
+                ->isNotEmpty();
+        }
+
+        return $committee->roleAssignments()
+            ->where('user_id', $user->id)
+            ->whereIn('role', $memberRoles)
             ->exists();
     }
 

@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services\Committees;
+
+use App\Models\CoChairDesignation;
+use App\Models\Committee;
+use App\Models\Project;
+use App\Models\ProjectRoleAssignment;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\Authorization\RoleRegistry;
+use App\Services\Cache\TabCache;
+use App\Services\ProjectProgressService;
+use App\Services\SharedPropsService;
+use Illuminate\Support\Facades\DB;
+
+class CommitteeMembershipService
+{
+    /**
+     * Remove a member from a committee cleanly without destroying review/submission history.
+     *
+     * Clears any Co-Chair designation in the target committee and unassigns only open
+     * incomplete tasks (To Do, In Progress, Returned), while preserving Under Review /
+     * Completed tasks, task_assignees rows, checklist items, and TaskEvidence files.
+     *
+     * @return array{unassigned_open_tasks: int, cleared_co_chair: bool}
+     */
+    public function removeMember(Project $project, Committee $committee, User $user): array
+    {
+        return DB::transaction(function () use ($project, $committee, $user) {
+            $assignment = ProjectRoleAssignment::where('project_id', $project->id)
+                ->where('committee_id', $committee->id)
+                ->where('user_id', $user->id)
+                ->whereIn('role', [RoleRegistry::ROLE_MEMBER, 'Project Member', 'Member'])
+                ->firstOrFail();
+
+            $clearedCoChair = CoChairDesignation::where('project_id', $project->id)
+                ->where('committee_id', $committee->id)
+                ->where('user_id', $user->id)
+                ->delete() > 0;
+
+            $otherAssignments = ProjectRoleAssignment::where('project_id', $project->id)
+                ->where('user_id', $user->id)
+                ->where('id', '!=', $assignment->id)
+                ->exists();
+
+            if ($otherAssignments) {
+                $assignment->delete();
+            } else {
+                $assignment->update(['committee_id' => null]);
+            }
+
+            $unassignedCount = Task::query()
+                ->whereHas('activity', function ($q) use ($project, $committee) {
+                    $q->where('project_id', $project->id)
+                        ->where('committee_id', $committee->id);
+                })
+                ->where('assigned_to', $user->id)
+                ->whereIn('status', [
+                    Task::STATUS_TO_DO,
+                    Task::STATUS_IN_PROGRESS,
+                    Task::STATUS_RETURNED,
+                ])
+                ->update(['assigned_to' => null]);
+
+            ProjectProgressService::clearProjectProgressCache($project->id);
+            TabCache::forgetForProject($project, [$user->id]);
+            TabCache::forgetUserTabs($user->id, [TabCache::HOME, TabCache::HOME_API, TabCache::EVENTS, TabCache::MY_TASKS, TabCache::CALENDAR]);
+            SharedPropsService::forgetWorkCountsCache($user->id);
+
+            return [
+                'unassigned_open_tasks' => $unassignedCount,
+                'cleared_co_chair' => $clearedCoChair,
+            ];
+        });
+    }
+}

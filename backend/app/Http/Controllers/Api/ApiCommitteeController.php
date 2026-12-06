@@ -264,10 +264,8 @@ class ApiCommitteeController extends Controller
 
         Gate::authorize('manageMembers', $committee);
 
-        ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('committee_id', $committee->id)
-            ->where('user_id', $user->id)
-            ->delete();
+        app(\App\Services\Committees\CommitteeMembershipService::class)
+            ->removeMember($project, $committee, $user);
 
         return response()->json([
             'message' => 'Member removed from committee successfully.',

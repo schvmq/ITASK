@@ -49,8 +49,17 @@ class StoreTaskRequest extends FormRequest
      */
     public function rules(): array
     {
-        $activity = $this->route('activity');
-        $projectId = $activity instanceof Activity ? $activity->project_id : null;
+        $committee = $this->route('committee');
+        if (! $committee instanceof Committee) {
+            $committee = $committee ? Committee::find($committee) : null;
+        }
+        if (! $committee) {
+            $activity = $this->route('activity');
+            if (! $activity instanceof Activity) {
+                $activity = $activity ? Activity::find($activity) : null;
+            }
+            $committee = $activity?->committee;
+        }
 
         return [
             'title' => ['required', 'string', 'max:255'],
@@ -65,7 +74,7 @@ class StoreTaskRequest extends FormRequest
                 'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($projectId) {
+                function ($attribute, $value, $fail) use ($committee) {
                     if (! $value) {
                         return;
                     }
@@ -81,14 +90,8 @@ class StoreTaskRequest extends FormRequest
                         return;
                     }
 
-                    if ($projectId) {
-                        $isProjectPersonnel = ProjectRoleAssignment::where('project_id', $projectId)
-                            ->where('user_id', $value)
-                            ->exists();
-
-                        if (! $isProjectPersonnel && ! $this->boolean('from_deliberation', false)) {
-                            $fail('The assigned user must belong to this project.');
-                        }
+                    if ($committee && ! app(\App\Services\Authorization\AuthorizationService::class)->isEligibleCommitteeTaskAssignee($user, $committee)) {
+                        $fail('The assigned user must be an existing member of this committee.');
                     }
                 },
             ],

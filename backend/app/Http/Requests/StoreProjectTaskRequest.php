@@ -35,7 +35,23 @@ class StoreProjectTaskRequest extends FormRequest
     public function rules(): array
     {
         $project = $this->route('project');
-        $projectId = $project instanceof Project ? $project->id : $project;
+        $projectModel = $project instanceof Project ? $project : ($project ? Project::find($project) : null);
+        $targetCommittee = null;
+
+        if ($this->filled('activity_id')) {
+            $activity = \App\Models\Activity::find($this->input('activity_id'));
+            if ($activity && (! $projectModel || (int) $activity->project_id === (int) $projectModel->id)) {
+                $targetCommittee = $activity->committee;
+            }
+        } elseif ($this->filled('committee_id')) {
+            $comm = \App\Models\Committee::find($this->input('committee_id'));
+            if ($comm && (! $projectModel || (int) $comm->project_id === (int) $projectModel->id)) {
+                $targetCommittee = $comm;
+            }
+        } elseif ($projectModel && $this->user()) {
+            $authService = app(\App\Services\Authorization\AuthorizationService::class);
+            $targetCommittee = $projectModel->committees->first(fn ($c) => $authService->isStaffInCommittee($this->user(), $c));
+        }
 
         return [
             'title' => ['required', 'string', 'max:255'],
@@ -52,7 +68,7 @@ class StoreProjectTaskRequest extends FormRequest
                 'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($projectId) {
+                function ($attribute, $value, $fail) use ($targetCommittee, $projectModel) {
                     if (! $value) {
                         return;
                     }
@@ -68,12 +84,15 @@ class StoreProjectTaskRequest extends FormRequest
                         return;
                     }
 
-                    if ($projectId) {
-                        $isProjectPersonnel = ProjectRoleAssignment::where('project_id', $projectId)
+                    if ($targetCommittee) {
+                        if (! app(\App\Services\Authorization\AuthorizationService::class)->isEligibleCommitteeTaskAssignee($user, $targetCommittee)) {
+                            $fail('The assigned user must be an existing member of this committee.');
+                        }
+                    } elseif ($projectModel) {
+                        $isProjectMember = ProjectRoleAssignment::where('project_id', $projectModel->id)
                             ->where('user_id', $value)
                             ->exists();
-
-                        if (! $isProjectPersonnel && ! $this->boolean('from_deliberation', false)) {
+                        if (! $isProjectMember) {
                             $fail('The assigned user must belong to this project.');
                         }
                     }

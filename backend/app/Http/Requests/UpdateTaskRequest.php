@@ -109,29 +109,43 @@ class UpdateTaskRequest extends FormRequest
         }
 
         if ($canAssistAssign) {
+            $committee = $this->route('committee');
+            if (! $committee instanceof Committee) {
+                $committee = $committee ? Committee::find($committee) : null;
+            }
+            if (! $committee) {
+                $committee = $task?->activity?->committee;
+            }
+            $validateAssignee = function ($attribute, $value, $fail) use ($committee) {
+                if (! $value) {
+                    return;
+                }
+
+                $assigned = User::find($value);
+                if (! $assigned || ! $assigned->hasVerifiedEmail()) {
+                    $fail('The assigned user must have a verified institutional email address.');
+                    return;
+                }
+
+                if ($assigned->isAdmin()) {
+                    $fail('System Administrators cannot be assigned to committee tasks.');
+                    return;
+                }
+
+                if ($committee && ! app(\App\Services\Authorization\AuthorizationService::class)->isEligibleCommitteeTaskAssignee($assigned, $committee)) {
+                    $fail('The assigned user must be an existing member of this committee.');
+                }
+            };
+
             $rules['assigned_to'] = [
                 'sometimes',
-                'required',
+                'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) {
-                    if (! $value) {
-                        return;
-                    }
-
-                    $assigned = User::find($value);
-                    if (! $assigned || ! $assigned->hasVerifiedEmail()) {
-                        $fail('The assigned user must have a verified institutional email address.');
-                        return;
-                    }
-
-                    if ($assigned->isAdmin()) {
-                        $fail('System Administrators cannot be assigned to committee tasks.');
-                    }
-                },
+                $validateAssignee,
             ];
             $rules['assignee_ids'] = ['sometimes', 'array'];
-            $rules['assignee_ids.*'] = ['integer', 'exists:users,id'];
+            $rules['assignee_ids.*'] = ['integer', 'exists:users,id', $validateAssignee];
         }
 
         return $rules;
