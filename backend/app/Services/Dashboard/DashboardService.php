@@ -73,8 +73,8 @@ class DashboardService
 
         $projects = $this->loadProjects($userId);
         $committees = $this->loadCommittees($userId, $leaderProjectIds);
-        $assignedTasks = $this->loadAssignedTasks($userId);
-        $pendingReviews = $this->loadPendingReviews($staffCommitteeIds);
+        $assignedTasks = $this->loadAssignedTasks($user);
+        $pendingReviews = $this->loadPendingReviews($user, $staffCommitteeIds);
 
         $stats = [
             'activeProjectsCount' => $projects->where('status', '!=', Project::STATUS_ARCHIVED)->count(),
@@ -260,16 +260,28 @@ class DashboardService
         });
     }
 
-    private function loadAssignedTasks(int|string $userId): Collection
+    private function loadAssignedTasks(User $user): Collection
     {
+        $userId = $user->id;
         $today = now()->startOfDay();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         return Task::query()
             ->where('assigned_to', $userId)
             ->whereHas('activity.project')
-            ->with(['activity:id,project_id,committee_id,title', 'activity.committee:id,name', 'activity.project:id,title'])
+            ->with([
+                'assignee:id,name',
+                'assignees:id,name',
+                'activity:id,project_id,committee_id,title',
+                'activity.committee:id,project_id,name',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+                'activity.project:id,title,created_by',
+                'checklistItems:id,task_id,content,is_completed,order',
+                'evidences:id,task_id,original_name,file_size,remarks',
+            ])
             ->get()
-            ->map(function (Task $task) use ($today) {
+            ->map(function (Task $task) use ($user, $today, $authService) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
                 $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
                 $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
@@ -279,11 +291,27 @@ class DashboardService
                     'title' => $task->title,
                     'description' => $task->description,
                     'status' => $task->status,
+                    'priority' => $task->priority ?? 'Medium',
                     'due_date' => $task->due_date?->format('Y-m-d'),
                     'due_date_formatted' => $task->due_date ? $task->due_date->format('M d, Y') : 'No deadline',
                     'requires_review' => (bool) $task->requires_review,
                     'is_overdue' => (bool) $isOverdue,
                     'is_approaching' => (bool) $isApproaching,
+                    'assignee' => $task->assignee ? [
+                        'id' => $task->assignee->id,
+                        'name' => $task->assignee->name,
+                    ] : null,
+                    'checklist_items' => $task->checklistItems->map(fn ($c) => [
+                        'id' => (string) $c->id,
+                        'content' => $c->content,
+                        'is_completed' => (bool) $c->is_completed,
+                    ])->values()->all(),
+                    'evidences' => $task->evidences->map(fn ($e) => [
+                        'id' => (string) $e->id,
+                        'original_name' => $e->original_name,
+                        'file_size' => $e->file_size,
+                        'remarks' => $e->remarks,
+                    ])->values()->all(),
                     'project' => [
                         'id' => (string) $task->activity->project_id,
                         'title' => $task->activity->project->title,
@@ -296,6 +324,7 @@ class DashboardService
                         'id' => (string) $task->activity->id,
                         'title' => $task->activity->title,
                     ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                     'action_url' => route('projects.committees.activities.show', [
                         'project' => $task->activity->project_id,
                         'committee' => $task->activity->committee_id,
@@ -318,26 +347,44 @@ class DashboardService
             ->values();
     }
 
-    private function loadPendingReviews(Collection $staffCommitteeIds): Collection
+    private function loadPendingReviews(User $user, Collection $staffCommitteeIds): Collection
     {
         if ($staffCommitteeIds->isEmpty()) {
             return collect();
         }
+
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $userId = $user->id;
 
         $pendingTasks = Task::query()
             ->where('status', Task::STATUS_UNDER_REVIEW)
             ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
                 $actQ->whereIn('committee_id', $staffCommitteeIds);
             })
-            ->with(['assignee', 'activity.committee.project'])
+            ->with([
+                'assignee:id,name',
+                'assignees:id,name',
+                'activity.committee.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+            ])
             ->get()
-            ->map(function (Task $task) {
+            ->map(function (Task $task) use ($user, $authService) {
                 return [
                     'type' => 'task',
                     'id' => (string) $task->id,
                     'title' => $task->title,
+                    'description' => $task->description,
                     'status' => $task->status,
+                    'priority' => $task->priority ?? 'Medium',
+                    'due_date' => $task->due_date?->format('Y-m-d'),
+                    'due_date_formatted' => $task->due_date ? $task->due_date->format('M d, Y') : 'No deadline',
+                    'requires_review' => (bool) $task->requires_review,
                     'submitted_by' => $task->assignee?->name ?? 'Assigned Member',
+                    'assignee' => $task->assignee ? [
+                        'id' => $task->assignee->id,
+                        'name' => $task->assignee->name,
+                    ] : null,
                     'project' => [
                         'id' => (string) $task->activity->project_id,
                         'title' => $task->activity->project->title,
@@ -350,6 +397,7 @@ class DashboardService
                         'id' => (string) $task->activity->id,
                         'title' => $task->activity->title,
                     ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                     'action_url' => route('projects.committees.activities.show', [
                         'project' => $task->activity->project_id,
                         'committee' => $task->activity->committee_id,

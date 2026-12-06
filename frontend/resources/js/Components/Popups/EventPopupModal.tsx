@@ -31,6 +31,7 @@ export interface EventPopupTaskItem {
     title: string;
     description?: string;
     status: string;
+    priority?: string;
     due_date?: string | null;
     due_date_raw?: string | null;
     requires_review?: boolean;
@@ -41,6 +42,21 @@ export interface EventPopupTaskItem {
     project_id: string;
     project_title?: string;
     assigned_user?: { id: number; name: string; email?: string } | null;
+    can?: {
+        update?: boolean;
+        updateStatus?: boolean;
+        manageConfig?: boolean;
+        editDetails?: boolean;
+        assign?: boolean;
+        assistAssignment?: boolean;
+        delete?: boolean;
+        manageChecklist?: boolean;
+        uploadEvidence?: boolean;
+        submit?: boolean;
+        submitReview?: boolean;
+        review?: boolean;
+        resubmit?: boolean;
+    };
 }
 
 interface CommitteeNode {
@@ -49,7 +65,7 @@ interface CommitteeNode {
     description?: string | null;
     progress?: number;
     members_count?: number;
-    can?: { view?: boolean };
+    can?: { view?: boolean; createTask?: boolean };
     activities?: Array<{
         id: string;
         title: string;
@@ -114,7 +130,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
     const [error, setError] = useState<string | null>(null);
     const [eventData, setEventData] = useState<EventPopupData | null>(null);
     const [timelineCommittees, setTimelineCommittees] = useState<CommitteeNode[]>([]);
-    const [canManage, setCanManage] = useState<{ update?: boolean; archive?: boolean }>({});
+    const [canManage, setCanManage] = useState<{ update?: boolean; archive?: boolean; createTask?: boolean }>({});
 
     // Inline Assign Task state
     const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -134,13 +150,18 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         setConfirmDelete(false);
         setAssignError(null);
 
-        const cached = !forceRefresh ? getCachedEventPopup(projectId) : null;
+            const cached = !forceRefresh ? getCachedEventPopup(projectId) : null;
         if (cached) {
             setEventData(cached.project);
             setCanManage(cached.can || {});
             setTimelineCommittees(cached.timelineCommittees || []);
+            const creatableIds = new Set(
+                (cached.project?.committees || [])
+                    .filter((c: CommitteeNode) => c.can?.createTask === true)
+                    .map((c: CommitteeNode) => String(c.id))
+            );
             for (const comm of cached.timelineCommittees || []) {
-                if (comm.activities && comm.activities.length > 0) {
+                if (creatableIds.has(String(comm.id)) && comm.activities && comm.activities.length > 0) {
                     setSelectedActivityKey(`${comm.id}:${comm.activities[0].id}`);
                     break;
                 }
@@ -174,9 +195,14 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
             setCanManage(nextCan);
             setTimelineCommittees(tCommittees);
 
-            // Default activity selection for inline task assignment
+            // Default activity selection strictly within committees where user is Committee Chair
+            const creatableIds = new Set(
+                (proj.committees || [])
+                    .filter((c) => c.can?.createTask === true)
+                    .map((c) => String(c.id))
+            );
             for (const comm of tCommittees) {
-                if (comm.activities && comm.activities.length > 0) {
+                if (creatableIds.has(String(comm.id)) && comm.activities && comm.activities.length > 0) {
                     setSelectedActivityKey(`${comm.id}:${comm.activities[0].id}`);
                     break;
                 }
@@ -200,28 +226,21 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         }
     }, [isOpen, projectId, loadEvent]);
 
-    const normalizedRole = (eventData?.role || '').toLowerCase();
-    const isChairperson = normalizedRole === 'chairperson' || normalizedRole.includes('leader');
-    const canQuickAssignTask =
-        normalizedRole === 'committee chair' ||
-        normalizedRole.includes('staff') ||
-        normalizedRole.includes('co-chair');
-
-    // Unique team list
-    const uniqueTeam = React.useMemo(() => {
-        if (!eventData?.personnel) return [];
-        const seen = new Set<number>();
-        return eventData.personnel.filter((p) => {
-            if (seen.has(p.user_id)) return false;
-            seen.add(p.user_id);
-            return true;
+    const creatableCommitteeIds = React.useMemo(() => {
+        const ids = new Set<string>();
+        (eventData?.committees || []).forEach((c) => {
+            if (c.can?.createTask === true) {
+                ids.add(String(c.id));
+            }
         });
-    }, [eventData?.personnel]);
+        return ids;
+    }, [eventData?.committees]);
 
-    // Assignable deliverables from timeline committees
+    // Assignable deliverables strictly scoped to committees where user is owning Committee Chair
     const deliverableOptions = React.useMemo(() => {
         const list: Array<{ key: string; committeeId: string; activityId: string; label: string }> = [];
         timelineCommittees.forEach((c) => {
+            if (!creatableCommitteeIds.has(String(c.id))) return;
             (c.activities || []).forEach((a) => {
                 list.push({
                     key: `${c.id}:${a.id}`,
@@ -232,7 +251,29 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
             });
         });
         return list;
-    }, [timelineCommittees]);
+    }, [timelineCommittees, creatableCommitteeIds]);
+
+    const selectedQuickCommitteeId = selectedActivityKey ? selectedActivityKey.split(':')[0] : '';
+
+    // Filter assignee candidates to members/co-chairs within the target committee
+    const uniqueTeam = React.useMemo(() => {
+        if (!eventData?.personnel) return [];
+        const seen = new Set<number>();
+        return eventData.personnel.filter((p) => {
+            if (
+                selectedQuickCommitteeId &&
+                String(p.committee_id) !== String(selectedQuickCommitteeId)
+            ) {
+                return false;
+            }
+            if (p.role === 'Chairperson' || p.role === 'Committee Chair') return false;
+            if (seen.has(p.user_id)) return false;
+            seen.add(p.user_id);
+            return true;
+        });
+    }, [eventData?.personnel, selectedQuickCommitteeId]);
+
+    const canQuickAssignTask = Boolean(canManage.createTask) && deliverableOptions.length > 0;
 
     const handleQuickAssignTask = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -334,7 +375,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                 Open event chat
                             </Button>
 
-                            {(isChairperson || canManage.archive) && !confirmDelete && (
+                            {Boolean(canManage.archive) && !confirmDelete && (
                                 <Button
                                     type="button"
                                     variant="ghost"
@@ -559,6 +600,8 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                                                         if (onOpenTaskPopup) {
                                                                             onOpenTaskPopup({
                                                                                 ...t,
+                                                                                priority: t.priority,
+                                                                                can: t.can,
                                                                                 activity_id: String(act.id),
                                                                                 activity_title: act.title,
                                                                                 committee_id: String(comm.id),
@@ -613,8 +656,8 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                         </div>
                     </div>
 
-                    {/* Inline Quick Assign Task (Committee Chair / Co-Chair only) */}
-                    {canQuickAssignTask && deliverableOptions.length > 0 && (
+                    {/* Inline Quick Assign Task (Owning Committee Chair only) */}
+                    {canQuickAssignTask && (
                         <form
                             onSubmit={handleQuickAssignTask}
                             className="p-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2.5"

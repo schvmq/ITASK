@@ -240,9 +240,9 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                     >
                                                         <Checkbox
                                                             checked={isCompleted}
-                                                            disabled={!task.is_mine}
+                                                            disabled={!(task.can?.update === true && (task.can?.updateStatus ?? true))}
                                                             onChange={() => {
-                                                                if (task.is_mine) {
+                                                                if (task.can?.update === true && (task.can?.updateStatus ?? true)) {
                                                                     onToggleTaskCompletion(task);
                                                                 }
                                                             }}

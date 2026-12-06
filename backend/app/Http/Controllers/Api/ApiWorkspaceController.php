@@ -76,7 +76,8 @@ class ApiWorkspaceController extends Controller
             )
             ->unique();
 
-        $primaryRole = app(\App\Services\Authorization\AuthorizationService::class)->getPrimaryRole($user);
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $primaryRole = $authService->getPrimaryRole($user);
 
         // 2. My Projects
         $projects = Project::query()
@@ -176,9 +177,15 @@ class ApiWorkspaceController extends Controller
         $today = now()->startOfDay();
         $assignedTasks = Task::query()
             ->where('assigned_to', $userId)
-            ->with(['activity.committee.project'])
+            ->with([
+                'assignee:id,name',
+                'assignees:id,name',
+                'activity.committee.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+            ])
             ->get()
-            ->map(function (Task $task) use ($today) {
+            ->map(function (Task $task) use ($user, $today, $authService) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
                 $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
                 $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
@@ -188,11 +195,16 @@ class ApiWorkspaceController extends Controller
                     'title' => $task->title,
                     'description' => $task->description,
                     'status' => $task->status,
+                    'priority' => $task->priority ?? 'Medium',
                     'due_date' => $task->due_date?->format('Y-m-d'),
                     'due_date_formatted' => $task->due_date ? $task->due_date->format('M d, Y') : 'No deadline',
                     'requires_review' => (bool) $task->requires_review,
                     'is_overdue' => (bool) $isOverdue,
                     'is_approaching' => (bool) $isApproaching,
+                    'assignee' => $task->assignee ? [
+                        'id' => $task->assignee->id,
+                        'name' => $task->assignee->name,
+                    ] : null,
                     'project' => [
                         'id' => (string) $task->activity->project_id,
                         'title' => $task->activity->project->title,
@@ -205,6 +217,7 @@ class ApiWorkspaceController extends Controller
                         'id' => (string) $task->activity->id,
                         'title' => $task->activity->title,
                     ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                 ];
             })
             ->sortBy(function ($t) {
@@ -229,14 +242,22 @@ class ApiWorkspaceController extends Controller
                 ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
                     $actQ->whereIn('committee_id', $staffCommitteeIds);
                 })
-                ->with(['assignee', 'activity.committee.project'])
+                ->with([
+                    'assignee:id,name',
+                    'assignees:id,name',
+                    'activity.committee.project',
+                    'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                    'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+                ])
                 ->get()
-                ->map(function (Task $task) {
+                ->map(function (Task $task) use ($user, $authService) {
                     return [
                         'type' => 'task',
                         'id' => (string) $task->id,
                         'title' => $task->title,
                         'status' => $task->status,
+                        'priority' => $task->priority ?? 'Medium',
+                        'requires_review' => (bool) $task->requires_review,
                         'submitted_by' => $task->assignee?->name ?? 'Assigned Member',
                         'project' => [
                             'id' => (string) $task->activity->project_id,
@@ -250,6 +271,7 @@ class ApiWorkspaceController extends Controller
                             'id' => (string) $task->activity->id,
                             'title' => $task->activity->title,
                         ],
+                        'can' => $authService->getTaskCapabilities($user, $task),
                         'updated_at' => $task->updated_at?->diffForHumans(),
                     ];
                 });
@@ -355,6 +377,7 @@ class ApiWorkspaceController extends Controller
             ->values();
 
         $today = now()->startOfDay();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         $tasks = Task::query()
             ->whereHas('activity.project')
@@ -366,10 +389,12 @@ class ApiWorkspaceController extends Controller
                 'assignee',
                 'assignees',
                 'activity.committee.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
                 'checklistItems',
             ])
             ->get()
-            ->map(function (Task $task) use ($userId, $today) {
+            ->map(function (Task $task) use ($user, $userId, $today, $authService) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
                 $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
                 $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
@@ -410,6 +435,7 @@ class ApiWorkspaceController extends Controller
                         'title' => $task->activity->title,
                         'status' => $task->activity->status,
                     ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                 ];
             });
 
@@ -574,8 +600,15 @@ class ApiWorkspaceController extends Controller
         }
 
         // 3. Tasks
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
         $taskQuery = Task::query()
-            ->with(['activity.project', 'activity.committee', 'assignee'])
+            ->with([
+                'activity.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+                'assignee',
+                'assignees',
+            ])
             ->whereNotNull('due_date');
 
         if ($leaderProjectIds->isNotEmpty()) {
@@ -605,11 +638,14 @@ class ApiWorkspaceController extends Controller
                 'date' => $task->due_date->format('Y-m-d'),
                 'date_formatted' => $task->due_date->format('M d, Y'),
                 'status' => $task->status,
+                'priority' => $task->priority ?? 'Medium',
+                'requires_review' => (bool) $task->requires_review,
                 'project' => ['id' => (string) $task->activity->project_id, 'title' => $task->activity->project->title],
                 'committee' => ['id' => (string) $task->activity->committee_id, 'name' => $task->activity->committee->name],
                 'activity' => ['id' => (string) $task->activity->id, 'title' => $task->activity->title],
                 'assignee' => $task->assignee ? ['id' => $task->assignee->id, 'name' => $task->assignee->name] : null,
                 'is_mine' => $task->assigned_to === $userId,
+                'can' => $authService->getTaskCapabilities($user, $task),
                 'color_group' => 'task',
             ]);
         }

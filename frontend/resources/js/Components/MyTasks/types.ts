@@ -56,7 +56,19 @@ export interface MyTask {
     checklist_items?: ChecklistItem[];
     evidences?: TaskEvidenceItem[];
     can?: {
+        update?: boolean;
+        updateStatus?: boolean;
+        manageConfig?: boolean;
+        editDetails?: boolean;
+        assign?: boolean;
+        assistAssignment?: boolean;
+        delete?: boolean;
+        manageChecklist?: boolean;
         uploadEvidence?: boolean;
+        submit?: boolean;
+        submitReview?: boolean;
+        review?: boolean;
+        resubmit?: boolean;
     };
     action_url: string;
 }

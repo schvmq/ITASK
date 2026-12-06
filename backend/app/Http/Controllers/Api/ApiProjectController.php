@@ -258,11 +258,18 @@ class ApiProjectController extends Controller
                 $isEventCoChair = $this->authService->isEventCoChair($viewer, $projectModel);
                 $hasEventWideVisibility = $isLeader || $isEventCoChair;
 
-                $userRole = $userAssignment
-                    ? (RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
-                    : ($isLeader
-                        ? RoleRegistry::ROLE_CHAIRPERSON
-                        : ($isEventCoChair ? RoleRegistry::ROLE_CO_CHAIR : RoleRegistry::ROLE_MEMBER));
+                $isCommitteeChair = $projectModel->committees->contains(fn ($c) => $this->authService->isStaffInCommittee($viewer, $c));
+                $isCommitteeCoChair = $projectModel->committees->contains(fn ($c) => $this->authService->isCommitteeCoChair($viewer, $c));
+
+                $userRole = $isLeader
+                    ? RoleRegistry::ROLE_CHAIRPERSON
+                    : ($isCommitteeChair
+                        ? RoleRegistry::ROLE_COMMITTEE_CHAIR
+                        : ($isEventCoChair || $isCommitteeCoChair
+                            ? RoleRegistry::ROLE_CO_CHAIR
+                            : ($userAssignment
+                                ? (RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                                : RoleRegistry::ROLE_MEMBER)));
 
                 $progressData = $this->progressService->calculateProjectProgress($projectModel);
                 $viewableCommitteeIds = $projectModel->committees
@@ -291,7 +298,10 @@ class ApiProjectController extends Controller
                                 'description' => $canView ? $c->description : null,
                                 'progress' => $this->progressService->calculateCommitteeProgress($c)['progress'],
                                 'members_count' => $canView ? $c->roleAssignments->count() : 0,
-                                'can' => ['view' => $canView],
+                                'can' => [
+                                    'view' => $canView,
+                                    'createTask' => $this->authService->isStaffInCommittee($viewer, $c),
+                                ],
                             ];
                         }),
                         'personnel' => $projectModel->roleAssignments
@@ -309,6 +319,7 @@ class ApiProjectController extends Controller
                     'can' => [
                         'update' => $this->authService->canUpdateProject($viewer, $projectModel),
                         'archive' => $this->authService->canArchiveProject($viewer, $projectModel),
+                        'createTask' => $this->authService->canCreateProjectTask($viewer, $projectModel),
                         'manage_personnel' => $isLeader,
                     ],
                 ];

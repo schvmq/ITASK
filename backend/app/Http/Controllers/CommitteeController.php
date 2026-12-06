@@ -443,18 +443,7 @@ class CommitteeController extends Controller
                     'checklist_total' => $checklistItems->count(),
                     'checklist_completed' => $checklistItems->where('is_completed', true)->count(),
                     'evidences' => $taskEvidences,
-                    'can' => [
-                        'update' => Gate::forUser($user)->allows('update', $task),
-                        'editDetails' => Gate::forUser($user)->allows('manageConfiguration', $task),
-                        'assistAssignment' => Gate::forUser($user)->allows('assistAssignment', $task),
-                        'delete' => Gate::forUser($user)->allows('delete', $task),
-                        'updateStatus' => Gate::forUser($user)->allows('updateStatus', $task),
-                        'manageChecklist' => Gate::forUser($user)->allows('create', [\App\Models\ChecklistItem::class, $task]),
-                        'uploadEvidence' => Gate::forUser($user)->allows('uploadEvidence', $task),
-                        'submitReview' => Gate::forUser($user)->allows('submitReview', $task),
-                        'review' => Gate::forUser($user)->allows('review', $task),
-                        'resubmit' => Gate::forUser($user)->allows('resubmit', $task),
-                    ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                 ];
             }
         }

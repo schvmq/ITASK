@@ -37,7 +37,8 @@ export interface LlmProvenance {
 }
 
 export interface RequiredSkillInfo {
-    id: number;
+    id?: number;
+    skill_id?: number;
     code: string;
     name: string;
     source?: string;
@@ -202,18 +203,18 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             aria-label="Assignee Deliberation & Fit Analysis"
             className={`rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 p-3.5 sm:p-4 space-y-3 ${className}`}
         >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-2.5">
                 <div className="flex items-start gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-[8px] bg-[color:var(--primary)]/10 text-[color:var(--primary)] flex items-center justify-center shrink-0 mt-0.5">
                         <Sparkles className="w-4 h-4 stroke-[2.2]" />
                     </div>
-                    <div className="min-w-0 space-y-0.5">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
                             <h4 className="text-[13px] font-bold text-[color:var(--text)] leading-tight">
                                 Recommend Assignee
                             </h4>
                             {provenanceLabel && (
-                                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
+                                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)] whitespace-nowrap">
                                     ● {provenanceLabel}
                                 </span>
                             )}
@@ -224,7 +225,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0 flex-wrap">
+                <div className="flex items-center justify-end gap-2.5 flex-wrap">
                     <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--text)] cursor-pointer select-none">
                         <input
                             type="checkbox"
@@ -283,7 +284,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                             <span className="font-semibold text-[color:var(--muted)]">Evaluated Competencies:</span>
                             {requiredSkills.map((sk) => (
                                 <span
-                                    key={sk.id}
+                                    key={sk.skill_id ?? sk.id ?? sk.code ?? sk.name}
                                     className="px-2 py-0.5 rounded bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] font-medium"
                                 >
                                     {sk.name}

@@ -92,6 +92,7 @@ class ProjectTimelineService
                 'committees.roleAssignments',
                 'committees.coChairDesignations',
                 'committees.activities.tasks.assignee:id,name,email',
+                'committees.activities.tasks.assignees:id,name,email',
             ])
             ->latest()
             ->get();
@@ -146,6 +147,7 @@ class ProjectTimelineService
             'committees.roleAssignments',
             'committees.coChairDesignations',
             'committees.activities.tasks.assignee:id,name,email',
+            'committees.activities.tasks.assignees:id,name,email',
         ]);
 
         $userId = $user->id;
@@ -282,7 +284,7 @@ class ProjectTimelineService
                 continue;
             }
 
-            $tasksData[] = $this->buildTaskTimeline($task, $activity, $committee, $project);
+            $tasksData[] = $this->buildTaskTimeline($task, $activity, $committee, $project, $user);
         }
 
         $activityDurationDays = $this->calculateDuration($activity->start_date, $activity->due_date);
@@ -315,9 +317,10 @@ class ProjectTimelineService
     /**
      * Build timeline node for a Task.
      */
-    protected function buildTaskTimeline(Task $task, Activity $activity, Committee $committee, Project $project): array
+    protected function buildTaskTimeline(Task $task, Activity $activity, Committee $committee, Project $project, User $user): array
     {
         $taskProgress = $this->progressService->calculateTaskProgress($task);
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         // A task with a due date is represented on its due date; duration is 1 day milestone if due_date is present
         $durationDays = $task->due_date ? 1 : null;
@@ -331,6 +334,7 @@ class ProjectTimelineService
             'name' => $task->title,
             'description' => $task->description ?? '',
             'status' => $task->status,
+            'priority' => $task->priority ?? 'Medium',
             'due_date' => $task->due_date?->format('M d, Y'),
             'due_date_raw' => $task->due_date?->format('Y-m-d'),
             'end_date' => $task->due_date?->format('M d, Y'),
@@ -346,6 +350,7 @@ class ProjectTimelineService
                 'name' => $task->assignee->name,
                 'email' => $task->assignee->email,
             ] : null,
+            'can' => $authService->getTaskCapabilities($user, $task),
             'parent_id' => (string) $activity->id,
             'type' => 'task',
         ];

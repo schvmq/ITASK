@@ -659,6 +659,70 @@ class AuthorizationService
     }
 
     /**
+     * Build the canonical committee-scoped task capability map for UI & API payloads.
+     *
+     * @return array<string, bool>
+     */
+    public function getTaskCapabilities(?User $user, Task $task): array
+    {
+        if (! $user || $this->isAdmin($user)) {
+            return [
+                'update' => false,
+                'updateStatus' => false,
+                'manageConfig' => false,
+                'editDetails' => false,
+                'assign' => false,
+                'assistAssignment' => false,
+                'delete' => false,
+                'manageChecklist' => false,
+                'uploadEvidence' => false,
+                'submit' => false,
+                'submitReview' => false,
+                'review' => false,
+                'resubmit' => false,
+            ];
+        }
+
+        if (! $task->relationLoaded('activity')) {
+            $task->load('activity.committee.project');
+        } elseif ($task->activity && ! $task->activity->relationLoaded('committee')) {
+            $task->activity->load('committee.project');
+        }
+
+        $canManageConfig = $this->canManageTaskConfiguration($user, $task);
+        $canAssign = $this->canAssistTaskAssignment($user, $task);
+        $canUpdate = $this->canUpdateTask($user, $task);
+        $canUpdateStatus = $this->canUpdateTaskStatus($user, $task);
+        $canDelete = $this->canDeleteTask($user, $task);
+        $canManageChecklist = $this->canManageChecklist($user, $task);
+        $canUploadEvidence = $this->canUploadEvidence($user, $task);
+        $canSubmit = $this->canSubmitTaskReview($user, $task)
+            && (bool) $task->requires_review
+            && in_array($task->status, [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS], true);
+        $canReview = $this->canReviewTask($user, $task)
+            && $task->status === Task::STATUS_UNDER_REVIEW;
+        $canResubmit = $this->canResubmitTask($user, $task)
+            && (bool) $task->requires_review
+            && $task->status === Task::STATUS_RETURNED;
+
+        return [
+            'update' => $canUpdate,
+            'updateStatus' => $canUpdateStatus,
+            'manageConfig' => $canManageConfig,
+            'editDetails' => $canManageConfig,
+            'assign' => $canAssign,
+            'assistAssignment' => $canAssign,
+            'delete' => $canDelete,
+            'manageChecklist' => $canManageChecklist,
+            'uploadEvidence' => $canUploadEvidence,
+            'submit' => $canSubmit,
+            'submitReview' => $canSubmit,
+            'review' => $canReview,
+            'resubmit' => $canResubmit,
+        ];
+    }
+
+    /**
      * Determine whether the user can delete task evidence.
      */
     public function canDeleteEvidence(?User $user, Task $task, ?TaskEvidence $evidence = null): bool

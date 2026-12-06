@@ -581,6 +581,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         };
     }, []);
 
+    useEffect(() => {
+        clearEventPopupCache();
+        setEventPopupProjectId(null);
+        setTaskPopupItem(null);
+    }, [currentUserId]);
+
     // Modals & Pop-ups
     const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
     const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
@@ -826,6 +832,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const transitionKey = pageKey ?? currentPathname;
 
     const handleLogout = () => {
+        sidebarDashboardCache = null;
+        clearEventPopupCache();
         router.post('/logout');
     };
 

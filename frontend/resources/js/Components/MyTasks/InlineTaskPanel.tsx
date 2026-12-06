@@ -87,6 +87,14 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
     onOpenDeliverable,
 }) => {
     const isUnderReview = task.status === 'Under Review';
+    const canUpdate = task.can?.update === true;
+    const canUpdateStatus = canUpdate && (task.can?.updateStatus ?? true);
+    const canManageChecklist = Boolean(task.can?.manageChecklist);
+    const canUploadEvidence = Boolean(task.can?.uploadEvidence);
+    const canSubmit = Boolean(task.can?.submit ?? task.can?.submitReview);
+    const canQuickAct =
+        !isUnderReview &&
+        ((!task.requires_review && canUpdateStatus) || (task.requires_review && !isDone && canSubmit));
 
     return (
         <div
@@ -95,7 +103,7 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
                 visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
         >
-            {!isUnderReview && (
+            {canQuickAct && (
                 <button
                     type="button"
                     disabled={busy}
@@ -118,7 +126,7 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
                 </button>
             )}
 
-            {!isUnderReview && (
+            {!isUnderReview && canManageChecklist && (
                 <button
                     type="button"
                     disabled={busy}
@@ -131,7 +139,7 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
                 </button>
             )}
 
-            {!isUnderReview && !isDone && (task.can?.uploadEvidence ?? true) && (
+            {!isUnderReview && !isDone && canUploadEvidence && (
                 <button
                     type="button"
                     disabled={busy}
@@ -188,7 +196,8 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     const [priority, setPriority] = useState(task.priority || 'Medium');
     const [assigneeId, setAssigneeId] = useState<string>(task.assignee?.id ? String(task.assignee.id) : '');
     const [teamOptions, setTeamOptions] = useState<Array<{ id: number; name: string }>>([]);
-    const [canManageProjectTasks, setCanManageProjectTasks] = useState(false);
+
+    const canAssignPerm = Boolean(task.can?.assign ?? task.can?.assistAssignment ?? false);
 
     const [checklist, setChecklist] = useState<ChecklistItem[]>(task.checklist_items ?? []);
     const [evidences, setEvidences] = useState<TaskEvidenceItem[]>(task.evidences ?? []);
@@ -219,19 +228,25 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         setEvidences(task.evidences ?? []);
     }, [task]);
 
-    // Load project team candidates from cached event popup when expanded
+    // Load owning-committee assignee candidates ONLY when viewer has backend assign permission
     useEffect(() => {
+        if (!canAssignPerm) {
+            setTeamOptions([]);
+            return;
+        }
         let active = true;
         const applyProj = (proj: any) => {
             if (!active || !proj) return;
-            const roleStr = String(proj.role || '').toLowerCase();
-            setCanManageProjectTasks(
-                roleStr === 'committee chair' || roleStr.includes('staff') || roleStr.includes('co-chair')
-            );
             const seen = new Set<number>();
             const list: Array<{ id: number; name: string }> = [];
             (proj.personnel || []).forEach((p: any) => {
-                if (p.user_id && !seen.has(p.user_id)) {
+                if (
+                    p.user_id &&
+                    String(p.committee_id) === String(committeeId) &&
+                    p.role !== 'Chairperson' &&
+                    p.role !== 'Committee Chair' &&
+                    !seen.has(p.user_id)
+                ) {
                     seen.add(p.user_id);
                     list.push({ id: p.user_id, name: p.user_name });
                 }
@@ -251,7 +266,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         return () => {
             active = false;
         };
-    }, [projectId]);
+    }, [projectId, committeeId, canAssignPerm]);
 
     useEffect(() => {
         onInteractionLockChange?.(isUploading || showReturnBox || confirmReopen || showSubtaskForm);
@@ -369,6 +384,22 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         }
     };
 
+    const handleResubmit = async () => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setErrorMsg(null);
+        try {
+            await axios.post(`${baseApiUrl}/resubmit`, {});
+            setStatus('In Progress');
+            setStatusMsg('Resubmitted to In Progress.');
+            reloadMyTasks();
+        } catch (err: any) {
+            setErrorMsg(err?.response?.data?.message || 'Unable to resubmit task.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     const handleToggleChecklist = async (item: ChecklistItem) => {
         const nextVal = !item.is_completed;
         setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, is_completed: nextVal } : c)));
@@ -473,7 +504,14 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     const isCompleted = status === 'Completed';
     const isUnderReview = status === 'Under Review';
     const isReturned = status === 'Returned';
-    const canEdit = !isUnderReview;
+    const canManageConfig = Boolean(task.can?.manageConfig ?? task.can?.editDetails ?? false) && !isUnderReview;
+    const canAssign = canAssignPerm && !isUnderReview;
+    const canEditStatus = Boolean(task.can?.update === true && (task.can?.updateStatus ?? true) && !isUnderReview && !isCompleted);
+    const canManageChecklist = Boolean(task.can?.manageChecklist ?? false) && !isUnderReview;
+    const canUploadEvidence = Boolean(task.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
+    const canSubmit = Boolean(task.can?.submit ?? task.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
+    const canResubmit = Boolean(task.can?.resubmit ?? false) && isReturned;
+    const canReview = Boolean(task.can?.review ?? false) && isUnderReview;
     const dueInfo = formatDueBadge(task.due_date, task.due_date_formatted, task.is_overdue);
     const priorityInfo = getPriorityMeta(priority);
     const completedSubCount = checklist.filter((c) => c.is_completed).length;
@@ -486,12 +524,12 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             {/* ClickUp-style Inline Metadata Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
                 {/* Assignee Pill */}
-                {canManageProjectTasks && teamOptions.length > 0 ? (
+                {canAssign && teamOptions.length > 0 ? (
                     <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] text-[color:var(--text)] hover:border-[color:var(--border-strong)] cursor-pointer">
                         <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
                         <select
                             value={assigneeId}
-                            disabled={isSaving || isUnderReview}
+                            disabled={isSaving}
                             onChange={(e) =>
                                 handlePatchTask(
                                     { assigned_to: e.target.value ? Number(e.target.value) : null },
@@ -530,38 +568,57 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                     <span>{dueInfo.text}</span>
                 </span>
 
-                {/* Priority Flag Pill */}
-                <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] hover:border-[color:var(--border-strong)] cursor-pointer">
-                    <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
-                    <select
-                        value={priority}
-                        disabled={isSaving || isUnderReview}
-                        onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority: ${e.target.value}`)}
-                        aria-label="Task priority"
-                        className="bg-transparent text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer"
+                {/* Priority Flag Pill (interactive ONLY for owning Committee Chair via manageConfig) */}
+                {canManageConfig ? (
+                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] hover:border-[color:var(--border-strong)] cursor-pointer">
+                        <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
+                        <select
+                            value={priority}
+                            disabled={isSaving}
+                            onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority: ${e.target.value}`)}
+                            aria-label="Task priority"
+                            className="bg-transparent text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer"
+                        >
+                            <option value="Urgent">Urgent</option>
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                    </label>
+                ) : (
+                    <span
+                        data-testid="readonly-priority-pill"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)]"
                     >
-                        <option value="Urgent">Urgent</option>
-                        <option value="High">High</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Low">Low</option>
-                    </select>
-                </label>
+                        <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
+                        <span>{priorityInfo.label}</span>
+                    </span>
+                )}
 
-                {/* Status Select Pill */}
-                <select
-                    value={status}
-                    disabled={!canEdit || isSaving}
-                    onChange={(e) => handlePatchTask({ status: e.target.value }, `Status: ${e.target.value}`)}
-                    aria-label="Task status"
-                    className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer disabled:opacity-60"
-                >
-                    <option value="To Do">To Do</option>
-                    <option value="In Progress">In Progress</option>
-                    {isUnderReview && <option value="Under Review">Under Review</option>}
-                    {isReturned && <option value="Returned">Returned</option>}
-                    {!task.requires_review && <option value="Completed">Completed</option>}
-                    {isCompleted && <option value="Completed">Completed</option>}
-                </select>
+                {/* Status Pill (interactive ONLY when can.update & can.updateStatus) */}
+                {canEditStatus ? (
+                    <select
+                        value={status}
+                        disabled={isSaving}
+                        onChange={(e) => handlePatchTask({ status: e.target.value }, `Status: ${e.target.value}`)}
+                        aria-label="Task status"
+                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer disabled:opacity-60"
+                    >
+                        <option value="To Do">To Do</option>
+                        <option value="In Progress">In Progress</option>
+                        {isUnderReview && <option value="Under Review">Under Review</option>}
+                        {isReturned && <option value="Returned">Returned</option>}
+                        {!task.requires_review && <option value="Completed">Completed</option>}
+                        {isCompleted && <option value="Completed">Completed</option>}
+                    </select>
+                ) : (
+                    <span
+                        data-testid="readonly-status-badge"
+                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)]"
+                    >
+                        {status}
+                    </span>
+                )}
 
                 {task.requires_review && (
                     <span className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-mono bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border border-[color:var(--status-info-border)]">
@@ -622,7 +679,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                     <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
                         Subtasks ({completedSubCount}/{checklist.length})
                     </span>
-                    {canEdit && !showSubtaskForm && (
+                    {canManageChecklist && !showSubtaskForm && (
                         <button
                             type="button"
                             onClick={() => {
@@ -644,32 +701,54 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 key={item.id}
                                 className="group/sub flex items-center gap-2 px-1.5 py-1 rounded-[6px] hover:bg-[color:var(--surface)] transition-colors"
                             >
-                                <button
-                                    type="button"
-                                    disabled={isUnderReview}
-                                    onClick={() => handleToggleChecklist(item)}
-                                    className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer disabled:opacity-60"
-                                >
-                                    <span
-                                        className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 ${
-                                            item.is_completed
-                                                ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
-                                                : 'border-[color:var(--border-strong)] bg-[color:var(--surface)]'
-                                        }`}
+                                {canManageChecklist ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleToggleChecklist(item)}
+                                        className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
                                     >
-                                        {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
-                                    </span>
-                                    <span
-                                        className={`text-[12px] truncate ${
-                                            item.is_completed
-                                                ? 'line-through text-[color:var(--muted)]'
-                                                : 'text-[color:var(--text)]'
-                                        }`}
-                                    >
-                                        {item.content}
-                                    </span>
-                                </button>
-                                {canEdit && (
+                                        <span
+                                            className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 ${
+                                                item.is_completed
+                                                    ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
+                                                    : 'border-[color:var(--border-strong)] bg-[color:var(--surface)]'
+                                            }`}
+                                        >
+                                            {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
+                                        </span>
+                                        <span
+                                            className={`text-[12px] truncate ${
+                                                item.is_completed
+                                                    ? 'line-through text-[color:var(--muted)]'
+                                                    : 'text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            {item.content}
+                                        </span>
+                                    </button>
+                                ) : (
+                                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                                        <span
+                                            className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 ${
+                                                item.is_completed
+                                                    ? 'bg-[color:var(--primary)]/80 border-[color:var(--primary)]/80 text-white'
+                                                    : 'border-[color:var(--border)] bg-[color:var(--surface)]'
+                                            }`}
+                                        >
+                                            {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
+                                        </span>
+                                        <span
+                                            className={`text-[12px] truncate ${
+                                                item.is_completed
+                                                    ? 'line-through text-[color:var(--muted)]'
+                                                    : 'text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            {item.content}
+                                        </span>
+                                    </div>
+                                )}
+                                {canManageChecklist && (
                                     <button
                                         type="button"
                                         onClick={() => handleDeleteChecklist(item)}
@@ -684,7 +763,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                     </div>
                 )}
 
-                {canEdit && showSubtaskForm && (
+                {canManageChecklist && showSubtaskForm && (
                     <form onSubmit={handleAddChecklist} className="flex items-center gap-1.5 pt-0.5">
                         <input
                             ref={subtaskInputRef}
@@ -711,7 +790,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                     <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
                         {compact ? `MOV (${evidences.length})` : `Evidence / MOV (${evidences.length})`}
                     </span>
-                    {!isUnderReview && !isCompleted && (task.can?.uploadEvidence ?? true) && (
+                    {canUploadEvidence && (
                         <>
                             <input
                                 ref={fileInputRef}
@@ -839,22 +918,19 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                 </a>
 
                 <div className="flex items-center gap-1.5 flex-wrap">
-                    {canEdit && !task.requires_review && (
+                    {canEditStatus && !task.requires_review && !isCompleted && (
                         <button
                             type="button"
                             disabled={isSaving}
-                            onClick={() => {
-                                if (isCompleted) setConfirmReopen(true);
-                                else handlePatchTask({ status: 'Completed' }, 'Task marked done.');
-                            }}
+                            onClick={() => handlePatchTask({ status: 'Completed' }, 'Task marked done.')}
                             className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[11px] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
-                            {isCompleted ? <RotateCcw className="w-3 h-3 shrink-0" /> : <Check className="w-3 h-3 shrink-0" />}
-                            <span>{isCompleted ? 'Reopen' : compact ? 'Mark done' : 'Mark as done'}</span>
+                            <Check className="w-3 h-3 shrink-0" />
+                            <span>{compact ? 'Mark done' : 'Mark as done'}</span>
                         </button>
                     )}
 
-                    {!isUnderReview && !isCompleted && (
+                    {canSubmit && (
                         <button
                             type="button"
                             disabled={isSaving}
@@ -866,7 +942,19 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         </button>
                     )}
 
-                    {isUnderReview && canManageProjectTasks && (
+                    {canResubmit && (
+                        <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={handleResubmit}
+                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        >
+                            <RotateCcw className="w-3 h-3 shrink-0" />
+                            <span>Resubmit</span>
+                        </button>
+                    )}
+
+                    {canReview && (
                         <>
                             <button
                                 type="button"

@@ -347,13 +347,19 @@ export default function Welcome({
         openTaskPopup({
             id: task.id,
             title: task.title,
+            description: (task as any).description ?? null,
             status: task.status,
+            priority: (task as any).priority ?? 'Medium',
             due_date: task.due_date,
             due_date_formatted: task.due_date_formatted,
             requires_review: task.requires_review,
+            assignee: (task as any).assignee ?? null,
+            checklist_items: (task as any).checklist_items ?? [],
+            evidences: (task as any).evidences ?? [],
             project: task.project,
             committee: task.committee,
             activity: task.activity,
+            can: (task as any).can,
         });
     }, []);
 

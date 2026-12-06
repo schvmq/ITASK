@@ -563,4 +563,241 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             'uploaded_by' => $this->memberA->id,
         ]);
     }
+
+    public function test_serialized_task_capabilities_enforced_strictly_across_all_seven_roles(): void
+    {
+        $unassignedMemberA = User::factory()->create([
+            'name' => 'Unassigned Member A',
+            'email' => 'unassigned.a@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+        ProjectRoleAssignment::create([
+            'project_id' => $this->project->id,
+            'user_id' => $unassignedMemberA->id,
+            'role' => RoleRegistry::ROLE_MEMBER,
+            'committee_id' => $this->committeeA->id,
+        ]);
+
+        $inProgressTask = Task::create([
+            'activity_id' => $this->activityA->id,
+            'assigned_to' => $this->memberA->id,
+            'title' => 'Prepare Accreditation Exhibits',
+            'status' => Task::STATUS_IN_PROGRESS,
+            'priority' => 'High',
+            'requires_review' => true,
+            'due_date' => '2026-11-15',
+        ]);
+
+        $activityUrl = route('projects.committees.activities.show', [$this->project, $this->committeeA, $this->activityA]);
+
+        $assertTaskCaps = function (User $viewer, array $expectedInProgress, array $expectedUnderReview) use ($activityUrl, $inProgressTask) {
+            $resp = $this->actingAs($viewer)->get($activityUrl)->assertOk();
+            $tasks = collect($resp->original->getData()['page']['props']['activity']['tasks']);
+            $ip = $tasks->firstWhere('id', (string) $inProgressTask->id)['can'];
+            $ur = $tasks->firstWhere('id', (string) $this->taskA->id)['can'];
+
+            foreach ($expectedInProgress as $key => $val) {
+                $this->assertSame($val, $ip[$key], "Failed InProgress can.{$key} for {$viewer->email}");
+            }
+            foreach ($expectedUnderReview as $key => $val) {
+                $this->assertSame($val, $ur[$key], "Failed UnderReview can.{$key} for {$viewer->email}");
+            }
+        };
+
+        $readOnlyCaps = [
+            'update' => false,
+            'updateStatus' => false,
+            'manageConfig' => false,
+            'assign' => false,
+            'submit' => false,
+            'review' => false,
+            'resubmit' => false,
+            'manageChecklist' => false,
+            'uploadEvidence' => false,
+        ];
+
+        // 1 & 2: Chairperson & Event Co-Chair -> strict read-only on all task controls
+        $assertTaskCaps($this->chairperson, $readOnlyCaps, $readOnlyCaps);
+        $assertTaskCaps($this->eventCoChair, $readOnlyCaps, $readOnlyCaps);
+
+        // 3: Owning Committee Chair -> config + assign + checklist + review on Under Review, NOT assignee status/submit/upload
+        $assertTaskCaps(
+            $this->committeeChairA,
+            [
+                'update' => true,
+                'updateStatus' => false,
+                'manageConfig' => true,
+                'assign' => true,
+                'submit' => false,
+                'review' => false,
+                'resubmit' => false,
+                'manageChecklist' => true,
+                'uploadEvidence' => false,
+            ],
+            [
+                'update' => true,
+                'updateStatus' => false,
+                'manageConfig' => true,
+                'assign' => true,
+                'submit' => false,
+                'review' => true,
+                'resubmit' => false,
+                'manageChecklist' => true,
+                'uploadEvidence' => false,
+            ]
+        );
+
+        // 4: Owning Committee Co-Chair -> ONLY assign is true; NO manageConfig (priority), NO review (approve/return), NO status/checklist/upload
+        $assertTaskCaps(
+            $this->committeeCoChairA,
+            [
+                'update' => true,
+                'updateStatus' => false,
+                'manageConfig' => false,
+                'assign' => true,
+                'submit' => false,
+                'review' => false,
+                'resubmit' => false,
+                'manageChecklist' => false,
+                'uploadEvidence' => false,
+            ],
+            [
+                'update' => true,
+                'updateStatus' => false,
+                'manageConfig' => false,
+                'assign' => true,
+                'submit' => false,
+                'review' => false,
+                'resubmit' => false,
+                'manageChecklist' => false,
+                'uploadEvidence' => false,
+            ]
+        );
+
+        // 5: Assigned Member -> status + checklist + upload + submit on In Progress, NO manageConfig/assign/review
+        $assertTaskCaps(
+            $this->memberA,
+            [
+                'update' => true,
+                'updateStatus' => true,
+                'manageConfig' => false,
+                'assign' => false,
+                'submit' => true,
+                'review' => false,
+                'resubmit' => false,
+                'manageChecklist' => true,
+                'uploadEvidence' => true,
+            ],
+            [
+                'update' => true,
+                'updateStatus' => true,
+                'manageConfig' => false,
+                'assign' => false,
+                'submit' => false,
+                'review' => false,
+                'resubmit' => false,
+                'manageChecklist' => true,
+                'uploadEvidence' => false,
+            ]
+        );
+
+        // 6: Unassigned Member in same committee -> strict read-only
+        $assertTaskCaps($unassignedMemberA, $readOnlyCaps, $readOnlyCaps);
+
+        // 7: Other committee Chair B -> 403 on Committee A activity & hidden from Committee A API timeline
+        $this->actingAs($this->committeeChairB)->get($activityUrl)->assertForbidden();
+        $chairBPopup = $this->actingAs($this->committeeChairB)->getJson("/api/projects/{$this->project->id}")->assertOk();
+        $commAInPopup = collect($chairBPopup->json('project.committees'))->firstWhere('id', $this->committeeA->id);
+        $this->assertFalse($commAInPopup['can']['view']);
+        $this->assertFalse($commAInPopup['can']['createTask']);
+        $this->assertTrue(
+            collect($chairBPopup->json('project.committees'))->firstWhere('id', $this->committeeB->id)['can']['createTask']
+        );
+
+        $chairBTimeline = $this->actingAs($this->committeeChairB)->getJson("/api/projects/{$this->project->id}/timeline")->assertOk();
+        $this->assertNull(collect($chairBTimeline->json('data.committees'))->firstWhere('id', (string) $this->committeeA->id));
+
+        // Event Co-Chair cannot create tasks in EventPopupModal API
+        $eventCoChairPopup = $this->actingAs($this->eventCoChair)->getJson("/api/projects/{$this->project->id}")->assertOk();
+        $this->assertFalse($eventCoChairPopup->json('can.createTask'));
+        foreach ($eventCoChairPopup->json('project.committees') as $c) {
+            $this->assertFalse($c['can']['createTask']);
+        }
+    }
+
+    public function test_all_task_surfaces_serialize_committee_scoped_can_booleans_without_leakage(): void
+    {
+        $returnedTask = Task::create([
+            'activity_id' => $this->activityA->id,
+            'assigned_to' => $this->memberA->id,
+            'title' => 'Revise Syllabi Matrix',
+            'status' => Task::STATUS_RETURNED,
+            'priority' => 'Urgent',
+            'requires_review' => true,
+            'due_date' => '2026-11-20',
+        ]);
+
+        // Ensure MyTasks, Dashboard, Calendar Inertia + APIs serialize canonical `can` keys cleanly
+        $myTasksPage = $this->actingAs($this->memberA)->get('/my-tasks')->assertOk();
+        $myTaskReturned = collect($myTasksPage->original->getData()['page']['props']['tasks'])->firstWhere('id', (string) $returnedTask->id);
+        $this->assertSame([
+            'update' => true,
+            'updateStatus' => true,
+            'manageConfig' => false,
+            'editDetails' => false,
+            'assign' => false,
+            'assistAssignment' => false,
+            'delete' => false,
+            'manageChecklist' => true,
+            'uploadEvidence' => true,
+            'submit' => false,
+            'submitReview' => false,
+            'review' => false,
+            'resubmit' => true,
+        ], $myTaskReturned['can']);
+
+        $dashboardPage = $this->actingAs($this->memberA)->get('/dashboard')->assertOk();
+        $dashTask = collect($dashboardPage->original->getData()['page']['props']['assignedTasks'])->firstWhere('id', (string) $returnedTask->id);
+        $this->assertTrue($dashTask['can']['resubmit']);
+        $this->assertFalse($dashTask['can']['manageConfig']);
+        $this->assertFalse($dashTask['can']['assign']);
+        $this->assertFalse($dashTask['can']['review']);
+
+        $calendarPage = $this->actingAs($this->committeeCoChairA)->get('/calendar')->assertOk();
+        $calTask = collect($calendarPage->original->getData()['page']['props']['events'])->firstWhere('id', "task-due-{$returnedTask->id}");
+        $this->assertNotNull($calTask);
+        $this->assertTrue($calTask['can']['assign']);
+        $this->assertFalse($calTask['can']['manageConfig']);
+        $this->assertFalse($calTask['can']['review']);
+        $this->assertFalse($calTask['can']['updateStatus']);
+
+        // EventPopupModal Timeline API for Chairperson vs Committee Chair A
+        $chairpersonTimeline = $this->actingAs($this->chairperson)->getJson("/api/projects/{$this->project->id}/timeline")->assertOk();
+        $chairpersonCommA = collect($chairpersonTimeline->json('data.committees'))->firstWhere('id', (string) $this->committeeA->id);
+        $chairpersonTaskA = collect($chairpersonCommA['activities'][0]['tasks'])->firstWhere('id', (string) $this->taskA->id);
+        $this->assertFalse($chairpersonTaskA['can']['update']);
+        $this->assertFalse($chairpersonTaskA['can']['manageConfig']);
+        $this->assertFalse($chairpersonTaskA['can']['assign']);
+        $this->assertFalse($chairpersonTaskA['can']['review']);
+        $this->assertFalse($chairpersonTaskA['can']['submit']);
+
+        $staffTimeline = $this->actingAs($this->committeeChairA)->getJson("/api/projects/{$this->project->id}/timeline")->assertOk();
+        $staffCommA = collect($staffTimeline->json('data.committees'))->firstWhere('id', (string) $this->committeeA->id);
+        $staffTaskA = collect($staffCommA['activities'][0]['tasks'])->firstWhere('id', (string) $this->taskA->id);
+        $this->assertTrue($staffTaskA['can']['manageConfig']);
+        $this->assertTrue($staffTaskA['can']['assign']);
+        $this->assertTrue($staffTaskA['can']['review']);
+        $this->assertFalse($staffTaskA['can']['updateStatus']);
+
+        // API workspace endpoints
+        $this->actingAs($this->committeeCoChairA)
+            ->getJson('/api/calendar')
+            ->assertOk()
+            ->assertJsonFragment(['id' => "task-due-{$returnedTask->id}", 'priority' => 'Urgent']);
+
+        $apiDashChair = $this->actingAs($this->committeeChairA)->getJson('/api/dashboard')->assertOk();
+        $pendingReviewTask = collect($apiDashChair->json('pending_reviews'))->firstWhere('id', (string) $this->taskA->id);
+        $this->assertTrue($pendingReviewTask['can']['review']);
+        $this->assertFalse($pendingReviewTask['can']['uploadEvidence']);
+    }
 }

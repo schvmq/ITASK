@@ -155,9 +155,12 @@ class CalendarEventService
         $tasks = Task::query()
             ->with([
                 'activity:id,project_id,committee_id,title',
-                'activity.project:id,title',
-                'activity.committee:id,name',
+                'activity.project:id,title,created_by',
+                'activity.committee:id,project_id,name',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
                 'assignee:id,name',
+                'assignees:id,name',
             ])
             ->whereHas('activity.project')
             ->whereNotNull('due_date')
@@ -172,7 +175,9 @@ class CalendarEventService
                     $q->orWhereHas('activity', fn ($aq) => $aq->whereIn('committee_id', $allAccessibleCommitteeIds));
                 }
             })
-            ->get(['id', 'activity_id', 'assigned_to', 'title', 'status', 'due_date']);
+            ->get(['id', 'activity_id', 'assigned_to', 'title', 'status', 'priority', 'requires_review', 'due_date']);
+
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         foreach ($tasks as $task) {
             if (! $task->activity?->project || ! $task->activity?->committee) {
@@ -187,15 +192,18 @@ class CalendarEventService
                 'date'           => $task->due_date->format('Y-m-d'),
                 'date_formatted' => $task->due_date->format('M d, Y'),
                 'status'         => $task->status,
+                'priority'       => $task->priority ?? 'Medium',
+                'requires_review'=> (bool) $task->requires_review,
                 'project'        => ['id' => (string) $task->activity->project_id, 'title' => $task->activity->project->title],
                 'committee'      => ['id' => (string) $task->activity->committee_id, 'name' => $task->activity->committee->name],
-                'activity'       => ['id' => (string) $task->activity->id, 'title' => $task->activity->title],
+                'activity'       => ['id' => (string) $activityId = $task->activity->id, 'title' => $task->activity->title],
                 'assignee'       => $task->assignee ? ['id' => $task->assignee->id, 'name' => $task->assignee->name] : null,
                 'is_mine'        => (int) $task->assigned_to === (int) $userId,
+                'can'            => $authService->getTaskCapabilities($user, $task),
                 'url'            => route('projects.committees.activities.show', [
                     'project'   => $task->activity->project_id,
                     'committee' => $task->activity->committee_id,
-                    'activity'  => $task->activity->id,
+                    'activity'  => $activityId,
                 ]),
                 'color_group'    => 'task',
             ]);
