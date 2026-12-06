@@ -62,6 +62,7 @@ export function CreateCommitteeModal({
             isOpen={isOpen}
             onClose={() => !processing && onClose()}
             title="Create Committee"
+            description="Add a working committee and optionally assign chairpersons."
             maxWidth="md"
         >
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -150,7 +151,7 @@ export function CreateCommitteeModal({
                     </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
                     <Button
                         type="button"
                         variant="secondary"

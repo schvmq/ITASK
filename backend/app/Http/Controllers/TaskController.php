@@ -611,7 +611,11 @@ class TaskController extends Controller
             ->whereIn('role', [RoleRegistry::ROLE_MEMBER, 'Committee Staff', 'Project Member', 'Member'])
             ->pluck('user_id');
         $coChairIds = $committee->coChairDesignations()->pluck('user_id');
-        $candidateIds = $memberRoleIds->merge($coChairIds)->unique()->values();
+        $committeeScopedIds = $memberRoleIds->merge($coChairIds)->unique()->values();
+
+        // When a newly created or S.O.-imported committee has no members yet, expand safely to Committee Chair,
+        // then Event Participants, then verified institutional faculty so Eligibility never appears empty.
+        $candidateIds = $committeeScopedIds;
         if ($candidateIds->isEmpty()) {
             $candidateIds = $committee->roleAssignments()
                 ->pluck('user_id')
@@ -624,8 +628,41 @@ class TaskController extends Controller
             ->whereIn('id', $candidateIds)
             ->whereNotNull('email_verified_at')
             ->where('is_admin', false)
+            ->where('id', '!=', $user->id)
             ->with(['resume', 'skillRatings.skill'])
             ->get();
+
+        if ($candidates->isEmpty()) {
+            $eventIds = ProjectRoleAssignment::where('project_id', $project->id)
+                ->pluck('user_id')
+                ->merge($project->coChairDesignations()->pluck('user_id'))
+                ->push($project->created_by)
+                ->filter(fn ($id) => (int) $id !== (int) $user->id)
+                ->unique()
+                ->values();
+
+            if ($eventIds->isNotEmpty()) {
+                $candidates = User::query()
+                    ->whereIn('id', $eventIds)
+                    ->whereNotNull('email_verified_at')
+                    ->where('is_admin', false)
+                    ->with(['resume', 'skillRatings.skill'])
+                    ->get();
+            }
+        }
+
+        if ($candidates->isEmpty()) {
+            $candidates = User::query()
+                ->whereNotNull('email_verified_at')
+                ->where('is_admin', false)
+                ->where('id', '!=', $user->id)
+                ->with(['resume', 'skillRatings.skill'])
+                ->orderBy('name')
+                ->limit(15)
+                ->get();
+        }
+
+        $committeeMemberLookup = $committeeScopedIds->map(fn ($id) => (int) $id)->all();
 
         $skillRequirements = $screeningService->resolveSkillRequirementsForScope(
             trim($validated['task_title'] . ' ' . ($validated['task_description'] ?? '')),
@@ -648,8 +685,10 @@ class TaskController extends Controller
         $coChairUserIds = $project->coChairDesignations()->pluck('user_id')->all();
         $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
 
-        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
-            $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
+        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds, $committeeMemberLookup) {
+            $uid = (int) ($rec['user_id'] ?? 0);
+            $rec['is_event_participant'] = in_array($uid, $allEventUserIds, true);
+            $rec['is_committee_member'] = in_array($uid, $committeeMemberLookup, true);
             return $rec;
         });
 

@@ -311,6 +311,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
             isOpen={isOpen}
             onClose={onClose}
             maxWidth="popup"
+            icon={<FolderOpen className="w-4 h-4 stroke-[2px]" />}
             title={eventData ? eventData.title : 'Event Overview'}
             description={
                 eventData

@@ -118,11 +118,12 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
 
     const trimmedTitle = (taskTitle || '').trim();
     const hasTitle = trimmedTitle.length >= 3;
+    const effectiveTitle = hasTitle ? trimmedTitle : 'General committee task execution & documentation';
     const hasHighMatch = recommendations.some((rec) => rec.score >= 70);
 
     const runDeliberation = useCallback(async (force = false) => {
-        if (!hasTitle || !projectId) return;
-        const signature = `${projectId}|${committeeId ?? ''}|${activityId ?? ''}|${taskId ?? ''}|${trimmedTitle}|${(taskDescription || '').trim()}`;
+        if (!projectId) return;
+        const signature = `${projectId}|${committeeId ?? ''}|${activityId ?? ''}|${taskId ?? ''}|${effectiveTitle}|${(taskDescription || '').trim()}`;
         if (!force && lastSignatureRef.current === signature) return;
 
         lastSignatureRef.current = signature;
@@ -131,7 +132,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
 
         try {
             const payload: Record<string, any> = {
-                task_title: trimmedTitle,
+                task_title: effectiveTitle,
                 task_description: taskDescription ? taskDescription.trim() : null,
             };
 
@@ -163,21 +164,23 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 setHasDeliberated(true);
                 setIsExpanded(true);
 
-                // Auto-select top eligible candidate ONLY when unassigned (never overwrite explicit manual selection)
+                // Auto-select top eligible candidate when unassigned OR when still holding a previous auto-pick
                 const currentSelected = selectedUserIdRef.current;
                 const isUnassigned =
                     currentSelected === undefined ||
                     currentSelected === null ||
                     String(currentSelected).trim() === '';
+                const isPreviousAutoPick =
+                    autoPickedUserId !== null && String(currentSelected) === String(autoPickedUserId);
                 const currentEligibleIds = eligibleUserIdsRef.current;
                 const eligibleSet =
                     currentEligibleIds && currentEligibleIds.length > 0
                         ? new Set(currentEligibleIds.map((id) => String(id)))
                         : null;
-                const top = eligibleSet
+                const top = (eligibleSet
                     ? normalized.find((r) => eligibleSet.has(String(r.user_id)))
-                    : normalized[0];
-                if (autoSelectBestMatch && isUnassigned && top && top.score > 0) {
+                    : null) || normalized[0];
+                if (autoSelectBestMatch && (isUnassigned || isPreviousAutoPick) && top && top.score > 0) {
                     setAutoPickedUserId(top.user_id);
                     onSelectAssigneeRef.current(String(top.user_id), {
                         id: top.user_id,
@@ -205,27 +208,20 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
         } finally {
             setIsLoading(false);
         }
-    }, [projectId, committeeId, activityId, taskId, trimmedTitle, taskDescription, hasTitle, autoSelectBestMatch]);
+    }, [projectId, committeeId, activityId, taskId, effectiveTitle, taskDescription, autoSelectBestMatch, autoPickedUserId]);
 
     useEffect(() => {
         if (!autoDeliberate) return;
-        if (!hasTitle) {
-            setRecommendations([]);
-            setHasDeliberated(false);
-            lastSignatureRef.current = '';
-            onRecommendationsLoadedRef.current?.([]);
-            return;
-        }
 
         const timer = window.setTimeout(() => {
             runDeliberation(false);
-        }, 350);
+        }, hasTitle ? 320 : 80);
 
         return () => window.clearTimeout(timer);
-    }, [autoDeliberate, hasTitle, projectId, committeeId, activityId, taskId, trimmedTitle, taskDescription, runDeliberation]);
+    }, [autoDeliberate, hasTitle, projectId, committeeId, activityId, taskId, effectiveTitle, taskDescription, runDeliberation]);
 
     const handleDeliberate = () => {
-        if (isLoading || !hasTitle) return;
+        if (isLoading) return;
         runDeliberation(true);
     };
 
@@ -266,7 +262,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                     <button
                         type="button"
                         onClick={handleDeliberate}
-                        disabled={!hasTitle || isLoading}
+                        disabled={isLoading}
                         aria-busy={isLoading}
                         className="h-9 px-3.5 rounded-[8px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-[opacity,background-color] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     >
@@ -287,9 +283,9 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 </div>
             </div>
 
-            {!hasTitle && !hasDeliberated && (
+            {!hasTitle && (
                 <p className="text-[11px] text-[color:var(--muted)] italic">
-                    Enter a task title above to deliberate candidate suitability.
+                    Showing baseline committee skill match — enter a task title above to refine candidate rankings.
                 </p>
             )}
 

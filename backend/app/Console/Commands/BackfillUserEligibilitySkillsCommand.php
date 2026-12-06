@@ -12,7 +12,7 @@ class BackfillUserEligibilitySkillsCommand extends Command
     /**
      * The name and signature of the console command.
      */
-    protected $signature = 'skills:backfill-existing';
+    protected $signature = 'skills:backfill-existing {--rebalance : Rebalance existing non-admin users across diverse default skill archetypes}';
 
     /**
      * The console command description.
@@ -25,7 +25,7 @@ class BackfillUserEligibilitySkillsCommand extends Command
             $this->call(StandardizedSkillsSeeder::class);
         }
 
-        $result = $profileService->backfillMissingUserSkills();
+        $result = $profileService->backfillMissingUserSkills((bool) $this->option('rebalance'));
 
         $this->info(sprintf(
             'Processed %d users, updated %d accounts, created %d standardized skill ratings.',

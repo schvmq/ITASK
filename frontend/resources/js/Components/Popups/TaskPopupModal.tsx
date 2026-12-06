@@ -326,6 +326,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             isOpen={isOpen}
             onClose={onClose}
             maxWidth="popup"
+            icon={<CheckCircle2 className="w-4 h-4 stroke-[2px]" />}
             title={activeTask.title}
             description={`${projectTitle} › ${committeeTitle}`}
             footer={

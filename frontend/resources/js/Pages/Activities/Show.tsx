@@ -1730,7 +1730,7 @@ export default function ActivityShow({
                     )}
                 </div>
 
-                {/* ── Task Details & Checklist Modal ── */}
+                {/* ── Task Details & Checklist Pop-up Modal ── */}
                 <Modal
                     isOpen={viewingTask !== null}
                     onClose={() => {
@@ -1740,10 +1740,11 @@ export default function ActivityShow({
                     }}
                     title={viewingTask?.title ?? 'Task Details'}
                     description={`Deliverable: ${activity.title} • Committee: ${committee.name}`}
+                    icon={<ListTodo className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="2xl"
                 >
                     {viewingTask && (
-                        <div className="space-y-6 pt-2">
+                        <div className="space-y-6 pt-1">
                             {/* Meta Grid */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 sm:p-5 bg-[color:var(--soft-surface)]/55 rounded-xl border border-[color:var(--border)]">
                                 <div className="space-y-1">
@@ -2381,50 +2382,24 @@ export default function ActivityShow({
                     )}
                 </Modal>
 
-                {/* ── Submit for Review Modal ── */}
+                {/* ── Submit for Review Pop-up Modal ── */}
                 <Modal
                     isOpen={isSubmitModalOpen}
                     onClose={() => !submitProcessing && setIsSubmitModalOpen(false)}
                     title={activity.status === 'Returned for Revision' || activity.status === 'Returned' ? 'Resubmit Deliverable for Review' : 'Submit Deliverable for Review'}
                     description={`Submit "${activity.title}" to the Committee Chair for verification and approval.`}
+                    icon={<Send className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleSubmitActivity} className="space-y-4 pt-1">
+                    <form onSubmit={handleSubmitActivity} className="space-y-4">
                         <div className="space-y-1">
                             <Label htmlFor="submit-notes">Submission Notes (Optional)</Label>
-                            <textarea
-                                id="submit-notes"
-                                name="submission_notes"
-                                rows={4}
-                                value={submitData.submission_notes}
-                                onChange={(e) => setSubmitData('submission_notes', e.target.value)}
-                                className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                                placeholder="Explain completed work, relevant links, or notes for the reviewer..."
-                            />
+                            <textarea id="submit-notes" name="submission_notes" rows={4} value={submitData.submission_notes} onChange={(e) => setSubmitData('submission_notes', e.target.value)} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg" placeholder="Explain completed work, relevant links, or notes for the reviewer..." />
                             <InputError message={submitErrors.submission_notes} />
                         </div>
-
-                        <div className="p-3 bg-[color:var(--soft-surface)] rounded-lg border border-[color:var(--border)] text-xs text-slate-600 dark:text-slate-400">
-                            <p>
-                                Submitting will change the deliverable status to <span className="font-semibold text-amber-700 dark:text-amber-400">Under Review</span>. Your Committee Chair will be notified to review the completed tasks.
-                            </p>
-                        </div>
-
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsSubmitModalOpen(false)}
-                                disabled={submitProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                isLoading={submitProcessing}
-                                disabled={submitProcessing}
-                            >
+                            <Button type="button" variant="outline" onClick={() => setIsSubmitModalOpen(false)} disabled={submitProcessing}>Cancel</Button>
+                            <Button type="submit" variant="primary" isLoading={submitProcessing} disabled={submitProcessing}>
                                 <Send className="w-3.5 h-3.5 mr-1" />
                                 <span>Submit for Review</span>
                             </Button>
@@ -2432,38 +2407,23 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* ── Staff Mark Completed Modal ── */}
+                {/* ── Staff Mark Completed Pop-up Modal ── */}
                 <Modal
                     isOpen={isReviewCompleteModalOpen}
                     onClose={() => !reviewProcessing && setIsReviewCompleteModalOpen(false)}
                     title="Mark Deliverable Completed"
                     description={`Approve and complete "${activity.title}".`}
+                    icon={<CheckCircle2 className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleReviewSubmit} className="space-y-4 pt-1">
+                    <form onSubmit={handleReviewSubmit} className="space-y-4">
                         <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
                             <p className="font-semibold">Confirm Deliverable Completion</p>
-                            <p>
-                                Marking this deliverable as Completed verifies that all required tasks have been reviewed. Task completion states will remain preserved.
-                            </p>
+                            <p>Marking this deliverable as Completed verifies that all required tasks have been reviewed.</p>
                         </div>
-
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsReviewCompleteModalOpen(false)}
-                                disabled={reviewProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                                isLoading={reviewProcessing}
-                                disabled={reviewProcessing}
-                            >
+                            <Button type="button" variant="outline" onClick={() => setIsReviewCompleteModalOpen(false)} disabled={reviewProcessing}>Cancel</Button>
+                            <Button type="submit" variant="primary" className="bg-emerald-600 hover:bg-emerald-700 text-white" isLoading={reviewProcessing} disabled={reviewProcessing}>
                                 <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                                 <span>Confirm Complete</span>
                             </Button>
@@ -2471,53 +2431,24 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* ── Staff Return for Revision Modal ── */}
+                {/* ── Staff Return for Revision Pop-up Modal ── */}
                 <Modal
                     isOpen={isReviewReturnModalOpen}
                     onClose={() => !reviewProcessing && setIsReviewReturnModalOpen(false)}
                     title="Return Deliverable for Revision"
                     description={`Provide feedback to committee members for revising "${activity.title}".`}
+                    icon={<AlertTriangle className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleReviewSubmit} className="space-y-4 pt-1">
+                    <form onSubmit={handleReviewSubmit} className="space-y-4">
                         <div className="space-y-1">
-                            <Label htmlFor="review-feedback" required>
-                                Review Feedback
-                            </Label>
-                            <textarea
-                                id="review-feedback"
-                                name="review_feedback"
-                                rows={4}
-                                value={reviewData.review_feedback}
-                                onChange={(e) => setReviewData('review_feedback', e.target.value)}
-                                className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                                placeholder="Specify what adjustments or missing items need to be resolved..."
-                                required
-                            />
+                            <Label htmlFor="review-feedback" required>Review Feedback</Label>
+                            <textarea id="review-feedback" name="review_feedback" rows={4} value={reviewData.review_feedback} onChange={(e) => setReviewData('review_feedback', e.target.value)} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg" placeholder="Specify what adjustments or missing items need to be resolved..." required />
                             <InputError message={reviewErrors.review_feedback} />
                         </div>
-
-                        <div className="p-3 bg-rose-50 dark:bg-rose-950/20 rounded-lg border border-rose-200 dark:border-rose-900/40 text-xs text-rose-800 dark:text-rose-300">
-                            <p>
-                                This activity will be returned to committee members with status <span className="font-semibold text-rose-700 dark:text-rose-400">Returned for Revision</span> so they can update their work and resubmit.
-                            </p>
-                        </div>
-
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsReviewReturnModalOpen(false)}
-                                disabled={reviewProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="danger"
-                                isLoading={reviewProcessing}
-                                disabled={reviewProcessing}
-                            >
+                            <Button type="button" variant="outline" onClick={() => setIsReviewReturnModalOpen(false)} disabled={reviewProcessing}>Cancel</Button>
+                            <Button type="submit" variant="danger" isLoading={reviewProcessing} disabled={reviewProcessing}>
                                 <AlertTriangle className="w-3.5 h-3.5 mr-1" />
                                 <span>Return for Revision</span>
                             </Button>
@@ -2525,65 +2456,27 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* ── Create Task Modal ── */}
+                {/* ── Add Task Pop-up Modal ── */}
                 <Modal
                     isOpen={isCreateTaskModalOpen}
                     onClose={() => !taskProcessing && setIsCreateTaskModalOpen(false)}
                     title="Add Task"
                     description={`Create a new task under "${activity.title}".`}
+                    icon={<Plus className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="xl"
                 >
-                    <form onSubmit={handleCreateTaskSubmit} className="space-y-4 pt-1">
-                        <FormField
-                            label="Task Title"
-                            id="create-task-title"
-                            name="title"
-                            value={taskData.title}
-                            onChange={(e) => setTaskData('title', e.target.value)}
-                            error={taskErrors.title}
-                            required
-                            placeholder="e.g., Draft event schedule"
-                            autoFocus
-                        />
-
+                    <form onSubmit={handleCreateTaskSubmit} className="space-y-4">
+                        <FormField label="Task Title" id="create-task-title" name="title" value={taskData.title} onChange={(e) => setTaskData('title', e.target.value)} error={taskErrors.title} required placeholder="e.g., Draft event schedule" autoFocus />
                         <div className="space-y-1">
                             <Label htmlFor="create-task-description">Description (Optional)</Label>
-                            <textarea
-                                id="create-task-description"
-                                name="description"
-                                rows={3}
-                                value={taskData.description}
-                                onChange={(e) => setTaskData('description', e.target.value)}
-                                className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                                placeholder="Details or instructions for the assignee..."
-                            />
+                            <textarea id="create-task-description" name="description" rows={3} value={taskData.description} onChange={(e) => setTaskData('description', e.target.value)} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg" placeholder="Details or instructions for the assignee..." />
                             <InputError message={taskErrors.description} />
                         </div>
-
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField
-                                label="Target Due Date"
-                                id="create-task-due-date"
-                                type="date"
-                                value={taskData.due_date}
-                                onChange={(e) => setTaskData('due_date', e.target.value)}
-                                error={taskErrors.due_date}
-                            />
-
+                            <FormField label="Target Due Date" id="create-task-due-date" type="date" value={taskData.due_date} onChange={(e) => setTaskData('due_date', e.target.value)} error={taskErrors.due_date} />
                             <div className="space-y-1">
                                 <Label htmlFor="create-task-status">Status</Label>
-                                <select
-                                    id="create-task-status"
-                                    name="status"
-                                    value={taskData.status}
-                                    onChange={(e) =>
-                                        setTaskData(
-                                            'status',
-                                            e.target.value as TaskStatus
-                                        )
-                                    }
-                                    className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
-                                >
+                                <select id="create-task-status" name="status" value={taskData.status} onChange={(e) => setTaskData('status', e.target.value as TaskStatus)} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer">
                                     <option value="To Do">To Do</option>
                                     <option value="In Progress">In Progress</option>
                                     <option value="Under Review">Under Review</option>
@@ -2593,7 +2486,6 @@ export default function ActivityShow({
                                 <InputError message={taskErrors.status} />
                             </div>
                         </div>
-
                         <TaskAssigneeDeliberationPanel
                             projectId={project.id}
                             committeeId={committee.id}
@@ -2616,9 +2508,11 @@ export default function ActivityShow({
                                 });
                                 setDeliberationScores(map);
                                 setBestFitId(recs.length > 0 ? recs[0].user_id : null);
+                                if (!deliberatedCandidate && recs.length > 0 && !eligibleAssignees.some((a) => a.id === recs[0].user_id)) {
+                                    setDeliberatedCandidate({ id: recs[0].user_id, name: recs[0].name, email: recs[0].email });
+                                }
                             }}
                         />
-
                         <div className="space-y-1.5">
                             <Label htmlFor="create-task-assignee">Assignee *</Label>
                             <select
@@ -2627,12 +2521,12 @@ export default function ActivityShow({
                                 value={taskData.assigned_to}
                                 onChange={(e) => setTaskData('assigned_to', e.target.value)}
                                 required
-                                className="w-full px-3 py-2 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
+                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
                             >
                                 <option value="" disabled>-- Select an Assignee --</option>
                                 {deliberatedCandidate && !eligibleAssignees.some((a) => String(a.id) === String(deliberatedCandidate.id)) && (
                                     <option value={deliberatedCandidate.id}>
-                                        {deliberatedCandidate.name} (Deliberated Match)
+                                        {deliberatedCandidate.name} (Best Fit Match)
                                     </option>
                                 )}
                                 {[...eligibleAssignees]
@@ -2651,57 +2545,30 @@ export default function ActivityShow({
                             </select>
                             <InputError message={taskErrors.assigned_to} />
                         </div>
-
-                        {/* Requires Staff Review */}
                         <div className="flex items-start gap-2.5 p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40">
-                            <input
-                                id="create-task-requires-review"
-                                name="requires_review"
-                                type="checkbox"
-                                checked={taskData.requires_review}
-                                onChange={(e) => setTaskData('requires_review', e.target.checked)}
-                                className="mt-0.5 h-4 w-4 rounded border-[color:var(--border)] text-[color:var(--primary)] focus:ring-[color:var(--primary)] cursor-pointer"
-                            />
+                            <input id="create-task-requires-review" name="requires_review" type="checkbox" checked={taskData.requires_review} onChange={(e) => setTaskData('requires_review', e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer" />
                             <div className="space-y-0.5">
-                                <Label htmlFor="create-task-requires-review" className="cursor-pointer font-medium text-slate-900 dark:text-slate-100">
-                                    Requires Committee Chair Review
-                                </Label>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
-                                    When enabled, this task must be submitted to the Committee Chair for review before it can be completed.
-                                </p>
+                                <Label htmlFor="create-task-requires-review" className="cursor-pointer font-medium">Requires Committee Chair Review</Label>
+                                <p className="text-[11px] text-[color:var(--muted)] leading-normal">When enabled, this task must be submitted to the Committee Chair for review before it can be completed.</p>
                             </div>
                         </div>
-
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsCreateTaskModalOpen(false)}
-                                disabled={taskProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                isLoading={taskProcessing}
-                                disabled={taskProcessing}
-                            >
-                                Add Task
-                            </Button>
+                            <Button type="button" variant="outline" onClick={() => setIsCreateTaskModalOpen(false)} disabled={taskProcessing}>Cancel</Button>
+                            <Button type="submit" variant="primary" isLoading={taskProcessing} disabled={taskProcessing}>Add Task</Button>
                         </div>
                     </form>
                 </Modal>
 
-                {/* ── Edit Task Modal ── */}
+                {/* ── Edit Task Pop-up Modal ── */}
                 <Modal
                     isOpen={editingTask !== null}
                     onClose={() => !editTaskProcessing && setEditingTask(null)}
                     title="Edit Task"
-                    description={`Update task details.`}
+                    description="Update task details."
+                    icon={<Edit3 className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleEditTaskSubmit} className="space-y-4 pt-1">
+                    <form onSubmit={handleEditTaskSubmit} className="space-y-4">
                         <FormField
                             label="Task Title"
                             id="edit-task-title"
@@ -2827,7 +2694,7 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* ── Delete Task Confirmation Modal ── */}
+                {/* ── Delete Task Confirmation Modal (Destructive) ── */}
                 <Modal
                     isOpen={deletingTask !== null}
                     onClose={() => !actionProcessing && setDeletingTask(null)}
@@ -2861,72 +2728,29 @@ export default function ActivityShow({
                     </div>
                 </Modal>
 
-                {/* ── Edit Activity Modal ── */}
+                {/* ── Edit Deliverable Pop-up Modal ── */}
                 <Modal
                     isOpen={isEditActivityModalOpen}
                     onClose={() => !editActivityProcessing && setIsEditActivityModalOpen(false)}
                     title="Edit Deliverable"
                     description={`Update details for "${activity.title}".`}
+                    icon={<Edit3 className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleEditActivitySubmit} className="space-y-4 pt-1">
-                        <FormField
-                            label="Deliverable Title"
-                            id="edit-activity-title"
-                            name="title"
-                            value={editActivityData.title}
-                            onChange={(e) => setEditActivityData('title', e.target.value)}
-                            error={editActivityErrors.title}
-                            required
-                        />
-
+                    <form onSubmit={handleEditActivitySubmit} className="space-y-4">
+                        <FormField label="Deliverable Title" id="edit-activity-title" name="title" value={editActivityData.title} onChange={(e) => setEditActivityData('title', e.target.value)} error={editActivityErrors.title} required />
                         <div className="space-y-1">
                             <Label htmlFor="edit-activity-description">Description (Optional)</Label>
-                            <textarea
-                                id="edit-activity-description"
-                                name="description"
-                                rows={3}
-                                value={editActivityData.description}
-                                onChange={(e) => setEditActivityData('description', e.target.value)}
-                                className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                            />
+                            <textarea id="edit-activity-description" name="description" rows={3} value={editActivityData.description} onChange={(e) => setEditActivityData('description', e.target.value)} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg" />
                             <InputError message={editActivityErrors.description} />
                         </div>
-
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField
-                                label="Start Date (Optional)"
-                                id="edit-activity-start-date"
-                                type="date"
-                                value={editActivityData.start_date}
-                                onChange={(e) => setEditActivityData('start_date', e.target.value)}
-                                error={editActivityErrors.start_date}
-                            />
-
-                            <FormField
-                                label="Target Due Date (Optional)"
-                                id="edit-activity-due-date"
-                                type="date"
-                                value={editActivityData.due_date}
-                                onChange={(e) => setEditActivityData('due_date', e.target.value)}
-                                error={editActivityErrors.due_date}
-                            />
+                            <FormField label="Start Date (Optional)" id="edit-activity-start-date" type="date" value={editActivityData.start_date} onChange={(e) => setEditActivityData('start_date', e.target.value)} error={editActivityErrors.start_date} />
+                            <FormField label="Target Due Date (Optional)" id="edit-activity-due-date" type="date" value={editActivityData.due_date} onChange={(e) => setEditActivityData('due_date', e.target.value)} error={editActivityErrors.due_date} />
                         </div>
-
                         <div className="space-y-1">
                             <Label htmlFor="edit-activity-status">Status</Label>
-                            <select
-                                id="edit-activity-status"
-                                name="status"
-                                value={editActivityData.status}
-                                onChange={(e) =>
-                                    setEditActivityData(
-                                        'status',
-                                        e.target.value as ActivityData['status']
-                                    )
-                                }
-                                className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
-                            >
+                            <select id="edit-activity-status" name="status" value={editActivityData.status} onChange={(e) => setEditActivityData('status', e.target.value as ActivityData['status'])} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer">
                                 <option value="To Do">To Do</option>
                                 <option value="In Progress">In Progress</option>
                                 <option value="Under Review">Under Review</option>
@@ -2935,29 +2759,14 @@ export default function ActivityShow({
                             </select>
                             <InputError message={editActivityErrors.status} />
                         </div>
-
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsEditActivityModalOpen(false)}
-                                disabled={editActivityProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                isLoading={editActivityProcessing}
-                                disabled={editActivityProcessing}
-                            >
-                                Save Changes
-                            </Button>
+                            <Button type="button" variant="outline" onClick={() => setIsEditActivityModalOpen(false)} disabled={editActivityProcessing}>Cancel</Button>
+                            <Button type="submit" variant="primary" isLoading={editActivityProcessing} disabled={editActivityProcessing}>Save Changes</Button>
                         </div>
                     </form>
                 </Modal>
 
-                {/* ── Delete Activity Confirmation Modal ── */}
+                {/* ── Delete Activity Confirmation Modal (Destructive) ── */}
                 <Modal
                     isOpen={isDeleteActivityModalOpen}
                     onClose={() => !actionProcessing && setIsDeleteActivityModalOpen(false)}
@@ -2994,15 +2803,16 @@ export default function ActivityShow({
                     </div>
                 </Modal>
 
-                {/* ── Submit Task for Review Modal ── */}
+                {/* ── Submit Task for Review Pop-up Modal ── */}
                 <Modal
                     isOpen={submittingTask !== null}
                     onClose={() => !taskActionProcessing && setSubmittingTask(null)}
                     title="Submit Task for Review"
                     description={`Submit "${submittingTask?.title}" to the Committee Chair for verification and approval.`}
+                    icon={<Send className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleSubmitTaskReview} className="space-y-4 pt-1">
+                    <form onSubmit={handleSubmitTaskReview} className="space-y-4">
                         <div className="space-y-1">
                             <Label htmlFor="task-submit-notes">Submission Notes (Optional)</Label>
                             <textarea
@@ -3047,15 +2857,16 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* ── Approve Task Modal ── */}
+                {/* ── Approve Task Pop-up Modal ── */}
                 <Modal
                     isOpen={approvingTask !== null}
                     onClose={() => !taskActionProcessing && setApprovingTask(null)}
                     title="Approve Task"
                     description={`Approve and complete "${approvingTask?.title}".`}
+                    icon={<CheckCircle2 className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleApproveTask} className="space-y-4 pt-1">
+                    <form onSubmit={handleApproveTask} className="space-y-4">
                         <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
                             <p className="font-semibold">Confirm Task Approval</p>
                             <p>
@@ -3090,12 +2901,13 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* ── Return Task for Revision Modal ── */}
+                {/* ── Return Task for Revision Pop-up Modal ── */}
                 <Modal
                     isOpen={returningTask !== null}
                     onClose={() => !taskActionProcessing && setReturningTask(null)}
                     title="Return Task for Revision"
                     description={`Provide feedback to the assignee for revising "${returningTask?.title}".`}
+                    icon={<AlertTriangle className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
                     <form onSubmit={handleReturnTask} className="space-y-4 pt-1">
@@ -3146,7 +2958,7 @@ export default function ActivityShow({
                     </form>
                 </Modal>
 
-                {/* Delete Evidence Confirmation Modal */}
+                {/* Delete Evidence Confirmation Modal (Destructive) */}
                 <Modal
                     isOpen={deletingEvidence !== null}
                     onClose={() => !deletingEvidenceProcessing && setDeletingEvidence(null)}
@@ -3182,82 +2994,25 @@ export default function ActivityShow({
                         </div>
                     </div>
                 </Modal>
-                {/* ── Send Activity Reminder Modal ── */}
+                {/* ── Send Activity Reminder Pop-up Modal ── */}
                 <Modal
                     isOpen={isReminderModalOpen}
                     onClose={() => !reminderProcessing && setIsReminderModalOpen(false)}
                     title="Send Reminder"
+                    description={`Notify assigned personnel under "${activity.title}".`}
+                    icon={<Bell className="w-4 h-4 stroke-[2px]" />}
                     maxWidth="md"
                 >
-                    <form onSubmit={handleSendReminderSubmit} className="space-y-4 pt-1">
-                        {/* Activity Context Card */}
-                        <div className="p-3.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                Deliverable
-                            </span>
-                            <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
-                                {activity.title}
-                            </p>
-                        </div>
-
-                        {/* Recipient Scope Explanation */}
-                        <div className="p-3.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                Recipients
-                            </span>
-                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                                This reminder will be sent to personnel assigned to tasks under this deliverable.
-                            </p>
-                        </div>
-
-                        {/* Optional Message Field */}
+                    <form onSubmit={handleSendReminderSubmit} className="space-y-4">
                         <div className="space-y-1.5">
-                            <Label htmlFor="activity-reminder-message" className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                Optional Message
-                            </Label>
-                            <textarea
-                                id="activity-reminder-message"
-                                name="message"
-                                rows={3}
-                                value={reminderData.message}
-                                onChange={(e) => setReminderData('message', e.target.value)}
-                                disabled={reminderProcessing}
-                                maxLength={2000}
-                                className="w-full px-3 py-2.5 text-sm bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:opacity-60 disabled:bg-slate-50 dark:disabled:bg-slate-900/40 resize-y"
-                                placeholder="Add a message for the assigned personnel (optional)"
-                            />
-                            {reminderErrors.message && (
-                                <p className="text-xs text-rose-600 font-medium mt-1">
-                                    {reminderErrors.message}
-                                </p>
-                            )}
-                            {reminderServerError && (
-                                <p className="text-xs text-rose-600 font-medium mt-1">
-                                    {reminderServerError}
-                                </p>
-                            )}
+                            <Label htmlFor="activity-reminder-message" className="text-xs font-semibold">Optional Message</Label>
+                            <textarea id="activity-reminder-message" name="message" rows={3} value={reminderData.message} onChange={(e) => setReminderData('message', e.target.value)} disabled={reminderProcessing} maxLength={2000} className="w-full px-3 py-2 text-sm bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg" placeholder="Add a message for the assigned personnel (optional)" />
+                            {reminderErrors.message && <p className="text-xs text-rose-600 font-medium mt-1">{reminderErrors.message}</p>}
+                            {reminderServerError && <p className="text-xs text-rose-600 font-medium mt-1">{reminderServerError}</p>}
                         </div>
-
-                        {/* Footer Action Buttons */}
-                        <div className="grid grid-cols-2 gap-3 pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsReminderModalOpen(false)}
-                                disabled={reminderProcessing}
-                                className="rounded-xl py-2.5 font-semibold"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                isLoading={reminderProcessing}
-                                disabled={reminderProcessing}
-                                className="rounded-xl py-2.5 font-semibold"
-                            >
-                                Send Reminder
-                            </Button>
+                        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
+                            <Button type="button" variant="outline" onClick={() => setIsReminderModalOpen(false)} disabled={reminderProcessing}>Cancel</Button>
+                            <Button type="submit" variant="primary" isLoading={reminderProcessing} disabled={reminderProcessing}>Send Reminder</Button>
                         </div>
                     </form>
                 </Modal>

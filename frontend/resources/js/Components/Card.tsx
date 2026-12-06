@@ -30,12 +30,11 @@ export const Card: React.FC<CardProps> = ({
 }) => {
     return (
         <div
-            className={`bg-[color:var(--card)] rounded-[12px] border text-[color:var(--text)] transition-colors duration-150 ${
+            className={`bg-[color:var(--card)] rounded-[14px] border text-[color:var(--text)] shadow-[0_1px_3px_rgba(15,23,42,0.06),0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.3)] transition-all duration-150 ${
                 isAttention
-                    ? 'border-[color:color-mix(in_srgb,var(--accent)_40%,var(--border))]'
-                    : 'border-[color:var(--border)]'
+                    ? 'border-[color:color-mix(in_srgb,var(--accent)_45%,var(--border))]'
+                    : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
             } ${className}`}
-            style={{ boxShadow: 'none' }}
         >
             {(title || headerAction) && (
                 <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-[color:var(--border)]">

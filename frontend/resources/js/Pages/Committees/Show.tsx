@@ -341,6 +341,7 @@ export default function CommitteeShow({
     const [createTaskRequiresReview, setCreateTaskRequiresReview] = useState(false);
     const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(true);
     const [taskDeliberationScores, setTaskDeliberationScores] = useState<Record<number, number>>({});
+    const [recommendedCandidates, setRecommendedCandidates] = useState<Array<{ id: number; name: string; email: string; is_co_chair?: boolean }>>([]);
     const [bestFitUserId, setBestFitUserId] = useState<number | null>(null);
     const [createTaskProcessing, setCreateTaskProcessing] = useState(false);
     const [createTaskErrors, setCreateTaskErrors] = useState<Record<string, string>>({});
@@ -1983,12 +1984,13 @@ export default function CommitteeShow({
                 </div>
             </div>
 
-            {/* ── Assign Member Modal ── */}
+            {/* ── Assign Members Pop-up Modal (with inline CV Upload) ── */}
             <Modal
                 isOpen={isAssignModalOpen}
                 onClose={() => !assignProcessing && setIsAssignModalOpen(false)}
                 title="Assign Committee Members"
                 description={`Select eligible Members from ${project.title} to assign to ${committee.name}.`}
+                icon={<UserPlus className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="2xl"
             >
                 <form onSubmit={handleAssignMemberSubmit} className="space-y-4 pt-1">
@@ -2236,67 +2238,59 @@ export default function CommitteeShow({
                         </div>
                     </div>
                 </form>
-            </Modal>
 
-            {/* ── Upload & Scan Candidate Resume Modal ── */}
-            <Modal
-                isOpen={isResumeModalOpen}
-                onClose={() => !resumeUploadProcessing && setIsResumeModalOpen(false)}
-                title="Attach Candidate Resume / CV"
-                description={`Upload resume or CV document for ${userForResume?.name ?? 'candidate'} for Ollama AI eligibility analysis.`}
-                maxWidth="md"
-            >
-                <form onSubmit={handleUploadResumeSubmit} className="space-y-4 pt-1">
-                    <div className="space-y-2">
-                        <Label htmlFor="resume-file" required>
-                            Select Resume / CV Document (PDF, Image, or Word)
-                        </Label>
-                        <input
-                            id="resume-file"
-                            type="file"
-                            accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
-                            onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
-                            className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[color:var(--color-brand-action-orange)] file:text-white hover:file:opacity-95 cursor-pointer border border-slate-300 dark:border-slate-700 rounded-lg p-2 bg-white dark:bg-[#14181F]"
-                            required
-                        />
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Supports PDF resumes or scanned image CVs (PNG/JPG). Ollama will extract skills, certifications, and evaluate role eligibility.
-                        </p>
-                    </div>
-
-                    {resumeUploadError && (
-                        <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 text-xs text-rose-700 dark:text-rose-300">
-                            {resumeUploadError}
+                {/* Inline CV Upload Section (replaces nested Resume Modal) */}
+                {isResumeModalOpen && (
+                    <div className="mt-5 p-4 rounded-xl border border-[color:var(--border-strong)] bg-[color:var(--soft-surface)] space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <h4 className="text-xs font-bold text-[color:var(--text)]">
+                                    Attach Candidate Resume / CV — {userForResume?.name ?? 'Candidate'}
+                                </h4>
+                                <p className="text-[11px] text-[color:var(--muted)]">
+                                    Upload PDF, image, or Word document for Ollama AI eligibility analysis.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !resumeUploadProcessing && setIsResumeModalOpen(false)}
+                                className="text-xs text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                            >
+                                Close
+                            </button>
                         </div>
-                    )}
-
-                    {resumeUploadSuccess && (
-                        <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 font-medium">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <span>{resumeUploadSuccess}</span>
-                        </div>
-                    )}
-
-                    <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsResumeModalOpen(false)}
-                            disabled={resumeUploadProcessing}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={resumeUploadProcessing}
-                            disabled={resumeUploadProcessing || !resumeFile}
-                        >
-                            <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
-                            <span>Upload & Scan with Ollama</span>
-                        </Button>
+                        <form onSubmit={handleUploadResumeSubmit} className="space-y-3">
+                            <input
+                                id="resume-file"
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
+                                onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+                                className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[color:var(--color-brand-action-orange)] file:text-white cursor-pointer border border-slate-300 dark:border-slate-700 rounded-lg p-2 bg-white dark:bg-[#14181F]"
+                                required
+                            />
+                            {resumeUploadError && (
+                                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 text-xs text-rose-700 dark:text-rose-300">
+                                    {resumeUploadError}
+                                </div>
+                            )}
+                            {resumeUploadSuccess && (
+                                <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 font-medium">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <span>{resumeUploadSuccess}</span>
+                                </div>
+                            )}
+                            <div className="flex items-center justify-end gap-2">
+                                <Button type="button" variant="outline" size="sm" onClick={() => setIsResumeModalOpen(false)} disabled={resumeUploadProcessing}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" variant="primary" size="sm" isLoading={resumeUploadProcessing} disabled={resumeUploadProcessing || !resumeFile}>
+                                    <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
+                                    <span>Upload &amp; Scan</span>
+                                </Button>
+                            </div>
+                        </form>
                     </div>
-                </form>
+                )}
             </Modal>
 
             {/* ── Remove Member Confirmation Modal ── */}
@@ -2339,12 +2333,13 @@ export default function CommitteeShow({
                 </div>
             </Modal>
 
-            {/* ── Staff Assignment Modal ── */}
+            {/* ── Staff Assignment Pop-up Modal ── */}
             <Modal
                 isOpen={isStaffModalOpen}
                 onClose={handleCloseStaffModal}
                 title={committee.head ? 'Change Chairperson' : 'Assign Chairperson'}
                 description={`Designate an eligible Chairperson to oversee ${committee.name}.`}
+                icon={<UserCheck className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 <form onSubmit={handleAssignStaffSubmit} className="space-y-4 pt-1">
@@ -2504,15 +2499,16 @@ export default function CommitteeShow({
                 </div>
             </Modal>
 
-            {/* ── Edit Committee Modal ── */}
+            {/* ── Edit Committee Pop-up Modal ── */}
             <Modal
                 isOpen={isEditModalOpen}
                 onClose={handleCloseEditModal}
                 title="Edit Committee"
                 description="Update committee name, charter description, or designated Chairperson head."
+                icon={<Edit3 className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
-                <form onSubmit={handleEditCommitteeSubmit} className="space-y-4 pt-1">
+                <form onSubmit={handleEditCommitteeSubmit} className="space-y-4">
                     <FormField
                         label="Committee Name"
                         id="edit-committee-name"
@@ -2522,7 +2518,6 @@ export default function CommitteeShow({
                         required
                         maxLength={255}
                     />
-
                     <div className="space-y-1">
                         <Label htmlFor="edit-committee-description">Description</Label>
                         <textarea
@@ -2530,22 +2525,19 @@ export default function CommitteeShow({
                             rows={3}
                             value={editData.description}
                             onChange={(e) => setEditData('description', e.target.value)}
-                            className="w-full px-3 py-2 text-sm bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                            className="w-full px-3 py-2 text-sm bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md focus:outline-none focus:border-[color:var(--color-brand-action-orange)]"
                             placeholder="Functional scope of this committee..."
                         />
                         <InputError message={editErrors.description} />
                     </div>
-
                     <div className="space-y-1.5">
-                        <Label htmlFor="edit-committee-staff">
-                            Committee Head (Chairperson - Optional)
-                        </Label>
+                        <Label htmlFor="edit-committee-staff">Committee Head (Chairperson - Optional)</Label>
                         {staffOptions.length > 0 ? (
                             <select
                                 id="edit-committee-staff"
                                 value={editData.user_id}
                                 onChange={(e) => setEditData('user_id', e.target.value)}
-                                className="w-full px-3 py-2 text-xs bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors cursor-pointer"
+                                className="w-full px-3 py-2 text-xs bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md focus:outline-none focus:border-[color:var(--color-brand-action-orange)] cursor-pointer"
                             >
                                 <option value="">-- Unassigned (No Chairperson) --</option>
                                 {staffOptions.map((staff) => (
@@ -2561,77 +2553,27 @@ export default function CommitteeShow({
                         )}
                         <InputError message={editErrors.user_id} />
                     </div>
-
                     <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleCloseEditModal}
-                            disabled={editProcessing}
-                        >
+                        <Button type="button" variant="outline" onClick={handleCloseEditModal} disabled={editProcessing}>
                             Cancel
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={editProcessing}
-                            disabled={editProcessing}
-                        >
+                        <Button type="submit" variant="primary" isLoading={editProcessing} disabled={editProcessing}>
                             Save Changes
                         </Button>
                     </div>
                 </form>
             </Modal>
 
-            {/* ── Delete Committee Confirmation Modal ── */}
-            <Modal
-                isOpen={isDeleteModalOpen}
-                onClose={() => !deleteProcessing && setIsDeleteModalOpen(false)}
-                title="Remove Committee"
-                description={`Are you sure you want to remove ${committee.name}?`}
-                maxWidth="md"
-            >
-                <div className="space-y-4 pt-1">
-                    <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 text-xs text-rose-800 dark:text-rose-300 space-y-1">
-                        <p className="font-bold text-rose-900 dark:text-rose-200">
-                            This will remove the committee from {project.title}.
-                        </p>
-                        <p className="leading-relaxed">
-                            Assigned Chairperson and Members will remain part of the event personnel, but will be unlinked from this committee.
-                        </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsDeleteModalOpen(false)}
-                            disabled={deleteProcessing}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="danger"
-                            onClick={handleDeleteCommittee}
-                            isLoading={deleteProcessing}
-                            disabled={deleteProcessing}
-                        >
-                            Remove Committee
-                        </Button>
-                    </div>
-                </div>
-            </Modal>
-
-            {/* ── Create Activity Modal ── */}
+            {/* ── Create Committee Deliverable Pop-up Modal ── */}
             <Modal
                 isOpen={isCreateActivityModalOpen}
                 onClose={() => !activityProcessing && setIsCreateActivityModalOpen(false)}
                 title="Create Committee Deliverable"
                 description={`Create a new deliverable under ${committee.name}.`}
+                icon={<FolderOpen className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
-                <form onSubmit={handleCreateActivitySubmit} className="space-y-4 pt-1">
+                <form onSubmit={handleCreateActivitySubmit} className="space-y-4">
                     <FormField
                         label="Deliverable Title"
                         id="create-activity-title"
@@ -2643,7 +2585,6 @@ export default function CommitteeShow({
                         placeholder="e.g., Program Flow and Speaker Management"
                         autoFocus
                     />
-
                     <div className="space-y-1">
                         <Label htmlFor="create-activity-description">Description (Optional)</Label>
                         <textarea
@@ -2652,57 +2593,33 @@ export default function CommitteeShow({
                             rows={3}
                             value={activityData.description}
                             onChange={(e) => setActivityData('description', e.target.value)}
-                            className="w-full px-3 py-2 text-sm bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                            className="w-full px-3 py-2 text-sm bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md focus:outline-none focus:border-[color:var(--color-brand-action-orange)]"
                             placeholder="Scope, deliverables, or objectives..."
                         />
                         <InputError message={activityErrors.description} />
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField
-                            label="Start Date (Optional)"
-                            id="create-activity-start-date"
-                            type="date"
-                            value={activityData.start_date}
-                            onChange={(e) => setActivityData('start_date', e.target.value)}
-                            error={activityErrors.start_date}
-                        />
-                        <FormField
-                            label="Target Due Date (Optional)"
-                            id="create-activity-due-date"
-                            type="date"
-                            value={activityData.due_date}
-                            onChange={(e) => setActivityData('due_date', e.target.value)}
-                            error={activityErrors.due_date}
-                        />
+                        <FormField label="Start Date (Optional)" id="create-activity-start-date" type="date" value={activityData.start_date} onChange={(e) => setActivityData('start_date', e.target.value)} error={activityErrors.start_date} />
+                        <FormField label="Target Due Date (Optional)" id="create-activity-due-date" type="date" value={activityData.due_date} onChange={(e) => setActivityData('due_date', e.target.value)} error={activityErrors.due_date} />
                     </div>
-
                     <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsCreateActivityModalOpen(false)}
-                            disabled={activityProcessing}
-                        >
+                        <Button type="button" variant="outline" onClick={() => setIsCreateActivityModalOpen(false)} disabled={activityProcessing}>
                             Cancel
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={activityProcessing}
-                            disabled={activityProcessing}
-                        >
+                        <Button type="submit" variant="primary" isLoading={activityProcessing} disabled={activityProcessing}>
                             Create Deliverable
                         </Button>
                     </div>
                 </form>
             </Modal>
 
-            {/* ── Manage Committee Co-Chairs Modal ── */}
+            {/* ── Manage Committee Co-Chairs Pop-up Modal ── */}
             <Modal
                 isOpen={isCoChairModalOpen}
                 onClose={() => !coChairProcessing && setIsCoChairModalOpen(false)}
                 title="Committee Co-Chair Designations"
+                description="Assist with assigning committee tasks and sending reminders."
+                icon={<UserCheck className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 <div className="space-y-5">
@@ -2806,15 +2723,56 @@ export default function CommitteeShow({
                 </div>
             </Modal>
 
-            {/* ── Create Committee Task Modal (with Progressive Skill Fit Disclosure & Duplicate Alert) ── */}
+            {/* ── Delete Committee Confirmation Modal (Destructive) ── */}
+            <Modal
+                isOpen={isDeleteModalOpen}
+                onClose={() => !deleteProcessing && setIsDeleteModalOpen(false)}
+                title="Remove Committee"
+                description={`Are you sure you want to remove ${committee.name}?`}
+                maxWidth="md"
+            >
+                <div className="space-y-4 pt-1">
+                    <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 text-xs text-rose-800 dark:text-rose-300 space-y-1">
+                        <p className="font-bold text-rose-900 dark:text-rose-200">
+                            This will remove the committee from {project.title}.
+                        </p>
+                        <p className="leading-relaxed">
+                            Assigned Chairperson and Members will remain part of the event personnel, but will be unlinked from this committee.
+                        </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsDeleteModalOpen(false)}
+                            disabled={deleteProcessing}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            onClick={handleDeleteCommittee}
+                            isLoading={deleteProcessing}
+                            disabled={deleteProcessing}
+                        >
+                            Remove Committee
+                        </Button>
+                    </div>
+                </div>
+            </Modal>
+
+            {/* ── Create Committee Task Pop-up Modal (with Automatic Eligibility Matching) ── */}
             <Modal
                 isOpen={isCreateTaskModalOpen}
                 onClose={() => !createTaskProcessing && setIsCreateTaskModalOpen(false)}
                 title="Add Committee Task"
-                description={`Create a task under ${committee.name} and optionally run skill-based candidate matching.`}
+                description={`Create a task under ${committee.name} with automatic skill-based candidate matching.`}
+                icon={<ListTodo className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="lg"
             >
-                <form onSubmit={handleCreateTaskSubmit} className="space-y-4 pt-1">
+                <form onSubmit={handleCreateTaskSubmit} className="space-y-4">
                     {duplicateConflict && duplicateConflict.type === 'task' && (
                         <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
                             <span>{duplicateConflict.message}</span>
@@ -2825,7 +2783,6 @@ export default function CommitteeShow({
                             )}
                         </div>
                     )}
-
                     <div>
                         <Label htmlFor="comm-task-activity" required>Target Deliverable</Label>
                         <select
@@ -2836,13 +2793,10 @@ export default function CommitteeShow({
                             required
                         >
                             {(committee.activities || []).map((a) => (
-                                <option key={a.id} value={a.id}>
-                                    {a.title}
-                                </option>
+                                <option key={a.id} value={a.id}>{a.title}</option>
                             ))}
                         </select>
                     </div>
-
                     <FormField
                         label="Task Title"
                         id="comm-task-title"
@@ -2853,7 +2807,6 @@ export default function CommitteeShow({
                         placeholder="e.g. Finalize Technical Stage Checklist"
                         required
                     />
-
                     <div>
                         <Label htmlFor="comm-task-desc">Description (Optional)</Label>
                         <textarea
@@ -2865,7 +2818,6 @@ export default function CommitteeShow({
                             placeholder="Optional instructions or expected MOV details..."
                         />
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <FormField
                             label="Due Date (Optional)"
@@ -2889,10 +2841,9 @@ export default function CommitteeShow({
                             </select>
                         </div>
                     </div>
-
                     <div>
                         <div className="flex items-center justify-between gap-2">
-                            <Label htmlFor="comm-task-assignee">Assign To (Committee Member)</Label>
+                            <Label htmlFor="comm-task-assignee">Assign To (Committee / Recommended Member)</Label>
                             <button
                                 type="button"
                                 onClick={() => setShowTaskSkillSuggestion((prev) => !prev)}
@@ -2902,31 +2853,40 @@ export default function CommitteeShow({
                                 <span>{showTaskSkillSuggestion ? 'Hide Skill Suggestions' : 'Suggest by Skills'}</span>
                             </button>
                         </div>
-                        <select
-                            id="comm-task-assignee"
-                            value={createTaskAssigneeId}
-                            onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
-                            className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
-                        >
-                            <option value="">-- Leave Unassigned --</option>
-                            {[...eligibleAssignees]
-                                .sort((a, b) => (taskDeliberationScores[b.id] ?? -1) - (taskDeliberationScores[a.id] ?? -1))
-                                .map((u) => {
-                                    const score = taskDeliberationScores[u.id];
-                                    const isBest = bestFitUserId === u.id && score !== undefined;
-                                    return (
-                                        <option key={u.id} value={u.id}>
-                                            {isBest ? '★ ' : ''}
-                                            {u.name} ({u.email})
-                                            {u.is_co_chair ? ' — Co-Chair' : ''}
-                                            {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
-                                        </option>
-                                    );
-                                })}
-                        </select>
+                        {(() => {
+                            const mergedMap = new Map<number, { id: number; name: string; email: string; is_co_chair?: boolean }>();
+                            eligibleAssignees.forEach((u) => mergedMap.set(u.id, u));
+                            recommendedCandidates.forEach((u) => {
+                                if (!mergedMap.has(u.id)) mergedMap.set(u.id, u);
+                            });
+                            const pool = Array.from(mergedMap.values()).sort(
+                                (a, b) => (taskDeliberationScores[b.id] ?? -1) - (taskDeliberationScores[a.id] ?? -1)
+                            );
+                            return (
+                                <select
+                                    id="comm-task-assignee"
+                                    value={createTaskAssigneeId}
+                                    onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
+                                    className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
+                                >
+                                    <option value="">-- Leave Unassigned --</option>
+                                    {pool.map((u) => {
+                                        const score = taskDeliberationScores[u.id];
+                                        const isBest = bestFitUserId === u.id && score !== undefined;
+                                        return (
+                                            <option key={u.id} value={u.id}>
+                                                {isBest ? '★ ' : ''}
+                                                {u.name} ({u.email})
+                                                {u.is_co_chair ? ' — Co-Chair' : ''}
+                                                {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                            );
+                        })()}
                         <InputError message={createTaskErrors.assigned_to} />
                     </div>
-
                     {showTaskSkillSuggestion && (
                         <TaskAssigneeDeliberationPanel
                             projectId={project.id}
@@ -2939,15 +2899,17 @@ export default function CommitteeShow({
                             onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
                             onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
                                 const scores: Record<number, number> = {};
+                                const cands: Array<{ id: number; name: string; email: string }> = [];
                                 recs.forEach((r) => {
                                     scores[r.user_id] = r.score;
+                                    cands.push({ id: r.user_id, name: r.name, email: r.email });
                                 });
                                 setTaskDeliberationScores(scores);
+                                setRecommendedCandidates(cands);
                                 setBestFitUserId(recs.length > 0 ? recs[0].user_id : null);
                             }}
                         />
                     )}
-
                     <label className="flex items-center gap-2 text-xs text-[color:var(--text)] cursor-pointer select-none">
                         <input
                             type="checkbox"
@@ -2957,62 +2919,62 @@ export default function CommitteeShow({
                         />
                         <span>Require MOV upload and Committee Chair review before completion</span>
                     </label>
-
                     <div className="pt-3 border-t border-[color:var(--border)] flex justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsCreateTaskModalOpen(false)}
-                            disabled={createTaskProcessing}
-                        >
+                        <Button type="button" variant="outline" onClick={() => setIsCreateTaskModalOpen(false)} disabled={createTaskProcessing}>
                             Cancel
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={createTaskProcessing}
-                            disabled={createTaskProcessing}
-                        >
+                        <Button type="submit" variant="primary" isLoading={createTaskProcessing} disabled={createTaskProcessing}>
                             Create Task
                         </Button>
                     </div>
                 </form>
             </Modal>
 
-            {/* ── Reassign Task Modal (Committee Chair & Co-Chair) ── */}
+            {/* ── Reassign Task Pop-up Modal (Committee Chair & Co-Chair) ── */}
             <Modal
                 isOpen={Boolean(reassignTargetTask)}
                 onClose={() => !reassignProcessing && setReassignTargetTask(null)}
                 title="Assign Committee Task"
                 description={reassignTargetTask ? `Update assignee for "${reassignTargetTask.title}"` : undefined}
+                icon={<Users className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 {reassignTargetTask && (
-                    <form onSubmit={handleReassignSubmit} className="space-y-4 pt-1">
+                    <form onSubmit={handleReassignSubmit} className="space-y-4">
                         <div>
                             <Label htmlFor="reassign-member-select">Committee Assignee</Label>
-                            <select
-                                id="reassign-member-select"
-                                value={reassignUserId}
-                                onChange={(e) => setReassignUserId(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
-                            >
-                                <option value="">-- Unassigned --</option>
-                                {[...eligibleAssignees]
-                                    .sort((a, b) => (taskDeliberationScores[b.id] ?? -1) - (taskDeliberationScores[a.id] ?? -1))
-                                    .map((u) => {
-                                        const score = taskDeliberationScores[u.id];
-                                        const isBest = bestFitUserId === u.id && score !== undefined;
-                                        return (
-                                            <option key={u.id} value={u.id}>
-                                                {isBest ? '★ ' : ''}
-                                                {u.name} ({u.email})
-                                                {u.is_co_chair ? ' — Co-Chair' : ''}
-                                                {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
-                                            </option>
-                                        );
-                                    })}
-                            </select>
+                            {(() => {
+                                const mergedMap = new Map<number, { id: number; name: string; email: string; is_co_chair?: boolean }>();
+                                eligibleAssignees.forEach((u) => mergedMap.set(u.id, u));
+                                recommendedCandidates.forEach((u) => {
+                                    if (!mergedMap.has(u.id)) mergedMap.set(u.id, u);
+                                });
+                                const pool = Array.from(mergedMap.values()).sort(
+                                    (a, b) => (taskDeliberationScores[b.id] ?? -1) - (taskDeliberationScores[a.id] ?? -1)
+                                );
+                                return (
+                                    <select
+                                        id="reassign-member-select"
+                                        value={reassignUserId}
+                                        onChange={(e) => setReassignUserId(e.target.value)}
+                                        className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
+                                    >
+                                        <option value="">-- Unassigned --</option>
+                                        {pool.map((u) => {
+                                            const score = taskDeliberationScores[u.id];
+                                            const isBest = bestFitUserId === u.id && score !== undefined;
+                                            return (
+                                                <option key={u.id} value={u.id}>
+                                                    {isBest ? '★ ' : ''}
+                                                    {u.name} ({u.email})
+                                                    {u.is_co_chair ? ' — Co-Chair' : ''}
+                                                    {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                );
+                            })()}
                             {reassignError && <InputError message={reassignError} />}
                         </div>
 
@@ -3028,21 +2990,19 @@ export default function CommitteeShow({
                             onSelectAssignee={(uid) => setReassignUserId(uid)}
                             onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
                                 const scores: Record<number, number> = {};
+                                const cands: Array<{ id: number; name: string; email: string }> = [];
                                 recs.forEach((r) => {
                                     scores[r.user_id] = r.score;
+                                    cands.push({ id: r.user_id, name: r.name, email: r.email });
                                 });
                                 setTaskDeliberationScores(scores);
+                                setRecommendedCandidates(cands);
                                 setBestFitUserId(recs.length > 0 ? recs[0].user_id : null);
                             }}
                         />
 
                         <div className="pt-3 border-t border-[color:var(--border)] flex justify-end gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setReassignTargetTask(null)}
-                                disabled={reassignProcessing}
-                            >
+                            <Button type="button" variant="outline" onClick={() => setReassignTargetTask(null)} disabled={reassignProcessing}>
                                 Cancel
                             </Button>
                             <Button type="submit" variant="primary" isLoading={reassignProcessing}>
@@ -3053,16 +3013,17 @@ export default function CommitteeShow({
                 )}
             </Modal>
 
-            {/* ── Committee Chair Task Review Modal (Approve / Return) ── */}
+            {/* ── Committee Chair Task Review Pop-up Modal (Approve / Return) ── */}
             <Modal
                 isOpen={Boolean(reviewTargetTask)}
                 onClose={() => !reviewProcessing && setReviewTargetTask(null)}
                 title="Review Task Submission"
                 description={reviewTargetTask ? `Final review for "${reviewTargetTask.title}"` : undefined}
+                icon={<CheckCircle2 className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 {reviewTargetTask && (
-                    <form onSubmit={handleReviewSubmit} className="space-y-4 pt-1">
+                    <form onSubmit={handleReviewSubmit} className="space-y-4">
                         <div className="flex items-center gap-2">
                             <button
                                 type="button"

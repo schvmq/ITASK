@@ -301,6 +301,10 @@ export default function AdminDashboard({
 
     // ── Role Management ──
     const openRoleModal = (user: AdminUserItem) => {
+        if (roleModalUser?.id === user.id) {
+            setRoleModalUser(null);
+            return;
+        }
         setRoleModalUser(user);
         setIsAdminChecked(user.is_admin);
         setSelectedProject(projects.length > 0 ? String(projects[0].id) : '');
@@ -771,10 +775,12 @@ export default function AdminDashboard({
                                             const isCurrentUser = u.id === currentUserId;
                                             const isPending = !u.email_verified_at;
                                             const isVerifying = verifyingUserId === u.id;
+                                            const isDenyingThisUser = denyModalUser?.id === u.id;
+                                            const isEditingRoles = roleModalUser?.id === u.id;
 
                                             return (
+                                                <React.Fragment key={u.id}>
                                                 <tr
-                                                    key={u.id}
                                                     className={`hover:bg-[color:var(--soft-surface)]/60 transition-colors ${
                                                         isPending ? 'bg-amber-500/[0.03]' : ''
                                                     }`}
@@ -908,36 +914,59 @@ export default function AdminDashboard({
                                                     {/* Admin Decision Actions */}
                                                     <td className="py-3.5 px-4 text-right">
                                                         <div className="inline-flex items-center gap-2">
-                                                            {/* IF PENDING: Direct Verify and Deny Buttons */}
+                                                            {/* IF PENDING: Direct Verify and Inline Deny Buttons */}
                                                             {isPending ? (
-                                                                <>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleVerifyUser(u)}
-                                                                        disabled={isVerifying}
-                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
-                                                                        title="Verify and approve new registration"
-                                                                    >
-                                                                        {isVerifying ? (
-                                                                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                                                        ) : (
-                                                                            <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
-                                                                        )}
-                                                                        <span>Verify</span>
-                                                                    </button>
+                                                                isDenyingThisUser ? (
+                                                                    <div className="inline-flex items-center gap-1.5 bg-red-500/10 border border-red-500/25 px-2.5 py-1 rounded-[8px]">
+                                                                        <span className="text-[11px] font-semibold text-red-700 dark:text-red-300">
+                                                                            Reject &amp; delete?
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={handleConfirmDeny}
+                                                                            disabled={isDenyingUser}
+                                                                            className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                                                                        >
+                                                                            {isDenyingUser ? 'Denying...' : 'Confirm'}
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setDenyModalUser(null)}
+                                                                            disabled={isDenyingUser}
+                                                                            className="px-2 py-1 text-[11px] font-semibold rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--card)] cursor-pointer"
+                                                                        >
+                                                                            Cancel
+                                                                        </button>
+                                                                    </div>
+                                                                ) : (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleVerifyUser(u)}
+                                                                            disabled={isVerifying}
+                                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                                                            title="Verify and approve new registration"
+                                                                        >
+                                                                            {isVerifying ? (
+                                                                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                                                            ) : (
+                                                                                <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                                            )}
+                                                                            <span>Verify</span>
+                                                                        </button>
 
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setDenyModalUser(u)}
-                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-[6px] bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 hover:border-transparent transition-colors cursor-pointer"
-                                                                        title="Deny and reject new registration"
-                                                                    >
-                                                                        <XCircle className="w-3.5 h-3.5 stroke-[2.5]" />
-                                                                        <span>Deny</span>
-                                                                    </button>
-                                                                </>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setDenyModalUser(u)}
+                                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-[6px] bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 hover:border-transparent transition-colors cursor-pointer"
+                                                                            title="Deny and reject new registration"
+                                                                        >
+                                                                            <XCircle className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                                            <span>Deny</span>
+                                                                        </button>
+                                                                    </>
+                                                                )
                                                             ) : (
-                                                                // IF VERIFIED: Manage Roles & Delete
                                                                 <>
                                                                     <button
                                                                         type="button"
@@ -964,6 +993,7 @@ export default function AdminDashboard({
                                                         </div>
                                                     </td>
                                                 </tr>
+                                                </React.Fragment>
                                             );
                                         })}
                                     </tbody>
@@ -989,61 +1019,18 @@ export default function AdminDashboard({
                 </div>
             </div>
 
-            {/* ══ Modal 1: Deny User Registration ══ */}
-            <Modal
-                isOpen={Boolean(denyModalUser)}
-                onClose={() => setDenyModalUser(null)}
-                title="Deny User Registration"
-                maxWidth="md"
-            >
-                {denyModalUser && (
-                    <div className="space-y-4 pt-1">
-                        <div className="flex items-start gap-3 p-3.5 rounded-[8px] bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400">
-                            <UserX className="w-5 h-5 shrink-0 mt-0.5" />
-                            <div className="text-[13px] leading-relaxed">
-                                Are you sure you want to deny registration for{' '}
-                                <strong className="font-bold">{denyModalUser.name}</strong> ({denyModalUser.email})?
-                                This will reject and permanently remove their unverified account. The user will not be able to log in.
-                            </div>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2 pt-2">
-                            <button
-                                type="button"
-                                onClick={() => setDenyModalUser(null)}
-                                className="px-3 py-1.5 text-[12px] font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleConfirmDeny}
-                                disabled={isDenyingUser}
-                                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-[6px] bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                {isDenyingUser ? 'Denying Account...' : 'Confirm Deny & Remove'}
-                            </button>
-                        </div>
-                    </div>
-                )}
-            </Modal>
-
-            {/* ══ Modal 2: Manage User Roles & Access ══ */}
+            {/* ══ Manage User Roles & Access Pop-up Modal ══ */}
             <Modal
                 isOpen={Boolean(roleModalUser)}
                 onClose={() => setRoleModalUser(null)}
                 title="Manage User Roles & Access"
-                description={
-                    roleModalUser
-                        ? `Configure permissions and event assignments for ${roleModalUser.name}.`
-                        : undefined
-                }
+                description={roleModalUser ? `Configure permissions and event assignments for ${roleModalUser.name}.` : undefined}
+                icon={<UserCog className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="lg"
             >
                 {roleModalUser && (
-                    <form onSubmit={handleSaveRoleAssignments} className="space-y-5 pt-1">
-                        {/* User Identity Card */}
-                        <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between">
+                    <form onSubmit={handleSaveRoleAssignments} className="space-y-5">
+                        <div className="p-3 rounded-[10px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between">
                             <div className="flex items-center gap-2.5 min-w-0">
                                 <Avatar size="sm" className="w-9 h-9">
                                     <AvatarFallback className="text-[12px] font-bold bg-[color:var(--primary)] text-white">
@@ -1051,27 +1038,17 @@ export default function AdminDashboard({
                                     </AvatarFallback>
                                 </Avatar>
                                 <div className="min-w-0">
-                                    <p className="text-[13px] font-bold text-[color:var(--text)] truncate">
-                                        {roleModalUser.name}
-                                    </p>
-                                    <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                        {roleModalUser.email}
-                                    </p>
+                                    <p className="text-[13px] font-bold text-[color:var(--text)] truncate">{roleModalUser.name}</p>
+                                    <p className="text-[11px] text-[color:var(--muted)] truncate">{roleModalUser.email}</p>
                                 </div>
                             </div>
-                            <span className="text-[11px] text-[color:var(--muted)]">
-                                ID: #{roleModalUser.id}
-                            </span>
+                            <span className="text-[11px] font-mono text-[color:var(--muted)]">ID #{roleModalUser.id}</span>
                         </div>
-
-                        {/* Section 1: Administrator Status */}
-                        <div className="p-3.5 rounded-[8px] border border-purple-500/30 bg-purple-500/5 space-y-2">
+                        <div className="p-3.5 rounded-[10px] border border-purple-500/30 bg-purple-500/5 space-y-2">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400 stroke-[2.5]" />
-                                    <span className="text-[13px] font-semibold text-[color:var(--text)]">
-                                        Administrator Role
-                                    </span>
+                                    <span className="text-[13px] font-semibold text-[color:var(--text)]">Administrator Role</span>
                                 </div>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
@@ -1085,129 +1062,58 @@ export default function AdminDashboard({
                                 </label>
                             </div>
                             <p className="text-[11px] text-[color:var(--muted)]">
-                                Administrators have dedicated authority over User Management, verification decisions, and role governance.
+                                Administrators manage User Management, verification decisions, and role governance.
                             </p>
-                            {roleModalUser.id === currentUserId && (
-                                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                                    You cannot remove your own administrator status.
-                                </p>
-                            )}
                         </div>
-
-                        {/* Section 2: Assign Project Role */}
                         <div className="space-y-3 pt-2 border-t border-[color:var(--border)]">
                             <h4 className="text-[13px] font-bold text-[color:var(--text)] flex items-center gap-1.5">
                                 <Crown className="w-4 h-4 text-indigo-500" />
                                 Assign / Update Event Role
                             </h4>
-                            <p className="text-[11px] text-[color:var(--muted)]">
-                                Assign this user to an event workspace with an official role.
-                            </p>
-
-                            {projects.length === 0 ? (
-                                <div className="p-3 text-[12px] text-[color:var(--muted)] italic bg-[color:var(--soft-surface)] rounded-[6px]">
-                                    No active events available to assign.
-                                </div>
-                            ) : (
+                            {projects.length > 0 && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1">
-                                            Select Event
-                                        </label>
-                                        <select
-                                            value={selectedProject}
-                                            onChange={(e) => setSelectedProject(e.target.value)}
-                                            className="w-full h-9 px-2.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)]"
-                                        >
-                                            <option value="">-- Choose Event (Optional) --</option>
-                                            {projects.map((p) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.title}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1">
-                                            Assign Role
-                                        </label>
-                                        <select
-                                            value={selectedRole}
-                                            onChange={(e) => setSelectedRole(e.target.value)}
-                                            disabled={!selectedProject}
-                                            className="w-full h-9 px-2.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)] disabled:opacity-50"
-                                        >
-                                            {availableRoles.map((r) => (
-                                                <option key={r} value={r}>
-                                                    {formatRole(r)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                    <select value={selectedProject} onChange={(e) => setSelectedProject(e.target.value)} className="w-full h-10 px-2.5 text-[12px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]">
+                                        <option value="">-- Choose Event (Optional) --</option>
+                                        {projects.map((p) => (
+                                            <option key={p.id} value={p.id}>{p.title}</option>
+                                        ))}
+                                    </select>
+                                    <select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} disabled={!selectedProject} className="w-full h-10 px-2.5 text-[12px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] disabled:opacity-50">
+                                        {availableRoles.map((r) => (
+                                            <option key={r} value={r}>{formatRole(r)}</option>
+                                        ))}
+                                    </select>
                                 </div>
                             )}
                         </div>
-
-                        {/* Section 3: Existing Project Roles */}
                         <div className="space-y-2 pt-2 border-t border-[color:var(--border)]">
-                            <h4 className="text-[12px] font-bold text-[color:var(--text)] uppercase tracking-wider">
-                                Current Role Assignments
-                            </h4>
+                            <h4 className="text-[12px] font-bold text-[color:var(--text)] uppercase tracking-wider">Current Role Assignments</h4>
                             {roleModalUser.project_role_assignments.length === 0 ? (
-                                <p className="text-[12px] text-[color:var(--muted)] italic">
-                                    No specific event role assignments found.
-                                </p>
+                                <p className="text-[12px] text-[color:var(--muted)] italic">No specific event role assignments found.</p>
                             ) : (
                                 <div className="space-y-1.5 max-h-40 overflow-y-auto">
                                     {roleModalUser.project_role_assignments.map((pra) => (
-                                        <div
-                                            key={pra.id}
-                                            className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between text-[12px]"
-                                        >
-                                            <div className="min-w-0 pr-2">
-                                                <span className="font-semibold text-[color:var(--text)]">
-                                                    {pra.project_title}
-                                                </span>
-                                                <span className="text-[color:var(--muted)] ml-1">·</span>
-                                                <span className="text-[color:var(--primary)] ml-1 font-medium">
-                                                    {formatRole(pra.role)}
-                                                </span>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveProjectRole(roleModalUser, pra.id)}
-                                                className="text-[11px] text-red-600 hover:underline cursor-pointer shrink-0 font-medium"
-                                            >
-                                                Remove
-                                            </button>
+                                        <div key={pra.id} className="p-2 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between text-[12px]">
+                                            <span className="truncate pr-2">
+                                                <strong className="font-semibold text-[color:var(--text)]">{pra.project_title}</strong>
+                                                <span className="text-[color:var(--muted)] mx-1">·</span>
+                                                <span className="text-[color:var(--primary)] font-medium">{formatRole(pra.role)}</span>
+                                            </span>
+                                            <button type="button" onClick={() => handleRemoveProjectRole(roleModalUser, pra.id)} className="text-[11px] text-red-600 hover:underline cursor-pointer shrink-0 font-medium">Remove</button>
                                         </div>
                                     ))}
                                 </div>
                             )}
                         </div>
-
-                        {/* Modal Action Buttons */}
                         <div className="flex items-center justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
-                            <button
-                                type="button"
-                                onClick={() => setRoleModalUser(null)}
-                                className="px-3 py-1.5 text-[12px] font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={isSubmittingRole}
-                                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-[6px] bg-[color:var(--primary)] text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
-                            >
-                                {isSubmittingRole ? 'Saving...' : 'Save Changes'}
-                            </button>
+                            <Button type="button" variant="secondary" size="sm" onClick={() => setRoleModalUser(null)}>Cancel</Button>
+                            <Button type="submit" variant="primary" size="sm" isLoading={isSubmittingRole}>Save Changes</Button>
                         </div>
                     </form>
                 )}
             </Modal>
 
-            {/* ══ Modal 3: Delete User Account Confirmation ══ */}
+            {/* ══ Confirmation Modal: Delete User Account (Destructive Only) ══ */}
             <Modal
                 isOpen={Boolean(deleteModalUser)}
                 onClose={() => setDeleteModalUser(null)}

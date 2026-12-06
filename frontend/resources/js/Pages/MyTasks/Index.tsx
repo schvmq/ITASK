@@ -10,7 +10,6 @@ import {
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
-import { Modal } from '@/Components/Modal';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
@@ -540,6 +539,37 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     )}
                 </div>
 
+                {/* ══ Inline Reopen Confirmation Strip ══ */}
+                {taskPendingUncomplete && (
+                    <div className="p-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-[13px] text-[color:var(--text)]">
+                            Reopen completed task <span className="font-semibold">"{taskPendingUncomplete.title}"</span> and mark it as <span className="font-semibold">In Progress</span>?
+                        </p>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setTaskPendingUncomplete(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => {
+                                    const targetTask = taskPendingUncomplete;
+                                    setTaskPendingUncomplete(null);
+                                    handleToggleTaskCompletion(targetTask, true);
+                                }}
+                            >
+                                Confirm Reopen
+                            </Button>
+                        </div>
+                    </div>
+                )}
+
                 {/* ══ 3. Active Mode Content ══ */}
                 {totalItems === 0 ? (
                     <Card className="py-10">
@@ -743,46 +773,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     />
                 )}
             </div>
-
-            <Modal
-                isOpen={Boolean(taskPendingUncomplete)}
-                onClose={() => setTaskPendingUncomplete(null)}
-                title="Reopen Completed Task?"
-                description="Confirm moving this completed task back to In Progress."
-                maxWidth="md"
-            >
-                {taskPendingUncomplete && (
-                    <div className="space-y-4 pt-1">
-                        <p className="text-[13px] text-[color:var(--text)] leading-relaxed">
-                            Are you sure you want to uncheck{' '}
-                            <span className="font-semibold">"{taskPendingUncomplete.title}"</span>{' '}
-                            and mark it as <span className="font-semibold">In Progress</span>?
-                        </p>
-                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[color:var(--border)]">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => setTaskPendingUncomplete(null)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                onClick={() => {
-                                    const targetTask = taskPendingUncomplete;
-                                    setTaskPendingUncomplete(null);
-                                    handleToggleTaskCompletion(targetTask, true);
-                                }}
-                            >
-                                Yes, Reopen Task
-                            </Button>
-                        </div>
-                    </div>
-                )}
-            </Modal>
         </AppLayout>
     );
 }

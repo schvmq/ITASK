@@ -35,6 +35,8 @@ import {
     LayoutList,
     ArrowRight,
     ArrowUpDown,
+    Loader2,
+    ListChecks,
 } from 'lucide-react';
 
 export interface SourceTrace {
@@ -94,6 +96,19 @@ export interface DeliverableItem {
     source_trace?: SourceTrace | null;
 }
 
+export interface SuggestedTaskItem {
+    title: string;
+    description?: string;
+    deliverable_title?: string | null;
+    assigned_user_id: number | null;
+    assigned_name?: string;
+    assignment_basis?: string;
+    priority: 'Low' | 'Medium' | 'High';
+    due_date?: string | null;
+    requires_review?: boolean;
+    selected: boolean;
+}
+
 export interface CommitteeStructure {
     name: string;
     description?: string;
@@ -102,11 +117,13 @@ export interface CommitteeStructure {
     co_chairs: MatchedPersonnel[];
     members: MatchedPersonnel[];
     suggested_deliverables?: DeliverableItem[];
+    suggested_tasks?: SuggestedTaskItem[];
 }
 
 export interface ParsedSOData {
     so_number: string;
     event_title: string;
+    event_description?: string;
     submission_deadline: string;
     overall_chair: MatchedPersonnel;
     event_co_chairs: MatchedPersonnel[];
@@ -116,6 +133,7 @@ export interface ParsedSOData {
     field_traces?: {
         so_number?: SourceTrace | null;
         event_title?: SourceTrace | null;
+        event_description?: SourceTrace | null;
         submission_deadline?: SourceTrace | null;
     };
     extraction_meta?: ExtractionMeta;
@@ -660,6 +678,69 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setCommitteeDeliverables(cIndex, delivs);
     };
 
+    // Toggle / Modify / Add / Remove Initial Assigned Tasks for Committee
+    const getCommitteeTasks = (cIndex: number): SuggestedTaskItem[] => {
+        if (!parsedData) return [];
+        return parsedData.committees[cIndex]?.suggested_tasks || [];
+    };
+
+    const setCommitteeTasks = (cIndex: number, nextTasks: SuggestedTaskItem[]) => {
+        if (!parsedData) return;
+        const updatedCommittees = [...parsedData.committees];
+        updatedCommittees[cIndex] = {
+            ...updatedCommittees[cIndex],
+            suggested_tasks: nextTasks,
+        };
+        setParsedData({
+            ...parsedData,
+            committees: updatedCommittees,
+        });
+    };
+
+    const handleToggleTask = (cIndex: number, tIndex: number) => {
+        const tasks = [...getCommitteeTasks(cIndex)];
+        if (!tasks[tIndex]) return;
+        tasks[tIndex] = { ...tasks[tIndex], selected: !tasks[tIndex].selected };
+        setCommitteeTasks(cIndex, tasks);
+    };
+
+    const handleUpdateTask = (cIndex: number, tIndex: number, patch: Partial<SuggestedTaskItem>) => {
+        const tasks = [...getCommitteeTasks(cIndex)];
+        if (!tasks[tIndex]) return;
+        tasks[tIndex] = { ...tasks[tIndex], ...patch };
+        setCommitteeTasks(cIndex, tasks);
+    };
+
+    const handleAddTask = (cIndex: number) => {
+        const comm = parsedData?.committees[cIndex];
+        const delivs = getCommitteeDeliverables(cIndex);
+        const firstDeliv = delivs.find((d) => d.selected && d.title.trim()) || delivs[0];
+        const defaultAssignee =
+            comm?.members.find((m) => m.user_id) ||
+            comm?.co_chairs.find((co) => co.user_id) ||
+            (comm?.chairperson.user_id ? comm.chairperson : null);
+
+        const tasks = [...getCommitteeTasks(cIndex)];
+        tasks.push({
+            title: '',
+            description: '',
+            deliverable_title: firstDeliv?.title || null,
+            assigned_user_id: defaultAssignee?.user_id || null,
+            assigned_name: defaultAssignee?.matched_name || defaultAssignee?.name || 'Unassigned',
+            assignment_basis: defaultAssignee?.source_role_label || 'Committee Member',
+            priority: 'Medium',
+            due_date: parsedData?.submission_deadline || null,
+            requires_review: true,
+            selected: true,
+        });
+        setCommitteeTasks(cIndex, tasks);
+    };
+
+    const handleRemoveTask = (cIndex: number, tIndex: number) => {
+        const tasks = getCommitteeTasks(cIndex).filter((_, idx) => idx !== tIndex);
+        setCommitteeTasks(cIndex, tasks);
+    };
+
     // Confirm & Submit
     const handleConfirmImport = () => {
         if (!parsedData) return;
@@ -684,6 +765,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         const payload = {
             so_number: parsedData.so_number,
             event_title: parsedData.event_title,
+            event_description: parsedData.event_description || '',
             submission_deadline: parsedData.submission_deadline,
             overall_chair_user_id: parsedData.overall_chair.user_id,
             event_co_chair_user_ids: parsedData.event_co_chairs
@@ -708,6 +790,18 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         description: d.description,
                         due_date: d.due_date || null,
                         selected: d.selected,
+                    })),
+                tasks: (c.suggested_tasks || [])
+                    .filter(t => t.title.trim() !== '')
+                    .map(t => ({
+                        title: t.title.trim(),
+                        description: t.description || '',
+                        deliverable_title: t.deliverable_title || null,
+                        assigned_user_id: t.assigned_user_id || null,
+                        priority: t.priority || 'Medium',
+                        due_date: t.due_date || null,
+                        requires_review: t.requires_review ?? true,
+                        selected: t.selected,
                     })),
             })),
         };
@@ -907,6 +1001,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         const isExpanded = alwaysExpanded ? true : (expandedCommittees[cIndex] ?? false);
         const delivs = committee.suggested_deliverables || parsedData.suggested_deliverables || [];
         const selectedDelivsCount = delivs.filter(d => d.selected).length;
+        const tasks = committee.suggested_tasks || [];
+        const selectedTasksCount = tasks.filter(t => t.selected).length;
 
         return (
             <Card key={cIndex} className="overflow-hidden border-[color:var(--border)] transition-all">
@@ -989,9 +1085,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                         <Badge variant="secondary" className="text-xs">
                             {selectedDelivsCount} Deliverables
+                        </Badge>
+                        <Badge variant="secondary" className="text-xs bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                            {selectedTasksCount} Tasks
                         </Badge>
                         {!alwaysExpanded && (
                             isExpanded ? (
@@ -1299,6 +1398,131 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 ))}
                             </div>
                         </div>
+
+                        {/* Initial Task Assignments Extracted / Auto-Drafted for this Committee */}
+                        <div className="p-3.5 rounded-xl border border-indigo-500/30 bg-indigo-500/[0.03] space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                    <ListChecks className="w-3.5 h-3.5" />
+                                    Initial Task Assignments ({selectedTasksCount})
+                                </span>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
+                                        Checked items become assigned committee tasks upon import
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleAddTask(cIndex)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-indigo-500 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold cursor-pointer transition-colors"
+                                    >
+                                        <Plus className="w-3 h-3" />
+                                        <span>Add Task</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {tasks.length === 0 ? (
+                                <p className="text-xs text-[color:var(--muted)] italic py-1">
+                                    No initial tasks queued for this committee. Click "Add Task" to pre-assign work.
+                                </p>
+                            ) : (
+                                <div className="grid grid-cols-1 gap-2.5 pt-1">
+                                    {tasks.map((taskItem, tIdx) => (
+                                        <div
+                                            key={tIdx}
+                                            className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 transition-all ${
+                                                taskItem.selected
+                                                    ? 'border-indigo-500/35 bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs'
+                                                    : 'border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] opacity-70'
+                                            }`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={taskItem.selected}
+                                                onChange={() => handleToggleTask(cIndex, tIdx)}
+                                                className="mt-1.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
+                                            />
+                                            <div className="flex-1 min-w-0 space-y-2">
+                                                <div className="flex items-center gap-1.5">
+                                                    <input
+                                                        type="text"
+                                                        value={taskItem.title}
+                                                        onChange={e => handleUpdateTask(cIndex, tIdx, { title: e.target.value })}
+                                                        placeholder="Initial task title..."
+                                                        className="w-full px-2.5 py-1 rounded border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveTask(cIndex, tIdx)}
+                                                        title="Remove task"
+                                                        aria-label={`Remove task ${taskItem.title || tIdx + 1}`}
+                                                        className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <div>
+                                                        <label className="block text-[10px] font-medium text-[color:var(--muted)] mb-0.5">
+                                                            Assignee
+                                                        </label>
+                                                        <SearchableUserSelect
+                                                            users={candidateList}
+                                                            value={taskItem.assigned_user_id}
+                                                            onChange={uid => {
+                                                                const matched = candidateList.find(u => u.id === uid);
+                                                                handleUpdateTask(cIndex, tIdx, {
+                                                                    assigned_user_id: uid || null,
+                                                                    assigned_name: matched?.name || 'Unassigned',
+                                                                });
+                                                            }}
+                                                            placeholder="-- Assign Member --"
+                                                            buttonClassName="py-1 text-[11px] bg-[color:var(--soft-surface)]"
+                                                        />
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-[10px] font-medium text-[color:var(--muted)] mb-0.5">
+                                                            Target Deliverable
+                                                        </label>
+                                                        <select
+                                                            value={taskItem.deliverable_title || ''}
+                                                            onChange={e => handleUpdateTask(cIndex, tIdx, { deliverable_title: e.target.value || null })}
+                                                            className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] text-[11px] focus:outline-none focus:border-indigo-500"
+                                                        >
+                                                            <option value="">First committee deliverable</option>
+                                                            {delivs.filter(d => d.title.trim()).map((d, idx) => (
+                                                                <option key={idx} value={d.title}>
+                                                                    {d.title}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+
+                                                    <div className="flex items-end gap-2">
+                                                        <div className="flex-1">
+                                                            <label className="block text-[10px] font-medium text-[color:var(--muted)] mb-0.5">
+                                                                Priority
+                                                            </label>
+                                                            <select
+                                                                value={taskItem.priority}
+                                                                onChange={e => handleUpdateTask(cIndex, tIdx, { priority: e.target.value as 'Low' | 'Medium' | 'High' })}
+                                                                className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] text-[11px] focus:outline-none focus:border-indigo-500"
+                                                            >
+                                                                <option value="High">High</option>
+                                                                <option value="Medium">Medium</option>
+                                                                <option value="Low">Low</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 )}
             </Card>
@@ -1469,13 +1693,21 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     </div>
 
                                     {isParsing && (
-                                        <div className="pt-2 space-y-1.5 text-left">
-                                            <StatusProgressBar
-                                                progress={72}
-                                                labelText="Running OCR, line provenance tracing, and role translation..."
-                                                size="sm"
-                                                ariaLabel="Parsing Special Order document"
-                                            />
+                                        <div
+                                            role="status"
+                                            aria-live="polite"
+                                            data-testid="so-parsing-throbber"
+                                            className="mt-3 p-3.5 rounded-xl border border-[#F3D3C1] bg-[#FFF8F4] dark:bg-[#C94A0C]/10 dark:border-[#C94A0C]/30 flex items-center gap-3 text-left"
+                                        >
+                                            <Loader2 className="w-5 h-5 text-[#C94A0C] animate-spin shrink-0" />
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-[color:var(--text)]">
+                                                    Analyzing Special Order &amp; Translating Roles...
+                                                </p>
+                                                <p className="text-[11px] text-[color:var(--muted)]">
+                                                    Extracting event summary, deliverables, committees, and initial task assignments.
+                                                </p>
+                                            </div>
                                         </div>
                                     )}
                                 </div>
@@ -1818,6 +2050,62 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             onChange={e => setParsedData({ ...parsedData, submission_deadline: e.target.value })}
                                             className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                                         />
+                                    </div>
+                                </div>
+
+                                {/* Extracted Event Description Highlight */}
+                                <div className="md:col-span-2 space-y-1.5 pt-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                            Description of the Event (Extracted Purpose &amp; Scope)
+                                        </label>
+                                        {renderTracePill(parsedData.field_traces?.event_description, 'Event Description')}
+                                    </div>
+                                    <textarea
+                                        rows={3}
+                                        value={parsedData.event_description || ''}
+                                        onChange={e => setParsedData({ ...parsedData, event_description: e.target.value })}
+                                        placeholder="Summary of event scope, authority, and objectives from the Special Order..."
+                                        className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-sm leading-relaxed focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* 3-Pillar S.O. Highlights Strip: Event Description · Deliverables · Assigning of Tasks */}
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                                <div className="p-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] flex items-start gap-2.5">
+                                    <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                            1. Description of the Event
+                                        </p>
+                                        <p className="text-[11.5px] text-[color:var(--muted)] line-clamp-2 mt-0.5">
+                                            {parsedData.event_description
+                                                ? parsedData.event_description
+                                                : `Organized under ${parsedData.so_number || 'Special Order'}.`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="p-3 rounded-xl border border-sky-500/25 bg-sky-500/[0.04] flex items-start gap-2.5">
+                                    <FileCheck className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                                            2. Deliverables
+                                        </p>
+                                        <p className="text-[11.5px] text-[color:var(--muted)] mt-0.5">
+                                            {parsedData.committees.reduce((sum, c) => sum + ((c.suggested_deliverables || parsedData.suggested_deliverables || []).filter(d => d.selected).length), 0)} active deliverables across {parsedData.committees.length} committees
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="p-3 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.04] flex items-start gap-2.5">
+                                    <ListChecks className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                                            3. Assigning of Tasks
+                                        </p>
+                                        <p className="text-[11.5px] text-[color:var(--muted)] mt-0.5">
+                                            {parsedData.committees.reduce((sum, c) => sum + ((c.suggested_tasks || []).filter(t => t.selected).length), 0)} initial tasks pre-mapped to matched members
+                                        </p>
                                     </div>
                                 </div>
                             </div>

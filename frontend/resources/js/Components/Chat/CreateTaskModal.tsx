@@ -296,7 +296,7 @@ export function CreateTaskModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 max-[640px]:p-0 max-[640px]:items-end bg-black/60 backdrop-blur-xs animate-backdrop-in select-none"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 max-[640px]:p-2 bg-[#0F171E]/60 backdrop-blur-[4px] animate-backdrop-in select-none"
             onClick={handleRequestClose}
             role="presentation"
         >
@@ -304,20 +304,20 @@ export function CreateTaskModal({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="create-task-title"
-                className="w-full max-w-[520px] max-[640px]:max-w-none bg-[color:var(--card)] border border-[color:var(--border)] rounded-[18px] max-[640px]:rounded-b-none shadow-2xl overflow-hidden animate-modal-in flex flex-col max-h-[90vh]"
+                className="w-full max-w-[560px] bg-[color:var(--card)] border border-[color:var(--border-strong)] rounded-[16px] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.72)] overflow-hidden animate-modal-in flex flex-col max-h-[90vh]"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* ── Modal Header ── */}
-                <div className="flex items-center justify-between px-5 py-4 border-b border-[color:var(--border)] shrink-0">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-[color:var(--status-primary-bg)] text-[color:var(--primary)] flex items-center justify-center">
-                            <CheckSquare className="w-4 h-4 stroke-[2.5]" />
+                {/* ── Pop-up Header ── */}
+                <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 shrink-0">
+                    <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-[10px] bg-[color:var(--primary)]/12 border border-[color:var(--primary)]/25 text-[color:var(--primary)] flex items-center justify-center">
+                            <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                         </div>
                         <div>
-                            <h3 id="create-task-title" className="text-base font-extrabold text-[color:var(--text)]">
+                            <h3 id="create-task-title" className="font-heading text-[16px] font-semibold text-[color:var(--text)]">
                                 Create a task
                             </h3>
-                            <p className="text-xs text-[color:var(--muted)]">
+                            <p className="text-[12.5px] text-[color:var(--muted)]">
                                 Creates task and shares an interactive card in chat
                             </p>
                         </div>
@@ -325,7 +325,7 @@ export function CreateTaskModal({
                     <button
                         type="button"
                         onClick={handleRequestClose}
-                        className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer msg-interactive"
+                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[10px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer msg-interactive"
                         aria-label="Close modal"
                     >
                         <X className="w-4 h-4" />
@@ -625,77 +625,60 @@ export function CreateTaskModal({
                         </div>
                     </label>
 
-                    {/* ── Modal Footer ── */}
-                    <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[color:var(--border)] shrink-0">
-                        <button
-                            type="button"
-                            onClick={handleRequestClose}
-                            disabled={isSubmitting}
-                            className="px-4 py-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] font-bold transition-colors cursor-pointer disabled:opacity-50 msg-interactive"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isSubmitting}
-                            className="px-4 py-2 rounded-xl font-bold bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 msg-interactive"
-                        >
-                            {isSubmitting ? (
-                                <>
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    <span>Creating & sending...</span>
-                                </>
-                            ) : (
-                                <span>Create task and send</span>
-                            )}
-                        </button>
-                    </div>
+                    {/* ── Drawer Footer + Inline Discard Confirmation ── */}
+                    {showDiscardConfirm ? (
+                        <div className="p-3 rounded-[8px] border border-rose-500/30 bg-rose-500/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                            <span className="text-[12px] font-semibold text-rose-700 dark:text-rose-300">
+                                Discard unsaved task draft?
+                            </span>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowDiscardConfirm(false)}
+                                    className="min-h-[36px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[12px] font-semibold text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                                >
+                                    Keep editing
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowDiscardConfirm(false);
+                                        onClose();
+                                    }}
+                                    className="min-h-[36px] px-3 rounded-[8px] bg-red-600 text-white text-[12px] font-semibold hover:bg-red-700 cursor-pointer"
+                                >
+                                    Discard
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[color:var(--border)] shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleRequestClose}
+                                disabled={isSubmitting}
+                                className="min-h-[40px] px-4 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold transition-colors cursor-pointer disabled:opacity-50 msg-interactive"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="min-h-[40px] px-4 py-2 rounded-[8px] font-semibold bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 msg-interactive"
+                            >
+                                {isSubmitting ? (
+                                    <>
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        <span>Creating & sending...</span>
+                                    </>
+                                ) : (
+                                    <span>Create task and send</span>
+                                )}
+                            </button>
+                        </div>
+                    )}
                 </form>
             </div>
-
-            {/* ── Discard Confirmation Dialog ── */}
-            {showDiscardConfirm && (
-                <div
-                    role="alertdialog"
-                    aria-modal="true"
-                    aria-labelledby="discard-title"
-                    className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-backdrop-in"
-                    onClick={() => setShowDiscardConfirm(false)}
-                >
-                    <div
-                        className="w-full max-w-sm bg-[color:var(--card)] border border-[color:var(--border)] rounded-2xl shadow-2xl p-5 space-y-4 animate-modal-in"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="space-y-1">
-                            <h4 id="discard-title" className="text-sm font-bold text-[color:var(--text)]">
-                                Discard this task?
-                            </h4>
-                            <p className="text-xs text-[color:var(--muted)]">
-                                The information you entered will not be saved. Your message text in the composer will remain intact.
-                            </p>
-                        </div>
-                        <div className="flex items-center justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setShowDiscardConfirm(false)}
-                                className="px-3.5 py-1.5 rounded-xl border border-[color:var(--border)] text-xs font-bold text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] msg-interactive"
-                            >
-                                Continue editing
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowDiscardConfirm(false);
-                                    onClose();
-                                }}
-                                className="px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 msg-interactive"
-                            >
-                                Discard
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

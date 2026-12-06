@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Users, X, Loader2, MessageSquare, Shield, Check } from 'lucide-react';
-import { Modal } from '@/Components/Modal';
+import { Search, Users, Loader2, MessageSquare, X } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { api, EligibleDirectUser } from '@/lib/api';
+import { Modal } from '@/Components/Modal';
 
 interface DirectPersonnelPickerModalProps {
     isOpen: boolean;
@@ -92,31 +92,15 @@ export function DirectPersonnelPickerModal({
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} maxWidth="md">
-            <div className="p-6 space-y-4 bg-[color:var(--card)] text-[color:var(--text)] rounded-2xl">
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-[color:var(--status-primary-bg)] text-[color:var(--primary)] flex items-center justify-center">
-                            <MessageSquare className="w-5 h-5" />
-                        </div>
-                        <div>
-                            <h2 className="text-base font-extrabold tracking-tight">New Private Message</h2>
-                            <p className="text-xs text-[color:var(--muted)]">
-                                Select an active personnel from this event to chat privately
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="p-1 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
-                        aria-label="Close"
-                    >
-                        <X className="w-5 h-5" />
-                    </button>
-                </div>
-
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            title="New Private Message"
+            description="Select an active personnel from this event to chat privately"
+            icon={<MessageSquare className="w-4 h-4 stroke-[2px]" />}
+            maxWidth="md"
+        >
+            <div className="space-y-4">
                 {/* Search input */}
                 <div className="relative">
                     <Search className="w-4 h-4 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -125,13 +109,13 @@ export function DirectPersonnelPickerModal({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search personnel by name or email..."
-                        className="w-full pl-9 pr-4 py-2 rounded-xl text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] focus:border-[color:var(--primary)] text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)] transition-all"
+                        className="w-full pl-9 pr-4 py-2 min-h-[44px] rounded-[10px] text-[13px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] focus:border-[color:var(--primary)] text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)] transition-all"
                         autoFocus
                     />
                 </div>
 
                 {error && (
-                    <div className="p-3 text-xs rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
+                    <div className="p-3 text-xs rounded-[10px] bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
                         {error}
                     </div>
                 )}

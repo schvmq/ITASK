@@ -57,16 +57,16 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         const formBox = await page.locator('form').first().boundingBox();
         const showcaseHeading = page.getByText('Where university events move from order to proof');
         await expect(showcaseHeading).toBeVisible();
-        await expect(page.getByText('S.O. Extraction')).toBeVisible();
-        await expect(page.getByText('Committee Flow')).toBeVisible();
-        await expect(page.getByText('MOV Verification')).toBeVisible();
+        await expect(page.getByText('Special Order Setup')).toBeVisible();
+        await expect(page.getByText('Committee Execution')).toBeVisible();
+        await expect(page.getByText('Verified MOV Audit')).toBeVisible();
 
         const showcaseBox = await showcaseHeading.boundingBox();
         expect(formBox).not.toBeNull();
         expect(showcaseBox).not.toBeNull();
         expect(formBox!.x).toBeLessThan(showcaseBox!.x);
 
-        const bgImage = page.locator('img[src*="hiraya-building"]');
+        const bgImage = page.locator('img[src*="hiraya-building"]:visible').first();
         await expect(bgImage).toBeVisible();
         const naturalWidth = await bgImage.evaluate((img: HTMLImageElement) => img.naturalWidth);
         expect(naturalWidth).toBeGreaterThan(0);
@@ -138,11 +138,15 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
             buffer: Buffer.from(sampleCustomSo, 'utf-8'),
         });
 
-        await expect(page.getByText('S.O. No. 308, s. 2026')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText('S.O. No. 308, s. 2026').first()).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText('1. Description of the Event')).toBeVisible();
+        await expect(page.getByText('2. Deliverables')).toBeVisible();
+        await expect(page.getByText('3. Assigning of Tasks')).toBeVisible();
         await expect(page.getByText('Event Chairperson').first()).toBeVisible();
         await expect(page.getByText('Committee Chairperson').first()).toBeVisible();
         await expect(page.getByText('Committee Member').first()).toBeVisible();
         await expect(page.locator('[role="progressbar"]').first()).toBeVisible();
+        await expect(page.locator('#nprogress')).toHaveCount(0);
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-smart-so-review.png'), fullPage: false });
 
         // 5. Messaging / Inbox decluttered event labels
@@ -155,7 +159,7 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         expect(failedResponses).toEqual([]);
     });
 
-    test('Eligibility deliberation appears automatically on Committee task assignment and selects best suitable user', async ({ page }) => {
+    test('Eligibility deliberation loads immediately in centered Add Task Modal and updates on title input', async ({ page }) => {
         const { consoleErrors, failedResponses } = attachErrorCollectors(page);
 
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -171,16 +175,76 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         await page.goto('/projects/1/committees/1', { waitUntil: 'networkidle' });
         await page.getByRole('button', { name: /Add Task/i }).first().click();
 
+        const taskDialog = page.locator('[role="dialog"][aria-modal="true"]');
+        await expect(taskDialog).toBeVisible();
         await expect(page.getByText('Eligibility & Best-Fit Assignee')).toBeVisible();
+
+        // Auto-deliberation loads recommendations on modal open even before typing a title
+        await expect(page.getByText('#1 Best Fit')).toBeVisible({ timeout: 10000 });
+
         await page.fill('#comm-task-title', 'Prepare Accreditation Documentation Report & Minutes');
 
-        // Wait for debounced auto-deliberation & best-fit auto-selection
+        // Debounced auto-deliberation refreshes and auto-selects top candidate
         await expect(page.getByText('#1 Best Fit')).toBeVisible({ timeout: 10000 });
         await expect(page.getByText('18-Skill Profile').first()).toBeVisible();
         const selectedVal = await page.locator('#comm-task-assignee').inputValue();
         expect(selectedVal).not.toBe('');
 
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-committee-eligibility-auto.png'), fullPage: false });
+        await page.keyboard.press('Escape');
+        await expect(taskDialog).toBeHidden();
+
+        expect(consoleErrors).toEqual([]);
+        expect(failedResponses).toEqual([]);
+    });
+
+    test('Elevated centered Modal pop-ups open smoothly without Inertia top loading bar across desktop and mobile', async ({ page }) => {
+        const { consoleErrors, failedResponses } = attachErrorCollectors(page);
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto('/login', { waitUntil: 'networkidle' });
+        await page.fill('input[type="email"]', 'staff.itask@carsu.edu.ph');
+        await page.fill('input[type="password"]', 'password');
+        await Promise.all([
+            page.waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 15000 }),
+            page.click('button[type="submit"]'),
+        ]);
+        await page.waitForLoadState('networkidle');
+
+        // 1. Committee "Add Task" opens centered elevated Modal
+        await page.goto('/projects/1/committees/1', { waitUntil: 'networkidle' });
+        await expect(page.locator('#nprogress')).toHaveCount(0);
+        await page.getByRole('button', { name: /Add Task/i }).first().click();
+        const modalDialog = page.locator('[role="dialog"][aria-modal="true"]');
+        await expect(modalDialog).toBeVisible();
+        await expect(page.locator('#comm-task-title')).toBeVisible();
+        await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-modal-committee-task.png'), fullPage: false });
+        await page.keyboard.press('Escape');
+        await expect(modalDialog).toBeHidden();
+
+        // 2. Topbar "Create Event" opens centered Modal
+        await page.getByRole('button', { name: /Create Event/i }).click();
+        await expect(modalDialog).toBeVisible();
+        await page.screenshot({ path: path.join(SCREENSHOT_DIR, '11-modal-create-event.png'), fullPage: false });
+        await page.keyboard.press('Escape');
+        await expect(modalDialog).toBeHidden();
+
+        // 3. Project detail page Add Committee opens centered Modal + 360px mobile overflow guard
+        await page.goto('/projects/1', { waitUntil: 'networkidle' });
+        await expect(page.locator('#nprogress')).toHaveCount(0);
+        const addCommBtn = page.getByRole('button', { name: /Add committee/i });
+        if ((await addCommBtn.count()) > 0) {
+            await addCommBtn.first().click();
+            await expect(modalDialog).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(modalDialog).toBeHidden();
+        }
+
+        await page.setViewportSize({ width: 360, height: 780 });
+        await page.waitForTimeout(150);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow).toBeLessThanOrEqual(2);
+        await page.screenshot({ path: path.join(SCREENSHOT_DIR, '12-mobile-project-modals.png'), fullPage: false });
 
         expect(consoleErrors).toEqual([]);
         expect(failedResponses).toEqual([]);

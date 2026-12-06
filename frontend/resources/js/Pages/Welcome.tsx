@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AppLayout,
     openCreateProjectModal,
+    openJoinProjectModal,
     openEventPopup,
     openTaskPopup,
 } from '@/Layouts/AppLayout';
@@ -30,7 +31,6 @@ import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Checkbox } from '@/Components/Checkbox';
-import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { calculateProgressPercentage, calculateTaskCompletionPercentage } from '@/lib/progress';
 
@@ -86,7 +86,6 @@ export default function Welcome({
 }: DashboardPageProps) {
     const page = usePage<PageProps>();
     const { auth } = page.props;
-    const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
 
     const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -471,61 +470,75 @@ export default function Welcome({
 
                 {/* ══ Enterprise Quick-Navigation & Completion Strip ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                         <Link
                             href="/my-tasks"
                             prefetch
-                            className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex items-center justify-between gap-3 group"
+                            className="p-4 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[0_1px_3px_rgba(15,23,30,0.04)] hover:border-[color:var(--accent)] hover:shadow-[0_6px_16px_-6px_rgba(201,74,12,0.16)] transition-all flex items-center justify-between gap-3 group"
                         >
                             <div className="min-w-0">
-                                <p className="text-[12px] font-medium text-[color:var(--muted)]">
+                                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[color:var(--muted)]">
                                     Open tasks
                                 </p>
-                                <p className="font-heading text-[22px] font-semibold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
+                                <p className="font-heading text-[24px] font-bold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
                                     {openAssignedTasks.length}
                                 </p>
                             </div>
                             <span
-                                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                                    overdueTasks.length > 0 ? 'bg-[#B42318]' : 'bg-[color:var(--accent)]'
+                                className={`w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0 border transition-transform group-hover:scale-105 ${
+                                    overdueTasks.length > 0
+                                        ? 'bg-[#FFF0EE] text-[#B42318] border-[#F8C9C3]'
+                                        : 'bg-[#FFF3EC] text-[color:var(--accent)] border-[#F3D3C1]'
                                 }`}
                                 aria-hidden="true"
-                            />
+                            >
+                                <CheckCircle2 className="w-4.5 h-4.5" />
+                            </span>
                         </Link>
 
                         <Link
                             href="/projects"
                             prefetch
-                            className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[#1D4ED8] transition-[border-color,background-color] flex items-center justify-between gap-3 group"
+                            className="p-4 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[0_1px_3px_rgba(15,23,30,0.04)] hover:border-[#1D4ED8] hover:shadow-[0_6px_16px_-6px_rgba(29,78,216,0.16)] transition-all flex items-center justify-between gap-3 group"
                         >
                             <div className="min-w-0">
-                                <p className="text-[12px] font-medium text-[color:var(--muted)]">
+                                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[color:var(--muted)]">
                                     Active events
                                 </p>
-                                <p className="font-heading text-[22px] font-semibold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
+                                <p className="font-heading text-[24px] font-bold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
                                     {stats?.activeProjectsCount ?? projects.filter((p) => p.status !== 'Archived').length}
                                 </p>
                             </div>
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#1D4ED8] shrink-0" aria-hidden="true" />
+                            <span
+                                className="w-10 h-10 rounded-[10px] bg-[#EEF4FF] text-[#1D4ED8] border border-[#CFE0FF] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105"
+                                aria-hidden="true"
+                            >
+                                <CalendarDays className="w-4.5 h-4.5" />
+                            </span>
                         </Link>
 
                         <Link
                             href="/my-tasks?status=Under+Review"
                             prefetch
-                            className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[#D97706] transition-[border-color,background-color] flex items-center justify-between gap-3 group"
+                            className="p-4 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[0_1px_3px_rgba(15,23,30,0.04)] hover:border-[#D97706] hover:shadow-[0_6px_16px_-6px_rgba(217,119,6,0.16)] transition-all flex items-center justify-between gap-3 group"
                         >
                             <div className="min-w-0">
-                                <p className="text-[12px] font-medium text-[color:var(--muted)]">
+                                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[color:var(--muted)]">
                                     Awaiting review
                                 </p>
-                                <p className="font-heading text-[22px] font-semibold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
+                                <p className="font-heading text-[24px] font-bold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
                                     {pendingReviews.length}
                                 </p>
                             </div>
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#D97706] shrink-0" aria-hidden="true" />
+                            <span
+                                className="w-10 h-10 rounded-[10px] bg-[#FFF8EB] text-[#B45309] border border-[#F6DEC1] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105"
+                                aria-hidden="true"
+                            >
+                                <FileText className="w-4.5 h-4.5" />
+                            </span>
                         </Link>
 
-                        <div className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] flex flex-col justify-between gap-2">
+                        <div className="p-4 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[0_1px_3px_rgba(15,23,30,0.04)] flex flex-col justify-between gap-2">
                             {(() => {
                                 const totalTasks = assignedTasks.length || (stats?.assignedTasksCount ?? 0);
                                 const doneTasks =
@@ -586,7 +599,7 @@ export default function Welcome({
                                 <Button
                                     variant="secondary"
                                     size="sm"
-                                    onClick={() => setIsJoinCodeOpen(true)}
+                                    onClick={() => openJoinProjectModal()}
                                 >
                                     Join with code
                                 </Button>
@@ -904,11 +917,6 @@ export default function Welcome({
                     </Card>
                 )}
             </div>
-
-            <JoinProjectModal
-                isOpen={isJoinCodeOpen}
-                onClose={() => setIsJoinCodeOpen(false)}
-            />
         </AppLayout>
     );
 }

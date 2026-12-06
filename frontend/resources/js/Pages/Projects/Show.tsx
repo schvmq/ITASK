@@ -1628,11 +1628,12 @@ export default function ProjectShow({
                 </AnimatePresence>
             </div>
 
-            {/* ══ MODALS (Edit Project, Archive, Create Committee, Upload Document) ══ */}
+            {/* ══ POP-UP MODALS ══ */}
             <Modal
                 isOpen={isEditModalOpen}
                 onClose={() => !editProcessing && setIsEditModalOpen(false)}
                 title="Edit event details"
+                icon={<Edit3 className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 <form onSubmit={handleEditSubmit} className="space-y-4">
@@ -1644,32 +1645,231 @@ export default function ProjectShow({
                         error={editErrors.title}
                         required
                     />
-
                     <div>
                         <Label>Description</Label>
                         <textarea
                             rows={3}
                             value={editData.description}
                             onChange={(e) => setEditData('description', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
+                            className="w-full mt-1 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
                         />
                         <InputError message={editErrors.description} />
                     </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsEditModalOpen(false)}
-                        >
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
+                        <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)} disabled={editProcessing}>
                             Cancel
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={editProcessing}
-                        >
+                        <Button type="submit" variant="primary" isLoading={editProcessing}>
                             Save changes
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            <Modal
+                isOpen={isCreateCommitteeModalOpen}
+                onClose={() => !committeeProcessing && setIsCreateCommitteeModalOpen(false)}
+                title="Create committee"
+                description={`Add a functional committee to ${initialProject.title}.`}
+                icon={<Users className="w-4 h-4 stroke-[2px]" />}
+                maxWidth="md"
+            >
+                <form onSubmit={handleCreateCommitteeSubmit} className="space-y-4">
+                    <FormField
+                        label="Committee name"
+                        name="name"
+                        value={committeeData.name}
+                        onChange={(e) => setCommitteeData('name', e.target.value)}
+                        error={committeeErrors.name}
+                        required
+                    />
+                    <div>
+                        <Label>Description</Label>
+                        <textarea
+                            rows={3}
+                            value={committeeData.description}
+                            onChange={(e) => setCommitteeData('description', e.target.value)}
+                            placeholder="Brief overview of committee scope and responsibilities"
+                            className="w-full mt-1 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
+                        />
+                        <InputError message={committeeErrors.description} />
+                    </div>
+                    {isLeader && (
+                        <div className="space-y-4 pt-2 border-t border-[color:var(--border)]">
+                            <div>
+                                <Label htmlFor="create-committee-chair">Chairperson (Optional)</Label>
+                                <select
+                                    id="create-committee-chair"
+                                    value={committeeData.user_id}
+                                    onChange={(e) => setCommitteeData('user_id', e.target.value)}
+                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
+                                >
+                                    <option value="">-- None (Assign later) --</option>
+                                    {committeeCandidates.map((c) => (
+                                        <option key={c.id} value={c.id} disabled={String(c.id) === String(committeeData.co_chair_id)}>
+                                            {c.label} {String(c.id) === String(committeeData.co_chair_id) ? '(Selected as Co-Chair)' : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                <InputError message={committeeErrors.user_id} />
+                            </div>
+                            <div>
+                                <Label htmlFor="create-committee-cochair">Co-Chair (Optional)</Label>
+                                <select
+                                    id="create-committee-cochair"
+                                    value={committeeData.co_chair_id}
+                                    onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
+                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
+                                >
+                                    <option value="">-- None (Assign later) --</option>
+                                    {committeeCandidates.map((c) => (
+                                        <option key={c.id} value={c.id} disabled={String(c.id) === String(committeeData.user_id)}>
+                                            {c.label} {String(c.id) === String(committeeData.user_id) ? '(Selected as Chairperson)' : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                <InputError message={committeeErrors.co_chair_id} />
+                            </div>
+                        </div>
+                    )}
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
+                        <Button type="button" variant="secondary" onClick={() => setIsCreateCommitteeModalOpen(false)} disabled={committeeProcessing}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" isLoading={committeeProcessing}>
+                            Create committee
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            <Modal
+                isOpen={isUploadDocumentModalOpen}
+                onClose={() => !docProcessing && setIsUploadDocumentModalOpen(false)}
+                title="Attach Special Order / event document"
+                description="PDF, Docx, or Image (max 10MB)."
+                icon={<Upload className="w-4 h-4 stroke-[2px]" />}
+                maxWidth="md"
+            >
+                <form onSubmit={handleUploadDocumentSubmit} className="space-y-4">
+                    <FormField
+                        label="Document title"
+                        name="original_name"
+                        value={docData.original_name}
+                        onChange={(e) => setDocData('original_name', e.target.value)}
+                        error={docErrors.original_name}
+                        placeholder="e.g. Dean Approval Letter"
+                        required
+                    />
+                    <div>
+                        <Label>File (PDF, Docx, or Image, max 10MB)</Label>
+                        <input
+                            type="file"
+                            ref={docFileInputRef}
+                            onChange={(e) => {
+                                const f = e.target.files?.[0] || null;
+                                setDocData('document', f);
+                                if (f && !docData.original_name) {
+                                    setDocData('original_name', f.name.replace(/\.[^/.]+$/, ''));
+                                }
+                            }}
+                            className="w-full mt-1 p-2 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
+                            required
+                        />
+                        <InputError message={docErrors.document} />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
+                        <Button type="button" variant="secondary" onClick={() => setIsUploadDocumentModalOpen(false)} disabled={docProcessing}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" isLoading={docProcessing}>
+                            Upload file
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            <Modal
+                isOpen={isCreateDeliverableModalOpen}
+                onClose={() => !deliverableProcessing && setIsCreateDeliverableModalOpen(false)}
+                title="Create Event Deliverable"
+                description={`Establish a key deliverable under a committee for ${initialProject.title}.`}
+                icon={<CheckSquare className="w-4 h-4 stroke-[2px]" />}
+                maxWidth="md"
+            >
+                <form onSubmit={handleCreateDeliverableSubmit} className="space-y-4">
+                    <div>
+                        <Label htmlFor="create-deliverable-committee" required>Target Committee</Label>
+                        {eligibleCommitteesForDeliverable.length === 0 ? (
+                            <div className="p-3 text-[13px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                                No active committees available where you have permission to create deliverables.
+                            </div>
+                        ) : (
+                            <select
+                                id="create-deliverable-committee"
+                                value={deliverableData.committee_id || eligibleCommitteesForDeliverable[0]?.id || ''}
+                                onChange={(e) => setDeliverableData('committee_id', e.target.value)}
+                                className="w-full mt-1.5 py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
+                                required
+                            >
+                                {eligibleCommitteesForDeliverable.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                            </select>
+                        )}
+                        <InputError message={deliverableErrors.committee_id} />
+                    </div>
+                    <FormField
+                        label="Deliverable Title"
+                        id="create-deliverable-title"
+                        name="title"
+                        value={deliverableData.title}
+                        onChange={(e) => setDeliverableData('title', e.target.value)}
+                        error={deliverableErrors.title}
+                        required
+                        placeholder="e.g. Program Schedule & Venue Layout"
+                        disabled={deliverableProcessing}
+                    />
+                    <div>
+                        <Label htmlFor="create-deliverable-description">Description (Optional)</Label>
+                        <textarea
+                            id="create-deliverable-description"
+                            name="description"
+                            rows={3}
+                            value={deliverableData.description}
+                            onChange={(e) => setDeliverableData('description', e.target.value)}
+                            className="w-full mt-1.5 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
+                            placeholder="Describe the scope, objectives, or key outputs of this deliverable..."
+                            disabled={deliverableProcessing}
+                        />
+                        <InputError message={deliverableErrors.description} />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <FormField
+                            label="Start Date (Optional)"
+                            id="create-deliverable-start-date"
+                            type="date"
+                            value={deliverableData.start_date}
+                            onChange={(e) => setDeliverableData('start_date', e.target.value)}
+                            error={deliverableErrors.start_date}
+                            disabled={deliverableProcessing}
+                        />
+                        <FormField
+                            label="Target Due Date (Optional)"
+                            id="create-deliverable-due-date"
+                            type="date"
+                            value={deliverableData.due_date}
+                            onChange={(e) => setDeliverableData('due_date', e.target.value)}
+                            error={deliverableErrors.due_date}
+                            disabled={deliverableProcessing}
+                        />
+                    </div>
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
+                        <Button type="button" variant="secondary" onClick={() => setIsCreateDeliverableModalOpen(false)} disabled={deliverableProcessing}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" isLoading={deliverableProcessing} disabled={deliverableProcessing || eligibleCommitteesForDeliverable.length === 0}>
+                            Create Deliverable
                         </Button>
                     </div>
                 </form>
@@ -1713,31 +1913,31 @@ export default function ProjectShow({
                 event={initialProject}
             />
 
-            {/* ── Transfer Chairperson Modal (FR15) ── */}
+            {/* ── Transfer Chairperson Pop-up Modal (FR15) ── */}
             <Modal
                 isOpen={isTransferModalOpen}
                 onClose={() => !isTransferSubmitting && setIsTransferModalOpen(false)}
                 title="Transfer Chairperson Designation"
+                description="Transfer event leadership to an eligible registered user."
+                icon={<ArrowRightLeft className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
-                <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
+                <form onSubmit={handleInitiateTransfer} className="space-y-4">
                     <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
-                        Transfer event leadership to an eligible registered user. You will retain full Chairperson authority until the recipient explicitly accepts the invitation.
+                        You will retain full Chairperson authority until the recipient explicitly accepts the invitation.
                     </p>
-
                     {transferError && (
                         <div className="p-3 text-[13px] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
                             {transferError}
                         </div>
                     )}
-
                     <div className="space-y-1">
                         <Label htmlFor="transfer-recipient-select">Select New Chairperson</Label>
                         <select
                             id="transfer-recipient-select"
                             value={transferRecipientId}
                             onChange={(e) => setTransferRecipientId(e.target.value)}
-                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                             required
                         >
                             <option value="">-- Choose a registered user --</option>
@@ -1751,7 +1951,6 @@ export default function ProjectShow({
                             Only registered accounts with verified institutional emails are eligible.
                         </p>
                     </div>
-
                     <div className="space-y-1">
                         <Label htmlFor="transfer-reason-input">Reason / Remarks (Optional)</Label>
                         <textarea
@@ -1760,311 +1959,36 @@ export default function ProjectShow({
                             onChange={(e) => setTransferReason(e.target.value)}
                             placeholder="e.g. As appointed in University Special Order No. 755, s. 2025..."
                             rows={3}
-                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] resize-none"
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] resize-none"
                         />
                     </div>
-
                     <div className="p-3 text-[12px] rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
-                        <p className="font-semibold text-[color:var(--text)]">Governance & Access Note:</p>
+                        <p className="font-semibold text-[color:var(--text)]">Governance &amp; Access Note:</p>
                         <p>• You retain all Chairperson permissions until the recipient accepts.</p>
                         <p>• Any specific committee roles you hold (Committee Chair, Co-Chair, Member) remain preserved.</p>
                         <p>• The transfer does not alter historical audit logs or accreditation records.</p>
                     </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            disabled={isTransferSubmitting}
-                            onClick={() => setIsTransferModalOpen(false)}
-                        >
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
+                        <Button type="button" variant="secondary" disabled={isTransferSubmitting} onClick={() => setIsTransferModalOpen(false)}>
                             Cancel
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            disabled={isTransferSubmitting || !transferRecipientId}
-                            isLoading={isTransferSubmitting}
-                            className="bg-blue-600 hover:bg-blue-700 text-white"
-                        >
+                        <Button type="submit" variant="primary" disabled={isTransferSubmitting || !transferRecipientId} isLoading={isTransferSubmitting}>
                             Send Transfer Invitation
                         </Button>
                     </div>
                 </form>
             </Modal>
 
-            {/* Create Committee Modal */}
-            <Modal
-                isOpen={isCreateCommitteeModalOpen}
-                onClose={() => !committeeProcessing && setIsCreateCommitteeModalOpen(false)}
-                title="Create committee"
-                maxWidth="md"
-            >
-                <form onSubmit={handleCreateCommitteeSubmit} className="space-y-4">
-                    <FormField
-                        label="Committee name"
-                        name="name"
-                        value={committeeData.name}
-                        onChange={(e) => setCommitteeData('name', e.target.value)}
-                        error={committeeErrors.name}
-                        required
-                    />
-
-                    <div>
-                        <Label>Description</Label>
-                        <textarea
-                            rows={3}
-                            value={committeeData.description}
-                            onChange={(e) => setCommitteeData('description', e.target.value)}
-                            placeholder="Brief overview of committee scope and responsibilities"
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
-                        />
-                        <InputError message={committeeErrors.description} />
-                    </div>
-
-                    {isLeader && (
-                        <div className="space-y-4 pt-1 border-t border-[color:var(--border)]">
-                            <div>
-                                <Label htmlFor="create-committee-chair">Chairperson (Optional)</Label>
-                                <select
-                                    id="create-committee-chair"
-                                    value={committeeData.user_id}
-                                    onChange={(e) => setCommitteeData('user_id', e.target.value)}
-                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
-                                >
-                                    <option value="">-- None (Assign later) --</option>
-                                    {committeeCandidates.map((c) => (
-                                        <option
-                                            key={c.id}
-                                            value={c.id}
-                                            disabled={String(c.id) === String(committeeData.co_chair_id)}
-                                        >
-                                            {c.label} {String(c.id) === String(committeeData.co_chair_id) ? '(Selected as Co-Chair)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError message={committeeErrors.user_id} />
-                            </div>
-
-                            <div>
-                                <Label htmlFor="create-committee-cochair">Co-Chair (Optional)</Label>
-                                <select
-                                    id="create-committee-cochair"
-                                    value={committeeData.co_chair_id}
-                                    onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
-                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
-                                >
-                                    <option value="">-- None (Assign later) --</option>
-                                    {committeeCandidates.map((c) => (
-                                        <option
-                                            key={c.id}
-                                            value={c.id}
-                                            disabled={String(c.id) === String(committeeData.user_id)}
-                                        >
-                                            {c.label} {String(c.id) === String(committeeData.user_id) ? '(Selected as Chairperson)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError message={committeeErrors.co_chair_id} />
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsCreateCommitteeModalOpen(false)}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={committeeProcessing}
-                        >
-                            Create committee
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            {/* Upload Document Modal */}
-            <Modal
-                isOpen={isUploadDocumentModalOpen}
-                onClose={() => !docProcessing && setIsUploadDocumentModalOpen(false)}
-                title="Attach Special Order / event document"
-                maxWidth="md"
-            >
-                <form onSubmit={handleUploadDocumentSubmit} className="space-y-4">
-                    <FormField
-                        label="Document title"
-                        name="original_name"
-                        value={docData.original_name}
-                        onChange={(e) => setDocData('original_name', e.target.value)}
-                        error={docErrors.original_name}
-                        placeholder="e.g. Dean Approval Letter"
-                        required
-                    />
-
-                    <div>
-                        <Label>File (PDF, Docx, or Image, max 10MB)</Label>
-                        <input
-                            type="file"
-                            ref={docFileInputRef}
-                            onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setDocData('document', f);
-                                if (f && !docData.original_name) {
-                                    setDocData('original_name', f.name.replace(/\.[^/.]+$/, ''));
-                                }
-                            }}
-                            className="w-full mt-1 p-2 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
-                            required
-                        />
-                        <InputError message={docErrors.document} />
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsUploadDocumentModalOpen(false)}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={docProcessing}
-                        >
-                            Upload file
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            {/* ── Create Deliverable Modal ── */}
-            <Modal
-                isOpen={isCreateDeliverableModalOpen}
-                onClose={() => !deliverableProcessing && setIsCreateDeliverableModalOpen(false)}
-                title="Create Event Deliverable"
-                description={`Establish a key deliverable under a committee for ${initialProject.title}.`}
-                maxWidth="md"
-            >
-                <form onSubmit={handleCreateDeliverableSubmit} className="space-y-4 pt-1">
-                    {/* Committee Selection */}
-                    <div>
-                        <Label htmlFor="create-deliverable-committee" required>Target Committee</Label>
-                        {eligibleCommitteesForDeliverable.length === 0 ? (
-                            <div className="p-3 text-[13px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
-                                No active committees available where you have permission to create deliverables.
-                            </div>
-                        ) : (
-                            <select
-                                id="create-deliverable-committee"
-                                value={deliverableData.committee_id || eligibleCommitteesForDeliverable[0]?.id || ''}
-                                onChange={(e) => setDeliverableData('committee_id', e.target.value)}
-                                className="w-full mt-1.5 py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
-                                required
-                            >
-                                {eligibleCommitteesForDeliverable.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-                        <InputError message={deliverableErrors.committee_id} />
-                    </div>
-
-                    {/* Title */}
-                    <FormField
-                        label="Deliverable Title"
-                        id="create-deliverable-title"
-                        name="title"
-                        value={deliverableData.title}
-                        onChange={(e) => setDeliverableData('title', e.target.value)}
-                        error={deliverableErrors.title}
-                        required
-                        placeholder="e.g. Program Schedule & Venue Layout"
-                        disabled={deliverableProcessing}
-                        autoFocus
-                    />
-
-                    {/* Description */}
-                    <div>
-                        <Label htmlFor="create-deliverable-description">Description (Optional)</Label>
-                        <textarea
-                            id="create-deliverable-description"
-                            name="description"
-                            rows={3}
-                            value={deliverableData.description}
-                            onChange={(e) => setDeliverableData('description', e.target.value)}
-                            className="w-full mt-1.5 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)]"
-                            placeholder="Describe the scope, objectives, or key outputs of this deliverable..."
-                            disabled={deliverableProcessing}
-                        />
-                        <InputError message={deliverableErrors.description} />
-                    </div>
-
-                    {/* Dates */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField
-                            label="Start Date (Optional)"
-                            id="create-deliverable-start-date"
-                            type="date"
-                            value={deliverableData.start_date}
-                            onChange={(e) => setDeliverableData('start_date', e.target.value)}
-                            error={deliverableErrors.start_date}
-                            disabled={deliverableProcessing}
-                        />
-
-                        <FormField
-                            label="Target Due Date (Optional)"
-                            id="create-deliverable-due-date"
-                            type="date"
-                            value={deliverableData.due_date}
-                            onChange={(e) => setDeliverableData('due_date', e.target.value)}
-                            error={deliverableErrors.due_date}
-                            disabled={deliverableProcessing}
-                        />
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsCreateDeliverableModalOpen(false)}
-                            disabled={deliverableProcessing}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={deliverableProcessing}
-                            disabled={deliverableProcessing || eligibleCommitteesForDeliverable.length === 0}
-                        >
-                            Create Deliverable
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            {/* ── Manage Event Co-Chairs Modal ── */}
+            {/* ── Manage Event Co-Chairs Pop-up Modal ── */}
             <Modal
                 isOpen={isCoChairModalOpen}
                 onClose={() => !coChairProcessing && setIsCoChairModalOpen(false)}
                 title="Event Co-Chair Designations"
+                description="Support the Overall Chair with event-wide coordination and deliverable tracking."
+                icon={<UserCheck className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 <div className="space-y-5">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
-                        Designate existing event participants as Event-level Co-Chairs to support the Overall Chair with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
-                    </p>
-
-                    {/* Current Event Co-Chairs */}
                     <div className="space-y-2">
                         <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
@@ -2076,10 +2000,7 @@ export default function ProjectShow({
                         ) : (
                             <div className="space-y-2">
                                 {(initialProject.eventCoChairs || []).map((cc) => (
-                                    <div
-                                        key={cc.id}
-                                        className="flex items-center justify-between p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs"
-                                    >
+                                    <div key={cc.id} className="flex items-center justify-between p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs">
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-bold text-[color:var(--text)]">{cc.name}</span>
@@ -2089,14 +2010,7 @@ export default function ProjectShow({
                                             </div>
                                             <span className="text-[11px] text-[color:var(--muted)]">{cc.email}</span>
                                         </div>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={coChairProcessing}
-                                            onClick={() => handleRemoveCoChair(cc.id)}
-                                            className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
-                                        >
+                                        <Button type="button" variant="outline" size="sm" disabled={coChairProcessing} onClick={() => handleRemoveCoChair(cc.id)} className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs">
                                             Remove
                                         </Button>
                                     </div>
@@ -2104,13 +2018,10 @@ export default function ProjectShow({
                             </div>
                         )}
                     </div>
-
-                    {/* Form to designate new Event Co-Chair */}
                     <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
                         <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Designate New Event Co-Chair
                         </h4>
-
                         {(initialProject.eligibleCoChairs || []).length === 0 ? (
                             <p className="text-[12px] text-[color:var(--muted)] italic">
                                 No eligible participants available to designate. All event participants are already designated or not eligible.
@@ -2123,7 +2034,7 @@ export default function ProjectShow({
                                         id="designate-event-cochair-select"
                                         value={selectedCoChairUserId}
                                         onChange={(e) => setSelectedCoChairUserId(e.target.value)}
-                                        className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                        className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                     >
                                         <option value="">-- Choose an event participant --</option>
                                         {(initialProject.eligibleCoChairs || []).map((m) => (
@@ -2135,21 +2046,10 @@ export default function ProjectShow({
                                     {coChairError && <InputError message={coChairError} />}
                                 </div>
                                 <div className="flex justify-end gap-2 pt-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setIsCoChairModalOpen(false)}
-                                        disabled={coChairProcessing}
-                                    >
+                                    <Button type="button" variant="outline" onClick={() => setIsCoChairModalOpen(false)} disabled={coChairProcessing}>
                                         Close
                                     </Button>
-                                    <Button
-                                        type="submit"
-                                        variant="primary"
-                                        disabled={!selectedCoChairUserId || coChairProcessing}
-                                        isLoading={coChairProcessing}
-                                        className="bg-amber-600 hover:bg-amber-700 text-white"
-                                    >
+                                    <Button type="submit" variant="primary" disabled={!selectedCoChairUserId || coChairProcessing} isLoading={coChairProcessing}>
                                         Designate as Event Co-Chair
                                     </Button>
                                 </div>
@@ -2159,24 +2059,20 @@ export default function ProjectShow({
                 </div>
             </Modal>
 
-            {/* ── Manage Event Members Modal ── */}
+            {/* ── Manage Event Members Pop-up Modal ── */}
             <Modal
                 isOpen={isMembersModalOpen}
                 onClose={() => !memberProcessing && setIsMembersModalOpen(false)}
                 title="Event Members & Personnel"
+                description="View and manage designated leaders, staff, committee members, and participants."
+                icon={<Users className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="lg"
             >
                 <div className="space-y-5">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
-                        View and manage designated leaders, staff, committee members, and participants for this event.
-                    </p>
-
-                    {/* Current Event Participants */}
                     <div className="space-y-2">
                         <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Participants ({allEventParticipants.length})
                         </h4>
-
                         {allEventParticipants.length === 0 ? (
                             <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-[12px] text-[color:var(--muted)]">
                                 No members assigned to this event yet.
@@ -2184,16 +2080,10 @@ export default function ProjectShow({
                         ) : (
                             <div className="max-h-72 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-lg">
                                 {allEventParticipants.map((p) => (
-                                    <div
-                                        key={p.id}
-                                        className="p-3 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs"
-                                    >
+                                    <div key={p.id} className="p-3 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <Link
-                                                    href={`/users/${p.id}`}
-                                                    className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline"
-                                                >
+                                                <Link href={`/users/${p.id}`} className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline">
                                                     {p.name}
                                                 </Link>
                                                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
@@ -2202,16 +2092,8 @@ export default function ProjectShow({
                                             </div>
                                             <p className="text-[11px] text-[color:var(--muted)] truncate">{p.email}</p>
                                         </div>
-
                                         {p.canRemove && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                disabled={memberProcessing}
-                                                onClick={() => handleRemoveMember(p.id)}
-                                                className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs shrink-0"
-                                            >
+                                            <Button type="button" variant="outline" size="sm" disabled={memberProcessing} onClick={() => handleRemoveMember(p.id)} className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs shrink-0">
                                                 Remove
                                             </Button>
                                         )}
@@ -2220,14 +2102,11 @@ export default function ProjectShow({
                             </div>
                         )}
                     </div>
-
-                    {/* Add Member Form (for Overall Chair) */}
                     {isLeader && (
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
                             <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                                 Add Participant to Event
                             </h4>
-
                             {assignablePersonnel.length === 0 ? (
                                 <p className="text-[12px] text-[color:var(--muted)] italic">
                                     All available institutional personnel have already been added to this event.
@@ -2241,48 +2120,33 @@ export default function ProjectShow({
                                                 id="add-event-member-select"
                                                 value={newMemberUserId}
                                                 onChange={(e) => setNewMemberUserId(e.target.value)}
-                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                             >
                                                 <option value="">-- Choose faculty or personnel --</option>
                                                 {assignablePersonnel.map((u) => (
-                                                    <option key={u.id} value={u.id}>
-                                                        {u.name} ({u.email})
-                                                    </option>
+                                                    <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
                                                 ))}
                                             </select>
                                         </div>
-
                                         <div className="space-y-1">
                                             <Label htmlFor="add-event-member-role">Event Role</Label>
                                             <select
                                                 id="add-event-member-role"
                                                 value={newMemberRole}
                                                 onChange={(e) => setNewMemberRole(e.target.value as 'Project Member' | 'Project Staff')}
-                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                             >
                                                 <option value="Project Member">Member</option>
                                                 <option value="Project Staff">Committee Chair</option>
                                             </select>
                                         </div>
                                     </div>
-
                                     {memberError && <InputError message={memberError} />}
-
                                     <div className="flex justify-end gap-2 pt-2">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => setIsMembersModalOpen(false)}
-                                            disabled={memberProcessing}
-                                        >
+                                        <Button type="button" variant="outline" onClick={() => setIsMembersModalOpen(false)} disabled={memberProcessing}>
                                             Close
                                         </Button>
-                                        <Button
-                                            type="submit"
-                                            variant="primary"
-                                            disabled={!newMemberUserId || memberProcessing}
-                                            isLoading={memberProcessing}
-                                        >
+                                        <Button type="submit" variant="primary" disabled={!newMemberUserId || memberProcessing} isLoading={memberProcessing}>
                                             Add to Event
                                         </Button>
                                     </div>

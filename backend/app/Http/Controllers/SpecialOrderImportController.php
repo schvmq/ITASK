@@ -10,6 +10,7 @@ use App\Models\Message;
 use App\Models\Project;
 use App\Models\ProjectApprovalDocument;
 use App\Models\ProjectRoleAssignment;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\SpecialOrder\SpecialOrderParserService;
 use Illuminate\Http\JsonResponse;
@@ -118,6 +119,7 @@ class SpecialOrderImportController extends Controller
         $validated = $request->validate([
             'so_number' => ['required', 'string', 'max:120'],
             'event_title' => ['required', 'string', 'max:255'],
+            'event_description' => ['nullable', 'string', 'max:5000'],
             'submission_deadline' => ['nullable', 'date'],
             'overall_chair_user_id' => ['required', 'exists:users,id'],
             'event_co_chair_user_ids' => ['nullable', 'array'],
@@ -137,6 +139,15 @@ class SpecialOrderImportController extends Controller
             'committees.*.deliverables.*.description' => ['nullable', 'string'],
             'committees.*.deliverables.*.due_date' => ['nullable', 'date'],
             'committees.*.deliverables.*.selected' => ['nullable', 'boolean'],
+            'committees.*.tasks' => ['nullable', 'array'],
+            'committees.*.tasks.*.title' => ['required', 'string', 'max:255'],
+            'committees.*.tasks.*.description' => ['nullable', 'string', 'max:5000'],
+            'committees.*.tasks.*.deliverable_title' => ['nullable', 'string', 'max:255'],
+            'committees.*.tasks.*.assigned_user_id' => ['nullable', 'exists:users,id'],
+            'committees.*.tasks.*.priority' => ['nullable', 'string', 'in:Low,Medium,High'],
+            'committees.*.tasks.*.due_date' => ['nullable', 'date'],
+            'committees.*.tasks.*.requires_review' => ['nullable', 'boolean'],
+            'committees.*.tasks.*.selected' => ['nullable', 'boolean'],
         ]);
 
         // Prevent selecting System Administrator accounts anywhere in the imported structure
@@ -150,7 +161,8 @@ class SpecialOrderImportController extends Controller
             }
             $selectedUserIds = $selectedUserIds
                 ->merge($cData['co_chair_user_ids'] ?? [])
-                ->merge($cData['member_user_ids'] ?? []);
+                ->merge($cData['member_user_ids'] ?? [])
+                ->merge(collect($cData['tasks'] ?? [])->pluck('assigned_user_id'));
         }
         if (User::whereIn('id', $selectedUserIds->filter()->unique())->where('is_admin', true)->exists()) {
             $msg = 'System Administrators cannot be assigned to event or committee roles.';
@@ -172,7 +184,9 @@ class SpecialOrderImportController extends Controller
                 $project = Project::create([
                     'title' => $validated['event_title'],
                     'so_number' => $validated['so_number'],
-                    'description' => "Event organized pursuant to {$validated['so_number']}.",
+                    'description' => ! empty(trim((string) ($validated['event_description'] ?? '')))
+                        ? trim((string) $validated['event_description'])
+                        : "Event organized pursuant to {$validated['so_number']}.",
                     'start_date' => now()->toDateString(),
                     'end_date' => $validated['submission_deadline'] ?? now()->addMonths(3)->toDateString(),
                     'status' => Project::STATUS_PLANNING,
@@ -329,12 +343,13 @@ class SpecialOrderImportController extends Controller
                     );
                 }
 
-                // Instantiate approved deliverables as Activities
+                // Instantiate approved deliverables as Activities and create any selected initial Task assignments
+                $createdActivities = [];
                 if (! empty($cData['deliverables'])) {
                     foreach ($cData['deliverables'] as $deliv) {
                         $isSelected = $deliv['selected'] ?? true;
                         if ($isSelected && ! empty($deliv['title'])) {
-                            Activity::create([
+                            $activity = Activity::create([
                                 'project_id' => $project->id,
                                 'committee_id' => $committee->id,
                                 'created_by' => $currentUserId,
@@ -344,6 +359,62 @@ class SpecialOrderImportController extends Controller
                                 'start_date' => now()->toDateString(),
                                 'due_date' => ! empty($deliv['due_date']) ? $deliv['due_date'] : $project->end_date,
                             ]);
+                            $createdActivities[] = $activity;
+                        }
+                    }
+                }
+
+                if (! empty($cData['tasks'])) {
+                    if (empty($createdActivities)) {
+                        $createdActivities[] = Activity::create([
+                            'project_id' => $project->id,
+                            'committee_id' => $committee->id,
+                            'created_by' => $currentUserId,
+                            'title' => "{$committee->name} Core Deliverable",
+                            'description' => $committee->description ?? "Primary deliverable initialized under {$validated['so_number']}.",
+                            'status' => Activity::STATUS_TODO,
+                            'start_date' => now()->toDateString(),
+                            'due_date' => $project->end_date,
+                        ]);
+                    }
+
+                    foreach ($cData['tasks'] as $tData) {
+                        if (! ($tData['selected'] ?? true) || empty(trim((string) ($tData['title'] ?? '')))) {
+                            continue;
+                        }
+
+                        $targetActivity = collect($createdActivities)->first(function ($act) use ($tData) {
+                            return ! empty($tData['deliverable_title']) && strcasecmp($act->title, $tData['deliverable_title']) === 0;
+                        }) ?? $createdActivities[0];
+
+                        $assignedUserId = ! empty($tData['assigned_user_id']) ? (int) $tData['assigned_user_id'] : null;
+                        $task = Task::create([
+                            'activity_id' => $targetActivity->id,
+                            'title' => trim((string) $tData['title']),
+                            'description' => ! empty($tData['description']) ? trim((string) $tData['description']) : null,
+                            'due_date' => ! empty($tData['due_date']) ? $tData['due_date'] : $targetActivity->due_date,
+                            'status' => Task::STATUS_TO_DO,
+                            'assigned_to' => $assignedUserId,
+                            'requires_review' => array_key_exists('requires_review', $tData) ? (bool) $tData['requires_review'] : true,
+                            'priority' => $tData['priority'] ?? 'Medium',
+                        ]);
+
+                        if ($assignedUserId) {
+                            DB::table('task_assignees')->updateOrInsert(
+                                ['task_id' => $task->id, 'user_id' => $assignedUserId],
+                                ['created_at' => now(), 'updated_at' => now()]
+                            );
+
+                            ProjectRoleAssignment::firstOrCreate(
+                                [
+                                    'project_id' => $project->id,
+                                    'committee_id' => $committee->id,
+                                    'user_id' => $assignedUserId,
+                                ],
+                                [
+                                    'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+                                ]
+                            );
                         }
                     }
                 }

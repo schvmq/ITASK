@@ -27,7 +27,6 @@ import {
 import { Alert } from '@/Components/Alert';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 import { CommandPalette } from '@/Components/CommandPalette';
-import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
 import { CreateCommitteeModal } from '@/Components/CreateCommitteeModal';
 import { JoinProjectModal } from '@/Components/JoinProjectModal';
@@ -554,14 +553,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
     const [isSlowNavigation, setIsSlowNavigation] = useState(false);
 
-    // Delayed throbber (> 200ms) for heavy server navigations so instant tabs never flash spinners
+    // Delayed throbber (60ms anti-flicker) on tab/page transitions — replaces Inertia's top progress bar
     useEffect(() => {
         let showTimer: number | null = null;
         const removeStart = router.on('start', () => {
             if (showTimer !== null) window.clearTimeout(showTimer);
             showTimer = window.setTimeout(() => {
                 setIsSlowNavigation(true);
-            }, 200);
+            }, 30);
         });
         const stopLoading = () => {
             if (showTimer !== null) {
@@ -581,9 +580,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         };
     }, []);
 
-    // Modals & Pop-ups
+    // Global Drawers & Quick Jump
     const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-    const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
     const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
     const [isCreateCommitteeOpen, setIsCreateCommitteeOpen] = useState(false);
     const [isJoinProjectOpen, setIsJoinProjectOpen] = useState(false);
@@ -744,7 +742,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             setIsCreateCommitteeOpen(true);
         };
         const handleOpenCreateTask = () => {
-            setIsNewTaskOpen(true);
+            router.visit(currentProject?.id ? `/projects/${currentProject.id}?tab=tasks` : '/my-tasks');
         };
         const handleOpenCommandPalette = () => {
             setIsCommandPaletteOpen(true);
@@ -925,10 +923,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             <span
                                 role="status"
                                 aria-live="polite"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[11.5px] font-medium text-[color:var(--muted)]"
+                                data-testid="nav-throbber"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--primary)]/10 border border-[color:var(--primary)]/25 text-[11.5px] font-semibold text-[color:var(--primary)] shadow-2xs"
                             >
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--accent)] shrink-0" />
-                                <span className="hidden lg:inline">Loading...</span>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--primary)] shrink-0" />
+                                <span className="hidden sm:inline">Loading...</span>
                             </span>
                         )}
 
@@ -1189,20 +1188,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 })}
             </nav>
 
-            {/* ══ Global App Modals & Centered Pop-ups ════════════════════════ */}
+            {/* ══ Global Quick Jump & Slide-Over Drawers ════════════════════════ */}
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
-                onOpenNewTask={() => setIsNewTaskOpen(true)}
+                onOpenNewTask={() =>
+                    router.visit(currentProject?.id ? `/projects/${currentProject.id}?tab=tasks` : '/my-tasks')
+                }
                 onOpenCreateProject={() => setIsCreateProjectOpen(true)}
                 events={sidebarDashboardData.projects}
                 onOpenEventPopup={(projectId) => setEventPopupProjectId(String(projectId))}
-            />
-
-            <QuickNewTaskModal
-                isOpen={isNewTaskOpen}
-                onClose={() => setIsNewTaskOpen(false)}
-                onOpenCreateProject={() => setIsCreateProjectOpen(true)}
             />
 
             <CreateProjectModal

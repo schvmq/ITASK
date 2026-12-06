@@ -215,23 +215,24 @@ export function CreateProjectModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F171E]/60 backdrop-blur-[4px]"
             onClick={handleClose}
         >
             <div
-                className="w-full max-w-2xl bg-[color:var(--card)] border border-[color:var(--border)] rounded-[12px] overflow-hidden animate-fade-in text-[color:var(--text)] max-h-[90vh] flex flex-col"
-                style={{ boxShadow: 'none' }}
+                role="dialog"
+                aria-modal="true"
+                className="w-full max-w-2xl bg-[color:var(--card)] border border-[color:var(--border-strong)] rounded-[16px] overflow-hidden animate-fade-in text-[color:var(--text)] max-h-[90vh] flex flex-col shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.72)]"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* ── Modal Header ── */}
-                <div className="px-5 py-4 border-b border-[color:var(--border)] shrink-0 space-y-3">
+                {/* ── Pop-up Header ── */}
+                <div className="px-5 sm:px-6 py-4 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 shrink-0 space-y-3">
                     <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
+                        <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-[10px] bg-[color:var(--primary)]/12 border border-[color:var(--primary)]/25 flex items-center justify-center text-[color:var(--primary)]">
                                 <FolderOpen className="w-[18px] h-[18px] stroke-[2px]" />
                             </div>
                             <div>
-                                <h3 className="text-[16px] font-semibold text-[color:var(--text)]">
+                                <h3 className="font-heading text-[16px] font-semibold text-[color:var(--text)]">
                                     Create new event
                                 </h3>
                                 <p className="text-[12px] text-[color:var(--muted)]">
@@ -243,7 +244,7 @@ export function CreateProjectModal({
                             type="button"
                             onClick={handleClose}
                             disabled={processing}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[10px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                             aria-label="Close modal"
                         >
                             <X className="w-[18px] h-[18px] stroke-[2px]" />
@@ -627,8 +628,8 @@ export function CreateProjectModal({
                     </div>
                 </form>
 
-                {/* ── Modal Footer ── */}
-                <div className="px-5 py-3.5 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between shrink-0">
+                {/* ── Pop-up Footer ── */}
+                <div className="px-5 sm:px-6 py-3.5 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between shrink-0">
                     <Button
                         type="button"
                         variant="secondary"

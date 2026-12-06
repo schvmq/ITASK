@@ -890,8 +890,9 @@ PS1;
         // 1. S.O. / Memo Number
         [$soNumber, $soTrace] = $this->extractSoNumber($cleanLines, $cleanedText, $indexedLines);
 
-        // 2. Event Title / Subject
+        // 2. Event Title / Subject & Event Description
         [$eventTitle, $titleTrace] = $this->extractEventTitle($cleanLines, $cleanedText, $originalFilename);
+        [$eventDescription, $descriptionTrace] = $this->extractEventDescription($cleanLines, $cleanedText, $soNumber, $eventTitle);
 
         // 3. Submission Deadline / Target Date
         [$deadline, $deadlineTrace] = $this->extractDeadline($cleanLines, $cleanedText);
@@ -1002,6 +1003,7 @@ PS1;
         return [
             'so_number' => $soNumber,
             'event_title' => $eventTitle,
+            'event_description' => $eventDescription,
             'submission_deadline' => $deadline,
             'overall_chair' => $overallChairEntry,
             'event_co_chairs' => $eventCoChairs,
@@ -1010,6 +1012,7 @@ PS1;
             'field_traces' => [
                 'so_number' => $soTrace,
                 'event_title' => $titleTrace,
+                'event_description' => $descriptionTrace,
                 'submission_deadline' => $deadlineTrace,
             ],
             'extraction_meta' => $meta,
@@ -1352,6 +1355,53 @@ PS1;
         }
 
         return [$fallback, null];
+    }
+
+    /**
+     * Extract an informative Event Description from Special Order preamble, mandate, objective, or scope clauses.
+     *
+     * @return array{0: string, 1: ?array}
+     */
+    protected function extractEventDescription(array $cleanLines, string $cleanedText, string $soNumber, string $eventTitle): array
+    {
+        $snippets = [];
+        $firstTrace = null;
+
+        foreach ($cleanLines as $lineObj) {
+            $line = trim($lineObj['text']);
+            if ($line === '') {
+                continue;
+            }
+
+            if (preg_match('/^(?:Description|Purpose|Objective|Objectives|Rationale|Scope)\s*[:\-]\s*(.+)$/i', $line, $m)) {
+                $val = trim($m[1]);
+                if ($val !== '') {
+                    $snippets[] = rtrim($val, '.') . '.';
+                    $firstTrace ??= $this->makeTrace($lineObj);
+                }
+                continue;
+            }
+
+            if (strlen($line) >= 35 && preg_match('/^(?:In\s+(?:preparation\s+for|the\s+interest\s+of|support\s+of|line\s+with|compliance\s+with)|Pursuant\s+to|Whereas|The\s+following\s+(?:personnel|faculty|committees?)\s+(?:are|is)\s+hereby\s+(?:designated|constituted|reconstituted)|To\s+ensure\s+(?:the\s+)?(?:smooth|effective|successful))/i', $line)) {
+                $cleanedSentence = preg_replace('/\s+/', ' ', $line) ?? $line;
+                $snippets[] = rtrim($cleanedSentence, '.') . '.';
+                $firstTrace ??= $this->makeTrace($lineObj);
+                if (count($snippets) >= 2) {
+                    break;
+                }
+            }
+        }
+
+        if (! empty($snippets)) {
+            $joined = implode(' ', array_slice($snippets, 0, 2));
+            if (strlen($joined) >= 45) {
+                return [$joined, $firstTrace];
+            }
+        }
+
+        $summary = "Official institutional mobilization under {$soNumber} for {$eventTitle}, organizing designated working committees, key deliverables, Means of Verification (MOV), and faculty task assignments.";
+
+        return [$summary, $firstTrace];
     }
 
     /**
@@ -2362,6 +2412,32 @@ PROMPT;
                 );
             }
 
+            $deliverablesList = array_values(array_map(function (array $deliv) use ($committee) {
+                $committeeName = (string) $committee['name'];
+                $title = trim((string) ($deliv['title'] ?? ''));
+                $desc = trim((string) ($deliv['description'] ?? ''));
+                if ($desc === '' || $desc === 'Deliverable extracted from Special Order.') {
+                    $desc = $this->buildDeliverableDescription($title, $committeeName, (string) ($committee['description'] ?? ''));
+                }
+
+                return [
+                    ...$deliv,
+                    'title' => $title,
+                    'description' => $desc,
+                ];
+            }, $committee['suggested_deliverables'] ?? $this->getDefaultDeliverables()));
+
+            $suggestedTasks = $this->buildCommitteeInitialTasks(
+                (string) $committee['name'],
+                (string) ($committee['description'] ?? ''),
+                $deliverablesList,
+                $matchedChair,
+                $matchedCommitteeCoChairs,
+                $matchedMembers,
+                $data['submission_deadline'] ?? null,
+                $allUsers
+            );
+
             $matchedCommittees[] = [
                 'name' => $committee['name'],
                 'description' => $committee['description'] ?? "Committee formed under {$data['so_number']}",
@@ -2369,11 +2445,15 @@ PROMPT;
                 'chairperson' => $matchedChair,
                 'co_chairs' => $matchedCommitteeCoChairs,
                 'members' => $matchedMembers,
-                'suggested_deliverables' => $committee['suggested_deliverables'] ?? $this->getDefaultDeliverables(),
+                'suggested_deliverables' => $deliverablesList,
+                'suggested_tasks' => $suggestedTasks,
             ];
         }
         $data['committees'] = $matchedCommittees;
         $data['all_candidates'] = $userCandidates;
+        if (empty($data['event_description'])) {
+            $data['event_description'] = "Official institutional initiative under {$data['so_number']} for {$data['event_title']}, coordinating designated working committees, verifiable deliverables, and role-based faculty assignments.";
+        }
         if (isset($data['extraction_meta']) && is_array($data['extraction_meta'])) {
             $data['extraction_meta']['role_translations_count'] = $translationsCount;
         }
@@ -2517,6 +2597,7 @@ PROMPT;
         $rawStructure = [
             'so_number' => 'S.O. No. 755, s. 2025',
             'event_title' => 'Center of Excellence for ITE Education Application Task Force',
+            'event_description' => 'In the interest of the service and in preparation for the Caraga State University College of Computing and Information Sciences (CCIS) application as CHED Center of Excellence (COE) in Information Technology Education, this Task Force prepares all criterion narratives, supporting evidence portfolios, institutional video showcases, and compliance audits under Special Order No. 755, s. 2025.',
             'submission_deadline' => '2025-10-31',
             'overall_chair' => [
                 'name' => 'Dr. Jaymer M. Jayoma',
@@ -2631,6 +2712,108 @@ PROMPT;
         ];
 
         return $this->matchPersonnelToAccounts($rawStructure);
+    }
+
+    /**
+     * Build a specific deliverable description tailored to the committee focus instead of generic boilerplate.
+     */
+    protected function buildDeliverableDescription(string $title, string $committeeName, string $committeeDescription): string
+    {
+        $cleanTitle = rtrim(trim($title), '.');
+        if ($cleanTitle === '') {
+            return "Structured output required from {$committeeName}.";
+        }
+
+        return "{$cleanTitle} — prepared by {$committeeName}" . ($committeeDescription !== '' ? " ({$committeeDescription})" : '') . ' with attached Means of Verification (MOV).';
+    }
+
+    /**
+     * Synthesize actionable initial task assignments distributed across matched members & co-chairs.
+     */
+    protected function buildCommitteeInitialTasks(
+        string $committeeName,
+        string $committeeDescription,
+        array $deliverables,
+        array $matchedChair,
+        array $matchedCoChairs,
+        array $matchedMembers,
+        ?string $deadline,
+        Collection $allUsers
+    ): array {
+        $pool = [];
+        foreach ($matchedMembers as $m) {
+            if (! empty($m['user_id']) || ! empty($m['name'])) {
+                $pool[] = [
+                    'user_id' => $m['user_id'] ?? null,
+                    'name' => $m['matched_name'] ?? $m['name'] ?? 'Unassigned',
+                    'role' => $m['source_role_label'] ?? 'Committee Member',
+                ];
+            }
+        }
+        foreach ($matchedCoChairs as $cc) {
+            if (! empty($cc['user_id']) || ! empty($cc['name'])) {
+                $pool[] = [
+                    'user_id' => $cc['user_id'] ?? null,
+                    'name' => $cc['matched_name'] ?? $cc['name'] ?? 'Unassigned',
+                    'role' => $cc['source_role_label'] ?? 'Co-Chair',
+                ];
+            }
+        }
+        if (empty($pool) && (! empty($matchedChair['user_id']) || ! empty($matchedChair['name']))) {
+            $pool[] = [
+                'user_id' => $matchedChair['user_id'] ?? null,
+                'name' => $matchedChair['matched_name'] ?? $matchedChair['name'] ?? 'Committee Chair',
+                'role' => $matchedChair['source_role_label'] ?? 'Committee Chair',
+            ];
+        }
+        if (empty($pool) && $allUsers->isNotEmpty()) {
+            $fallbackUser = $allUsers->first();
+            $pool[] = [
+                'user_id' => $fallbackUser->id,
+                'name' => $fallbackUser->name,
+                'role' => 'Suggested Candidate',
+            ];
+        }
+
+        $lowerName = strtolower($committeeName . ' ' . $committeeDescription);
+        $templates = match (true) {
+            str_contains($lowerName, 'video') || str_contains($lowerName, 'media') || str_contains($lowerName, 'publicity') => [
+                ['title' => "Draft storyboard, shot list, and production script for {$committeeName}", 'priority' => 'High'],
+                ['title' => "Capture interviews, campus footage, and edit showcase assets for {$committeeName}", 'priority' => 'Medium'],
+            ],
+            str_contains($lowerName, 'logistics') || str_contains($lowerName, 'venue') || str_contains($lowerName, 'facilities') => [
+                ['title' => "Coordinate venue reservation, equipment setup, and schedule logistics for {$committeeName}", 'priority' => 'High'],
+                ['title' => "Prepare logistical checklist, supply inventory, and on-site contingency plan", 'priority' => 'Medium'],
+            ],
+            str_contains($lowerName, 'document') || str_contains($lowerName, 'secretariat') || str_contains($lowerName, 'portfolio') => [
+                ['title' => "Compile, paginate, and standardize supporting MOV portfolio for {$committeeName}", 'priority' => 'High'],
+                ['title' => "Cross-check narrative formatting, sign-off sheets, and annex indexing", 'priority' => 'Medium'],
+            ],
+            default => [
+                ['title' => "Gather baseline data, institutional records, and primary evidence for {$committeeName}", 'priority' => 'High'],
+                ['title' => "Draft evaluation matrix, compliance narrative, and upload MOV proof for review", 'priority' => 'Medium'],
+            ],
+        };
+
+        $tasks = [];
+        foreach ($templates as $idx => $tpl) {
+            $assignee = ! empty($pool) ? $pool[$idx % count($pool)] : ['user_id' => null, 'name' => 'Unassigned', 'role' => 'Member'];
+            $targetDeliv = $deliverables[$idx] ?? ($deliverables[0] ?? null);
+            $tasks[] = [
+                'title' => $tpl['title'],
+                'description' => "Initial task extracted for {$committeeName} supporting " . ($targetDeliv['title'] ?? 'committee deliverable verification') . '.',
+                'deliverable_title' => $targetDeliv['title'] ?? ($deliverables[0]['title'] ?? null),
+                'assigned_user_id' => $assignee['user_id'],
+                'assigned_name' => $assignee['name'],
+                'assignment_basis' => $assignee['role'],
+                'priority' => $tpl['priority'],
+                'due_date' => $deadline,
+                'requires_review' => true,
+                'selected' => true,
+            ];
+        }
+
+        return $tasks;
     }
 
     /**

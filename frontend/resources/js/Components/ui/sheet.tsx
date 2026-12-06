@@ -41,14 +41,23 @@ function SheetOverlay({
   )
 }
 
+const SHEET_SIZE_CLASSES = {
+  sm: "sm:max-w-[420px]",
+  md: "sm:max-w-[520px]",
+  lg: "sm:max-w-[680px]",
+  xl: "sm:max-w-[820px]",
+} as const
+
 function SheetContent({
   className,
   children,
   side = "right",
+  size = "md",
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
+  size?: keyof typeof SHEET_SIZE_CLASSES
   showCloseButton?: boolean
 }) {
   return (
@@ -57,11 +66,17 @@ function SheetContent({
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+          "fixed z-50 flex flex-col bg-[color:var(--card)] text-[color:var(--text)] border-[color:var(--border)] shadow-none transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300 focus:outline-none",
           side === "right" &&
-            "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+            cn(
+              "inset-y-0 right-0 h-full w-full sm:w-[92vw] border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+              SHEET_SIZE_CLASSES[size]
+            ),
           side === "left" &&
-            "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+            cn(
+              "inset-y-0 left-0 h-full w-full sm:w-[92vw] border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+              SHEET_SIZE_CLASSES[size]
+            ),
           side === "top" &&
             "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
           side === "bottom" &&
@@ -72,7 +87,10 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
+          <SheetPrimitive.Close
+            aria-label="Close drawer"
+            className="absolute top-3 right-3 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 cursor-pointer"
+          >
             <XIcon className="size-4" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
@@ -86,7 +104,17 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 p-4", className)}
+      className={cn("flex flex-col gap-1 px-5 py-4 border-b border-[color:var(--border)] shrink-0 pr-14", className)}
+      {...props}
+    />
+  )
+}
+
+function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="sheet-body"
+      className={cn("flex-1 overflow-y-auto px-5 py-4", className)}
       {...props}
     />
   )
@@ -96,7 +124,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-4", className)}
+      className={cn("mt-auto flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)] shrink-0", className)}
       {...props}
     />
   )
@@ -109,7 +137,7 @@ function SheetTitle({
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn("font-semibold text-foreground", className)}
+      className={cn("text-[16px] font-semibold text-[color:var(--text)]", className)}
       {...props}
     />
   )
@@ -122,7 +150,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-[12.5px] text-[color:var(--muted)]", className)}
       {...props}
     />
   )
@@ -134,6 +162,7 @@ export {
   SheetClose,
   SheetContent,
   SheetHeader,
+  SheetBody,
   SheetFooter,
   SheetTitle,
   SheetDescription,
