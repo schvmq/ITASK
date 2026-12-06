@@ -19,6 +19,7 @@ use App\Notifications\TaskReviewedNotification;
 use App\Notifications\TaskSubmittedForReviewNotification;
 use App\Services\AI\OllamaResumeScreeningService;
 use App\Services\Authorization\AuthorizationService;
+use App\Services\Authorization\RoleRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -606,10 +607,18 @@ class TaskController extends Controller
             $activityId = $activityId ?? (int) $taskModel->activity_id;
         }
 
-        $candidateIds = $committee->roleAssignments()->pluck('user_id')
-            ->merge($committee->coChairDesignations()->pluck('user_id'))
-            ->unique()
-            ->values();
+        $memberRoleIds = $committee->roleAssignments()
+            ->whereIn('role', [RoleRegistry::ROLE_MEMBER, 'Committee Staff', 'Project Member', 'Member'])
+            ->pluck('user_id');
+        $coChairIds = $committee->coChairDesignations()->pluck('user_id');
+        $candidateIds = $memberRoleIds->merge($coChairIds)->unique()->values();
+        if ($candidateIds->isEmpty()) {
+            $candidateIds = $committee->roleAssignments()
+                ->pluck('user_id')
+                ->merge($coChairIds)
+                ->unique()
+                ->values();
+        }
 
         $candidates = User::query()
             ->whereIn('id', $candidateIds)

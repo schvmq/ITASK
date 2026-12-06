@@ -157,4 +157,196 @@ class SkillProfileService
             return $this->getProfileData($lockedUser);
         });
     }
+
+    /**
+     * Ensure every existing non-admin user holds baseline proficiency ratings across all 18 standardized skills
+     * while preserving already-submitted individual ratings and differentiating primary competency strengths.
+     *
+     * @return array{users_processed: int, users_updated: int, ratings_created: int}
+     */
+    public function backfillMissingUserSkills(): array
+    {
+        $skills = Skill::query()->orderBy('display_order')->get();
+        if ($skills->isEmpty()) {
+            return [
+                'users_processed' => 0,
+                'users_updated' => 0,
+                'ratings_created' => 0,
+            ];
+        }
+
+        $archetypes = [
+            'documentation_lead' => [
+                'criteria_and_evidence_review' => 4,
+                'supporting_document_compilation_and_organization' => 4,
+                'report_writing' => 4,
+                'document_editing_and_formatting' => 4,
+                'data_tabulation_and_summary' => 3,
+                'official_correspondence' => 4,
+                'meeting_minutes' => 4,
+                'event_and_activity_planning' => 3,
+                'logistics_arrangement' => 2,
+                'external_and_office_coordination' => 3,
+                'presenting_and_responding_to_queries' => 3,
+                'program_hosting' => 2,
+                'publicity_and_information_dissemination' => 3,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 2,
+                'video_recording' => 2,
+                'video_editing' => 2,
+                'event_technical_support' => 2,
+            ],
+            'logistics_lead' => [
+                'criteria_and_evidence_review' => 2,
+                'supporting_document_compilation_and_organization' => 2,
+                'report_writing' => 2,
+                'document_editing_and_formatting' => 2,
+                'data_tabulation_and_summary' => 3,
+                'official_correspondence' => 3,
+                'meeting_minutes' => 2,
+                'event_and_activity_planning' => 4,
+                'logistics_arrangement' => 4,
+                'external_and_office_coordination' => 4,
+                'presenting_and_responding_to_queries' => 3,
+                'program_hosting' => 3,
+                'publicity_and_information_dissemination' => 3,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 2,
+                'video_recording' => 2,
+                'video_editing' => 2,
+                'event_technical_support' => 3,
+            ],
+            'accreditation_lead' => [
+                'criteria_and_evidence_review' => 4,
+                'supporting_document_compilation_and_organization' => 4,
+                'report_writing' => 4,
+                'document_editing_and_formatting' => 3,
+                'data_tabulation_and_summary' => 3,
+                'official_correspondence' => 4,
+                'meeting_minutes' => 3,
+                'event_and_activity_planning' => 4,
+                'logistics_arrangement' => 2,
+                'external_and_office_coordination' => 4,
+                'presenting_and_responding_to_queries' => 4,
+                'program_hosting' => 3,
+                'publicity_and_information_dissemination' => 2,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 2,
+                'video_recording' => 2,
+                'video_editing' => 2,
+                'event_technical_support' => 2,
+            ],
+            'media_lead' => [
+                'criteria_and_evidence_review' => 2,
+                'supporting_document_compilation_and_organization' => 2,
+                'report_writing' => 2,
+                'document_editing_and_formatting' => 3,
+                'data_tabulation_and_summary' => 2,
+                'official_correspondence' => 2,
+                'meeting_minutes' => 2,
+                'event_and_activity_planning' => 3,
+                'logistics_arrangement' => 2,
+                'external_and_office_coordination' => 2,
+                'presenting_and_responding_to_queries' => 3,
+                'program_hosting' => 3,
+                'publicity_and_information_dissemination' => 4,
+                'graphic_design_and_layout' => 4,
+                'event_photography' => 4,
+                'video_recording' => 4,
+                'video_editing' => 4,
+                'event_technical_support' => 3,
+            ],
+            'technical_lead' => [
+                'criteria_and_evidence_review' => 3,
+                'supporting_document_compilation_and_organization' => 3,
+                'report_writing' => 3,
+                'document_editing_and_formatting' => 3,
+                'data_tabulation_and_summary' => 4,
+                'official_correspondence' => 2,
+                'meeting_minutes' => 2,
+                'event_and_activity_planning' => 3,
+                'logistics_arrangement' => 3,
+                'external_and_office_coordination' => 3,
+                'presenting_and_responding_to_queries' => 4,
+                'program_hosting' => 2,
+                'publicity_and_information_dissemination' => 2,
+                'graphic_design_and_layout' => 2,
+                'event_photography' => 2,
+                'video_recording' => 3,
+                'video_editing' => 2,
+                'event_technical_support' => 4,
+            ],
+        ];
+        $archetypeKeys = array_keys($archetypes);
+
+        $users = User::query()
+            ->where('is_admin', false)
+            ->orderBy('id')
+            ->get();
+
+        $usersUpdated = 0;
+        $ratingsCreated = 0;
+        $skillIds = $skills->pluck('id')->all();
+
+        DB::transaction(function () use ($users, $skills, $skillIds, $archetypes, $archetypeKeys, &$usersUpdated, &$ratingsCreated) {
+            foreach ($users as $index => $user) {
+                $existingSkillIds = UserSkillRating::where('user_id', $user->id)
+                    ->whereIn('skill_id', $skillIds)
+                    ->pluck('skill_id')
+                    ->all();
+
+                $missingSkills = $skills->whereNotIn('id', $existingSkillIds);
+                $contextText = strtolower(trim(($user->position_title ?? '') . ' ' . ($user->department ?? '')));
+
+                $archetypeKey = $archetypeKeys[$index % count($archetypeKeys)];
+                if (str_contains($contextText, 'logistics') || str_contains($contextText, 'operations') || str_contains($contextText, 'venue')) {
+                    $archetypeKey = 'logistics_lead';
+                } elseif (str_contains($contextText, 'media') || str_contains($contextText, 'creative') || str_contains($contextText, 'design')) {
+                    $archetypeKey = 'media_lead';
+                } elseif (str_contains($contextText, 'documentation') || str_contains($contextText, 'secretariat')) {
+                    $archetypeKey = 'documentation_lead';
+                } elseif (str_contains($contextText, 'information systems') || str_contains($contextText, 'technical') || str_contains($contextText, 'engr')) {
+                    $archetypeKey = 'technical_lead';
+                } elseif (str_contains($contextText, 'chair') || str_contains($contextText, 'coordinator') || str_contains($contextText, 'professor')) {
+                    $archetypeKey = 'accreditation_lead';
+                }
+
+                $weights = $archetypes[$archetypeKey];
+                $touchedUser = false;
+
+                foreach ($missingSkills as $skill) {
+                    UserSkillRating::firstOrCreate(
+                        ['user_id' => $user->id, 'skill_id' => $skill->id],
+                        ['rating' => max(2, (int) ($weights[$skill->code] ?? 2))]
+                    );
+                    $ratingsCreated++;
+                    $touchedUser = true;
+                }
+
+                $now = now();
+                $updates = [];
+                if ($user->skill_onboarding_acknowledged_at === null) {
+                    $updates['skill_onboarding_acknowledged_at'] = $now;
+                }
+                if ($skills->count() === 18 && $user->skill_assessment_completed_at === null) {
+                    $updates['skill_assessment_completed_at'] = $now;
+                }
+
+                if (! empty($updates)) {
+                    $user->forceFill($updates)->save();
+                    $touchedUser = true;
+                }
+
+                if ($touchedUser) {
+                    $usersUpdated++;
+                }
+            }
+        });
+
+        return [
+            'users_processed' => $users->count(),
+            'users_updated' => $usersUpdated,
+            'ratings_created' => $ratingsCreated,
+        ];
+    }
 }

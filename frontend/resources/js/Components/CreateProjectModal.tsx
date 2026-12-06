@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
+import axios from 'axios';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import {
@@ -10,6 +11,7 @@ import {
     Check,
     Users,
     AlertCircle,
+    Loader2,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/Button';
@@ -53,16 +55,46 @@ export function CreateProjectModal({
     const duplicateConflict = page.props.flash?.duplicate_conflict;
 
     const currentUser = page.props.auth?.user;
+    const [fetchedUsers, setFetchedUsers] = useState<AvailableUser[]>([]);
+    const [loadingUsers, setLoadingUsers] = useState(false);
+
     const allUsers: AvailableUser[] = useMemo(() => {
         const list = propUsers && propUsers.length > 0
             ? propUsers
-            : (page.props.available_users || []);
+            : (page.props.available_users && page.props.available_users.length > 0
+                ? page.props.available_users
+                : fetchedUsers);
 
         return list.filter((u) => u.id !== currentUser?.id);
-    }, [propUsers, page.props.available_users, currentUser?.id]);
+    }, [propUsers, page.props.available_users, fetchedUsers, currentUser?.id]);
+
+    useEffect(() => {
+        const hasUsers =
+            (propUsers && propUsers.length > 0) ||
+            (page.props.available_users && page.props.available_users.length > 0) ||
+            fetchedUsers.length > 0;
+        if (!isOpen || hasUsers) return;
+        let cancelled = false;
+        setLoadingUsers(true);
+        axios
+            .get('/api/users/available')
+            .then((res) => {
+                if (!cancelled && Array.isArray(res.data?.users)) {
+                    setFetchedUsers(res.data.users);
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setLoadingUsers(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, propUsers, page.props.available_users, fetchedUsers.length]);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [memberSearch, setMemberSearch] = useState('');
+    const [createMode, setCreateMode] = useState<'blank' | 'so_import'>('blank');
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm<{
         title: string;
@@ -192,31 +224,85 @@ export function CreateProjectModal({
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* ── Modal Header ── */}
-                <div className="flex items-center justify-between px-5 py-4 border-b border-[color:var(--border)] shrink-0">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
-                            <FolderOpen className="w-[18px] h-[18px] stroke-[2px]" />
+                <div className="px-5 py-4 border-b border-[color:var(--border)] shrink-0 space-y-3">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
+                                <FolderOpen className="w-[18px] h-[18px] stroke-[2px]" />
+                            </div>
+                            <div>
+                                <h3 className="text-[16px] font-semibold text-[color:var(--text)]">
+                                    Create new event
+                                </h3>
+                                <p className="text-[12px] text-[color:var(--muted)]">
+                                    Set up an event directly or import from a Special Order
+                                </p>
+                            </div>
                         </div>
-                        <div>
-                            <h3 className="text-[16px] font-semibold text-[color:var(--text)]">
-                                Create new event
-                            </h3>
-                            <p className="text-[12px] text-[color:var(--muted)]">
-                                Set up event details, schedule, and committee members
-                            </p>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={handleClose}
+                            disabled={processing}
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                            aria-label="Close modal"
+                        >
+                            <X className="w-[18px] h-[18px] stroke-[2px]" />
+                        </button>
                     </div>
-                    <button
-                        type="button"
-                        onClick={handleClose}
-                        disabled={processing}
-                        className="p-1 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                        aria-label="Close modal"
-                    >
-                        <X className="w-[18px] h-[18px] stroke-[2px]" />
-                    </button>
+
+                    {/* Segmented Switcher: Blank Event | Smart S.O. Import */}
+                    <div className="inline-flex p-1 rounded-[10px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] gap-1">
+                        <button
+                            type="button"
+                            onClick={() => setCreateMode('blank')}
+                            className={`min-h-[36px] px-3 py-1 rounded-[8px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                                createMode === 'blank'
+                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]'
+                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                            }`}
+                        >
+                            Blank event
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setCreateMode('so_import')}
+                            className={`min-h-[36px] px-3 py-1 rounded-[8px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                                createMode === 'so_import'
+                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]'
+                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                            }`}
+                        >
+                            Smart S.O. Import
+                        </button>
+                    </div>
                 </div>
 
+                {createMode === 'so_import' ? (
+                    <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                        <div className="p-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
+                            <p className="text-[14px] font-semibold text-[color:var(--text)]">
+                                Extract committees, roles & deliverables from a Special Order
+                            </p>
+                            <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                                Upload any Special Order document (PDF, scanned image, DOCX, or TXT) into the S.O. Extractor to automatically map Chairpersons, Committee Chairs, Co-Chairs, and Members with page-and-line source verification before creating the event.
+                            </p>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-2">
+                            <Button type="button" variant="secondary" size="md" onClick={handleClose}>
+                                Cancel
+                            </Button>
+                            <Link
+                                href="/projects/smart-import"
+                                onClick={() => handleClose()}
+                                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-[8px] bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white text-[14px] font-semibold"
+                            >
+                                Launch S.O. Extractor →
+                            </Link>
+                        </div>
+                    </div>
+                ) : (
+                <>
                 {/* ── Form Body (Scrollable) ── */}
                 <form id="create-project-form" onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1">
                     {duplicateConflict && (
@@ -436,7 +522,12 @@ export function CreateProjectModal({
                         </div>
 
                         {/* Search Members Input */}
-                        {allUsers.length > 0 && (
+                        {loadingUsers ? (
+                            <div className="p-3 border border-[color:var(--border)] rounded-[8px] flex items-center gap-2 text-[12px] text-[color:var(--muted)]" role="status">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--primary)] shrink-0" />
+                                <span>Loading available team members...</span>
+                            </div>
+                        ) : allUsers.length > 0 && (
                             <div className="space-y-2">
                                 <div className="relative">
                                     <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none stroke-[2px]" />
@@ -548,17 +639,19 @@ export function CreateProjectModal({
                         Cancel
                     </Button>
 
-                    <Button
-                        type="submit"
-                        form="create-project-form"
-                        variant="primary"
-                        size="md"
-                        isLoading={processing}
-                        disabled={processing || !data.title.trim() || !data.approval_document}
-                    >
-                        Create event
-                    </Button>
+                        <Button
+                            type="submit"
+                            form="create-project-form"
+                            variant="primary"
+                            size="md"
+                            isLoading={processing}
+                            disabled={processing || !data.title.trim() || !data.approval_document}
+                        >
+                            {processing ? 'Creating Event...' : 'Create Event'}
+                        </Button>
                 </div>
+                </>
+                )}
             </div>
         </div>
     );

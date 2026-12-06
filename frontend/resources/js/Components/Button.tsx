@@ -25,9 +25,9 @@ const variantStyles: Record<ButtonVariant, string> = {
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-    sm: 'text-xs px-2.5 py-1.5 rounded-lg gap-1.5',
-    md: 'text-[14px] px-3.5 py-2 rounded-lg gap-2',
-    lg: 'text-[15px] px-4.5 py-2.5 rounded-lg gap-2.5',
+    sm: 'text-xs px-3 py-2 min-h-[44px] rounded-[8px] gap-1.5',
+    md: 'text-[14px] px-4 py-2 min-h-[44px] rounded-[8px] gap-2',
+    lg: 'text-[15px] px-5 py-2.5 min-h-[44px] rounded-[8px] gap-2.5',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -61,6 +61,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             <motion.button
                 ref={ref}
                 disabled={isDisabled}
+                aria-busy={isLoading ? true : undefined}
                 whileHover={whileHover !== undefined ? whileHover : defaultHover}
                 whileTap={whileTap !== undefined ? whileTap : defaultTap}
                 transition={{ type: 'spring', damping: 20, stiffness: 400 }}

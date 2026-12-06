@@ -9,7 +9,7 @@ import { FormField } from '@/Components/FormField';
 import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
-import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
 import {
     ArrowLeft,
     Bell,
@@ -198,6 +198,8 @@ export default function ActivityShow({
     const [deletingEvidence, setDeletingEvidence] = useState<{ task: TaskItem; evidence: TaskEvidenceData } | null>(null);
     const [deletingEvidenceProcessing, setDeletingEvidenceProcessing] = useState(false);
     const [deliberatedCandidate, setDeliberatedCandidate] = useState<{ id: number; name: string; email: string } | null>(null);
+    const [deliberationScores, setDeliberationScores] = useState<Record<number, number>>({});
+    const [bestFitId, setBestFitId] = useState<number | null>(null);
 
     const [tasksList, setTasksList] = useState<TaskItem[]>(activity.tasks);
 
@@ -2599,12 +2601,21 @@ export default function ActivityShow({
                             taskTitle={taskData.title}
                             taskDescription={taskData.description}
                             selectedUserId={taskData.assigned_to}
+                            eligibleUserIds={eligibleAssignees.map((a) => a.id)}
                             onSelectAssignee={(userId, candidate) => {
                                 setTaskData('assigned_to', userId);
                                 setTaskData('from_deliberation', Boolean(candidate));
                                 if (candidate) {
                                     setDeliberatedCandidate(candidate);
                                 }
+                            }}
+                            onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
+                                const map: Record<number, number> = {};
+                                recs.forEach((r) => {
+                                    map[r.user_id] = r.score;
+                                });
+                                setDeliberationScores(map);
+                                setBestFitId(recs.length > 0 ? recs[0].user_id : null);
                             }}
                         />
 
@@ -2624,11 +2635,19 @@ export default function ActivityShow({
                                         {deliberatedCandidate.name} (Deliberated Match)
                                     </option>
                                 )}
-                                {eligibleAssignees.map((assignee) => (
-                                    <option key={assignee.id} value={assignee.id}>
-                                        {assignee.name} ({assignee.role})
-                                    </option>
-                                ))}
+                                {[...eligibleAssignees]
+                                    .sort((a, b) => (deliberationScores[b.id] ?? -1) - (deliberationScores[a.id] ?? -1))
+                                    .map((assignee) => {
+                                        const score = deliberationScores[assignee.id];
+                                        const isBest = bestFitId === assignee.id && score !== undefined;
+                                        return (
+                                            <option key={assignee.id} value={assignee.id}>
+                                                {isBest ? '★ ' : ''}
+                                                {assignee.name} ({assignee.role})
+                                                {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
+                                            </option>
+                                        );
+                                    })}
                             </select>
                             <InputError message={taskErrors.assigned_to} />
                         </div>

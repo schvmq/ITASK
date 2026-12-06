@@ -1,54 +1,59 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { getProgressBarGradient, type ProgressBarStyles } from '@/lib/progress';
+import { motion, useReducedMotion } from 'motion/react';
+import { getProgressBarStyles } from '@/lib/progress';
 
 export interface StatusProgressBarProps {
     progress: number;
+    status?: string;
     isCompleted?: boolean;
     size?: 'xs' | 'sm' | 'md' | 'lg';
     showLabel?: boolean;
     showBadge?: boolean;
+    labelText?: string;
     animated?: boolean;
     className?: string;
     ariaLabel?: string;
 }
 
 const SIZE_MAP = {
-    xs: 'h-1.5 p-0',
-    sm: 'h-2 p-[0.5px]',
-    md: 'h-2.5 p-[1px]',
-    lg: 'h-3 p-[1px]',
+    xs: 'h-1.5',
+    sm: 'h-2',
+    md: 'h-2.5',
+    lg: 'h-3',
 };
 
 export const StatusProgressBar: React.FC<StatusProgressBarProps> = ({
     progress,
+    status,
     isCompleted = false,
     size = 'md',
     showLabel = false,
     showBadge = false,
+    labelText,
     animated = true,
     className = '',
-    ariaLabel = 'Progress',
+    ariaLabel = 'Task or event completion progress',
 }) => {
+    const shouldReduceMotion = useReducedMotion();
     const rawVal = Math.round(Number(progress) || 0);
     const clampedProgress = Math.max(0, Math.min(100, rawVal));
-    const effectiveDone = isCompleted || clampedProgress >= 100;
-    const styles: ProgressBarStyles = getProgressBarGradient(clampedProgress, effectiveDone);
-
+    const effectiveDone = isCompleted || clampedProgress >= 100 || (status || '').toLowerCase() === 'completed';
+    const styles = getProgressBarStyles(clampedProgress, effectiveDone, status);
+    const ratio = clampedProgress / 100;
     const sizeClass = SIZE_MAP[size] || SIZE_MAP.md;
 
     return (
         <div className={`space-y-1.5 w-full ${className}`}>
             {(showLabel || showBadge) && (
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
                     {showLabel && (
-                        <span className="font-semibold text-[color:var(--muted)]">
-                            {effectiveDone ? 'Complete' : `${clampedProgress}% Finished`}
+                        <span className="font-medium text-[color:var(--muted)] truncate">
+                            {labelText ?? (effectiveDone ? 'Complete' : `${clampedProgress}% complete`)}
                         </span>
                     )}
                     {showBadge && (
                         <span
-                            className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[10px] border shadow-2xs ${styles.badgeBg} ${styles.badgeText} ${styles.badgeBorder}`}
+                            className={`px-2 py-0.5 rounded-[5px] font-mono font-semibold tabular-nums text-[11px] border shrink-0 ${styles.badgeBg} ${styles.badgeText} ${styles.badgeBorder}`}
                         >
                             {clampedProgress}%
                         </span>
@@ -57,29 +62,28 @@ export const StatusProgressBar: React.FC<StatusProgressBarProps> = ({
             )}
 
             <div
-                className={`w-full rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner ${sizeClass}`}
+                className={`w-full rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden relative ${sizeClass}`}
+                role="progressbar"
+                aria-valuenow={clampedProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={ariaLabel}
             >
-                {animated ? (
+                {animated && !shouldReduceMotion ? (
                     <motion.div
-                        className={`h-full rounded-full transition-all ${styles.barGradient} ${styles.shadow}`}
-                        initial={{ width: 0 }}
-                        animate={{ width: `${clampedProgress > 0 ? Math.max(3, clampedProgress) : 0}%` }}
-                        transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-                        role="progressbar"
-                        aria-valuenow={clampedProgress}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={ariaLabel}
+                        className={`h-full w-full rounded-full transition-colors duration-300 ${styles.barFill}`}
+                        style={{ transformOrigin: 'left center' }}
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: ratio }}
+                        transition={{ type: 'spring', stiffness: 240, damping: 28, mass: 0.8 }}
                     />
                 ) : (
                     <div
-                        className={`h-full rounded-full transition-all duration-300 ${styles.barGradient} ${styles.shadow}`}
-                        style={{ width: `${clampedProgress > 0 ? Math.max(3, clampedProgress) : 0}%` }}
-                        role="progressbar"
-                        aria-valuenow={clampedProgress}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={ariaLabel}
+                        className={`h-full w-full rounded-full transition-[transform,background-color] duration-200 ${styles.barFill}`}
+                        style={{
+                            transformOrigin: 'left center',
+                            transform: `scaleX(${ratio})`,
+                        }}
                     />
                 )}
             </div>

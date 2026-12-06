@@ -38,6 +38,8 @@ import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
+import { StatusProgressBar } from '@/Components/StatusProgressBar';
+import { calculateProgressPercentage } from '@/lib/progress';
 import { formatRole } from '@/Config/navigation';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
@@ -405,33 +407,40 @@ export default function AdminDashboard({
             <Head title="User Management & Verification · Admin Console" />
 
             <div className="space-y-6 pb-12 max-w-7xl mx-auto">
-                {/* ══ 1. Header Banner ══ */}
-                <div className="p-5 rounded-[12px] bg-gradient-to-r from-purple-900/10 via-indigo-900/10 to-transparent border border-purple-500/20 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                {/* ══ 1. Clean Enterprise Header Banner ══ */}
+                <div className="p-5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-start sm:items-center gap-3.5">
-                        <div className="w-11 h-11 rounded-[10px] bg-purple-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                            <Users className="w-6 h-6 stroke-[2.2]" />
+                        <div className="w-11 h-11 rounded-[10px] bg-[color:var(--ink)] text-white flex items-center justify-center shrink-0">
+                            <Users className="w-5 h-5 stroke-[2px]" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                                <h1 className="text-[18px] font-bold text-[color:var(--text)] tracking-tight">
-                                    User Management & Verification Console
+                                <h1 className="font-heading text-[18px] font-semibold text-[color:var(--text)] tracking-tight">
+                                    User Management &amp; Verification Console
                                 </h1>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30">
-                                    <Lock className="w-3 h-3 stroke-[2.5]" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]">
+                                    <Lock className="w-3 h-3 stroke-[2]" />
                                     Admin Role
                                 </span>
                             </div>
-                            <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
-                                Sole administrative responsibility: decide new user registrations, verify or deny access, and manage user roles.
+                            <p className="text-[12.5px] text-[color:var(--muted)] mt-0.5">
+                                Decide new user registrations, verify institutional access, and manage role designations.
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
-                        <span className="text-[11px] text-[color:var(--muted)] font-medium hidden lg:inline">
-                            Institution Whitelist:
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] text-emerald-600 dark:text-emerald-400">
+                    <div className="flex items-center gap-3 shrink-0 self-start md:self-center">
+                        <div className="w-40 hidden sm:block">
+                            <StatusProgressBar
+                                progress={calculateProgressPercentage(counts.verified, counts.total)}
+                                isCompleted={counts.total > 0 && counts.verified >= counts.total}
+                                size="xs"
+                                showLabel
+                                labelText={`${counts.verified}/${counts.total} verified`}
+                                ariaLabel="Account verification ratio"
+                            />
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--status-success-text)]">
                             <Globe className="w-3 h-3 stroke-[2]" />
                             @carsu.edu.ph
                         </span>
@@ -441,125 +450,126 @@ export default function AdminDashboard({
                 {/* ══ 2. Primary Metrics Cards ══ */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {/* Total Registered Accounts */}
-                    <div
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('all')}
-                        className={`p-5 rounded-[12px] bg-[color:var(--card)] border transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] bg-[color:var(--card)] border transition-[border-color,background-color] cursor-pointer ${
                             currentView === 'all'
-                                ? 'border-[color:var(--primary)] ring-1 ring-[color:var(--primary)]/20 shadow-xs'
-                                : 'border-[color:var(--border)] hover:border-[color:var(--primary)]/50'
+                                ? 'border-[color:var(--accent)] bg-[color:var(--soft-surface)]/40'
+                                : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                         }`}
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                                Total Accounts
+                            <span className="text-[12px] font-semibold text-[color:var(--muted)]">
+                                Total accounts
                             </span>
-                            <div className="w-8 h-8 rounded-[8px] bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[8px] bg-[#EFF6FF] dark:bg-blue-950/40 text-[#1D4ED8] dark:text-blue-400 flex items-center justify-center">
                                 <Users className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-[color:var(--text)] tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.total}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-1 font-medium">
-                                Total registered accounts in directory
+                            <p className="text-[11.5px] text-[color:var(--muted)] mt-1">
+                                Registered directory accounts
                             </p>
                         </div>
-                    </div>
+                    </button>
 
-                    {/* Pending Verifications (Highlight if > 0) */}
-                    <div
+                    {/* Pending Verifications */}
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('pending')}
-                        className={`p-5 rounded-[12px] transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] border transition-[border-color,background-color] cursor-pointer ${
                             counts.pending > 0
-                                ? 'bg-amber-500/10 border border-amber-500/30 ring-1 ring-amber-500/20'
-                                : 'bg-[color:var(--card)] border border-[color:var(--border)]'
-                        } ${currentView === 'pending' ? 'ring-2 ring-amber-500' : 'hover:border-amber-500/50'}`}
+                                ? 'bg-[color:var(--status-neutral-bg)] border-[color:var(--status-neutral-border)]'
+                                : 'bg-[color:var(--card)] border-[color:var(--border)]'
+                        } ${currentView === 'pending' ? 'border-[color:var(--accent)]' : 'hover:border-[color:var(--border-strong)]'}`}
                     >
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[12px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                                    Pending Approvals
+                                <span className="text-[12px] font-semibold text-[color:var(--status-neutral-text)]">
+                                    Pending approvals
                                 </span>
                                 {counts.pending > 0 && (
-                                    <span className="relative flex h-2 w-2">
-                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                                    </span>
+                                    <span className="w-2 h-2 rounded-full bg-[color:var(--accent)]" aria-hidden="true" />
                                 )}
                             </div>
-                            <div className="w-8 h-8 rounded-[8px] bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                                <Clock className="w-4 h-4 stroke-[2.2]" />
+                            <div className="w-8 h-8 rounded-[8px] bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center">
+                                <Clock className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-amber-900 dark:text-amber-300 tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.pending}
                             </div>
-                            <p className="text-[11px] text-amber-700/80 dark:text-amber-400/80 mt-1 font-medium">
+                            <p className="text-[11.5px] text-[color:var(--muted)] mt-1">
                                 {counts.pending > 0
-                                    ? 'Awaiting your verification or denial'
+                                    ? 'Awaiting verification decision'
                                     : 'Zero pending accounts'}
                             </p>
                         </div>
-                    </div>
+                    </button>
 
                     {/* Verified Active Users */}
-                    <div
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('verified')}
-                        className={`p-5 rounded-[12px] bg-[color:var(--card)] border transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] bg-[color:var(--card)] border transition-[border-color,background-color] cursor-pointer ${
                             currentView === 'verified'
-                                ? 'border-emerald-500 ring-1 ring-emerald-500/20 shadow-xs'
-                                : 'border-[color:var(--border)] hover:border-emerald-500/50'
+                                ? 'border-[#126B46]'
+                                : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                         }`}
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                                Verified Users
+                            <span className="text-[12px] font-semibold text-[color:var(--muted)]">
+                                Verified users
                             </span>
-                            <div className="w-8 h-8 rounded-[8px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] flex items-center justify-center">
                                 <CheckCircle2 className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-[color:var(--text)] tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.verified}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-1 font-medium">
-                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <p className="text-[11.5px] text-[color:var(--muted)] mt-1">
+                                <span className="text-[color:var(--status-success-text)] font-semibold">
                                     Approved
                                 </span>{' '}
-                                & eligible to access events
+                                &amp; eligible for events
                             </p>
                         </div>
-                    </div>
+                    </button>
 
                     {/* System Administrators */}
-                    <div
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('admins')}
-                        className={`p-5 rounded-[12px] bg-[color:var(--card)] border transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] bg-[color:var(--card)] border transition-[border-color,background-color] cursor-pointer ${
                             currentView === 'admins'
-                                ? 'border-purple-500 ring-1 ring-purple-500/20 shadow-xs'
-                                : 'border-[color:var(--border)] hover:border-purple-500/50'
+                                ? 'border-[color:var(--accent)]'
+                                : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                         }`}
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                            <span className="text-[12px] font-semibold text-[color:var(--muted)]">
                                 Administrators
                             </span>
-                            <div className="w-8 h-8 rounded-[8px] bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-center">
                                 <ShieldCheck className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-[color:var(--text)] tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.admins}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-1 font-medium">
-                                Sole role: User management
+                            <p className="text-[11.5px] text-[color:var(--muted)] mt-1">
+                                User directory governance
                             </p>
                         </div>
-                    </div>
+                    </button>
                 </div>
 
                 {/* ══ 3. High-Attention Pending Registration Banner (Conditional) ══ */}

@@ -174,4 +174,68 @@ class SkillIntegratedRecommendationTest extends TestCase
             ]
         )->assertNotFound();
     }
+
+    public function test_backfill_command_applies_all_18_eligibility_skills_to_unrated_users_and_differentiates_tasks(): void
+    {
+        $this->seed(StandardizedSkillsSeeder::class);
+
+        $admin = User::factory()->create(['is_admin' => true, 'email_verified_at' => now()]);
+        $chair = User::factory()->create(['position_title' => 'Committee Chair', 'email_verified_at' => now()]);
+        $docUser = User::factory()->create(['name' => 'Elena Docs', 'position_title' => 'Secretariat & Documentation', 'email_verified_at' => now()]);
+        $logisticsUser = User::factory()->create(['name' => 'Marco Ops', 'position_title' => 'Event Logistics Coordinator', 'email_verified_at' => now()]);
+        $existingUser = User::factory()->create(['name' => 'Custom Rated User', 'email_verified_at' => now()]);
+
+        $reportSkill = Skill::where('code', 'report_writing')->firstOrFail();
+        UserSkillRating::create(['user_id' => $existingUser->id, 'skill_id' => $reportSkill->id, 'rating' => 1]);
+
+        $this->artisan('skills:backfill-existing')->assertSuccessful();
+
+        $this->assertEquals(0, $admin->skillRatings()->count());
+        $this->assertEquals(18, $docUser->skillRatings()->count());
+        $this->assertEquals(18, $logisticsUser->skillRatings()->count());
+        $this->assertEquals(18, $existingUser->skillRatings()->count());
+
+        // Existing partial rating must be preserved cleanly
+        $this->assertEquals(
+            1,
+            UserSkillRating::where('user_id', $existingUser->id)->where('skill_id', $reportSkill->id)->value('rating')
+        );
+        $this->assertNotNull($docUser->fresh()->skill_assessment_completed_at);
+
+        // Verify different task types select the most suitable backfilled user
+        $project = Project::create(['title' => 'University Summit', 'status' => Project::STATUS_ACTIVE, 'created_by' => $chair->id]);
+        $committee = Committee::create(['project_id' => $project->id, 'name' => 'Operations Committee']);
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'user_id' => $chair->id,
+            'role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR,
+        ]);
+        foreach ([$docUser, $logisticsUser] as $member) {
+            ProjectRoleAssignment::create([
+                'project_id' => $project->id,
+                'committee_id' => $committee->id,
+                'user_id' => $member->id,
+                'role' => ProjectRoleAssignment::ROLE_MEMBER,
+            ]);
+        }
+
+        $docResp = $this->actingAs($chair)->postJson(
+            "/projects/{$project->id}/tasks/recommend-assignees",
+            [
+                'committee_id' => $committee->id,
+                'task_title' => 'Draft Official Accomplishment Report & Meeting Minutes',
+            ]
+        )->assertOk();
+        $this->assertEquals($docUser->id, $docResp->json('recommendations.0.user_id'));
+
+        $opsResp = $this->actingAs($chair)->postJson(
+            "/projects/{$project->id}/tasks/recommend-assignees",
+            [
+                'committee_id' => $committee->id,
+                'task_title' => 'Arrange Campus Venue Logistics & Sound Equipment',
+            ]
+        )->assertOk();
+        $this->assertEquals($logisticsUser->id, $opsResp->json('recommendations.0.user_id'));
+    }
 }

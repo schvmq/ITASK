@@ -1,31 +1,23 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AppLayout, openCreateProjectModal } from '@/Layouts/AppLayout';
+import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
-import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
-import { Tabs } from '@/Components/Tabs';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import { JoinProjectModal } from '@/Components/JoinProjectModal';
-import { DeleteEventModal } from '@/Components/DeleteEventModal';
-import { getProgressBarGradient } from '@/lib/progress';
+import { StatusProgressBar } from '@/Components/StatusProgressBar';
+import { formatRole } from '@/Config/navigation';
 import {
-    FolderOpen,
     Plus,
     Search,
     X,
-    Clock,
-    LayoutGrid,
-    List,
-    Archive,
-    RotateCw,
-    Users,
-    CheckCircle2,
     Calendar,
+    Users,
     Sparkles,
-    Trash2,
+    KeyRound,
+    FileText,
 } from 'lucide-react';
 
 export interface ProjectItem {
@@ -55,12 +47,10 @@ interface ProjectsIndexProps {
     availableUsers?: AvailableUser[];
 }
 
-export default function ProjectsIndex({ projects = [], availableUsers = [] }: ProjectsIndexProps) {
+export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     const { auth } = usePage<any>().props;
     const isAdmin = Boolean(auth?.user?.is_admin);
     const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
-    const [deleteTarget, setDeleteTarget] = useState<ProjectItem | null>(null);
-    const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
     // ── URL Synchronization for Filters & Pagination ──
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -68,13 +58,13 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
     const initialRole = searchParams.get('role') || 'ALL';
     const initialSearch = searchParams.get('q') || '';
     const initialPage = parseInt(searchParams.get('page') || '1', 10);
-    const initialSize = parseInt(searchParams.get('size') || '10', 10);
+    const initialSize = parseInt(searchParams.get('size') || '5', 10);
 
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [roleFilter, setRoleFilter] = useState<string>(initialRole);
     const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
     const [currentPage, setCurrentPage] = useState<number>(Number.isInteger(initialPage) && initialPage > 0 ? initialPage : 1);
-    const [pageSize, setPageSize] = useState<number>([5, 10, 25].includes(initialSize) ? initialSize : 10);
+    const [pageSize, setPageSize] = useState<number>([5, 10, 25].includes(initialSize) ? initialSize : 5);
 
     const updateUrlParams = useCallback((newStatus: string, newRole: string, newQuery: string, newPage: number, newSize: number) => {
         if (typeof window === 'undefined') return;
@@ -125,11 +115,16 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
             }
 
             if (roleFilter !== 'ALL') {
-                const lowerRole = (project.role || '').toLowerCase();
-                if (roleFilter === 'Leader' && !(lowerRole === 'chairperson' || lowerRole.includes('leader') || lowerRole.includes('overall chair'))) return false;
-                if (roleFilter === 'Staff' && !(lowerRole.includes('committee chair') || lowerRole.includes('staff'))) return false;
-                if (roleFilter === 'Co-Chair' && !lowerRole.includes('co-chair')) return false;
-                if (roleFilter === 'Member' && !(lowerRole === 'member' || lowerRole.includes('project member'))) return false;
+                const normalizedRole = formatRole(project.role).toLowerCase();
+                if (roleFilter === 'Chairing' || roleFilter === 'Leader') {
+                    if (normalizedRole !== 'chairperson' && normalizedRole !== 'co-chair') return false;
+                } else if (roleFilter === 'Committee' || roleFilter === 'Staff') {
+                    if (normalizedRole !== 'committee chair' && normalizedRole !== 'member') return false;
+                } else if (roleFilter === 'Co-Chair') {
+                    if (normalizedRole !== 'co-chair') return false;
+                } else if (roleFilter === 'Member') {
+                    if (normalizedRole !== 'member') return false;
+                }
             }
 
             if (searchTerm.trim() !== '') {
@@ -162,448 +157,317 @@ export default function ProjectsIndex({ projects = [], availableUsers = [] }: Pr
         }
     };
 
+    const getRoleAccentColor = (role?: string) => {
+        const norm = formatRole(role).toLowerCase();
+        if (norm === 'chairperson') return 'bg-[#3B82F6]';
+        if (norm === 'co-chair') return 'bg-[#EC4899]';
+        if (norm === 'committee chair') return 'bg-[#10B981]';
+        return 'bg-slate-400';
+    };
+
+    const getInitials = (name: string) =>
+        (name || 'U')
+            .split(' ')
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0].toUpperCase())
+            .join('');
+
+    const formatRelativeDeadline = (deadlineStr?: string) => {
+        if (!deadlineStr || deadlineStr === 'No deadline') return { date: '—', chip: null, overdue: false };
+        const parsed = new Date(deadlineStr);
+        if (Number.isNaN(parsed.getTime())) return { date: deadlineStr, chip: null, overdue: false };
+        const short = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const diff = Math.round((parsed.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        if (diff < 0) return { date: short, chip: `${Math.abs(diff)}d overdue`, overdue: true };
+        if (diff === 0) return { date: short, chip: 'Today', overdue: false };
+        return { date: short, chip: `in ${diff} days`, overdue: false };
+    };
+
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="projects">
             <Head title="Events" />
 
-            <div className="space-y-6">
+            <div className="space-y-5">
                 {/* ══ 1. Page Header ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[color:var(--border)]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-[26px] font-bold text-[color:var(--text)] tracking-tight">
+                        <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             Events
                         </h1>
-                        <p className="text-[15px] text-[color:var(--muted)] mt-1">
-                            Institutional events, task forces, and Technical Working Groups.
+                        <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
+                            Select an event to manage committees, team assignments, and deliverables.
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-                        <Link href="/timeline" className="inline-flex min-h-[44px]">
-                            <Button
-                                variant="secondary"
-                                size="md"
-                                className="min-h-[44px] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)] flex items-center gap-1.5 cursor-pointer"
-                                leftIcon={<Calendar className="w-4 h-4 text-[color:var(--primary)]" />}
+                    {!isAdmin && (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsJoinCodeOpen(true)}
+                                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[13px] font-medium text-[color:var(--text)] cursor-pointer transition-colors"
                             >
-                                <span>View in Timeline</span>
-                            </Button>
-                        </Link>
-                        {!isAdmin && (
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    onClick={() => openCreateProjectModal()}
-                                    className="min-h-[44px] cursor-pointer"
-                                    leftIcon={<Plus className="w-4 h-4 shrink-0" strokeWidth={2.5} />}
-                                >
-                                    <span>Create event</span>
-                                </Button>
+                                <KeyRound className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                <span>Join code</span>
+                            </button>
 
-                                <details className="relative">
-                                    <summary className="list-none inline-flex items-center justify-center min-h-[44px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:bg-[color:var(--card)] text-[14px] font-medium text-[color:var(--text)] cursor-pointer select-none">
-                                        •••
-                                    </summary>
-                                    <div className="absolute right-0 mt-1.5 w-56 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg py-1.5 z-30">
-                                        <Link
-                                            href="/projects/smart-import"
-                                            className="flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]"
-                                        >
-                                            <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
-                                            <span>Smart S.O. Import (Optional)</span>
-                                        </Link>
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsJoinCodeOpen(true)}
-                                            className="w-full text-left flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
-                                        >
-                                            <Plus className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
-                                            <span>Join with code</span>
-                                        </button>
-                                    </div>
-                                </details>
-                            </div>
-                        )}
-                    </div>
+                            <Link
+                                href="/projects/smart-import"
+                                prefetch
+                                data-testid="events-smart-so-import"
+                                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-[8px] border border-[#F3D3C1] bg-[#FFF8F4] hover:bg-[#FFF0E8] text-[13px] font-semibold text-[#C94A0C] transition-colors"
+                            >
+                                <FileText className="w-4 h-4 shrink-0" />
+                                <span>Smart S.O. Import</span>
+                            </Link>
+
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => openCreateProjectModal()}
+                                leftIcon={<Plus className="w-4 h-4 shrink-0" strokeWidth={2.5} />}
+                            >
+                                <span>Create Event</span>
+                            </Button>
+                        </div>
+                    )}
                 </div>
 
-                {/* ══ 2. Unified Events Container (Filters & Content) ══ */}
-                <Card padding="none">
-                    <div className="p-5 sm:p-6">
-                        {/* Filters & View Switcher */}
-                        <div className="pb-5">
-                            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 sm:gap-3.5">
-                                {/* Search Input */}
-                                <div className="relative flex-1">
-                                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
-                                    <input
-                                        type="text"
-                                        placeholder="Search events by title or description..."
-                                        value={searchTerm}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
-                                        className="w-full h-[38px] pl-9 pr-3 py-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors"
-                                    />
-                                    {searchTerm && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleSearchChange('')}
-                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                            aria-label="Clear search"
-                                        >
-                                            <X className="w-4 h-4" />
-                                        </button>
-                                    )}
-                                </div>
+                {/* ══ 2. Search & Segmented Role Tabs ══ */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="relative flex-1 min-w-[200px] max-w-xs">
+                        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
+                        <input
+                            type="text"
+                            placeholder="Search events..."
+                            value={searchTerm}
+                            onChange={(e) => handleSearchChange(e.target.value)}
+                            className="w-full min-h-[40px] pl-8 pr-8 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => handleSearchChange('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                aria-label="Clear search"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
 
-                                {/* Status Filter */}
-                                <div className="shrink-0 w-full md:w-44">
-                                    <select
-                                        value={statusFilter}
-                                        onChange={(e) => handleStatusFilterChange(e.target.value)}
-                                        className="w-full h-[38px] py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
-                                        aria-label="Filter by event status"
-                                    >
-                                        <option value="ALL">All statuses</option>
-                                        <option value="Active">Active only</option>
-                                        <option value="Completed">Completed</option>
-                                        <option value="Archived">Archived</option>
-                                    </select>
-                                </div>
+                    <div
+                        className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)]"
+                        role="tablist"
+                        aria-label="Filter events by role"
+                    >
+                        {[
+                            { id: 'ALL', label: 'All' },
+                            { id: 'Chairing', label: 'Chairing' },
+                            { id: 'Committee', label: 'Committee' },
+                        ].map((tab) => {
+                            const isSelected =
+                                roleFilter === tab.id ||
+                                (tab.id === 'Chairing' && roleFilter === 'Leader') ||
+                                (tab.id === 'Committee' && roleFilter === 'Staff');
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isSelected}
+                                    onClick={() => handleRoleFilterChange(tab.id)}
+                                    className={`px-3.5 min-h-[34px] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                                        isSelected
+                                            ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
 
-                                {/* Role Filter */}
-                                <div className="shrink-0 w-full md:w-44">
-                                    <select
-                                        value={roleFilter}
-                                        onChange={(e) => handleRoleFilterChange(e.target.value)}
-                                        className="w-full h-[38px] py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
-                                        aria-label="Filter by my role"
-                                    >
-                                        <option value="ALL">All my roles</option>
-                                        <option value="Leader">Chairperson</option>
-                                        <option value="Staff">Committee Chair</option>
-                                        <option value="Co-Chair">Co-Chair</option>
-                                        <option value="Member">Member</option>
-                                    </select>
-                                </div>
+                    <select
+                        value={statusFilter}
+                        onChange={(e) => handleStatusFilterChange(e.target.value)}
+                        className="min-h-[40px] py-1.5 px-3 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                        aria-label="Filter by event status"
+                    >
+                        <option value="ALL">All statuses</option>
+                        <option value="Active">Active only</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Archived">Archived</option>
+                    </select>
+                </div>
 
-                                {/* View Mode Toggle */}
-                                <div className="flex items-center gap-1 border border-[color:var(--border)] rounded-[8px] p-1 bg-[color:var(--soft-surface)] shrink-0 self-end md:self-auto h-[38px] box-border">
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewMode('table')}
-                                        className={`w-7 h-7 flex items-center justify-center rounded-[6px] transition-colors cursor-pointer ${
-                                            viewMode === 'table'
-                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-xs'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                        }`}
-                                        aria-label="Table view"
-                                    >
-                                        <List className="w-4 h-4 stroke-[2]" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewMode('grid')}
-                                        className={`w-7 h-7 flex items-center justify-center rounded-[6px] transition-colors cursor-pointer ${
-                                            viewMode === 'grid'
-                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-xs'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                        }`}
-                                        aria-label="Grid view"
-                                    >
-                                        <LayoutGrid className="w-4 h-4 stroke-[2]" />
-                                    </button>
-                                </div>
-                            </div>
+                {/* ══ 3. Clean 4-Column Events Card ══ */}
+                <Card padding="none" className="overflow-hidden">
+                    {totalItems === 0 ? (
+                        <div className="p-8">
+                            <EmptyState
+                                className="border-0 bg-transparent p-0 shadow-none"
+                                title="No events found"
+                                description={
+                                    searchTerm || statusFilter !== 'ALL' || roleFilter !== 'ALL'
+                                        ? 'No events match your active search and filter criteria.'
+                                        : isAdmin
+                                            ? 'No events currently in the catalog.'
+                                            : 'You have not joined or created any events yet.'
+                                }
+                                actionLabel={
+                                    searchTerm || statusFilter !== 'ALL' || roleFilter !== 'ALL'
+                                        ? 'Reset filters'
+                                        : isAdmin
+                                            ? undefined
+                                            : 'Create event'
+                                }
+                                onAction={
+                                    searchTerm || statusFilter !== 'ALL' || roleFilter !== 'ALL'
+                                        ? () => {
+                                              setStatusFilter('ALL');
+                                              setRoleFilter('ALL');
+                                              setSearchTerm('');
+                                              updateUrlParams('ALL', 'ALL', '', 1, pageSize);
+                                          }
+                                        : isAdmin
+                                            ? undefined
+                                            : () => openCreateProjectModal()
+                                }
+                            />
                         </div>
-
-                        {/* Top Divider with Symmetrical Spacing */}
-                        <div className="border-t border-[color:var(--border)]" />
-
-                        {/* Content Section (Table View / Grid View / Empty State) */}
-                        <div className="pt-5">
-                            {totalItems === 0 ? (
-                                <div className="py-4">
-                                    <EmptyState
-                                        className="border-0 bg-transparent p-0 shadow-none"
-                                        title="No events found"
-                                        description={searchTerm || statusFilter !== 'ALL' || roleFilter !== 'ALL' ? 'No events match your active search and filter criteria.' : isAdmin ? 'No events currently in the catalog.' : 'You have not joined or created any events yet. Create your first event to get started.'}
-                                        actionLabel={searchTerm || statusFilter !== 'ALL' || roleFilter !== 'ALL' ? 'Reset filters' : isAdmin ? undefined : 'Create an Event'}
-                                        onAction={searchTerm || statusFilter !== 'ALL' || roleFilter !== 'ALL' ? () => {
-                                            setStatusFilter('ALL');
-                                            setRoleFilter('ALL');
-                                            setSearchTerm('');
-                                            updateUrlParams('ALL', 'ALL', '', 1, pageSize);
-                                        } : isAdmin ? undefined : () => openCreateProjectModal()}
-                                    />
-                                </div>
-                            ) : viewMode === 'table' ? (
-                                /* Table View */
-                                <div>
-                                    <div className="overflow-x-auto -mx-5 px-5">
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="border-b border-[color:var(--border)] text-[12px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                                    <th className="pt-1 pb-3.5 pr-4">Event</th>
-                                                    <th className="pt-1 pb-3.5 px-3">Event Progress</th>
-                                                    <th className="pt-1 pb-3.5 px-3">Committees</th>
-                                                    <th className="pt-1 pb-3.5 px-3">Deliverables</th>
-                                                    <th className="pt-1 pb-3.5 px-3">Deadline</th>
-                                                    <th className="pt-1 pb-3.5 pl-3 text-right">Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-[color:var(--border)] text-[14px]">
-                                                {paginatedProjects.map((project) => {
-                                                    const isArchived = project.status === 'Archived';
-                                                    const isLeader = ['chairperson', 'project leader', 'overall chair'].includes((project.role || '').toLowerCase());
-
-                                                    return (
-                                                        <tr
-                                                            key={project.id}
-                                                            className={`hover:bg-[color:var(--soft-surface)] transition-colors group ${
-                                                                isArchived ? 'opacity-60' : ''
-                                                            }`}
-                                                        >
-                                                            {/* Project */}
-                                                            <td className="py-4 pr-4 min-w-[240px] max-w-md xl:max-w-lg">
-                                                                <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap">
-                                                                    <Link
-                                                                        href={`/projects/${project.id}`}
-                                                                        className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors break-words leading-snug"
-                                                                    >
-                                                                        {project.title}
-                                                                    </Link>
-                                                                    <div className="shrink-0 mt-0.5">
-                                                                        <ProjectRoleBadge role={project.role} />
-                                                                    </div>
-                                                                </div>
-                                                                {project.description && (
-                                                                    <p className="text-[12px] text-[color:var(--muted)] line-clamp-2 mt-1 leading-relaxed break-words">
-                                                                        {project.description}
-                                                                    </p>
-                                                                )}
-                                                            </td>
-
-                                                            {/* Highlighted Progress */}
-                                                            <td className="py-4 px-3 min-w-[160px]">
-                                                                {(() => {
-                                                                    const isDone = project.status === 'Completed' || project.progress >= 100;
-                                                                    const pStyles = getProgressBarGradient(project.progress, isDone);
-                                                                    return (
-                                                                        <div className="flex flex-col gap-1.5 justify-center">
-                                                                            <div className="flex items-center justify-between text-[11px]">
-                                                                                <span className="font-semibold text-[color:var(--muted)]">
-                                                                                    {isDone ? 'Completed' : 'In Progress'}
-                                                                                </span>
-                                                                                <span className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[10px] border shadow-2xs ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}>
-                                                                                    {project.progress}%
-                                                                                </span>
-                                                                            </div>
-                                                                            <div className="w-full h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner p-[0.5px]">
-                                                                                <div
-                                                                                    className={`h-full rounded-full transition-all duration-300 ${pStyles.barGradient} ${pStyles.shadow}`}
-                                                                                    style={{ width: `${project.progress > 0 ? Math.max(3, project.progress) : 0}%` }}
-                                                                                />
-                                                                            </div>
-                                                                        </div>
-                                                                    );
-                                                                })()}
-                                                            </td>
-
-                                                            {/* Committees */}
-                                                            <td className="py-4 px-3 whitespace-nowrap text-[13px] text-[color:var(--muted)] tabular-nums">
-                                                                {project.committeesCount}
-                                                            </td>
-
-                                                            {/* Deliverables */}
-                                                            <td className="py-4 px-3 whitespace-nowrap text-[13px] text-[color:var(--muted)] tabular-nums">
-                                                                {project.activitiesCount ?? 0}
-                                                            </td>
-
-                                                            {/* Deadline */}
-                                                            <td className="py-4 px-3 whitespace-nowrap text-[13px] text-[color:var(--muted)] tabular-nums">
-                                                                {project.deadline}
-                                                            </td>
-
-                                                            {/* Actions */}
-                                                            <td className="py-4 pl-3 whitespace-nowrap text-right">
-                                                                <div className="flex items-center justify-end gap-2">
-                                                                    {isLeader && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleArchiveToggle(project)}
-                                                                            title={isArchived ? 'Restore event' : 'Archive event'}
-                                                                            className="p-1.5 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                                                                            aria-label={isArchived ? `Restore ${project.title}` : `Archive ${project.title}`}
-                                                                        >
-                                                                            {isArchived ? (
-                                                                                <RotateCw className="w-4 h-4 stroke-[2]" />
-                                                                            ) : (
-                                                                                <Archive className="w-4 h-4 stroke-[2]" />
-                                                                            )}
-                                                                        </button>
-                                                                    )}
-
-                                                                    {project.can_delete && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setDeleteTarget(project)}
-                                                                            title="Delete event"
-                                                                            className="p-1.5 rounded-[6px] text-[color:var(--muted)] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                                                                            aria-label={`Delete ${project.title}`}
-                                                                        >
-                                                                            <Trash2 className="w-4 h-4 stroke-[2]" />
-                                                                        </button>
-                                                                    )}
-
-                                                                    <Link href={`/projects/${project.id}`}>
-                                                                        <Button variant="outline" size="sm">
-                                                                            Open
-                                                                        </Button>
-                                                                    </Link>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {/* Bottom Divider & Pagination */}
-                                    <div className="mt-5 border-t border-[color:var(--border)] pt-5 flex justify-center w-full">
-                                        <Pagination
-                                            currentPage={safePage}
-                                            totalPages={totalPages}
-                                            totalItems={totalItems}
-                                            pageSize={pageSize}
-                                            onPageChange={handlePageChange}
-                                            onPageSizeChange={handlePageSizeChange}
-                                            pageSizeOptions={[5, 10, 25]}
-                                        />
-                                    </div>
-                                </div>
-                            ) : (
-                                /* Grid View */
-                                <div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                    ) : (
+                        <>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                            <th className="py-3 pl-5 pr-3">Event</th>
+                                            <th className="py-3 px-3">Structure</th>
+                                            <th className="py-3 px-3">Progress</th>
+                                            <th className="py-3 pl-3 pr-5 text-right">Deadline</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[color:var(--border)] text-[13.5px]">
                                         {paginatedProjects.map((project) => {
                                             const isArchived = project.status === 'Archived';
-                                            const isLeader = ['chairperson', 'project leader', 'overall chair'].includes((project.role || '').toLowerCase());
+                                            const isDone =
+                                                project.status === 'Completed' || project.progress >= 100;
+                                            const dl = formatRelativeDeadline(project.deadline);
 
                                             return (
-                                                <div
+                                                <tr
                                                     key={project.id}
-                                                    className={`p-4 sm:p-5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 flex flex-col justify-between hover:border-[color:var(--primary)] transition-colors ${
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => openEventPopup(project.id)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            openEventPopup(project.id);
+                                                        }
+                                                    }}
+                                                    className={`hover:bg-[color:var(--soft-surface)]/50 transition-colors cursor-pointer group ${
                                                         isArchived ? 'opacity-60' : ''
                                                     }`}
                                                 >
-                                                    <div className="space-y-3">
-                                                        <div className="flex items-start justify-between gap-2">
-                                                            <div className="min-w-0 flex-1">
-                                                                <Link
-                                                                    href={`/projects/${project.id}`}
-                                                                    className="font-bold text-[16px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors break-words leading-snug line-clamp-2 block"
-                                                                >
+                                                    {/* EVENT */}
+                                                    <td className="py-3.5 pl-5 pr-3">
+                                                        <div className="flex items-stretch gap-3">
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className={`w-1 rounded-full shrink-0 ${getRoleAccentColor(project.role)}`}
+                                                            />
+                                                            <div className="min-w-0">
+                                                                <span className="font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors block leading-snug">
                                                                     {project.title}
-                                                                </Link>
-                                                                <div className="flex items-center gap-2 mt-1">
-                                                                    <ProjectRoleBadge role={project.role} />
-                                                                </div>
+                                                                </span>
+                                                                <span className="text-[12px] text-[color:var(--muted)]">
+                                                                    {formatRole(project.role)} · {project.committeesCount}{' '}
+                                                                    {project.committeesCount === 1 ? 'committee' : 'committees'}
+                                                                </span>
                                                             </div>
+                                                        </div>
+                                                    </td>
 
-                                                            {isLeader && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleArchiveToggle(project)}
-                                                                    title={isArchived ? 'Restore' : 'Archive'}
-                                                                    className="p-1 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
-                                                                    aria-label={isArchived ? `Restore ${project.title}` : `Archive ${project.title}`}
+                                                    {/* STRUCTURE */}
+                                                    <td className="py-3.5 px-3 whitespace-nowrap">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="w-7 h-7 rounded-full bg-[color:var(--accent)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                                                {getInitials(project.title)}
+                                                            </span>
+                                                            <div className="text-[12px] text-[color:var(--text-secondary)] font-mono tabular-nums">
+                                                                {project.committeesCount} {project.committeesCount === 1 ? 'committee' : 'committees'}
+                                                                <span className="mx-1 text-[color:var(--muted)]">·</span>
+                                                                {project.tasksCount} {project.tasksCount === 1 ? 'task' : 'tasks'}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+
+                                                    {/* PROGRESS */}
+                                                    <td className="py-3.5 px-3 min-w-[190px]">
+                                                        <div className="flex items-center gap-2.5 w-full max-w-[210px]">
+                                                            <StatusProgressBar
+                                                                progress={project.progress}
+                                                                status={project.status}
+                                                                isCompleted={isDone}
+                                                                size="sm"
+                                                                ariaLabel={`${project.title} completion`}
+                                                            />
+                                                            <span className="font-mono text-[12px] font-medium text-[color:var(--muted)] tabular-nums shrink-0 w-9 text-right">
+                                                                {project.progress}%
+                                                            </span>
+                                                        </div>
+                                                    </td>
+
+                                                    {/* DEADLINE */}
+                                                    <td className="py-3.5 pl-3 pr-5 whitespace-nowrap text-right">
+                                                        <div className="inline-flex items-center gap-2 font-mono text-[12px]">
+                                                            <span className="text-[color:var(--text)] tabular-nums">
+                                                                {dl.date}
+                                                            </span>
+                                                            {dl.chip && (
+                                                                <span
+                                                                    className={`px-2 py-0.5 rounded-[5px] text-[11px] ${
+                                                                        dl.overdue
+                                                                            ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
+                                                                            : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
+                                                                    }`}
                                                                 >
-                                                                    {isArchived ? <RotateCw className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
-                                                                </button>
+                                                                    {dl.chip}
+                                                                </span>
                                                             )}
                                                         </div>
-
-                                                        {project.description && (
-                                                            <p className="text-[13px] text-[color:var(--muted)] line-clamp-2">
-                                                                {project.description}
-                                                            </p>
-                                                        )}
-
-                                                        {/* Highlighted Progress */}
-                                                        {(() => {
-                                                            const isDone = project.status === 'Completed' || project.progress >= 100;
-                                                            const pStyles = getProgressBarGradient(project.progress, isDone);
-                                                            return (
-                                                                <div className="space-y-1.5 pt-1">
-                                                                    <div className="flex items-center justify-between text-[12px]">
-                                                                        <span className="font-semibold text-[color:var(--muted)]">Event Progress</span>
-                                                                        <span className={`px-2 py-0.5 rounded-full font-bold text-[11px] tabular-nums border shadow-2xs ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}>
-                                                                            {project.progress}%
-                                                                        </span>
-                                                                    </div>
-                                                                    <div className="w-full h-2.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner p-[1px]">
-                                                                        <div
-                                                                            className={`h-full rounded-full transition-all duration-300 ${pStyles.barGradient} ${pStyles.shadow}`}
-                                                                            style={{ width: `${project.progress > 0 ? Math.max(3, project.progress) : 0}%` }}
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                            );
-                                                        })()}
-
-                                                        {/* Stats list with symmetrical divider spacing */}
-                                                        <div className="flex items-center justify-between text-[12px] text-[color:var(--muted)] pt-3 border-t border-[color:var(--border)]">
-                                                            <span>{project.committeesCount} committees</span>
-                                                            <span>{project.activitiesCount ?? 0} deliverables</span>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Card Bottom Actions Row with symmetrical divider spacing */}
-                                                    <div className="flex items-center justify-between mt-3.5 pt-3.5 border-t border-[color:var(--border)]">
-                                                        <span className="text-[12px] text-[color:var(--muted)] tabular-nums">
-                                                            {project.deadline}
-                                                        </span>
-                                                        <Link href={`/projects/${project.id}`}>
-                                                            <Button variant="outline" size="sm">
-                                                                Open
-                                                            </Button>
-                                                        </Link>
-                                                    </div>
-                                                </div>
+                                                    </td>
+                                                </tr>
                                             );
                                         })}
-                                    </div>
+                                    </tbody>
+                                </table>
+                            </div>
 
-                                    {/* Bottom Divider & Pagination */}
-                                    <div className="mt-5 border-t border-[color:var(--border)] pt-5 flex justify-center w-full">
-                                        <Pagination
-                                            currentPage={safePage}
-                                            totalPages={totalPages}
-                                            totalItems={totalItems}
-                                            pageSize={pageSize}
-                                            onPageChange={handlePageChange}
-                                            onPageSizeChange={handlePageSizeChange}
-                                            pageSizeOptions={[5, 10, 25]}
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
+                            <div className="px-5 py-3 border-t border-[color:var(--border)] flex justify-between items-center">
+                                <Pagination
+                                    currentPage={safePage}
+                                    totalPages={totalPages}
+                                    totalItems={totalItems}
+                                    pageSize={pageSize}
+                                    onPageChange={handlePageChange}
+                                    onPageSizeChange={handlePageSizeChange}
+                                    pageSizeOptions={[5, 10, 25]}
+                                />
+                            </div>
+                        </>
+                    )}
                 </Card>
             </div>
 
             <JoinProjectModal
                 isOpen={isJoinCodeOpen}
                 onClose={() => setIsJoinCodeOpen(false)}
-            />
-
-            <DeleteEventModal
-                isOpen={Boolean(deleteTarget)}
-                onClose={() => setDeleteTarget(null)}
-                event={deleteTarget}
             />
         </AppLayout>
     );

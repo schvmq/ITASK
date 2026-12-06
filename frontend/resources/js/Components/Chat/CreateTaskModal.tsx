@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/Button';
+import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
 
 interface Member {
     id: number;
@@ -73,6 +74,9 @@ export function CreateTaskModal({
 
     // Member search inside modal
     const [memberSearchTerm, setMemberSearchTerm] = useState('');
+    const [deliberationScores, setDeliberationScores] = useState<Record<number, number>>({});
+    const [bestFitMemberId, setBestFitMemberId] = useState<number | null>(null);
+    const [hasManuallyPickedAssignee, setHasManuallyPickedAssignee] = useState(false);
 
     // Submission & validation state
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -118,6 +122,9 @@ export function CreateTaskModal({
             setPriority('Medium');
             setRequiresReview(false);
             setSelectedAssigneeIds([]);
+            setDeliberationScores({});
+            setBestFitMemberId(null);
+            setHasManuallyPickedAssignee(false);
             setErrors({});
             setErrorSummary(null);
             setIsDirty(false);
@@ -144,14 +151,18 @@ export function CreateTaskModal({
         return availableMembers;
     }, [conversationProjectId, selectedProjectId, availableMembers, userProjects]);
 
-    // Filter members based on search
+    // Filter & sort members by suitability score when available
     const filteredMembers = useMemo(() => {
-        if (!memberSearchTerm.trim()) return activeProjectMembers;
-        const term = memberSearchTerm.toLowerCase();
-        return activeProjectMembers.filter(
-            (m) => m.name.toLowerCase().includes(term) || m.email.toLowerCase().includes(term)
+        const list = !memberSearchTerm.trim()
+            ? activeProjectMembers
+            : activeProjectMembers.filter((m) => {
+                  const term = memberSearchTerm.toLowerCase();
+                  return m.name.toLowerCase().includes(term) || m.email.toLowerCase().includes(term);
+              });
+        return [...list].sort(
+            (a, b) => (deliberationScores[b.id] ?? -1) - (deliberationScores[a.id] ?? -1)
         );
-    }, [activeProjectMembers, memberSearchTerm]);
+    }, [activeProjectMembers, memberSearchTerm, deliberationScores]);
 
     // Track dirty state
     const handleFieldChange = () => {
@@ -161,6 +172,7 @@ export function CreateTaskModal({
     // "Assign to me" shortcut
     const handleAssignToMe = () => {
         handleFieldChange();
+        setHasManuallyPickedAssignee(true);
         if (!selectedAssigneeIds.includes(currentUserId)) {
             setSelectedAssigneeIds((prev) => [...prev, currentUserId]);
         }
@@ -169,6 +181,7 @@ export function CreateTaskModal({
 
     const toggleAssignee = (memberId: number) => {
         handleFieldChange();
+        setHasManuallyPickedAssignee(true);
         setSelectedAssigneeIds((prev) =>
             prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
         );
@@ -400,6 +413,32 @@ export function CreateTaskModal({
                         </div>
                     </div>
 
+                    {(conversationProjectId ?? selectedProjectId) && (
+                        <TaskAssigneeDeliberationPanel
+                            projectId={conversationProjectId ?? selectedProjectId!}
+                            taskTitle={title}
+                            taskDescription={description}
+                            selectedUserId={selectedAssigneeIds[0] ?? ''}
+                            autoSelectBestMatch={!hasManuallyPickedAssignee && selectedAssigneeIds.length === 0}
+                            onSelectAssignee={(uid) => {
+                                const numericId = Number(uid);
+                                if (!numericId) return;
+                                setSelectedAssigneeIds((prev) =>
+                                    prev.includes(numericId) ? prev : [...prev, numericId]
+                                );
+                                setErrors((prev) => ({ ...prev, assignees: undefined }));
+                            }}
+                            onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
+                                const scores: Record<number, number> = {};
+                                recs.forEach((r) => {
+                                    scores[r.user_id] = r.score;
+                                });
+                                setDeliberationScores(scores);
+                                setBestFitMemberId(recs.length > 0 ? recs[0].user_id : null);
+                            }}
+                        />
+                    )}
+
                     {/* 4. Assign To (Searchable multi-select + "Assign to me") */}
                     <div className="space-y-1.5" ref={assigneeContainerRef} tabIndex={-1}>
                         <div className="flex items-center justify-between">
@@ -461,7 +500,21 @@ export function CreateTaskModal({
                                                     </AvatarFallback>
                                                 </Avatar>
                                                 <div className="min-w-0">
-                                                    <p className="font-bold truncate">{member.name}</p>
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <p className="font-bold truncate">{member.name}</p>
+                                                        {deliberationScores[member.id] !== undefined && (
+                                                            <span
+                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums ${
+                                                                    bestFitMemberId === member.id
+                                                                        ? 'bg-[#ECFDF5] text-[#126B46] border border-[#A7F3D0]'
+                                                                        : 'bg-[#F0F2F5] text-[#4B5866] border border-[#DFE4EA]'
+                                                                }`}
+                                                            >
+                                                                {bestFitMemberId === member.id ? 'Best Fit · ' : ''}
+                                                                {deliberationScores[member.id]}%
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <p className="text-[10px] text-[color:var(--muted)] truncate">
                                                         {member.email}
                                                     </p>

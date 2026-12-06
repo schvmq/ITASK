@@ -66,7 +66,7 @@ export interface NavItem {
     /** Optional exact match for active route detection */
     exact?: boolean;
     /** Optional badge count key */
-    countKey?: 'projects' | 'tasks' | 'messages' | 'notifications' | 'reviews';
+    countKey?: 'projects' | 'tasks' | 'messages' | 'notifications' | 'reviews' | 'inbox';
     /** Optional badge text or count override */
     badge?: string;
     /** Roles that prioritize or see this item */
@@ -271,54 +271,41 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
     },
 };
 
-// ─── Centralized Global Navigation (identical for all three roles) ─────────
+// ─── Consolidated 5-Item Primary Navigation ──────────────────────────────────
 export const GLOBAL_NAV_ITEMS: NavItem[] = [
     {
         name: 'Home',
         href: '/dashboard',
         icon: LayoutDashboard,
         exact: true,
-        description: 'Workspace overview and recent activity',
+        description: 'Workspace overview and immediate triage',
     },
     {
         name: 'My Tasks',
         href: '/my-tasks',
         icon: CheckSquare,
         countKey: 'tasks',
-        description: 'Personal task assignments and checklists',
+        description: 'Assigned tasks across boards, lists, and deadlines',
     },
     {
         name: 'Events',
         href: '/projects',
         icon: FolderOpen,
         countKey: 'projects',
-        description: 'Events and committees directory',
+        description: 'Events, committees, and S.O. import workspaces',
     },
     {
-        name: 'Timeline',
-        href: '/timeline',
-        icon: GanttChartSquare,
-        description: 'Gantt schedule and milestone roadmap',
-    },
-    {
-        name: 'Calendar',
+        name: 'Schedule',
         href: '/calendar',
         icon: CalendarDays,
-        description: 'Event deadlines and schedule',
+        description: 'Unified deadlines calendar and Gantt timeline',
     },
     {
-        name: 'Messages',
+        name: 'Inbox',
         href: '/messages',
         icon: MessageSquare,
-        countKey: 'messages',
-        description: 'Event messaging and group chats',
-    },
-    {
-        name: 'Notifications',
-        href: '/notifications',
-        icon: Bell,
-        countKey: 'notifications',
-        description: 'Alerts, reviews, and activity updates',
+        countKey: 'inbox',
+        description: 'Unified messages and activity notifications',
     },
 ];
 

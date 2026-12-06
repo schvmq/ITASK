@@ -1,75 +1,86 @@
-/**
- * Dynamic Progress Bar Gradient Configuration based on completion:
- * - 10% – 30%: RED gradient (from-rose-500 to-red-600)
- * - 40% – 70%: YELLOW / Amber gradient (from-amber-400 to-yellow-500)
- * - 71% – 99%: Transition Green / Teal (from-emerald-400 to-teal-500)
- * - 100% or Complete: Solid vibrant Green gradient (from-emerald-500 to-green-600)
- */
-
 export interface ProgressBarStyles {
-    barGradient: string;
-    shadow: string;
+    barFill: string;
     badgeBg: string;
     badgeText: string;
     badgeBorder: string;
     label: string;
 }
 
-export function getProgressBarGradient(
+export function getProgressBarStyles(
     progress: number,
-    isCompleted: boolean = false
+    isCompleted: boolean = false,
+    status?: string
 ): ProgressBarStyles {
-    const val = Math.round(Number(progress) || 0);
+    const val = Math.max(0, Math.min(100, Math.round(Number(progress) || 0)));
+    const normStatus = (status || '').toLowerCase();
 
-    if (isCompleted || val >= 100) {
+    if (isCompleted || normStatus === 'completed' || val >= 100) {
         return {
-            barGradient: 'bg-gradient-to-r from-emerald-500 via-emerald-600 to-green-600',
-            shadow: 'shadow-[0_0_10px_rgba(34,197,94,0.45)]',
-            badgeBg: 'bg-emerald-500/10',
-            badgeText: 'text-emerald-600 dark:text-emerald-400',
-            badgeBorder: 'border-emerald-500/20',
+            barFill: 'bg-[#126B46]',
+            badgeBg: 'bg-[color:var(--status-success-bg)]',
+            badgeText: 'text-[color:var(--status-success-text)]',
+            badgeBorder: 'border-[color:var(--status-success-border)]',
             label: 'Complete',
         };
     }
 
-    if (val >= 71) {
+    if (normStatus === 'returned') {
         return {
-            barGradient: 'bg-gradient-to-r from-emerald-400 via-teal-500 to-teal-600',
-            shadow: 'shadow-[0_0_8px_rgba(20,184,166,0.4)]',
-            badgeBg: 'bg-teal-500/10',
-            badgeText: 'text-teal-600 dark:text-teal-400',
-            badgeBorder: 'border-teal-500/20',
+            barFill: 'bg-[#B42318]',
+            badgeBg: 'bg-[color:var(--status-danger-bg)]',
+            badgeText: 'text-[color:var(--status-danger-text)]',
+            badgeBorder: 'border-[color:var(--status-danger-border)]',
+            label: 'Returned',
+        };
+    }
+
+    if (normStatus === 'under review' || val >= 75) {
+        return {
+            barFill: 'bg-[#1D4ED8]',
+            badgeBg: 'bg-[color:var(--status-info-bg)]',
+            badgeText: 'text-[color:var(--status-info-text)]',
+            badgeBorder: 'border-[color:var(--status-info-border)]',
             label: `${val}%`,
         };
     }
 
-    if (val >= 40) {
-        // 40% - 70%: YELLOW / Amber
+    if (val >= 35 || normStatus === 'in progress') {
         return {
-            barGradient: 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500',
-            shadow: 'shadow-[0_0_8px_rgba(245,158,11,0.4)]',
-            badgeBg: 'bg-amber-500/10',
-            badgeText: 'text-amber-600 dark:text-amber-400',
-            badgeBorder: 'border-amber-500/20',
+            barFill: 'bg-[color:var(--accent)]',
+            badgeBg: 'bg-[color:var(--status-neutral-bg)]',
+            badgeText: 'text-[color:var(--status-neutral-text)]',
+            badgeBorder: 'border-[color:var(--status-neutral-border)]',
             label: `${val}%`,
         };
     }
 
-    // 10% - 39% (and initial progress): RED
     return {
-        barGradient: 'bg-gradient-to-r from-rose-500 via-red-500 to-red-600',
-        shadow: 'shadow-[0_0_8px_rgba(239,68,68,0.4)]',
-        badgeBg: 'bg-rose-500/10',
-        badgeText: 'text-rose-600 dark:text-rose-400',
-        badgeBorder: 'border-rose-500/20',
+        barFill: 'bg-[#D97706]',
+        badgeBg: 'bg-[color:var(--soft-surface)]',
+        badgeText: 'text-[color:var(--text-secondary)]',
+        badgeBorder: 'border-[color:var(--border)]',
         label: `${val}%`,
     };
 }
 
 /**
- * Safely calculates progress percentage bounded between 0 and 100:
- * - If total <= 0, returns 0.
- * - Otherwise (completed / total) * 100 rounded and clamped to [0, 100].
+ * Backward-compatible helper name returning clean flat token classes.
+ */
+export function getProgressBarGradient(
+    progress: number,
+    isCompleted: boolean = false,
+    status?: string
+) {
+    const styles = getProgressBarStyles(progress, isCompleted, status);
+    return {
+        ...styles,
+        barGradient: styles.barFill,
+        shadow: '',
+    };
+}
+
+/**
+ * Safely calculates progress percentage bounded between 0 and 100.
  */
 export function calculateProgressPercentage(
     completed: number,
@@ -79,4 +90,34 @@ export function calculateProgressPercentage(
     const safeCompleted = Math.max(0, Math.min(total, Number(completed) || 0));
     const percentage = Math.round((safeCompleted / total) * 100);
     return Math.max(0, Math.min(100, percentage));
+}
+
+/**
+ * Derive live task completion percentage:
+ * - Completed status always resolves to 100%.
+ * - When subtasks exist, scales smoothly from checklist completion ratio.
+ * - Otherwise maps task workflow stage to institutional progress weights.
+ */
+export function calculateTaskCompletionPercentage({
+    status,
+    checklistCompleted = 0,
+    checklistTotal = 0,
+}: {
+    status?: string | null;
+    checklistCompleted?: number;
+    checklistTotal?: number;
+}): number {
+    const norm = (status || '').toLowerCase();
+    if (norm === 'completed') return 100;
+
+    const total = Number(checklistTotal) || 0;
+    const done = Math.max(0, Math.min(total, Number(checklistCompleted) || 0));
+    if (total > 0) {
+        return Math.round((done / total) * 100);
+    }
+
+    if (norm === 'under review') return 85;
+    if (norm === 'in progress') return 55;
+    if (norm === 'returned') return 35;
+    return 10;
 }

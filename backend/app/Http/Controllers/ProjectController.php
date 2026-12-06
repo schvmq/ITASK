@@ -135,12 +135,13 @@ class ProjectController extends Controller
 
         $file = $request->file('approval_document');
         $storedFilePath = null;
+        $uniqueMemberIds = [];
         $duplicateGuard = app(\App\Services\DuplicateGuardService::class);
         $titleInput = (string) $request->validated('title');
         $soNumberInput = $request->validated('so_number');
 
         try {
-            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, $duplicateGuard, $titleInput, $soNumberInput) {
+            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, &$uniqueMemberIds, $duplicateGuard, $titleInput, $soNumberInput) {
                 $duplicateGuard->assertUniqueEvent($titleInput, $soNumberInput);
 
                 $project = Project::create([
@@ -225,7 +226,8 @@ class ProjectController extends Controller
                 return $project;
             });
 
-            TabCache::forgetUserTabs($request->user()->id, [TabCache::HOME, TabCache::EVENTS, TabCache::CALENDAR]);
+            TabCache::forgetForProject($project, $uniqueMemberIds);
+            TabCache::forgetUserTabs($request->user()->id, [TabCache::HOME, TabCache::HOME_API, TabCache::EVENTS, TabCache::CALENDAR]);
             SharedPropsService::forgetWorkCountsCache($request->user()->id);
         } catch (\App\Exceptions\DuplicateEntityException $e) {
             if ($storedFilePath && Storage::disk('local')->exists($storedFilePath)) {

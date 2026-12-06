@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import {
     AlertCircle,
@@ -12,6 +12,7 @@ import {
     UserX,
 } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
+import { StatusProgressBar } from '@/Components/StatusProgressBar';
 
 export interface MatchedSkillDetail {
     skill_id: number;
@@ -49,7 +50,11 @@ export interface TaskAssigneeDeliberationPanelProps {
     taskTitle: string;
     taskDescription?: string;
     selectedUserId?: string | number | null;
+    eligibleUserIds?: Array<string | number>;
     onSelectAssignee: (userId: string, candidate?: { id: number; name: string; email: string }) => void;
+    onRecommendationsLoaded?: (recommendations: DeliberationRecommendation[]) => void;
+    autoDeliberate?: boolean;
+    autoSelectBestMatch?: boolean;
     className?: string;
 }
 
@@ -86,7 +91,11 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
     taskTitle,
     taskDescription,
     selectedUserId,
+    eligibleUserIds,
     onSelectAssignee,
+    onRecommendationsLoaded,
+    autoDeliberate = true,
+    autoSelectBestMatch = true,
     className = '',
 }) => {
     const [isLoading, setIsLoading] = useState(false);
@@ -94,20 +103,35 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
     const [recommendations, setRecommendations] = useState<DeliberationRecommendation[]>([]);
     const [isOllamaActive, setIsOllamaActive] = useState<boolean | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [autoPickedUserId, setAutoPickedUserId] = useState<number | null>(null);
     const [isExpanded, setIsExpanded] = useState(true);
 
-    const hasTitle = Boolean(taskTitle && taskTitle.trim().length > 0);
+    const lastSignatureRef = useRef<string>('');
+    const selectedUserIdRef = useRef(selectedUserId);
+    selectedUserIdRef.current = selectedUserId;
+    const eligibleUserIdsRef = useRef(eligibleUserIds);
+    eligibleUserIdsRef.current = eligibleUserIds;
+    const onSelectAssigneeRef = useRef(onSelectAssignee);
+    onSelectAssigneeRef.current = onSelectAssignee;
+    const onRecommendationsLoadedRef = useRef(onRecommendationsLoaded);
+    onRecommendationsLoadedRef.current = onRecommendationsLoaded;
+
+    const trimmedTitle = (taskTitle || '').trim();
+    const hasTitle = trimmedTitle.length >= 3;
     const hasHighMatch = recommendations.some((rec) => rec.score >= 70);
 
-    const handleDeliberate = async () => {
-        if (!hasTitle || isLoading) return;
+    const runDeliberation = useCallback(async (force = false) => {
+        if (!hasTitle || !projectId) return;
+        const signature = `${projectId}|${committeeId ?? ''}|${activityId ?? ''}|${taskId ?? ''}|${trimmedTitle}|${(taskDescription || '').trim()}`;
+        if (!force && lastSignatureRef.current === signature) return;
 
+        lastSignatureRef.current = signature;
         setIsLoading(true);
         setErrorMessage(null);
 
         try {
             const payload: Record<string, any> = {
-                task_title: taskTitle.trim(),
+                task_title: trimmedTitle,
                 task_description: taskDescription ? taskDescription.trim() : null,
             };
 
@@ -134,23 +158,75 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 // Ensure best fit candidate always shows up first
                 normalized.sort((a, b) => b.score - a.score);
                 setRecommendations(normalized);
+                onRecommendationsLoadedRef.current?.(normalized);
                 setIsOllamaActive(response.data.ollama_active ?? false);
                 setHasDeliberated(true);
                 setIsExpanded(true);
+
+                // Auto-select top eligible candidate ONLY when unassigned (never overwrite explicit manual selection)
+                const currentSelected = selectedUserIdRef.current;
+                const isUnassigned =
+                    currentSelected === undefined ||
+                    currentSelected === null ||
+                    String(currentSelected).trim() === '';
+                const currentEligibleIds = eligibleUserIdsRef.current;
+                const eligibleSet =
+                    currentEligibleIds && currentEligibleIds.length > 0
+                        ? new Set(currentEligibleIds.map((id) => String(id)))
+                        : null;
+                const top = eligibleSet
+                    ? normalized.find((r) => eligibleSet.has(String(r.user_id)))
+                    : normalized[0];
+                if (autoSelectBestMatch && isUnassigned && top && top.score > 0) {
+                    setAutoPickedUserId(top.user_id);
+                    onSelectAssigneeRef.current(String(top.user_id), {
+                        id: top.user_id,
+                        name: top.name,
+                        email: top.email,
+                    });
+                }
             } else {
                 setErrorMessage(response.data?.message || 'Could not deliberate assignees.');
             }
         } catch (err: any) {
-            const msg =
-                err.response?.data?.message ||
-                (err.response?.data?.errors
-                    ? Object.values(err.response.data.errors).flat().join(' ')
-                    : null) ||
-                'Failed to deliberate assignees. Please check your connection or permissions.';
-            setErrorMessage(msg);
+            if (err.response?.status === 403) {
+                setRecommendations([]);
+                onRecommendationsLoadedRef.current?.([]);
+                setErrorMessage(null);
+            } else {
+                const msg =
+                    err.response?.data?.message ||
+                    (err.response?.data?.errors
+                        ? Object.values(err.response.data.errors).flat().join(' ')
+                        : null) ||
+                    'Failed to deliberate assignees. Please check your connection or permissions.';
+                setErrorMessage(msg);
+            }
         } finally {
             setIsLoading(false);
         }
+    }, [projectId, committeeId, activityId, taskId, trimmedTitle, taskDescription, hasTitle, autoSelectBestMatch]);
+
+    useEffect(() => {
+        if (!autoDeliberate) return;
+        if (!hasTitle) {
+            setRecommendations([]);
+            setHasDeliberated(false);
+            lastSignatureRef.current = '';
+            onRecommendationsLoadedRef.current?.([]);
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            runDeliberation(false);
+        }, 350);
+
+        return () => window.clearTimeout(timer);
+    }, [autoDeliberate, hasTitle, projectId, committeeId, activityId, taskId, trimmedTitle, taskDescription, runDeliberation]);
+
+    const handleDeliberate = () => {
+        if (isLoading || !hasTitle) return;
+        runDeliberation(true);
     };
 
     return (
@@ -166,16 +242,22 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                     <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
                             <h4 className="text-[13px] font-bold text-[color:var(--text)] leading-tight">
-                                Deliberate Best Assignee
+                                Eligibility &amp; Best-Fit Assignee
                             </h4>
                             {isOllamaActive !== null && (
                                 <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                    {isOllamaActive ? '● Ollama Active' : '● Heuristic Active'}
+                                    {isOllamaActive ? '● AI + 18-Skill Match' : '● 18-Skill Match Active'}
+                                </span>
+                            )}
+                            {autoPickedUserId && String(selectedUserId) === String(autoPickedUserId) && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#126B46]">
+                                    <Check className="w-3 h-3" />
+                                    Auto-selected top fit
                                 </span>
                             )}
                         </div>
                         <p className="text-[11px] text-[color:var(--muted)] leading-snug">
-                            Ranks committee members by skill fit, questionnaire strengths, and CV credentials.
+                            Automatically ranks committee members using 18 standardized skills, strengths, and CV credentials.
                         </p>
                     </div>
                 </div>
@@ -186,10 +268,10 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                         onClick={handleDeliberate}
                         disabled={!hasTitle || isLoading}
                         aria-busy={isLoading}
-                        className="h-9 px-3.5 rounded-[8px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                        className="h-9 px-3.5 rounded-[8px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-[opacity,background-color] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     >
                         <Sparkles className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                        <span>{isLoading ? 'Deliberating...' : 'Deliberate Fit'}</span>
+                        <span>{isLoading ? 'Matching...' : hasDeliberated ? 'Refresh Fit' : 'Deliberate Fit'}</span>
                     </button>
                     {hasDeliberated && recommendations.length > 0 && (
                         <button
@@ -240,7 +322,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                 aria-label="Recommended Assignees"
                                 className="space-y-2 max-h-64 overflow-y-auto pr-1"
                             >
-                                {recommendations.map((rec) => {
+                                {recommendations.map((rec, idx) => {
                                     const isSelected =
                                         selectedUserId !== undefined &&
                                         selectedUserId !== null &&
@@ -265,8 +347,13 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                     : 'bg-[color:var(--card)] border-[color:var(--border)] hover:border-[color:var(--primary)]/30'
                                             }`}
                                         >
-                                            <div className="min-w-0 space-y-1">
+                                            <div className="min-w-0 space-y-1 flex-1">
                                                 <div className="flex items-center gap-2 flex-wrap">
+                                                    {idx === 0 && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#ECFDF5] border border-[#A7F3D0] text-[#126B46] text-[10px] font-bold">
+                                                            #1 Best Fit
+                                                        </span>
+                                                    )}
                                                     <span className="text-[13px] font-semibold text-[color:var(--text)]">
                                                         {rec.name}
                                                     </span>
@@ -312,6 +399,15 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                         {rec.reason}
                                                     </p>
                                                 )}
+
+                                                <div className="max-w-[220px] pt-0.5">
+                                                    <StatusProgressBar
+                                                        progress={rec.score}
+                                                        isCompleted={rec.score >= 85}
+                                                        size="sm"
+                                                        ariaLabel={`${rec.name} suitability match ${rec.score}%`}
+                                                    />
+                                                </div>
 
                                                 {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
                                                     <div className="flex flex-wrap gap-1 pt-0.5">

@@ -1075,6 +1075,9 @@ class DevTestDataSeeder extends Seeder
             ])->save();
         }
 
+        // Apply all 18 standardized skills to any remaining non-admin user accounts
+        app(\App\Services\Skills\SkillProfileService::class)->backfillMissingUserSkills();
+
         // Canonical institutional event demonstrating Chairperson, Co-Chair, Committee Chair, Member,
         // skill requirements, isolated committees, and event-wide shared vs private files.
         // Uses the CarSU faculty pilot cohort so existing dev-test accounts keep ITASK Test Project clean.

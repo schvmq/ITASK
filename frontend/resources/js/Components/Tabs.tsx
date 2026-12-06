@@ -61,9 +61,9 @@ export function Tabs<T extends string = string>({
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(e) => handleKeyDown(e, idx)}
                         type="button"
-                        className={`relative flex items-center gap-2 px-3.5 py-1.5 rounded-[8px] text-[13px] font-medium transition-all duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 ${
+                        className={`relative flex items-center gap-2 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[13px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
                             isActive
-                                ? 'bg-[color:var(--card)] text-[color:var(--text)] font-semibold shadow-xs border border-[color:var(--border)]'
+                                ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:color-mix(in_srgb,var(--text)_4%,transparent)] border border-transparent'
                         }`}
                     >

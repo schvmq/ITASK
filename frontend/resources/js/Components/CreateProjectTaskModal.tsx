@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
-import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
 
 export interface AssigneeOption {
     id: number;
@@ -87,6 +87,8 @@ export function CreateProjectTaskModal({
 
     const [newChecklistText, setNewChecklistText] = useState('');
     const [deliberatedCandidate, setDeliberatedCandidate] = useState<{ id: number; name: string; email: string } | null>(null);
+    const [deliberationScores, setDeliberationScores] = useState<Record<number, number>>({});
+    const [bestFitId, setBestFitId] = useState<number | null>(null);
     const checklistInputRef = useRef<HTMLInputElement>(null);
 
     const filteredAssignees = useMemo(() => {
@@ -122,6 +124,9 @@ export function CreateProjectTaskModal({
         if (isOpen) {
             clearErrors();
             setNewChecklistText('');
+            setDeliberatedCandidate(null);
+            setDeliberationScores({});
+            setBestFitId(null);
             setData({
                 title: '',
                 description: '',
@@ -322,12 +327,21 @@ export function CreateProjectTaskModal({
                         taskTitle={data.title}
                         taskDescription={data.description}
                         selectedUserId={data.assigned_to}
+                        eligibleUserIds={filteredAssignees.map((a) => a.id)}
                         onSelectAssignee={(userId, candidate) => {
                             setData('assigned_to', userId);
                             setData('from_deliberation', Boolean(candidate));
                             if (candidate) {
                                 setDeliberatedCandidate(candidate);
                             }
+                        }}
+                        onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
+                            const map: Record<number, number> = {};
+                            recs.forEach((r) => {
+                                map[r.user_id] = r.score;
+                            });
+                            setDeliberationScores(map);
+                            setBestFitId(recs.length > 0 ? recs[0].user_id : null);
                         }}
                     />
 
@@ -351,11 +365,19 @@ export function CreateProjectTaskModal({
                                         {deliberatedCandidate.name} (Deliberated Match)
                                     </option>
                                 )}
-                                {filteredAssignees.map((member) => (
-                                    <option key={`${member.committee_id || ''}-${member.id}`} value={member.id}>
-                                        {member.name} {member.role ? `(${member.role})` : ''} - {member.email}
-                                    </option>
-                                ))}
+                                {[...filteredAssignees]
+                                    .sort((a, b) => (deliberationScores[b.id] ?? -1) - (deliberationScores[a.id] ?? -1))
+                                    .map((member) => {
+                                        const score = deliberationScores[member.id];
+                                        const isBest = bestFitId === member.id && score !== undefined;
+                                        return (
+                                            <option key={`${member.committee_id || ''}-${member.id}`} value={member.id}>
+                                                {isBest ? '★ ' : ''}
+                                                {member.name} {member.role ? `(${member.role})` : ''} - {member.email}
+                                                {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
+                                            </option>
+                                        );
+                                    })}
                             </select>
                             {errors.assigned_to && (
                                 <p className="text-[11px] text-rose-500 font-medium">{errors.assigned_to}</p>

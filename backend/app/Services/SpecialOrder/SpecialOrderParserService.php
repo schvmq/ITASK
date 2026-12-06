@@ -36,10 +36,13 @@ class SpecialOrderParserService
 
     /**
      * Role regex fragments used to parse diverse Special Order structures.
+     * Group 1 captures the exact source role label; Group 2 captures the assigned personnel segment.
      */
-    protected const CHAIR_ROLE_REGEX = '/^(?:Committee\s+Chair(?:person)?|Sub-?Committee\s+Chair(?:person)?|Chair(?:person|man|woman)?s?|Team\s+Lead(?:er)?|Project\s+Lead(?:er)?|Head|Lead|Coordinator|Focal\s+Person|Point\s+Person|In-?Charge|Adviser)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
-    protected const CO_CHAIR_ROLE_REGEX = '/^(?:Co-?Chair(?:person)?s?|Vice[\s\-]?Chair(?:person)?s?|Assistant\s+Chair(?:person)?s?|Asst\.?\s+Chair(?:person)?s?|Co-?Head|Co-?Lead|Assistant\s+Coordinator|Asst\.?\s+Coordinator)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
-    protected const MEMBER_ROLE_REGEX = '/^(?:Members?|Committee\s+Members?|Support\s+Staff|Secretariat|Personnel|Staff|Representatives?|Participants?)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
+    protected const OVERALL_CHAIR_ROLE_REGEX = '/^(Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Overall\s+Head|Overall\s+In-?Charge|Head\s+of\s+Task\s+Force|Task\s+Force\s+Chair(?:person)?|Steering\s+(?:Committee\s+)?Chair(?:person)?|Project\s+Leader|Project\s+Director|Event\s+Director|Advisory\s+Chair(?:person)?|Chief\s+Coordinator)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
+    protected const EVENT_CO_CHAIR_ROLE_REGEX = '/^(EVENT\s+CO-?CHAIRS?|OVERALL\s+CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?|OVERALL\s+VICE[\s\-]?CHAIRS?|ASSISTANT\s+OVERALL\s+CHAIRS?|DEPUTY\s+DIRECTORS?|CO-?PROJECT\s+LEADERS?)\s*(?:[:\-\|]\s*|\s*)(.*)$/iu';
+    protected const CHAIR_ROLE_REGEX = '/^(Committee\s+Chair(?:person)?|Sub-?Committee\s+Chair(?:person)?|Committee\s+Head|Sub-?Committee\s+Head|Chair(?:person|man|woman)?s?|Team\s+Lead(?:er)?|Working\s+Group\s+(?:Chair(?:person)?|Head|Lead)|TWG\s+(?:Chair(?:person)?|Head|Lead)|Cluster\s+(?:Chair(?:person)?|Head|Lead)|Unit\s+(?:Head|Lead|Chair(?:person)?)|Area\s+Chair(?:person)?|Chief\s+Secretariat|Secretariat\s+Head|Head\s+of\s+Secretariat|Head|Lead|Coordinator|Lead\s+Facilitator|Focal\s+Person|Point\s+Person|Person[\s\-]?In[\s\-]?Charge|In-?Charge|Adviser)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
+    protected const CO_CHAIR_ROLE_REGEX = '/^(Co-?Chair(?:person)?s?|Vice[\s\-]?Chair(?:person)?s?|Assistant\s+Chair(?:person)?s?|Asst\.?\s+Chair(?:person)?s?|Co-?Head|Co-?Lead|Assistant\s+Head|Asst\.?\s+Head|Deputy\s+(?:Head|Lead|Chair)|Assistant\s+Coordinator|Asst\.?\s+Coordinator|Sub-?Chair(?:person)?|Alternate\s+Chair(?:person)?)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
+    protected const MEMBER_ROLE_REGEX = '/^(Committee\s+Members?|TWG\s+Members?|Technical\s+Working\s+Group\s+Members?|Members?|Support\s+Staff|Technical\s+(?:Staff|Support|Personnel)|Secretariat(?:\s+Members?)?|Personnel|Staff|Representatives?|Participants?|Documentors?|Documenters?|Encoders?|Rapporteurs?|Facilitators?|Moderators?|Resource\s+Persons?|Logistics\s+Aides?|Liaisons?|Ushers?|Usherettes?|Consultants?)\s*(?:[:\-\|]\s*|\s+)(.*)$/iu';
 
     /**
      * Parse an uploaded PDF, scanned image, DOCX, or TXT file into structured Special Order data.
@@ -893,8 +896,8 @@ PS1;
         // 3. Submission Deadline / Target Date
         [$deadline, $deadlineTrace] = $this->extractDeadline($cleanLines, $cleanedText);
 
-        // 4. Overall Chair & Event Co-Chairs
-        [$overallChair, $overallChairTrace] = $this->extractOverallChair($cleanLines);
+        // 4. Overall Chair & Event Co-Chairs (with exact role-label tracking & provenance)
+        [$overallChair, $overallChairTrace, $overallChairSourceLabel] = $this->extractOverallChair($cleanLines);
         $eventCoChairs = $this->extractEventCoChairs($cleanLines);
 
         // 5. Deliverables & Committees
@@ -902,22 +905,30 @@ PS1;
         $committees = $this->parseCommitteesFromLines($cleanLines, $soNumber, $deliverables, $overallChair, $overallChairTrace);
 
         $parserMode = 'heuristic';
+        $detectedFormat = $this->detectLayoutFormat($cleanLines);
 
-        // 6. Optional Ollama refinement if available and heuristic structure is weak
+        // 6. Hybrid AI refinement when layout is ambiguous, narrative-heavy, missing leadership, or sparse
         $totalPeople = count($committees) > 0
             ? array_sum(array_map(fn ($c) => ($c['chairperson']['name'] !== '' ? 1 : 0) + count($c['co_chairs']) + count($c['members']), $committees))
             : 0;
 
-        if ((count($committees) === 0 || $totalPeople === 0) && strlen($cleanedText) >= 80) {
+        $needsAiRefinement = count($committees) === 0
+            || $totalPeople === 0
+            || ($overallChair === '' && strlen($cleanedText) >= 180)
+            || (count($committees) === 1 && ($committees[0]['name'] ?? '') === 'General Committee' && $totalPeople >= 2);
+
+        if ($needsAiRefinement && strlen($cleanedText) >= 80) {
             $aiResult = $this->tryOllamaStructuredExtraction($cleanedText, $indexedLines);
             if ($aiResult !== null) {
                 $parserMode = 'hybrid_ollama';
+                $detectedFormat = 'hybrid_ai';
                 $soNumber = $aiResult['so_number'] ?: $soNumber;
                 $eventTitle = $aiResult['event_title'] ?: $eventTitle;
                 $deadline = $aiResult['submission_deadline'] ?: $deadline;
                 if (! empty($aiResult['overall_chair'])) {
                     $overallChair = $aiResult['overall_chair']['name'];
                     $overallChairTrace = $aiResult['overall_chair']['source_trace'];
+                    $overallChairSourceLabel = $aiResult['overall_chair']['source_role_label'] ?? $overallChairSourceLabel;
                 }
                 if (! empty($aiResult['event_co_chairs'])) {
                     $eventCoChairs = $aiResult['event_co_chairs'];
@@ -931,14 +942,26 @@ PS1;
             }
         }
 
-        // 7. Unstructured fallback: harvest named personnel or warn clearly instead of fabricating fake names
+        // 7. Narrative / Unstructured fallback: parse prose role sentences or named personnel
         if (empty($committees)) {
             $detectedPeople = $this->extractUnstructuredPersonnel($cleanLines);
-            $chairEntry = ['name' => $overallChair, 'source_trace' => $overallChairTrace];
+            $chairEntry = $this->buildRoleEntry(
+                $overallChair,
+                $overallChairTrace,
+                $overallChairSourceLabel ?: 'Overall Chair',
+                'overall_chair'
+            );
             if ($chairEntry['name'] === '' && ! empty($detectedPeople)) {
-                $chairEntry = array_shift($detectedPeople);
+                $first = array_shift($detectedPeople);
+                $chairEntry = $this->buildRoleEntry(
+                    $first['name'],
+                    $first['source_trace'] ?? null,
+                    $first['source_role_label'] ?? 'Inferred Lead',
+                    'committee_chair'
+                );
                 $overallChair = $chairEntry['name'];
                 $overallChairTrace = $chairEntry['source_trace'];
+                $overallChairSourceLabel = $chairEntry['source_role_label'];
             }
 
             $committees = [[
@@ -947,7 +970,12 @@ PS1;
                 'source_trace' => $titleTrace ?? $soTrace,
                 'chairperson' => $chairEntry,
                 'co_chairs' => [],
-                'members' => $detectedPeople,
+                'members' => array_map(fn (array $p) => $this->buildRoleEntry(
+                    $p['name'],
+                    $p['source_trace'] ?? null,
+                    $p['source_role_label'] ?? 'Listed Personnel',
+                    'committee_member'
+                ), $detectedPeople),
                 'suggested_deliverables' => $deliverables,
             ]];
             $parserMode = 'fallback_general';
@@ -957,17 +985,25 @@ PS1;
         if ($overallChair === '' && ! empty($committees[0]['chairperson']['name'])) {
             $overallChair = $committees[0]['chairperson']['name'];
             $overallChairTrace = $committees[0]['chairperson']['source_trace'] ?? null;
+            $overallChairSourceLabel = $committees[0]['chairperson']['source_role_label'] ?? 'Primary Committee Head';
             $warnings[] = 'Overall Chair header was not explicit; promoted the primary committee head for review.';
         }
+
+        $overallChairEntry = $this->buildRoleEntry(
+            $overallChair,
+            $overallChairTrace,
+            $overallChairSourceLabel ?: 'Overall Chair',
+            'overall_chair'
+        );
+
+        $meta = $this->buildExtractionMeta($pages, $method, $methodLabel, $parserMode, $warnings);
+        $meta['detected_format'] = $detectedFormat;
 
         return [
             'so_number' => $soNumber,
             'event_title' => $eventTitle,
             'submission_deadline' => $deadline,
-            'overall_chair' => [
-                'name' => $overallChair,
-                'source_trace' => $overallChairTrace,
-            ],
+            'overall_chair' => $overallChairEntry,
             'event_co_chairs' => $eventCoChairs,
             'committees' => $committees,
             'suggested_deliverables' => $deliverables,
@@ -976,7 +1012,7 @@ PS1;
                 'event_title' => $titleTrace,
                 'submission_deadline' => $deadlineTrace,
             ],
-            'extraction_meta' => $this->buildExtractionMeta($pages, $method, $methodLabel, $parserMode, $warnings),
+            'extraction_meta' => $meta,
         ];
     }
 
@@ -1076,6 +1112,150 @@ PS1;
     }
 
     /**
+     * Translate varied university/agency Special Order role titles into ITASK canonical system roles.
+     *
+     * @return array{source_role_label: string, system_role: string, role_slot: string, translation_reason: string}
+     */
+    public function translateRoleLabel(string $rawLabel, string $fallbackScope = 'committee_member'): array
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', strip_tags($rawLabel)) ?? $rawLabel, " \t\n\r\0\x0B:-");
+        $norm = strtolower($clean);
+
+        $scopeToSystemRole = [
+            'overall_chair' => 'Event Chairperson',
+            'event_co_chair' => 'Event Co-Chair',
+            'committee_chair' => 'Committee Chairperson',
+            'committee_co_chair' => 'Committee Co-Chair',
+            'committee_member' => 'Committee Member',
+        ];
+
+        if ($norm === '') {
+            $sys = $scopeToSystemRole[$fallbackScope] ?? 'Committee Member';
+            return [
+                'source_role_label' => $sys,
+                'system_role' => $sys,
+                'role_slot' => $fallbackScope,
+                'translation_reason' => 'Assigned by document position',
+            ];
+        }
+
+        if (preg_match('/\b(?:over-?all|general|task\s*force\s*chair|project\s*leader|project\s*director|event\s*director|steering\s*(?:committee\s*)?chair|head\s+of\s+task\s+force|advisory\s*chair|chief\s*coordinator)\b/i', $norm)
+            && ! preg_match('/\b(?:co-?chair|vice|assistant|deputy)\b/i', $norm)) {
+            return [
+                'source_role_label' => $clean,
+                'system_role' => 'Event Chairperson',
+                'role_slot' => 'overall_chair',
+                'translation_reason' => strcasecmp($clean, 'Event Chairperson') === 0 || strcasecmp($clean, 'Overall Chair') === 0
+                    ? 'Direct executive chair match'
+                    : "Mapped \"{$clean}\" to Event Chairperson",
+            ];
+        }
+
+        if (preg_match('/\b(?:event\s+co-?chair|overall\s+co-?chair|general\s+co-?chair|executive\s+co-?chair|overall\s+vice|deputy\s+director|co-?project\s+leader|assistant\s+overall)\b/i', $norm)) {
+            return [
+                'source_role_label' => $clean,
+                'system_role' => 'Event Co-Chair',
+                'role_slot' => 'event_co_chair',
+                'translation_reason' => strcasecmp($clean, 'Event Co-Chair') === 0
+                    ? 'Direct executive co-chair match'
+                    : "Mapped \"{$clean}\" to Event Co-Chair",
+            ];
+        }
+
+        if (preg_match('/\b(?:co-?chair(?:person)?s?|vice[\s\-]?chair(?:person)?s?|assistant\s+(?:chair|head|coordinator)|asst\.?\s+(?:chair|head|coordinator)|co-?head|co-?lead|deputy\s+(?:head|lead|chair)|sub-?chair|alternate\s+chair)\b/i', $norm)) {
+            return [
+                'source_role_label' => $clean,
+                'system_role' => 'Committee Co-Chair',
+                'role_slot' => 'committee_co_chair',
+                'translation_reason' => preg_match('/^co-?chair/i', $norm)
+                    ? 'Direct co-chair match'
+                    : "Mapped \"{$clean}\" to Committee Co-Chair",
+            ];
+        }
+
+        if (preg_match('/\b(?:chair(?:person|man|woman)?|committee\s+head|sub-?committee\s+head|team\s+lead(?:er)?|working\s+group\s+(?:head|lead)|twg\s+(?:chair|head|lead)|cluster\s+(?:chair|head|lead)|unit\s+(?:head|lead)|focal\s+person|point\s+person|in-?charge|lead\s+facilitator|chief\s+secretariat|secretariat\s+head|coordinator|head|lead)\b/i', $norm)
+            && ! preg_match('/\bmember\b/i', $norm)) {
+            return [
+                'source_role_label' => $clean,
+                'system_role' => 'Committee Chairperson',
+                'role_slot' => 'committee_chair',
+                'translation_reason' => preg_match('/^(?:committee\s+)?chair(?:person)?$/i', $norm)
+                    ? 'Direct committee chair match'
+                    : "Translated \"{$clean}\" to Committee Chairperson",
+            ];
+        }
+
+        if (preg_match('/\b(?:member|twg\s+member|secretariat|support\s+staff|technical\s+(?:staff|support|personnel)|personnel|staff|representative|participant|documentor|documenter|encoder|rapporteur|facilitator|moderator|resource\s+person|logistics\s+aide|liaison|usher|consultant|adviser)\b/i', $norm)) {
+            return [
+                'source_role_label' => $clean,
+                'system_role' => 'Committee Member',
+                'role_slot' => 'committee_member',
+                'translation_reason' => preg_match('/^(?:committee\s+)?members?$/i', $norm)
+                    ? 'Direct member match'
+                    : "Translated \"{$clean}\" to Committee Member",
+            ];
+        }
+
+        $fallbackRole = $scopeToSystemRole[$fallbackScope] ?? 'Committee Member';
+
+        return [
+            'source_role_label' => $clean,
+            'system_role' => $fallbackRole,
+            'role_slot' => $fallbackScope,
+            'translation_reason' => strcasecmp($clean, $fallbackRole) === 0
+                ? 'Direct role match'
+                : "Context-mapped \"{$clean}\" to {$fallbackRole}",
+        ];
+    }
+
+    /**
+     * Build a structured personnel entry annotated with source role label and ITASK system role.
+     *
+     * @return array{name: string, source_trace: array|null, source_role_label: string, system_role: string, translation_reason: string}
+     */
+    protected function buildRoleEntry(string $name, ?array $trace, string $rawRoleLabel, string $fallbackScope): array
+    {
+        $translated = $this->translateRoleLabel($rawRoleLabel, $fallbackScope);
+
+        return [
+            'name' => $name,
+            'source_trace' => $trace,
+            'source_role_label' => $translated['source_role_label'],
+            'system_role' => $translated['system_role'],
+            'translation_reason' => $translated['translation_reason'],
+        ];
+    }
+
+    protected function detectLayoutFormat(array $cleanLines): string
+    {
+        $pipeLines = 0;
+        $rolePrefixLines = 0;
+        $narrativeLines = 0;
+
+        foreach ($cleanLines as $lineObj) {
+            $t = $lineObj['text'];
+            if (str_contains($t, '|')) {
+                $pipeLines++;
+            }
+            if (preg_match(self::CHAIR_ROLE_REGEX, $t) || preg_match(self::CO_CHAIR_ROLE_REGEX, $t) || preg_match(self::MEMBER_ROLE_REGEX, $t)) {
+                $rolePrefixLines++;
+            }
+            if (preg_match('/\b(?:is|are)\s+hereby\s+(?:designated|constituted|appointed|assigned)\b/i', $t)) {
+                $narrativeLines++;
+            }
+        }
+
+        if ($pipeLines >= 3) {
+            return 'tabular_columns';
+        }
+        if ($narrativeLines >= 1 && $rolePrefixLines === 0) {
+            return 'narrative_prose';
+        }
+
+        return 'structured_sections';
+    }
+
+    /**
      * Extract Special Order / Memorandum Order / Office Order number with trace.
      */
     protected function extractSoNumber(array $cleanLines, string $cleanedText, array $allLines = []): array
@@ -1139,8 +1319,10 @@ PS1;
                 for ($j = $i + 1; $j < min($i + 4, count($cleanLines)); $j++) {
                     $next = trim(ltrim($cleanLines[$j]['text'], "| \t"));
                     if ($next === ''
-                        || preg_match('/^(?:In\s+preparation|Pursuant|The\s+following|Overall\s+Chair|Target\s+(?:Submission\s+)?Deadline|Submission\s+Deadline|Deadline\s*:|TO\s*:|DATE\s*:|EFFECTIVITY|1\.|I\.|Committee)/i', $next)
-                        || preg_match('/^[A-Za-z\s\-]+:\s*$/', $next)) {
+                        || preg_match('/^(?:In\s+preparation|Pursuant|The\s+following|Over-?all\s+Chair|Target\s+(?:Submission\s+)?(?:Deadline|Date)|Submission\s+Deadline|Deadline\s*:|TO\s*:|FROM\s*:|DATE\s*:|VENUE\s*:|EFFECTIVITY|1\.|I\.|Committee|Working\s+Group)/i', $next)
+                        || preg_match('/^[A-Za-z][A-Za-z\s\-]{1,40}:\s*/', $next)
+                        || preg_match(self::OVERALL_CHAIR_ROLE_REGEX, $next)
+                        || preg_match(self::CHAIR_ROLE_REGEX, $next)) {
                         break;
                     }
                     if (strlen($next) <= 100 && ! preg_match('/^(?:Dr\.|Prof\.|Engr\.)/i', $next)) {
@@ -1230,36 +1412,47 @@ PS1;
     {
         foreach ($cleanLines as $i => $lineObj) {
             $line = $lineObj['text'];
-            if (preg_match('/^(?:Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Overall\s+In-?Charge|Head\s+of\s+Task\s+Force|Steering\s+Chair(?:person)?|Project\s+Leader)\s*(?:[:\-\|]\s*|\s+)(.*)$/i', $line, $m)) {
-                $inline = $this->cleanPersonName($m[1]);
+            if (preg_match(self::OVERALL_CHAIR_ROLE_REGEX, $line, $m)) {
+                $rawLabel = trim($m[1]);
+                $inline = $this->cleanPersonName($m[2]);
                 if ($inline !== '') {
-                    return [$inline, $this->makeTrace($lineObj)];
+                    return [$inline, $this->makeTrace($lineObj), $rawLabel];
                 }
                 if (isset($cleanLines[$i + 1])) {
                     $nextName = $this->cleanPersonName($cleanLines[$i + 1]['text']);
                     if ($nextName !== '' && $this->looksLikePersonName($nextName)) {
-                        return [$nextName, $this->makeTrace($cleanLines[$i + 1])];
+                        return [$nextName, $this->makeTrace($cleanLines[$i + 1]), $rawLabel];
                     }
+                }
+            }
+
+            // Narrative pattern: "Dr. Jaymer Jayoma is hereby designated as Overall In-Charge / Project Director"
+            if (preg_match('/^(.+?)\s+(?:is|are)\s+hereby\s+(?:designated|appointed|assigned)\s+as\s+(Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Project\s+(?:Leader|Director)|Event\s+Director|Overall\s+In-?Charge|Head\s+of\s+Task\s+Force)\b/i', $line, $nm)) {
+                $person = $this->cleanPersonName($nm[1]);
+                if ($person !== '') {
+                    return [$person, $this->makeTrace($lineObj), trim($nm[2])];
                 }
             }
         }
 
-        return ['', null];
+        return ['', null, 'Overall Chair'];
     }
 
     protected function extractEventCoChairs(array $cleanLines): array
     {
         $coChairs = [];
         $collecting = false;
+        $currentSourceLabel = 'Event Co-Chair';
 
         foreach ($cleanLines as $lineObj) {
             $line = $lineObj['text'];
-            if (preg_match('/^(?:EVENT\s+CO-?CHAIRS?|OVERALL\s+CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?)\s*[:\-]?\s*(.*)$/i', $line, $m)) {
+            if (preg_match(self::EVENT_CO_CHAIR_ROLE_REGEX, $line, $m)) {
                 $collecting = true;
-                $inline = trim($m[1]);
+                $currentSourceLabel = trim($m[1]) ?: 'Event Co-Chair';
+                $inline = trim($m[2]);
                 if ($inline !== '') {
                     foreach ($this->splitPersonnelSegment($inline) as $person) {
-                        $coChairs[] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $coChairs[] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair');
                     }
                 }
                 continue;
@@ -1273,7 +1466,7 @@ PS1;
                 }
                 foreach ($this->splitPersonnelSegment($line) as $person) {
                     if ($this->looksLikePersonName($person)) {
-                        $coChairs[] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $coChairs[] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair');
                     }
                 }
             }
@@ -1310,9 +1503,9 @@ PS1;
     {
         $clean = $this->normalizeUtf8(trim($line));
         $clean = preg_replace('/^(?:[\x{2022}\x{2023}\x{25E6}\-\*\+]|\d+[.)])\s*/u', '', $clean) ?? $clean;
-        $clean = preg_replace('/^(?:Committee\s+|Sub-?Committee\s+)?(?:Over-?all\s+)?(?:Co-?Chair(?:person)?s?|Vice[\s\-]?Chair(?:person)?s?|Chair(?:person|man|woman)?s?|Team\s+Lead(?:er)?|Head|Lead|Coordinator|Focal\s+Person|In-?Charge|Members?|Secretariat)\s*[:\-\|]\s*/iu', '', $clean) ?? $clean;
-        $clean = preg_replace('/\s*\((?:Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Head|Lead|Member|Secretariat)\)\s*$/iu', '', $clean) ?? $clean;
-        $clean = preg_replace('/\s*[-–—]\s*(?:Chair(?:person)?|Co-?Chair(?:person)?|Head|Lead|Member)\s*$/iu', '', $clean) ?? $clean;
+        $clean = preg_replace('/^(?:Committee\s+|Sub-?Committee\s+)?(?:Over-?all\s+)?(?:Co-?Chair(?:person)?s?|Vice[\s\-]?Chair(?:person)?s?|Chair(?:person|man|woman)?s?|Team\s+Lead(?:er)?|Working\s+Group\s+(?:Chair|Head|Lead)|TWG\s+(?:Chair|Head|Lead)|Cluster\s+(?:Chair|Head|Lead)|Unit\s+(?:Head|Lead)|Head|Lead|Coordinator|Focal\s+Person|Point\s+Person|Person[\s\-]?In[\s\-]?Charge|In-?Charge|Committee\s+Members?|TWG\s+Members?|Members?|Support\s+Staff|Technical\s+(?:Staff|Support)|Secretariat|Documentors?|Documenters?|Facilitators?|Moderators?|Rapporteurs?)\s*[:\-\|]\s*/iu', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s*\((?:Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Committee\s+Head|TWG\s+(?:Head|Lead|Member)|Cluster\s+Lead|Focal\s+Person|Point\s+Person|Coordinator|Head|Lead|Member|Secretariat|Support\s+Staff|Facilitator|Documentor|Rapporteur)\)\s*$/iu', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s*[-–—]\s*(?:Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|TWG\s+(?:Head|Lead|Member)|Cluster\s+Lead|Focal\s+Person|Coordinator|Head|Lead|Member|Secretariat)\s*$/iu', '', $clean) ?? $clean;
         $clean = trim((string) $clean, " \t\n\r\0\x0B:;-,|");
 
         if (strlen($clean) < 3 || strlen($clean) > 95) {
@@ -1415,6 +1608,7 @@ PS1;
         $skipExecutiveBlock = false;
         $inCommitteeTable = false;
         $previousLineWasTableRow = false;
+        $currentSourceRoleLabel = 'Committee Member';
 
         foreach ($cleanLines as $lineObj) {
             $line = $lineObj['text'];
@@ -1428,14 +1622,14 @@ PS1;
             }
 
             // Skip header metadata / S.O. number / scanned header lines so they never become committees
-            if (preg_match('/^(?:Special\s*Order|S\.?\s*O\.?|Spee[a-z]*O[a-z]*der|No\.?\s*s\.?\s*\d{4}|Office\s*Order|Memorandum\s*Order|SUBJECT|RE|DATE|EFFECTIVITY|TO|FROM|MEMORANDUM\s+(?:FOR|TO)|Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Project\s+Leader|(?:I|l)\.\s*TASK\s+FORCE\s+COMMITTEES)\b/i', $line)) {
+            if (preg_match('/^(?:Special\s*Order|S\.?\s*O\.?|Spee[a-z]*O[a-z]*der|No\.?\s*s\.?\s*\d{4}|Office\s*Order|Memorandum\s*Order|SUBJECT|RE|DATE|EFFECTIVITY|TO|FROM|MEMORANDUM\s+(?:FOR|TO)|Over-?all\s+Chair(?:person)?|General\s+Chair(?:person)?|Project\s+Leader|Project\s+Director|Event\s+Director|Overall\s+In-?Charge|(?:I|l)\.\s*TASK\s+FORCE\s+COMMITTEES)\b/i', $line)) {
                 $skipExecutiveBlock = false;
                 $pendingHeading = null;
                 $previousLineWasTableRow = false;
                 continue;
             }
 
-            if (preg_match('/^(?:EVENT\s+CO-?CHAIRS?|OVERALL\s+CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?)\b/i', $line)) {
+            if (preg_match('/^(?:EVENT\s+CO-?CHAIRS?|OVERALL\s+CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?|DEPUTY\s+DIRECTORS?)\b/i', $line)) {
                 $skipExecutiveBlock = true;
                 $pendingHeading = null;
                 $previousLineWasTableRow = false;
@@ -1450,14 +1644,15 @@ PS1;
                 }
             }
 
-            // Skip prose preamble sentences (> 110 chars with verbs)
-            if (strlen($line) > 120 && preg_match('/\b(?:hereby|pursuant|directed|instructed|required|accordance|effective|undersigned)\b/i', $line)) {
+            // Skip prose preamble sentences (> 120 chars with official directive verbs unless it's a direct designation)
+            if (strlen($line) > 120 && preg_match('/\b(?:hereby|pursuant|directed|instructed|required|accordance|effective|undersigned)\b/i', $line) && ! preg_match('/\bdesignated\s+as\b/i', $line)) {
                 $previousLineWasTableRow = false;
                 continue;
             }
 
-            // Role headers take precedence BEFORE pipe-table splitting (handles "Chair | Name" and "Members | Name" from OCR)
+            // Role headers take precedence BEFORE pipe-table splitting (handles "Focal Person | Name", "TWG Head: Name", "Members | Name")
             if (preg_match(self::CHAIR_ROLE_REGEX, $line, $m)) {
+                $rawLabel = trim($m[1]);
                 $headingName = $pendingHeading['name'] ?? ('Committee ' . (count($committees) + ($currentCommittee ? 2 : 1)));
                 $headingTrace = $pendingHeading['trace'] ?? $this->makeTrace($lineObj);
                 $pendingHeading = null;
@@ -1471,57 +1666,74 @@ PS1;
                 }
 
                 $currentRole = 'chair';
-                $people = $this->splitPersonnelSegment($m[1]);
+                $currentSourceRoleLabel = $rawLabel;
+                $people = $this->splitPersonnelSegment($m[2]);
                 foreach ($people as $pIdx => $person) {
                     if ($pIdx === 0 && $currentCommittee['chairperson']['name'] === '') {
-                        $currentCommittee['chairperson'] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $currentCommittee['chairperson'] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_chair');
                     } else {
-                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_co_chair');
                     }
                 }
                 continue;
             }
 
-            // Role: Co-Chair / Vice-Chair / Assistant Chair
+            // Role: Co-Chair / Vice-Chair / Assistant Chair / Co-Head / Deputy Lead
             if (preg_match(self::CO_CHAIR_ROLE_REGEX, $line, $m)) {
+                $rawLabel = trim($m[1]);
                 if ($currentCommittee === null) {
                     $startCommittee($pendingHeading['name'] ?? 'General Committee', $pendingHeading['trace'] ?? $this->makeTrace($lineObj));
                     $pendingHeading = null;
                 }
                 $previousLineWasTableRow = false;
                 $currentRole = 'co_chair';
-                foreach ($this->splitPersonnelSegment($m[1]) as $person) {
-                    $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                $currentSourceRoleLabel = $rawLabel;
+                foreach ($this->splitPersonnelSegment($m[2]) as $person) {
+                    $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_co_chair');
                 }
                 continue;
             }
 
-            // Role: Members / Secretariat / Staff
+            // Role: Members / Secretariat / TWG Member / Technical Staff / Support
             if (preg_match(self::MEMBER_ROLE_REGEX, $line, $m)) {
+                $rawLabel = trim($m[1]);
                 if ($currentCommittee === null) {
                     $startCommittee($pendingHeading['name'] ?? 'General Committee', $pendingHeading['trace'] ?? $this->makeTrace($lineObj));
                     $pendingHeading = null;
                 }
                 $previousLineWasTableRow = false;
                 $currentRole = 'members';
-                foreach ($this->splitPersonnelSegment($m[1]) as $person) {
-                    $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                $currentSourceRoleLabel = $rawLabel;
+                foreach ($this->splitPersonnelSegment($m[2]) as $person) {
+                    $currentCommittee['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_member');
                 }
                 continue;
             }
 
-            // Detect multi-column Committee table header (e.g. "Committee I Area | Chairperson(s) | Members")
-            if (str_contains($line, '|') && preg_match('/^(?:Committee|Group|Unit|Criterion|Area)\b.*\|.*(?:Chair|Head|Lead|Members)/i', $line)) {
+            // Detect multi-column Committee table header (pipe or 3+ spaces aligned columns)
+            $tableLine = $line;
+            if (! str_contains($tableLine, '|') && substr_count(preg_replace('/\s{3,}/', ' | ', $tableLine) ?? $tableLine, '|') >= 1) {
+                $spacedCols = preg_replace('/\s{3,}/', ' | ', $tableLine);
+                if (is_string($spacedCols) && preg_match('/^(?:Committee|Cluster|Group|Unit|Criterion|Area|Office)\b.*\|.*(?:Chair|Head|Lead|Focal|In-?Charge|Members|TWG)/i', $spacedCols)) {
+                    $tableLine = $spacedCols;
+                }
+            }
+
+            if (str_contains($tableLine, '|') && preg_match('/^(?:Committee|Cluster|Group|Unit|Criterion|Area|Office)\b.*\|.*(?:Chair|Head|Lead|Focal|In-?Charge|Members|TWG)/i', $tableLine)) {
                 $inCommitteeTable = true;
                 $previousLineWasTableRow = false;
                 $pendingHeading = null;
                 continue;
             }
 
-            // Handle tabular OCR rows (Committee | Chair | Members OR wrapped 2-col table continuations)
-            if (str_contains($line, '|')) {
+            // Handle tabular OCR rows (pipe-delimited OR 3+ space columns inside an active committee table)
+            $candidatePipeLine = str_contains($line, '|')
+                ? $line
+                : ($inCommitteeTable && preg_match('/\s{3,}/', $line) ? (preg_replace('/\s{3,}/', ' | ', $line) ?? $line) : $line);
+
+            if (str_contains($candidatePipeLine, '|')) {
                 $handled = $this->processTablePipeLine(
-                    $line,
+                    $candidatePipeLine,
                     $lineObj,
                     $soNumber,
                     $deliverables,
@@ -1539,25 +1751,27 @@ PS1;
             }
             $previousLineWasTableRow = false;
 
-            // Inline role annotation on a person line without a prefix header (e.g. "Dr. Maria Santos (Chair)")
-            if (preg_match('/^(.+?)\s*(?:\(|[-–—])\s*(Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Head|Lead|Member)\s*\)?\s*$/i', $line, $inlineRole)) {
+            // Inline role annotation on a person line without a prefix header (e.g. "Dr. Maria Santos (TWG Head)" or "Juan Dela Cruz - Focal Person")
+            if (preg_match('/^(.+?)\s*(?:\(|[-–—])\s*(Over-?all\s+Chair(?:person)?|Committee\s+(?:Chair(?:person)?|Head)|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Assistant\s+(?:Chair|Head)|TWG\s+(?:Chair|Head|Lead|Member)|Cluster\s+(?:Lead|Head)|Unit\s+(?:Head|Lead)|Focal\s+Person|Point\s+Person|In-?Charge|Coordinator|Secretariat|Support\s+Staff|Facilitator|Moderator|Documentor|Documenter|Rapporteur|Chair(?:person)?|Head|Lead|Member)\s*\)?\s*$/i', $line, $inlineRole)) {
                 if ($currentCommittee === null) {
                     $startCommittee($pendingHeading['name'] ?? 'General Committee', $pendingHeading['trace'] ?? $this->makeTrace($lineObj));
                     $pendingHeading = null;
                 }
+                $rawLabel = trim($inlineRole[2]);
                 $person = $this->cleanPersonName($inlineRole[1]);
                 if ($person !== '') {
-                    $tag = strtolower($inlineRole[2]);
-                    if (preg_match('/co[\s\-]?chair|vice/i', $tag)) {
-                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
-                    } elseif (str_contains($tag, 'member')) {
-                        $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    $translated = $this->translateRoleLabel($rawLabel, 'committee_member');
+                    if ($translated['role_slot'] === 'committee_co_chair' || $translated['role_slot'] === 'event_co_chair') {
+                        $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_co_chair');
+                    } elseif ($translated['role_slot'] === 'committee_member') {
+                        $currentCommittee['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_member');
                     } elseif ($currentCommittee['chairperson']['name'] === '') {
-                        $currentCommittee['chairperson'] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $currentCommittee['chairperson'] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_chair');
                     } else {
-                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $rawLabel, 'committee_co_chair');
                     }
                     $currentRole = 'members';
+                    $currentSourceRoleLabel = $rawLabel;
                     continue;
                 }
             }
@@ -1598,14 +1812,14 @@ PS1;
                 foreach ($this->splitPersonnelSegment($line) as $person) {
                     if ($effectiveRole === 'chair') {
                         if ($currentCommittee['chairperson']['name'] === '') {
-                            $currentCommittee['chairperson'] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                            $currentCommittee['chairperson'] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceRoleLabel ?: 'Chairperson', 'committee_chair');
                         } else {
-                            $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                            $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceRoleLabel ?: 'Co-Chair', 'committee_co_chair');
                         }
                     } elseif ($effectiveRole === 'co_chair') {
-                        $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceRoleLabel ?: 'Co-Chair', 'committee_co_chair');
                     } else {
-                        $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                        $currentCommittee['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceRoleLabel ?: 'Member', 'committee_member');
                     }
                 }
                 continue;
@@ -1644,9 +1858,42 @@ PS1;
             return false;
         }
 
-        // Ignore table header rows
-        if (preg_match('/^(?:Committee|Group|Unit|Criterion|Role|Chair)/i', $cols[0])
-            && preg_match('/^(?:Chair|Head|Lead|Name|Personnel|Members)/i', $cols[1])) {
+        // Ignore table header rows (also handles custom columns like Focal Person | TWG Members | Secretariat)
+        if (preg_match('/^(?:Committee|Cluster|Group|Unit|Criterion|Area|Office|Role|Designation|Chair)/i', $cols[0])
+            && preg_match('/^(?:Chair|Head|Lead|Focal|In-?Charge|Name|Personnel|Members|TWG|Secretariat|Support)/i', $cols[1])) {
+            return true;
+        }
+
+        // Case 0: Designation/Role table row ("TWG Head | Dr. Roland P. Abao" or "Secretariat | Juan Dela Cruz")
+        if (count($cols) === 2 && (preg_match(self::CHAIR_ROLE_REGEX, $cols[0] . ': ' . $cols[1]) || preg_match(self::CO_CHAIR_ROLE_REGEX, $cols[0] . ': ' . $cols[1]) || preg_match(self::MEMBER_ROLE_REGEX, $cols[0] . ': ' . $cols[1]))) {
+            if ($currentCommittee === null) {
+                $currentCommittee = [
+                    'name' => 'General Committee',
+                    'description' => "Committee formed under {$soNumber}",
+                    'source_trace' => $this->makeTrace($lineObj),
+                    'chairperson' => $this->buildRoleEntry('', null, 'Committee Chair', 'committee_chair'),
+                    'co_chairs' => [],
+                    'members' => [],
+                    'suggested_deliverables' => $deliverables,
+                ];
+            }
+            $translated = $this->translateRoleLabel($cols[0], 'committee_member');
+            $people = $this->splitPersonnelSegment($cols[1]);
+            foreach ($people as $pIdx => $person) {
+                if ($translated['role_slot'] === 'committee_chair' || $translated['role_slot'] === 'overall_chair') {
+                    if ($pIdx === 0 && $currentCommittee['chairperson']['name'] === '') {
+                        $currentCommittee['chairperson'] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $cols[0], 'committee_chair');
+                    } else {
+                        $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $cols[0], 'committee_co_chair');
+                    }
+                } elseif ($translated['role_slot'] === 'committee_co_chair' || $translated['role_slot'] === 'event_co_chair') {
+                    $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $cols[0], 'committee_co_chair');
+                } else {
+                    $currentCommittee['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $cols[0], 'committee_member');
+                }
+            }
+            $currentRole = 'members';
+
             return true;
         }
 
@@ -1655,11 +1902,11 @@ PS1;
         $col0StartsBullet = (bool) preg_match('/^[\x{2022}\-\*]/u', trim($cols[0]));
         if ($currentCommittee !== null && ($col0StartsBullet || ($col0Clean !== '' && $this->looksLikePersonName($col0Clean)))) {
             foreach ($this->splitPersonnelSegment($cols[0]) as $person) {
-                $currentCommittee['co_chairs'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                $currentCommittee['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), 'Table Co-Lead', 'committee_co_chair');
             }
             foreach (array_slice($cols, 1) as $restCol) {
                 foreach ($this->splitPersonnelSegment($restCol) as $person) {
-                    $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                    $currentCommittee['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), 'Table Member', 'committee_member');
                 }
             }
             $currentRole = 'members';
@@ -1675,7 +1922,7 @@ PS1;
             && ! preg_match('/^(?:Students|Facilities|Services|Programs|Logistics|Registration|Finance|Secretariat)\b/i', $cols[0])) {
             $currentCommittee['name'] = trim($currentCommittee['name'] . ' ' . $this->cleanHeadingName($cols[0]));
             foreach ($this->splitPersonnelSegment($cols[1]) as $person) {
-                $currentCommittee['members'][] = ['name' => $person, 'source_trace' => $this->makeTrace($lineObj)];
+                $currentCommittee['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), 'Table Member', 'committee_member');
             }
             $currentRole = 'members';
 
@@ -1702,12 +1949,9 @@ PS1;
             'name' => $this->cleanHeadingName($commName),
             'description' => "Committee formed under {$soNumber}",
             'source_trace' => $this->makeTrace($lineObj),
-            'chairperson' => [
-                'name' => $chairPeople[0] ?? '',
-                'source_trace' => $this->makeTrace($lineObj),
-            ],
-            'co_chairs' => array_map(fn ($p) => ['name' => $p, 'source_trace' => $this->makeTrace($lineObj)], array_slice($chairPeople, 1)),
-            'members' => array_map(fn ($p) => ['name' => $p, 'source_trace' => $this->makeTrace($lineObj)], $memberPeople),
+            'chairperson' => $this->buildRoleEntry($chairPeople[0] ?? '', $this->makeTrace($lineObj), 'Table Lead', 'committee_chair'),
+            'co_chairs' => array_map(fn ($p) => $this->buildRoleEntry($p, $this->makeTrace($lineObj), 'Table Co-Lead', 'committee_co_chair'), array_slice($chairPeople, 1)),
+            'members' => array_map(fn ($p) => $this->buildRoleEntry($p, $this->makeTrace($lineObj), 'Table Member', 'committee_member'), $memberPeople),
             'suggested_deliverables' => $deliverables,
         ];
         $currentRole = 'members';
@@ -1895,19 +2139,20 @@ PS1;
 
             $prompt = <<<PROMPT
 Extract structured Special Order metadata from the document text below.
+Regardless of what role titles the Special Order uses (e.g., "Over-all In-Charge", "Project Director", "TWG Head", "Focal Person", "Cluster Lead", "Secretariat", "Support Staff"), preserve the exact source title as "source_role_label" and classify each person into the appropriate ITASK hierarchy bucket.
 Return ONLY valid JSON with these exact keys:
 {
   "so_number": "string",
   "event_title": "string",
   "submission_deadline": "YYYY-MM-DD or empty string",
-  "overall_chair": "string",
-  "event_co_chairs": ["string"],
+  "overall_chair": {"name": "string", "source_role_label": "string"},
+  "event_co_chairs": [{"name": "string", "source_role_label": "string"}],
   "committees": [
     {
       "name": "string",
-      "chairperson": "string",
-      "co_chairs": ["string"],
-      "members": ["string"]
+      "chairperson": {"name": "string", "source_role_label": "string"},
+      "co_chairs": [{"name": "string", "source_role_label": "string"}],
+      "members": [{"name": "string", "source_role_label": "string"}]
     }
   ],
   "deliverables": ["string"]
@@ -1923,7 +2168,7 @@ PROMPT;
                 'format' => 'json',
                 'stream' => false,
                 'messages' => [
-                    ['role' => 'system', 'content' => 'You extract exact personnel and committee structures from university Special Orders into JSON.'],
+                    ['role' => 'system', 'content' => 'You extract exact personnel, source role labels, and committee structures from diverse university Special Orders into JSON and map them to standard event, committee chair, co-chair, and member roles.'],
                     ['role' => 'user', 'content' => $prompt],
                 ],
                 'options' => ['temperature' => 0.1],
@@ -1938,6 +2183,23 @@ PROMPT;
             if (! is_array($decoded) || empty($decoded['committees'])) {
                 return null;
             }
+
+            $normalizeAiPerson = function (mixed $raw, string $defaultLabel, string $fallbackScope) use ($indexedLines): ?array {
+                if (is_string($raw)) {
+                    $name = trim($raw);
+                    $label = $defaultLabel;
+                } elseif (is_array($raw)) {
+                    $name = trim((string) ($raw['name'] ?? ''));
+                    $label = trim((string) ($raw['source_role_label'] ?? $defaultLabel)) ?: $defaultLabel;
+                } else {
+                    return null;
+                }
+                if ($name === '') {
+                    return null;
+                }
+
+                return $this->buildRoleEntry($name, $this->findLineContaining($indexedLines, $name), $label, $fallbackScope);
+            };
 
             $committees = [];
             $deliverables = [];
@@ -1960,35 +2222,41 @@ PROMPT;
                     continue;
                 }
                 $cName = trim((string) $c['name']);
-                $chair = trim((string) ($c['chairperson'] ?? ''));
+                $chairEntry = $normalizeAiPerson($c['chairperson'] ?? '', 'Committee Chair', 'committee_chair')
+                    ?? $this->buildRoleEntry('', null, 'Committee Chair', 'committee_chair');
+
+                $coChairEntries = array_values(array_filter(array_map(
+                    fn ($p) => $normalizeAiPerson($p, 'Co-Chair', 'committee_co_chair'),
+                    (array) ($c['co_chairs'] ?? [])
+                )));
+                $memberEntries = array_values(array_filter(array_map(
+                    fn ($p) => $normalizeAiPerson($p, 'Member', 'committee_member'),
+                    (array) ($c['members'] ?? [])
+                )));
+
                 $committees[] = [
                     'name' => $cName,
-                    'description' => 'Committee extracted with provenance match.',
+                    'description' => 'Committee extracted with AI semantic role mapping and provenance match.',
                     'source_trace' => $this->findLineContaining($indexedLines, $cName),
-                    'chairperson' => ['name' => $chair, 'source_trace' => $chair !== '' ? $this->findLineContaining($indexedLines, $chair) : null],
-                    'co_chairs' => array_map(
-                        fn ($p) => ['name' => trim((string) $p), 'source_trace' => $this->findLineContaining($indexedLines, trim((string) $p))],
-                        array_filter((array) ($c['co_chairs'] ?? []), fn ($p) => is_string($p) && trim($p) !== '')
-                    ),
-                    'members' => array_map(
-                        fn ($p) => ['name' => trim((string) $p), 'source_trace' => $this->findLineContaining($indexedLines, trim((string) $p))],
-                        array_filter((array) ($c['members'] ?? []), fn ($p) => is_string($p) && trim($p) !== '')
-                    ),
+                    'chairperson' => $chairEntry,
+                    'co_chairs' => $coChairEntries,
+                    'members' => $memberEntries,
                     'suggested_deliverables' => $deliverables,
                 ];
             }
 
-            $overallChair = trim((string) ($decoded['overall_chair'] ?? ''));
+            $overallChairEntry = $normalizeAiPerson($decoded['overall_chair'] ?? '', 'Overall Chair', 'overall_chair');
+            $eventCoChairEntries = array_values(array_filter(array_map(
+                fn ($p) => $normalizeAiPerson($p, 'Event Co-Chair', 'event_co_chair'),
+                (array) ($decoded['event_co_chairs'] ?? [])
+            )));
 
             return [
                 'so_number' => trim((string) ($decoded['so_number'] ?? '')),
                 'event_title' => trim((string) ($decoded['event_title'] ?? '')),
                 'submission_deadline' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($decoded['submission_deadline'] ?? '')) ? $decoded['submission_deadline'] : '',
-                'overall_chair' => $overallChair !== '' ? ['name' => $overallChair, 'source_trace' => $this->findLineContaining($indexedLines, $overallChair)] : null,
-                'event_co_chairs' => array_map(
-                    fn ($p) => ['name' => trim((string) $p), 'source_trace' => $this->findLineContaining($indexedLines, trim((string) $p))],
-                    array_filter((array) ($decoded['event_co_chairs'] ?? []), fn ($p) => is_string($p) && trim($p) !== '')
-                ),
+                'overall_chair' => $overallChairEntry,
+                'event_co_chairs' => $eventCoChairEntries,
                 'committees' => $committees,
                 'deliverables' => $deliverables,
             ];
@@ -2048,29 +2316,50 @@ PROMPT;
             'email' => $u->email,
         ])->values()->all();
 
+        $translationsCount = 0;
+        $countTranslation = function (array $matched) use (&$translationsCount): array {
+            if (! empty($matched['name']) && ! empty($matched['source_role_label']) && ! empty($matched['system_role'])) {
+                if (strcasecmp((string) $matched['source_role_label'], (string) $matched['system_role']) !== 0) {
+                    $translationsCount++;
+                }
+            }
+
+            return $matched;
+        };
+
         // Match Overall Chair
-        $data['overall_chair'] = $this->matchPersonnelEntry($data['overall_chair'], $allUsers, $userCandidates);
+        $data['overall_chair'] = $countTranslation(
+            $this->matchPersonnelEntry($data['overall_chair'], $allUsers, $userCandidates, 'overall_chair')
+        );
 
         // Match Event Co-Chairs
         $matchedCoChairs = [];
         foreach ($data['event_co_chairs'] ?? [] as $coChair) {
-            $matchedCoChairs[] = $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates);
+            $matchedCoChairs[] = $countTranslation(
+                $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates, 'event_co_chair')
+            );
         }
         $data['event_co_chairs'] = $matchedCoChairs;
 
         // Match Committees
         $matchedCommittees = [];
         foreach ($data['committees'] ?? [] as $committee) {
-            $matchedChair = $this->matchPersonnelEntry($committee['chairperson'] ?? '', $allUsers, $userCandidates);
+            $matchedChair = $countTranslation(
+                $this->matchPersonnelEntry($committee['chairperson'] ?? '', $allUsers, $userCandidates, 'committee_chair')
+            );
 
             $matchedCommitteeCoChairs = [];
             foreach ($committee['co_chairs'] ?? [] as $coChair) {
-                $matchedCommitteeCoChairs[] = $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates);
+                $matchedCommitteeCoChairs[] = $countTranslation(
+                    $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates, 'committee_co_chair')
+                );
             }
 
             $matchedMembers = [];
             foreach ($committee['members'] ?? [] as $member) {
-                $matchedMembers[] = $this->matchPersonnelEntry($member, $allUsers, $userCandidates);
+                $matchedMembers[] = $countTranslation(
+                    $this->matchPersonnelEntry($member, $allUsers, $userCandidates, 'committee_member')
+                );
             }
 
             $matchedCommittees[] = [
@@ -2085,20 +2374,29 @@ PROMPT;
         }
         $data['committees'] = $matchedCommittees;
         $data['all_candidates'] = $userCandidates;
+        if (isset($data['extraction_meta']) && is_array($data['extraction_meta'])) {
+            $data['extraction_meta']['role_translations_count'] = $translationsCount;
+        }
 
         return $data;
     }
 
     /**
-     * Normalize either string or ['name' => ..., 'source_trace' => ...] before matching.
+     * Normalize either string or ['name' => ..., 'source_trace' => ...] before matching while preserving role translation metadata.
      */
-    protected function matchPersonnelEntry(string|array $entry, Collection $allUsers, array $userCandidates): array
+    protected function matchPersonnelEntry(string|array $entry, Collection $allUsers, array $userCandidates, string $fallbackScope = 'committee_member'): array
     {
         $name = is_array($entry) ? (string) ($entry['name'] ?? '') : $entry;
         $trace = is_array($entry) ? ($entry['source_trace'] ?? null) : null;
+        $sourceRoleLabel = is_array($entry) ? (string) ($entry['source_role_label'] ?? '') : '';
+
+        $roleInfo = $this->translateRoleLabel($sourceRoleLabel, $fallbackScope);
 
         $matched = $this->matchSingleName($name, $allUsers, $userCandidates);
         $matched['source_trace'] = $trace;
+        $matched['source_role_label'] = $roleInfo['source_role_label'];
+        $matched['system_role'] = $roleInfo['system_role'];
+        $matched['translation_reason'] = $roleInfo['translation_reason'];
 
         return $matched;
     }

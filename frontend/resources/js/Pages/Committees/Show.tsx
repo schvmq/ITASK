@@ -14,7 +14,7 @@ import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
-import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     DropdownMenu,
@@ -339,7 +339,9 @@ export default function CommitteeShow({
     const [createTaskPriority, setCreateTaskPriority] = useState<'Low' | 'Medium' | 'High'>('Medium');
     const [createTaskAssigneeId, setCreateTaskAssigneeId] = useState('');
     const [createTaskRequiresReview, setCreateTaskRequiresReview] = useState(false);
-    const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(false);
+    const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(true);
+    const [taskDeliberationScores, setTaskDeliberationScores] = useState<Record<number, number>>({});
+    const [bestFitUserId, setBestFitUserId] = useState<number | null>(null);
     const [createTaskProcessing, setCreateTaskProcessing] = useState(false);
     const [createTaskErrors, setCreateTaskErrors] = useState<Record<string, string>>({});
 
@@ -908,7 +910,9 @@ export default function CommitteeShow({
         setCreateTaskPriority('Medium');
         setCreateTaskAssigneeId('');
         setCreateTaskRequiresReview(false);
-        setShowTaskSkillSuggestion(false);
+        setShowTaskSkillSuggestion(true);
+        setTaskDeliberationScores({});
+        setBestFitUserId(null);
         setCreateTaskErrors({});
         setIsCreateTaskModalOpen(true);
     };
@@ -2905,11 +2909,20 @@ export default function CommitteeShow({
                             className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
                         >
                             <option value="">-- Leave Unassigned --</option>
-                            {eligibleAssignees.map((u) => (
-                                <option key={u.id} value={u.id}>
-                                    {u.name} ({u.email}){u.is_co_chair ? ' — Co-Chair' : ''}
-                                </option>
-                            ))}
+                            {[...eligibleAssignees]
+                                .sort((a, b) => (taskDeliberationScores[b.id] ?? -1) - (taskDeliberationScores[a.id] ?? -1))
+                                .map((u) => {
+                                    const score = taskDeliberationScores[u.id];
+                                    const isBest = bestFitUserId === u.id && score !== undefined;
+                                    return (
+                                        <option key={u.id} value={u.id}>
+                                            {isBest ? '★ ' : ''}
+                                            {u.name} ({u.email})
+                                            {u.is_co_chair ? ' — Co-Chair' : ''}
+                                            {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
+                                        </option>
+                                    );
+                                })}
                         </select>
                         <InputError message={createTaskErrors.assigned_to} />
                     </div>
@@ -2922,7 +2935,16 @@ export default function CommitteeShow({
                             taskTitle={createTaskTitle}
                             taskDescription={createTaskDescription}
                             selectedUserId={createTaskAssigneeId}
+                            eligibleUserIds={eligibleAssignees.map((u) => u.id)}
                             onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
+                            onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
+                                const scores: Record<number, number> = {};
+                                recs.forEach((r) => {
+                                    scores[r.user_id] = r.score;
+                                });
+                                setTaskDeliberationScores(scores);
+                                setBestFitUserId(recs.length > 0 ? recs[0].user_id : null);
+                            }}
                         />
                     )}
 
@@ -2976,11 +2998,20 @@ export default function CommitteeShow({
                                 className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
                             >
                                 <option value="">-- Unassigned --</option>
-                                {eligibleAssignees.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name} ({u.email}){u.is_co_chair ? ' — Co-Chair' : ''}
-                                    </option>
-                                ))}
+                                {[...eligibleAssignees]
+                                    .sort((a, b) => (taskDeliberationScores[b.id] ?? -1) - (taskDeliberationScores[a.id] ?? -1))
+                                    .map((u) => {
+                                        const score = taskDeliberationScores[u.id];
+                                        const isBest = bestFitUserId === u.id && score !== undefined;
+                                        return (
+                                            <option key={u.id} value={u.id}>
+                                                {isBest ? '★ ' : ''}
+                                                {u.name} ({u.email})
+                                                {u.is_co_chair ? ' — Co-Chair' : ''}
+                                                {score !== undefined ? ` — ${score}% Match${isBest ? ' (Best Fit)' : ''}` : ''}
+                                            </option>
+                                        );
+                                    })}
                             </select>
                             {reassignError && <InputError message={reassignError} />}
                         </div>
@@ -2992,7 +3023,17 @@ export default function CommitteeShow({
                             taskTitle={reassignTargetTask.title}
                             taskDescription={reassignTargetTask.description || ''}
                             selectedUserId={reassignUserId}
+                            eligibleUserIds={eligibleAssignees.map((u) => u.id)}
+                            autoSelectBestMatch={!reassignTargetTask.assignee}
                             onSelectAssignee={(uid) => setReassignUserId(uid)}
+                            onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
+                                const scores: Record<number, number> = {};
+                                recs.forEach((r) => {
+                                    scores[r.user_id] = r.score;
+                                });
+                                setTaskDeliberationScores(scores);
+                                setBestFitUserId(recs.length > 0 ? recs[0].user_id : null);
+                            }}
                         />
 
                         <div className="pt-3 border-t border-[color:var(--border)] flex justify-end gap-2">

@@ -16,6 +16,7 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\User;
 use App\Services\Authorization\AuthorizationService;
 use App\Services\Authorization\RoleRegistry;
+use App\Services\Cache\TabCache;
 use App\Services\ProjectProgressService;
 use App\Services\ProjectTimelineService;
 use Illuminate\Http\JsonResponse;
@@ -103,12 +104,13 @@ class ApiProjectController extends Controller
 
         $file = $request->file('approval_document');
         $storedFilePath = null;
+        $uniqueMemberIds = [];
         $duplicateGuard = app(\App\Services\DuplicateGuardService::class);
         $titleInput = (string) $request->validated('title');
         $soNumberInput = $request->validated('so_number');
 
         try {
-            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, $duplicateGuard, $titleInput, $soNumberInput) {
+            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, &$uniqueMemberIds, $duplicateGuard, $titleInput, $soNumberInput) {
                 $duplicateGuard->assertUniqueEvent($titleInput, $soNumberInput);
 
                 $project = Project::create([
@@ -210,6 +212,8 @@ class ApiProjectController extends Controller
             throw $e;
         }
 
+        TabCache::forgetForProject($project, $uniqueMemberIds);
+
         return response()->json([
             'message' => 'Project created successfully.',
             'project' => [
@@ -231,76 +235,86 @@ class ApiProjectController extends Controller
         $viewer = $request->user();
         $userId = $viewer->id;
 
-        $projectModel = Project::query()
-            ->with([
-                'creator:id,name,email',
-                'roleAssignments.user:id,name,email',
-                'coChairDesignations.user:id,name,email',
-                'committees.roleAssignments.user:id,name,email',
-                'committees.coChairDesignations.user:id,name,email',
-                'approvalDocuments.uploader:id,name',
-            ])
-            ->findOrFail($project->id);
+        $payload = TabCache::rememberUser(
+            TabCache::PROJECT_DETAIL,
+            $userId,
+            TabCache::DEFAULT_TTL_SECONDS,
+            function () use ($viewer, $userId, $project) {
+                $projectModel = Project::query()
+                    ->with([
+                        'creator:id,name,email',
+                        'roleAssignments.user:id,name,email',
+                        'coChairDesignations.user:id,name,email',
+                        'committees.roleAssignments.user:id,name,email',
+                        'committees.coChairDesignations.user:id,name,email',
+                        'approvalDocuments.uploader:id,name',
+                    ])
+                    ->findOrFail($project->id);
 
-        $userAssignment = $projectModel->roleAssignments->firstWhere('user_id', $userId);
-        $isLeader = $this->authService->isProjectLeader($viewer, $projectModel);
-        $isEventCoChair = $this->authService->isEventCoChair($viewer, $projectModel);
-        $hasEventWideVisibility = $isLeader || $isEventCoChair;
+                $userAssignment = $projectModel->roleAssignments->firstWhere('user_id', $userId);
+                $isLeader = $this->authService->isProjectLeader($viewer, $projectModel);
+                $isEventCoChair = $this->authService->isEventCoChair($viewer, $projectModel);
+                $hasEventWideVisibility = $isLeader || $isEventCoChair;
 
-        $userRole = $userAssignment
-            ? (RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
-            : ($isLeader
-                ? RoleRegistry::ROLE_CHAIRPERSON
-                : ($isEventCoChair ? RoleRegistry::ROLE_CO_CHAIR : RoleRegistry::ROLE_MEMBER));
+                $userRole = $userAssignment
+                    ? (RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                    : ($isLeader
+                        ? RoleRegistry::ROLE_CHAIRPERSON
+                        : ($isEventCoChair ? RoleRegistry::ROLE_CO_CHAIR : RoleRegistry::ROLE_MEMBER));
 
-        $progressData = $this->progressService->calculateProjectProgress($projectModel);
-        $viewableCommitteeIds = $projectModel->committees
-            ->filter(fn ($c) => $this->authService->canViewCommittee($viewer, $c))
-            ->pluck('id')
-            ->all();
+                $progressData = $this->progressService->calculateProjectProgress($projectModel);
+                $viewableCommitteeIds = $projectModel->committees
+                    ->filter(fn ($c) => $this->authService->canViewCommittee($viewer, $c))
+                    ->pluck('id')
+                    ->all();
 
-        return response()->json([
-            'project' => [
-                'id' => (string) $projectModel->id,
-                'title' => $projectModel->title,
-                'so_number' => $projectModel->so_number,
-                'description' => $projectModel->description,
-                'status' => $projectModel->status,
-                'start_date' => $projectModel->start_date?->format('Y-m-d'),
-                'end_date' => $projectModel->end_date?->format('Y-m-d'),
-                'created_by' => $projectModel->created_by,
-                'creator' => $projectModel->creator,
-                'role' => $userRole,
-                'progress' => $progressData,
-                'committees' => $projectModel->committees->map(function ($c) use ($viewer) {
-                    $canView = $this->authService->canViewCommittee($viewer, $c);
-                    return [
-                        'id' => $c->id,
-                        'name' => $c->name,
-                        'description' => $canView ? $c->description : null,
-                        'progress' => $this->progressService->calculateCommitteeProgress($c)['progress'],
-                        'members_count' => $canView ? $c->roleAssignments->count() : 0,
-                        'can' => ['view' => $canView],
-                    ];
-                }),
-                'personnel' => $projectModel->roleAssignments
-                    ->filter(fn ($ra) => $hasEventWideVisibility || ! $ra->committee_id || in_array($ra->committee_id, $viewableCommitteeIds, true))
-                    ->values()
-                    ->map(fn ($ra) => [
-                        'id' => $ra->id,
-                        'user_id' => $ra->user_id,
-                        'committee_id' => $ra->committee_id,
-                        'user_name' => $ra->user?->name,
-                        'user_email' => $ra->user?->email,
-                        'role' => RoleRegistry::normalizeRole($ra->role) ?? $ra->role,
-                    ]),
-            ],
-            'can' => [
-                'update' => $this->authService->canUpdateProject($viewer, $projectModel),
-                'archive' => $this->authService->canArchiveProject($viewer, $projectModel),
-                'manage_personnel' => $isLeader,
-            ],
-        ]);
+                return [
+                    'project' => [
+                        'id' => (string) $projectModel->id,
+                        'title' => $projectModel->title,
+                        'so_number' => $projectModel->so_number,
+                        'description' => $projectModel->description,
+                        'status' => $projectModel->status,
+                        'start_date' => $projectModel->start_date?->format('Y-m-d'),
+                        'end_date' => $projectModel->end_date?->format('Y-m-d'),
+                        'created_by' => $projectModel->created_by,
+                        'creator' => $projectModel->creator,
+                        'role' => $userRole,
+                        'progress' => $progressData,
+                        'committees' => $projectModel->committees->map(function ($c) use ($viewer) {
+                            $canView = $this->authService->canViewCommittee($viewer, $c);
+                            return [
+                                'id' => $c->id,
+                                'name' => $c->name,
+                                'description' => $canView ? $c->description : null,
+                                'progress' => $this->progressService->calculateCommitteeProgress($c)['progress'],
+                                'members_count' => $canView ? $c->roleAssignments->count() : 0,
+                                'can' => ['view' => $canView],
+                            ];
+                        }),
+                        'personnel' => $projectModel->roleAssignments
+                            ->filter(fn ($ra) => $hasEventWideVisibility || ! $ra->committee_id || in_array($ra->committee_id, $viewableCommitteeIds, true))
+                            ->values()
+                            ->map(fn ($ra) => [
+                                'id' => $ra->id,
+                                'user_id' => $ra->user_id,
+                                'committee_id' => $ra->committee_id,
+                                'user_name' => $ra->user?->name,
+                                'user_email' => $ra->user?->email,
+                                'role' => RoleRegistry::normalizeRole($ra->role) ?? $ra->role,
+                            ]),
+                    ],
+                    'can' => [
+                        'update' => $this->authService->canUpdateProject($viewer, $projectModel),
+                        'archive' => $this->authService->canArchiveProject($viewer, $projectModel),
+                        'manage_personnel' => $isLeader,
+                    ],
+                ];
+            },
+            "project:{$project->id}"
+        );
+
+        return response()->json($payload);
     }
 
     /**
