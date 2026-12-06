@@ -150,9 +150,9 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-smart-so-review.png'), fullPage: false });
 
         // 5. Messaging / Inbox decluttered event labels
-        await page.goto('/messages', { waitUntil: 'networkidle' });
+        await page.goto('/messages', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByText(/Event Chat/i).first()).toBeVisible({ timeout: 10000 });
         await expect(page.locator('h2', { hasText: 'Event Coordination' })).toHaveCount(0);
-        expect(await page.getByText(/Event Chat/i).count()).toBeGreaterThan(0);
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-messaging-inbox.png'), fullPage: false });
 
         expect(consoleErrors).toEqual([]);
@@ -179,8 +179,8 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         await expect(taskDialog).toBeVisible();
         await expect(page.getByText('Eligibility & Best-Fit Assignee')).toBeVisible();
 
-        // Auto-deliberation loads recommendations on modal open even before typing a title
-        await expect(page.getByText('#1 Best Fit')).toBeVisible({ timeout: 10000 });
+        // Before entering a title, clarification state and incomplete/excluded toggle render cleanly
+        await expect(page.getByText(/No matching competencies were detected|Enter a task title/i).first()).toBeVisible({ timeout: 10000 });
 
         await page.fill('#comm-task-title', 'Prepare Accreditation Documentation Report & Minutes');
 

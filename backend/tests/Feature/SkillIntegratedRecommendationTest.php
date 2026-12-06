@@ -105,16 +105,18 @@ class SkillIntegratedRecommendationTest extends TestCase
         $response->assertOk()->assertJson(['success' => true]);
 
         $recs = collect($response->json('recommendations'));
+        $excluded = collect($response->json('excluded_candidates'));
         $strongRec = $recs->firstWhere('user_id', $strongMember->id);
-        $weakRec = $recs->firstWhere('user_id', $weakMember->id);
+        $weakExcluded = $excluded->firstWhere('user_id', $weakMember->id);
 
         $this->assertNotNull($strongRec);
-        $this->assertNotNull($weakRec);
+        $this->assertNotNull($weakExcluded);
 
-        // Candidate meeting explicit 3/4 thresholds in UserSkillRating ranks #1 ahead of lower-rated member
+        // Candidate meeting explicit 3/4 thresholds ranks #1; 0/4 on a required competency is Not Qualified (excluded)
         $this->assertEquals($strongMember->id, $recs->first()['user_id']);
         $this->assertTrue((bool) $strongRec['has_skill_profile']);
-        $this->assertGreaterThan($weakRec['suitability_score'], $strongRec['suitability_score']);
+        $this->assertEquals('Not Qualified', $weakExcluded['eligibility_status']);
+        $this->assertGreaterThan($weakExcluded['suitability_score'], $strongRec['suitability_score']);
 
         $matchedNames = collect($strongRec['matched_skill_details'])->pluck('name')->all();
         $this->assertContains('Video Editing', $matchedNames);

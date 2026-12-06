@@ -287,11 +287,12 @@ class ProjectWorkflowE2ETest extends TestCase
         ]);
         $responseInvalidDates->assertSessionHasErrors(['end_date']);
 
-        // 3c. Create Project: Missing document
+        // 3c. Create Project: Missing document is optional at creation
         $responseMissingDoc = $this->actingAs($leader)->post('/projects', [
             'title' => 'No Doc Project',
         ]);
-        $responseMissingDoc->assertSessionHasErrors(['approval_document']);
+        $responseMissingDoc->assertRedirect();
+        $responseMissingDoc->assertSessionDoesntHaveErrors(['approval_document']);
 
         // 3d. Create Project: Unsupported file type
         $responseBadType = $this->actingAs($leader)->post('/projects', [

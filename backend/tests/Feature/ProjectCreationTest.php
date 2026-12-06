@@ -83,20 +83,21 @@ class ProjectCreationTest extends TestCase
     }
 
     /**
-     * 3. Verified user cannot create a project without an approval document.
+     * 3. Verified user can create a project without an approval document (optional on creation).
      */
-    public function test_verified_user_cannot_create_a_project_without_an_approval_document(): void
+    public function test_verified_user_can_create_a_project_without_an_approval_document(): void
     {
         Storage::fake('local');
         $user = $this->createVerifiedUser();
 
         $response = $this->actingAs($user)->post('/projects', [
             'title' => 'Project Without Document',
-            'description' => 'Should fail validation',
+            'description' => 'Created without upfront approval document',
         ]);
 
-        $response->assertSessionHasErrors('approval_document');
-        $this->assertDatabaseCount('projects', 0);
+        $response->assertRedirect();
+        $response->assertSessionDoesntHaveErrors('approval_document');
+        $this->assertDatabaseHas('projects', ['title' => 'Project Without Document']);
         $this->assertDatabaseCount('project_approval_documents', 0);
     }
 

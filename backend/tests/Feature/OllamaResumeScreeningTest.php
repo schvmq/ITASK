@@ -95,7 +95,8 @@ class OllamaResumeScreeningTest extends TestCase
         $response->assertJsonStructure([
             'success',
             'ollama_active',
-            'recommendations' => [
+            'recommendations',
+            'excluded_candidates' => [
                 '*' => [
                     'user_id',
                     'name',
@@ -109,12 +110,15 @@ class OllamaResumeScreeningTest extends TestCase
             ],
         ]);
 
-        $recommendations = $response->json('recommendations');
-        $this->assertNotEmpty($recommendations);
-        $firstMatch = $recommendations[0];
-        $this->assertEquals($this->member->id, $firstMatch['user_id']);
-        $this->assertTrue($firstMatch['has_resume']);
-        $this->assertGreaterThanOrEqual(70, $firstMatch['suitability_score']);
+        // Unrated member (0 of 18 standardized ratings) is placed in excluded_candidates with Insufficient Information
+        $this->assertEmpty($response->json('recommendations'));
+        $excluded = $response->json('excluded_candidates');
+        $this->assertNotEmpty($excluded);
+        $firstExcluded = $excluded[0];
+        $this->assertEquals($this->member->id, $firstExcluded['user_id']);
+        $this->assertTrue($firstExcluded['has_resume']);
+        $this->assertNull($firstExcluded['suitability_score']);
+        $this->assertEquals('Insufficient Information', $firstExcluded['eligibility_status']);
     }
 
     public function test_member_can_upload_resume(): void
