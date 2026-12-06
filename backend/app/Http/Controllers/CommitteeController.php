@@ -113,9 +113,11 @@ class CommitteeController extends Controller
             'coChairDesignations.user',
             'activities.tasks.assignee',
             'activities.tasks.assignees:id,name,email',
+            'activities.tasks.skillRequirements',
             'activities.tasks.checklistItems',
             'activities.tasks.evidences.uploader:id,name',
             'activities.tasks.evidences.sharedBy:id,name',
+            'activities.deliverableSkillRequirements',
             'activities.creator',
         ]);
 
@@ -329,6 +331,7 @@ class CommitteeController extends Controller
                         'id' => $act->creator->id,
                         'name' => $act->creator->name,
                     ] : null,
+                    'required_skill_ids' => $act->deliverableSkillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                     'assignee_names' => $assigneeNames,
                 ];
             })->values()->all(),
@@ -439,6 +442,7 @@ class CommitteeController extends Controller
                     ])->all(),
                     'checklist_total' => $checklistItems->count(),
                     'checklist_completed' => $checklistItems->where('is_completed', true)->count(),
+                    'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                     'evidences' => $taskEvidences,
                     'can' => [
                         'update' => Gate::forUser($user)->allows('update', $task),
@@ -567,6 +571,7 @@ class CommitteeController extends Controller
             'initialTab' => $initialTab,
             'availableMembers' => $availableMembers,
             'availableStaff' => $availableStaff,
+            'allSkills' => app(\App\Services\Skills\SkillProfileService::class)->getSkillCatalog(),
         ]);
     }
 
@@ -727,6 +732,7 @@ class CommitteeController extends Controller
      * AI-Powered Candidate Ranking and Recommendation using Ollama.
      */
     public function recommendMembers(
+        \Illuminate\Http\Request $request,
         Project $project,
         Committee $committee,
         \App\Services\AI\OllamaResumeScreeningService $screeningService
@@ -736,6 +742,12 @@ class CommitteeController extends Controller
         }
 
         Gate::authorize('manageMembers', $committee);
+
+        $validated = $request->validate([
+            'use_ollama' => ['nullable', 'boolean'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
+        ]);
 
         $alreadyInCommitteeUserIds = ProjectRoleAssignment::where('project_id', $project->id)
             ->where('committee_id', $committee->id)
@@ -753,7 +765,12 @@ class CommitteeController extends Controller
             ->unique('user_id');
 
         $candidates = $candidateAssignments->map(fn ($assignment) => $assignment->user);
-        $recommendations = $screeningService->rankCandidatesForCommittee($committee, $candidates);
+        $screeningResult = $screeningService->screenCandidatesForCommittee(
+            $committee,
+            $candidates,
+            (bool) ($validated['use_ollama'] ?? false),
+            $validated['required_skill_ids'] ?? null
+        );
 
         $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)
             ->pluck('user_id')
@@ -761,15 +778,23 @@ class CommitteeController extends Controller
         $coChairUserIds = \App\Models\CoChairDesignation::where('project_id', $project->id)->pluck('user_id')->all();
         $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
 
-        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
+        $annotateCandidate = function ($rec) use ($allEventUserIds) {
             $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
             return $rec;
-        });
+        };
+
+        $recommendations = $screeningResult['recommendations']->map($annotateCandidate);
+        $excludedCandidates = $screeningResult['excluded_candidates']->map($annotateCandidate);
 
         return response()->json([
             'success' => true,
-            'ollama_active' => $screeningService->isAvailable(),
+            'ollama_active' => $screeningResult['ollama_active'],
+            'llm_provenance' => $screeningResult['llm_provenance'],
+            'needs_clarification' => $screeningResult['needs_clarification'],
+            'clarification_message' => $screeningResult['clarification_message'],
+            'resolved_skills' => $screeningResult['resolved_skills'],
             'recommendations' => $recommendations,
+            'excluded_candidates' => $excludedCandidates,
         ]);
     }
 }

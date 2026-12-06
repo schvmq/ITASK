@@ -27,13 +27,9 @@ class MemberResumeController extends Controller
     /**
      * Render the member's unified skill & eligibility profile workspace.
      */
-    public function profile(Request $request): Response
+    public function profile(Request $request): RedirectResponse
     {
-        $user = $request->user();
-        $eligibilityData = $this->screeningService->getProfileWorkspaceData($user);
-        $skillProfileData = $this->skillProfileService->getProfileData($user);
-
-        return Inertia::render('Profile/EligibilityProfile', array_merge($eligibilityData, $skillProfileData));
+        return redirect()->route('profile.skills');
     }
 
     /**
@@ -111,8 +107,7 @@ class MemberResumeController extends Controller
         $analysis = $this->screeningService->extractResumeData($path, $mimeType, $originalName);
 
         $existing = MemberResume::where('user_id', $user->id)->first();
-        $hasQuestionnaire = $existing?->assessment_completed_at !== null;
-
+        $hasSkillRatings = $user->skillRatings()->exists();
         $cvSkills = $this->screeningService->normalizeStringList($analysis['extracted_skills'] ?? []);
         $cvCertifications = $this->screeningService->normalizeStringList($analysis['certifications'] ?? []);
         $rawAi = is_array($analysis['raw_ai_analysis'] ?? null) ? $analysis['raw_ai_analysis'] : [];
@@ -125,58 +120,11 @@ class MemberResumeController extends Controller
             'mime_type' => $mimeType,
             'extracted_text' => $analysis['extracted_text'] ?? '',
             'raw_ai_analysis' => $rawAi,
+            'extracted_skills' => $cvSkills,
+            'certifications' => $cvCertifications,
+            'experience_summary' => $analysis['experience_summary'] ?? ($hasSkillRatings ? '18-skill profile completed.' : ''),
+            'eligibility_status' => $analysis['eligibility_status'] ?? 'Eligible',
         ];
-
-        if ($hasQuestionnaire) {
-            $oldCvCerts = $this->extractCvCertifications($existing);
-            $existingSelfCerts = array_values(array_diff(
-                $this->screeningService->normalizeStringList($existing->certifications ?? []),
-                $oldCvCerts
-            ));
-
-            $canonicalLabels = array_merge(
-                array_column(OllamaResumeScreeningService::COMPETENCY_DOMAINS, 'label'),
-                array_keys(OllamaResumeScreeningService::TASK_CATEGORY_DOMAINS)
-            );
-            $existingSkills = $this->screeningService->normalizeStringList($existing->extracted_skills ?? []);
-            $questionnaireSkills = $existing->original_name
-                ? array_values(array_intersect(
-                    $existingSkills,
-                    array_merge($canonicalLabels, $this->screeningService->normalizeStringList($existing->preferred_task_categories ?? []))
-                ))
-                : $existingSkills;
-
-            $cvSummary = trim((string) ($analysis['experience_summary'] ?? ''));
-            $cvStatus = $analysis['eligibility_status'] ?? 'Eligible';
-
-            if ($cvStatus === 'Needs Verification') {
-                $eligibilityStatus = 'Needs Verification';
-            } elseif ($existing->eligibility_status === 'Highly Recommended' || $cvStatus === 'Highly Recommended') {
-                $eligibilityStatus = 'Highly Recommended';
-            } else {
-                $eligibilityStatus = $cvStatus;
-            }
-
-            $attributes = array_merge($attributes, [
-                'extracted_skills' => array_values(array_unique(array_merge($cvSkills, $questionnaireSkills))),
-                'certifications' => array_values(array_unique(array_merge($cvCertifications, $existingSelfCerts))),
-                'experience_summary' => $cvSummary !== '' ? $cvSummary : $existing->experience_summary,
-                'eligibility_status' => $eligibilityStatus,
-                'strengths_assessment' => $existing->strengths_assessment,
-                'preferred_task_categories' => $existing->preferred_task_categories,
-                'leadership_readiness' => $existing->leadership_readiness,
-                'availability_hours' => $existing->availability_hours,
-                'deliberation_notes' => $existing->deliberation_notes,
-                'assessment_completed_at' => $existing->assessment_completed_at,
-            ]);
-        } else {
-            $attributes = array_merge($attributes, [
-                'extracted_skills' => $cvSkills,
-                'certifications' => $cvCertifications,
-                'experience_summary' => $analysis['experience_summary'] ?? '',
-                'eligibility_status' => $analysis['eligibility_status'] ?? 'Eligible',
-            ]);
-        }
 
         $memberResume = MemberResume::updateOrCreate(
             ['user_id' => $user->id],
@@ -251,18 +199,14 @@ class MemberResumeController extends Controller
 
         return response()->json([
             'has_resume' => (bool) $resume->original_name,
-            'has_questionnaire' => (bool) $resume->assessment_completed_at,
+            'has_questionnaire' => $user->skillRatings()->exists(),
             'original_name' => $resume->original_name,
             'skills' => $resume->extracted_skills ?? [],
             'certifications' => $resume->certifications ?? [],
             'experience_summary' => $resume->experience_summary,
             'eligibility_status' => $resume->eligibility_status,
-            'strengths_assessment' => $resume->strengths_assessment ?? [],
-            'preferred_task_categories' => $resume->preferred_task_categories ?? [],
-            'leadership_readiness' => $resume->leadership_readiness,
-            'availability_hours' => $resume->availability_hours,
-            'deliberation_notes' => $resume->deliberation_notes,
-            'assessment_completed_at' => $resume->assessment_completed_at?->toIso8601String(),
+            'assessment_completed_at' => $user->skill_assessment_completed_at?->toIso8601String()
+                ?? $resume->assessment_completed_at?->toIso8601String(),
             'uploaded_at' => $resume->updated_at?->toIso8601String(),
         ]);
     }

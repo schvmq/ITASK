@@ -82,6 +82,11 @@ class Activity extends Model
         return $this->hasMany(DeliverableSkillRequirement::class, 'activity_id');
     }
 
+    public function deliverableSkillRequirements(): HasMany
+    {
+        return $this->skillRequirements();
+    }
+
     protected static function booted(): void
     {
         static::saved(function (Activity $activity) {

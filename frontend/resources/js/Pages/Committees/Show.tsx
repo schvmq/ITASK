@@ -15,6 +15,8 @@ import { Button } from '@/Components/Button';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
+import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
+import { SkillCatalogItem } from '@/types/skills';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     DropdownMenu,
@@ -255,6 +257,7 @@ export interface CommitteeShowProps {
     initialTab?: CommitteeTabKey | string;
     availableMembers: MemberItem[];
     availableStaff: StaffItem[];
+    allSkills?: SkillCatalogItem[];
 }
 
 function formatShortContext(ctx?: string | null): string {
@@ -278,6 +281,7 @@ export default function CommitteeShow({
     initialTab = 'tasks',
     availableMembers = [],
     availableStaff = [],
+    allSkills = [],
 }: CommitteeShowProps) {
     const pageProps = usePage<PageProps & { flash?: { duplicate_conflict?: any } }>().props;
     const { auth } = pageProps;
@@ -339,6 +343,7 @@ export default function CommitteeShow({
     const [createTaskPriority, setCreateTaskPriority] = useState<'Low' | 'Medium' | 'High'>('Medium');
     const [createTaskAssigneeId, setCreateTaskAssigneeId] = useState('');
     const [createTaskRequiresReview, setCreateTaskRequiresReview] = useState(false);
+    const [createTaskSkillIds, setCreateTaskSkillIds] = useState<number[]>([]);
     const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(true);
     const [taskDeliberationScores, setTaskDeliberationScores] = useState<Record<number, number>>({});
     const [recommendedCandidates, setRecommendedCandidates] = useState<Array<{ id: number; name: string; email: string; is_co_chair?: boolean }>>([]);
@@ -536,6 +541,7 @@ export default function CommitteeShow({
         description: '',
         start_date: '',
         due_date: '',
+        required_skill_ids: [] as number[],
     });
 
     // Edit Committee form
@@ -911,6 +917,7 @@ export default function CommitteeShow({
         setCreateTaskPriority('Medium');
         setCreateTaskAssigneeId('');
         setCreateTaskRequiresReview(false);
+        setCreateTaskSkillIds([]);
         setShowTaskSkillSuggestion(true);
         setTaskDeliberationScores({});
         setBestFitUserId(null);
@@ -933,6 +940,7 @@ export default function CommitteeShow({
                 priority: createTaskPriority,
                 assigned_to: createTaskAssigneeId ? Number(createTaskAssigneeId) : null,
                 requires_review: createTaskRequiresReview,
+                required_skill_ids: createTaskSkillIds,
             },
             {
                 preserveScroll: true,
@@ -2602,6 +2610,12 @@ export default function CommitteeShow({
                         <FormField label="Start Date (Optional)" id="create-activity-start-date" type="date" value={activityData.start_date} onChange={(e) => setActivityData('start_date', e.target.value)} error={activityErrors.start_date} />
                         <FormField label="Target Due Date (Optional)" id="create-activity-due-date" type="date" value={activityData.due_date} onChange={(e) => setActivityData('due_date', e.target.value)} error={activityErrors.due_date} />
                     </div>
+                    <SkillRequirementPicker
+                        skills={allSkills}
+                        selectedSkillIds={activityData.required_skill_ids}
+                        onChange={(ids) => setActivityData('required_skill_ids', ids)}
+                        disabled={activityProcessing}
+                    />
                     <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
                         <Button type="button" variant="outline" onClick={() => setIsCreateActivityModalOpen(false)} disabled={activityProcessing}>
                             Cancel
@@ -2887,6 +2901,12 @@ export default function CommitteeShow({
                         })()}
                         <InputError message={createTaskErrors.assigned_to} />
                     </div>
+                    <SkillRequirementPicker
+                        skills={allSkills}
+                        selectedSkillIds={createTaskSkillIds}
+                        onChange={setCreateTaskSkillIds}
+                        disabled={createTaskProcessing}
+                    />
                     {showTaskSkillSuggestion && (
                         <TaskAssigneeDeliberationPanel
                             projectId={project.id}
@@ -2894,6 +2914,7 @@ export default function CommitteeShow({
                             activityId={createTaskActivityId}
                             taskTitle={createTaskTitle}
                             taskDescription={createTaskDescription}
+                            requiredSkillIds={createTaskSkillIds}
                             selectedUserId={createTaskAssigneeId}
                             eligibleUserIds={eligibleAssignees.map((u) => u.id)}
                             onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
@@ -2901,7 +2922,9 @@ export default function CommitteeShow({
                                 const scores: Record<number, number> = {};
                                 const cands: Array<{ id: number; name: string; email: string }> = [];
                                 recs.forEach((r) => {
-                                    scores[r.user_id] = r.score;
+                                    if (r.score !== null) {
+                                        scores[r.user_id] = r.score;
+                                    }
                                     cands.push({ id: r.user_id, name: r.name, email: r.email });
                                 });
                                 setTaskDeliberationScores(scores);
@@ -2992,7 +3015,9 @@ export default function CommitteeShow({
                                 const scores: Record<number, number> = {};
                                 const cands: Array<{ id: number; name: string; email: string }> = [];
                                 recs.forEach((r) => {
-                                    scores[r.user_id] = r.score;
+                                    if (r.score !== null) {
+                                        scores[r.user_id] = r.score;
+                                    }
                                     cands.push({ id: r.user_id, name: r.name, email: r.email });
                                 });
                                 setTaskDeliberationScores(scores);

@@ -300,7 +300,9 @@ class ProjectController extends Controller
                 'roleAssignments.user',
                 'eventCoChairDesignations.user',
                 'activities.creator',
+                'activities.deliverableSkillRequirements',
                 'activities.tasks.assignee',
+                'activities.tasks.skillRequirements',
                 'activities.tasks.checklistItems',
                 'activities.tasks.evidences.uploader',
             ])->findOrFail($project)
@@ -536,6 +538,7 @@ class ProjectController extends Controller
                         ]),
                         'tasksCount' => $act->tasks->count(),
                         'completedTasksCount' => $act->tasks->where('status', Task::STATUS_COMPLETED)->count(),
+                        'required_skill_ids' => $act->deliverableSkillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                         'creator' => $act->creator ? [
                             'id' => $act->creator->id,
                             'name' => $act->creator->name,
@@ -581,6 +584,7 @@ class ProjectController extends Controller
                                 ])->values()->all(),
                                 'checklist_total' => $task->checklistItems->count(),
                                 'checklist_completed' => $task->checklistItems->where('is_completed', true)->count(),
+                                'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                                 'evidences' => $task->evidences->map(function ($ev) use ($user, $task) {
                                     return [
                                         'id' => (string) $ev->id,
@@ -739,6 +743,7 @@ class ProjectController extends Controller
             'timeline' => $timelineData,
             'calendarEvents' => $calendarEvents,
             'initialTab' => $currentTab,
+            'allSkills' => app(\App\Services\Skills\SkillProfileService::class)->getSkillCatalog(),
         ]);
     }
 

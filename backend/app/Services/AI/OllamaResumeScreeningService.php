@@ -95,24 +95,24 @@ class OllamaResumeScreeningService
      * Domain keyword index mapping each of the 18 standardized skills (code) to searchable activity/task terms.
      */
     public const STANDARDIZED_SKILL_KEYWORDS = [
-        'criteria_and_evidence_review' => ['criteria', 'criterion', 'evidence', 'mov', 'accreditation', 'audit', 'compliance', 'rubric', 'verify', 'validation', 'benchmark'],
-        'supporting_document_compilation_and_organization' => ['supporting document', 'compile', 'compilation', 'binder', 'archive', 'folder', 'inventory', 'collect', 'portfolio', 'evidences'],
-        'report_writing' => ['report', 'narrative', 'accomplishment', 'write', 'draft', 'summary', 'documentation', 'self-survey', 'ssr'],
-        'document_editing_and_formatting' => ['edit', 'format', 'formatting', 'proofread', 'layout', 'template', 'consistency', 'consolidat'],
-        'data_tabulation_and_summary' => ['tabulat', 'data', 'spreadsheet', 'excel', 'chart', 'statistics', 'survey', 'tally', 'summary'],
-        'official_correspondence' => ['letter', 'memo', 'memorandum', 'correspondence', 'invitation', 'request', 'endorsement', 'communication'],
-        'meeting_minutes' => ['minutes', 'agenda', 'meeting', 'action item', 'proceedings', 'secretary', 'secretariat'],
-        'event_and_activity_planning' => ['plan', 'program', 'schedule', 'itinerary', 'event', 'activity', 'timeline', 'flow'],
-        'logistics_arrangement' => ['logistic', 'venue', 'equipment', 'inventory', 'setup', 'stage', 'sound', 'chair', 'table', 'refreshment', 'food', 'procure'],
-        'external_and_office_coordination' => ['coordinat', 'external', 'office', 'partner', 'guest', 'speaker', 'liaison', 'industry', 'stakeholder', 'international'],
-        'presenting_and_responding_to_queries' => ['present', 'briefing', 'q&a', 'defend', 'evaluator', 'panel', 'answer', 'orientation', 'explain'],
-        'program_hosting' => ['host', 'emcee', 'master of ceremony', 'moderator', 'opening', 'closing'],
-        'publicity_and_information_dissemination' => ['publicity', 'announcement', 'disseminat', 'social media', 'post', 'advisory', 'promot', 'information'],
-        'graphic_design_and_layout' => ['graphic', 'design', 'poster', 'banner', 'certificate', 'tarpaulin', 'canva', 'visual', 'branding', 'pubmat'],
-        'event_photography' => ['photo', 'photography', 'camera', 'capture', 'picture', 'documentation'],
-        'video_recording' => ['video record', 'filming', 'shoot', 'footage', 'videograph', 'camera'],
-        'video_editing' => ['video edit', 'post-production', 'montage', 'avp', 'video preparation', 'reel', 'trailer'],
-        'event_technical_support' => ['technical', 'system', 'web', 'portal', 'audio', 'av', 'projector', 'microphone', 'zoom', 'livestream', 'it support', 'dashboard'],
+        'criteria_and_evidence_review' => ['reviewing evidence', 'review evidence', 'evaluate evidence', 'verify evidence', 'criteria review', 'criteria inspection', 'criteria', 'criterion', 'accreditation', 'audit', 'compliance', 'rubric', 'verify', 'validation', 'benchmark'],
+        'supporting_document_compilation_and_organization' => ['compiling evidence', 'compile evidence', 'compiling supporting documents', 'supporting document', 'evidence compilation', 'compile', 'compilation', 'binder', 'archive', 'folder', 'inventory', 'collect', 'portfolio', 'organiz'],
+        'report_writing' => ['accomplishment report', 'accomplishment reports', 'narrative report', 'terminal report', 'progress report', 'report writing', 'self-survey', 'ssr', 'narrative', 'accomplishment', 'write report', 'summary report'],
+        'document_editing_and_formatting' => ['document editing', 'proofread', 'formatting', 'layout consistency', 'template', 'consolidat', 'format document', 'edit document'],
+        'data_tabulation_and_summary' => ['tabulat', 'data summary', 'spreadsheet', 'excel', 'chart', 'statistics', 'survey', 'tally', 'encode data'],
+        'official_correspondence' => ['formal letter', 'formal letters', 'official letter', 'invitation letter', 'request letter', 'endorsement letter', 'correspondence', 'memorandum', 'memo', 'indorsement', 'transmittal', 'official communication'],
+        'meeting_minutes' => ['minutes of meeting', 'meeting minutes', 'minutes', 'agenda', 'action item', 'proceedings', 'secretariat'],
+        'event_and_activity_planning' => ['event planning', 'activity planning', 'program flow', 'itinerary', 'schedule', 'timeline', 'event plan', 'activity plan'],
+        'logistics_arrangement' => ['logistic', 'venue setup', 'equipment', 'stage', 'sound system', 'chair', 'table', 'refreshment', 'food', 'procure', 'venue'],
+        'external_and_office_coordination' => ['external coordination', 'office coordination', 'coordinat', 'partner', 'guest', 'speaker', 'liaison', 'industry', 'stakeholder', 'international'],
+        'presenting_and_responding_to_queries' => ['present', 'briefing', 'q&a', 'defend', 'evaluator', 'panel', 'orientation', 'respond to queries'],
+        'program_hosting' => ['host', 'emcee', 'master of ceremony', 'moderator', 'program host'],
+        'publicity_and_information_dissemination' => ['disseminating announcements', 'disseminate announcement', 'disseminate information', 'publicity', 'announcement', 'disseminat', 'advisory', 'promot', 'circulate', 'broadcast', 'information drive'],
+        'graphic_design_and_layout' => ['pubmat design', 'design pubmat', 'pubmat', 'graphic design', 'poster', 'banner', 'tarpaulin', 'canva', 'certificate design', 'visual branding', 'artwork', 'infographic', 'graphic'],
+        'event_photography' => ['photo documentation', 'event photography', 'photography', 'photograph', 'photographer', 'take photos', 'still camera', 'pictures'],
+        'video_recording' => ['video recording', 'recording video', 'record video', 'filming', 'shoot video', 'footage', 'videograph', 'capture video', 'camera operator'],
+        'video_editing' => ['video editing', 'editing video', 'edit video', 'post-production', 'montage', 'avp', 'video preparation', 'reel', 'trailer', 'cut footage', 'color grading'],
+        'event_technical_support' => ['technical support', 'system', 'web', 'portal', 'audio', 'av setup', 'projector', 'microphone', 'zoom', 'livestream', 'it support', 'dashboard'],
     ];
 
     protected string $host;
@@ -363,9 +363,80 @@ class OllamaResumeScreeningService
             $enrichedDescription,
             'committee',
             $candidates,
-            true,
+            false,
             null,
             ! empty($explicitRequirements) ? array_values($explicitRequirements) : null
+        );
+    }
+
+    /**
+     * Screen and return full committee candidate recommendation payload including excluded candidates and provenance.
+     */
+    public function screenCandidatesForCommittee(
+        Committee $committee,
+        Collection $candidates,
+        bool $useOllama = false,
+        ?array $explicitSkillIds = null
+    ): array {
+        $committee->loadMissing(['activities.tasks', 'activities.deliverableSkillRequirements.skill']);
+        $activities = $committee->activities;
+        $explicitRequirements = [];
+
+        if ($explicitSkillIds !== null) {
+            $explicitRequirements = $this->resolveSkillRequirementsForScope('', null, null, $explicitSkillIds);
+        } elseif ($activities->isNotEmpty()) {
+            foreach ($activities as $act) {
+                foreach ($act->deliverableSkillRequirements ?? [] as $req) {
+                    if ($req->skill) {
+                        $sid = (int) $req->skill_id;
+                        $prevMin = $explicitRequirements[$sid]['minimum_rating'] ?? 0;
+                        $explicitRequirements[$sid] = [
+                            'skill_id' => $sid,
+                            'code' => $req->skill->code,
+                            'name' => $req->skill->name,
+                            'minimum_rating' => max($prevMin, (int) $req->minimum_rating),
+                            'explicit' => true,
+                        ];
+                    }
+                }
+            }
+            $explicitRequirements = array_values($explicitRequirements);
+        }
+
+        $deliverableContext = '';
+        if ($activities->isNotEmpty()) {
+            $activityParts = $activities->map(function ($activity) {
+                $parts = [trim($activity->title ?? '')];
+                if (! empty(trim($activity->description ?? ''))) {
+                    $parts[] = trim($activity->description);
+                }
+                if ($activity->tasks && $activity->tasks->isNotEmpty()) {
+                    $taskTitles = $activity->tasks->pluck('title')->filter()->map(fn ($t) => trim($t))->filter()->values()->all();
+                    if (! empty($taskTitles)) {
+                        $parts[] = implode('. ', $taskTitles);
+                    }
+                }
+                return implode('. ', array_filter($parts));
+            })->filter()->values()->implode('. ');
+
+            if (! empty(trim($activityParts))) {
+                $deliverableContext = $activityParts;
+            }
+        }
+
+        $baseDescription = trim($committee->description ?? '');
+        $enrichedDescription = $baseDescription !== ''
+            ? ($deliverableContext !== '' ? $baseDescription . '. Deliverables: ' . $deliverableContext : $baseDescription)
+            : ($deliverableContext !== '' ? 'Deliverables: ' . $deliverableContext : null);
+
+        return $this->screenCandidatesWithMetadata(
+            $committee->name,
+            $enrichedDescription,
+            'committee',
+            $candidates,
+            $useOllama,
+            null,
+            ! empty($explicitRequirements) ? $explicitRequirements : null
         );
     }
 
@@ -393,13 +464,29 @@ class OllamaResumeScreeningService
 
     /**
      * Resolve effective skill requirements for a task or deliverable scope.
-     * Falls back to matching the 18 standardized catalog skills against scope text if no explicit pivot rows exist.
+     * Explicit skill IDs override DB pivot rows and keyword inference.
      */
     public function resolveSkillRequirementsForScope(
         string $scopeText,
         ?int $taskId = null,
-        ?int $activityId = null
+        ?int $activityId = null,
+        ?array $explicitSkillIds = null,
+        bool $allowOllama = false
     ): array {
+        if ($explicitSkillIds !== null) {
+            $cleanIds = array_values(array_unique(array_filter(array_map('intval', $explicitSkillIds), fn ($id) => $id > 0)));
+            if (! empty($cleanIds)) {
+                $skills = Skill::whereIn('id', $cleanIds)->orderBy('display_order')->get();
+                return $skills->map(fn (Skill $skill) => [
+                    'skill_id' => (int) $skill->id,
+                    'code' => $skill->code,
+                    'name' => $skill->name,
+                    'minimum_rating' => 2,
+                    'explicit' => true,
+                ])->values()->all();
+            }
+        }
+
         $bySkillId = [];
 
         if ($taskId !== null) {
@@ -440,13 +527,13 @@ class OllamaResumeScreeningService
             return array_values($bySkillId);
         }
 
-        return $this->inferCatalogSkillRequirements($scopeText);
+        return $this->inferCatalogSkillRequirements($scopeText, $allowOllama);
     }
 
     /**
      * Match standardized catalog skills against the task/deliverable text when explicit requirements are absent.
      */
-    public function inferCatalogSkillRequirements(string $scopeText): array
+    public function inferCatalogSkillRequirements(string $scopeText, bool $allowOllama = false): array
     {
         $normalized = strtolower(trim($scopeText));
         if ($normalized === '') {
@@ -462,8 +549,8 @@ class OllamaResumeScreeningService
         foreach ($skills as $skill) {
             $keywords = self::STANDARDIZED_SKILL_KEYWORDS[$skill->code] ?? [];
             $hits = $this->countKeywordMatches($normalized, $keywords);
-            if ($this->phraseMatchesText($skill->name, $normalized)) {
-                $hits += 2;
+            if (preg_match('/\b' . preg_quote(strtolower($skill->name), '/') . '\b/i', $normalized) === 1) {
+                $hits += 3;
             }
             if ($hits > 0) {
                 $scored[] = [
@@ -479,6 +566,13 @@ class OllamaResumeScreeningService
 
         usort($scored, fn ($a, $b) => $b['_hits'] <=> $a['_hits']);
 
+        if (empty($scored) && $allowOllama && $this->isAvailable()) {
+            $suggested = $this->suggestCatalogSkillCodesWithOllama($scopeText, $skills);
+            if (! empty($suggested)) {
+                return $suggested;
+            }
+        }
+
         return array_map(function ($row) {
             unset($row['_hits']);
             return $row;
@@ -486,127 +580,130 @@ class OllamaResumeScreeningService
     }
 
     /**
-     * Unified deliberation scorer combining standardized 18-skill profile ratings, requirements, questionnaire competencies, CV credentials, and optional Ollama reasoning.
+     * Deterministic scorer plus full recommendation metadata (qualifying, excluded, needs_clarification, provenance).
      */
-    public function rankCandidatesForScope(
+    public function screenCandidatesWithMetadata(
         string $scopeTitle,
         ?string $scopeDescription,
         string $scopeType,
         Collection $candidates,
-        bool $allowOllama = true,
+        bool $allowOllama = false,
         ?string $scopeContext = null,
         ?array $skillRequirements = null
-    ): Collection {
-        if ($candidates->isEmpty()) {
-            return collect();
-        }
+    ): array {
+        $ollamaReady = $allowOllama && $this->isAvailable();
 
         $effectiveRequirements = ! empty($skillRequirements)
-            ? $skillRequirements
-            : $this->inferCatalogSkillRequirements(trim($scopeTitle . ' ' . ($scopeDescription ?? '') . ' ' . ($scopeContext ?? '')));
+            ? array_values($skillRequirements)
+            : $this->inferCatalogSkillRequirements(
+                trim($scopeTitle . ' ' . ($scopeDescription ?? '') . ' ' . ($scopeContext ?? '')),
+                $ollamaReady
+            );
+
+        $needsClarification = empty($effectiveRequirements);
+        $baseProvenance = ! $allowOllama
+            ? 'Deterministic Match'
+            : ($ollamaReady ? "Ollama Assisted ({$this->model})" : 'Ollama Unavailable — Deterministic Fallback');
+
+        if ($candidates->isEmpty()) {
+            return [
+                'recommendations' => collect(),
+                'excluded_candidates' => collect(),
+                'resolved_skills' => $effectiveRequirements,
+                'needs_clarification' => $needsClarification,
+                'clarification_message' => $needsClarification
+                    ? 'No matching competencies were detected for this scope. Pick specific skills or clarify the description.'
+                    : null,
+                'llm_provenance' => $baseProvenance,
+                'ollama_active' => $ollamaReady,
+            ];
+        }
 
         $userModels = $candidates->map(fn ($c) => $c instanceof User ? $c : ($c->user ?? null))->filter()->values();
         if ($userModels->isNotEmpty()) {
             $userModels->each(fn (User $u) => $u->loadMissing(['resume', 'skillRatings.skill']));
         }
 
-        $ollamaReady = $allowOllama && $this->isAvailable();
+        $ollamaUsedAtLeastOnce = false;
+        $qualifying = [];
+        $excluded = [];
 
-        return $candidates->map(function ($candidate) use ($scopeTitle, $scopeDescription, $scopeType, $ollamaReady, $scopeContext, $effectiveRequirements) {
+        foreach ($candidates as $candidate) {
             $user = $candidate instanceof User ? $candidate : ($candidate->user ?? null);
-            if (!$user) {
-                return null;
+            if (! $user) {
+                continue;
             }
 
             $resume = $user->resume;
             $hasResume = (bool) ($resume?->original_name);
-            $hasQuestionnaire = (bool) ($resume?->assessment_completed_at);
             $skills = is_array($resume?->extracted_skills) ? $resume->extracted_skills : [];
             $certifications = is_array($resume?->certifications) ? $resume->certifications : [];
-            $strengths = is_array($resume?->strengths_assessment) ? $resume->strengths_assessment : [];
-            $preferredCategories = is_array($resume?->preferred_task_categories) ? $resume->preferred_task_categories : [];
-            $deliberationNotes = $this->nullableTrimmedString($resume?->deliberation_notes);
-            $leadershipReadiness = $this->nullableTrimmedString($resume?->leadership_readiness);
-            $availabilityHours = $this->nullableTrimmedString($resume?->availability_hours);
             $rawExperienceSummary = $this->nullableTrimmedString($resume?->experience_summary);
-            $topStrengths = $this->formatTopStrengths($strengths);
-
             $userSkillRatings = $user->skillRatings ?? collect();
             $hasSkillProfile = $userSkillRatings->isNotEmpty();
+
+            if ($needsClarification) {
+                $excluded[] = [
+                    'user_id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'has_resume' => $hasResume,
+                    'resume_name' => $resume?->original_name,
+                    'has_skill_profile' => $hasSkillProfile,
+                    'skill_rating_count' => $userSkillRatings->count(),
+                    'suitability_score' => null,
+                    'eligibility_status' => 'Insufficient Information',
+                    'exclusion_reason' => 'needs_clarification',
+                    'recommendation_reason' => 'No specific competencies matched the task prompt. Clarify the scope or select required skills.',
+                    'extracted_skills' => [],
+                    'matched_skill_details' => [],
+                    'certifications' => array_values(array_slice($certifications, 0, 3)),
+                    'deliberation_summary' => $rawExperienceSummary,
+                ];
+                continue;
+            }
+
             $skillEval = $this->evaluateStandardizedSkillFit($userSkillRatings, $effectiveRequirements);
+            $score = $skillEval['score'];
+            $status = $skillEval['eligibility_status'];
+            $qualifies = $skillEval['qualifies'];
+            $reason = $skillEval['reason'];
 
-            $heuristic = $this->evaluateHeuristicScopeFit(
-                $scopeTitle,
-                $scopeDescription ?? '',
-                $scopeType,
-                $user->name,
-                $hasResume,
-                $hasQuestionnaire,
-                $skills,
-                $certifications,
-                $strengths,
-                $preferredCategories,
-                $deliberationNotes,
-                $leadershipReadiness,
-                $rawExperienceSummary,
-                $hasSkillProfile,
-                $skillEval
-            );
-
-            $score = $heuristic['score'];
-            $status = $heuristic['status'];
-            $reason = $heuristic['reason'];
-
-            if ($ollamaReady && ($hasResume || $hasQuestionnaire || $hasSkillProfile || !empty($skills))) {
+            // Option A: Ollama only explains grounded deterministic fit and never alters score or qualification status.
+            if ($qualifies && $ollamaReady) {
                 try {
-                    $aiScore = $this->evaluateCandidateFitWithOllama(
+                    $explanation = $this->explainCandidateFitWithOllama(
                         $scopeType,
                         $scopeTitle,
                         $scopeDescription,
                         $user->name,
-                        $skills,
-                        $rawExperienceSummary ?? 'Registered CarSU Institutional Personnel.',
-                        $topStrengths,
-                        $deliberationNotes,
-                        $leadershipReadiness,
-                        $availabilityHours,
-                        $scopeContext,
-                        $skillEval['matched_details'] ?? []
+                        $score,
+                        $status,
+                        $skillEval['matched_details'],
+                        $rawExperienceSummary,
+                        $scopeContext
                     );
-                    if ($aiScore) {
-                        $score = max(50, min(100, (int) ($aiScore['suitability_score'] ?? $score)));
-                        $allowedStatuses = ['Highly Recommended', 'Eligible', 'Needs Verification'];
-                        if (isset($aiScore['eligibility_status']) && in_array($aiScore['eligibility_status'], $allowedStatuses, true)) {
-                            $status = $aiScore['eligibility_status'];
-                        }
-                        if (!empty(trim((string) ($aiScore['recommendation_reason'] ?? '')))) {
-                            $reason = trim((string) $aiScore['recommendation_reason']);
-                        }
+                    if ($explanation !== null) {
+                        $reason = $explanation;
+                        $ollamaUsedAtLeastOnce = true;
                     }
                 } catch (\Throwable $e) {
-                    Log::info('Ollama candidate ranking error: ' . $e->getMessage());
+                    Log::info('Ollama explanation assist error: ' . $e->getMessage());
                 }
             }
 
-            $matchedDetails = $skillEval['matched_details'] ?? [];
-            $topRatedSkills = $userSkillRatings
-                ->sortByDesc('rating')
-                ->take(4)
-                ->map(fn (UserSkillRating $r) => $r->skill ? ($r->skill->name . ' (' . $r->rating . '/4)') : null)
-                ->filter()
-                ->values()
-                ->all();
-            $displaySkills = ! empty($matchedDetails)
-                ? array_values(array_slice(array_map(fn ($d) => "{$d['name']} ({$d['rating']}/4)", $matchedDetails), 0, 5))
-                : array_values(array_slice(! empty($skills) ? $skills : $topRatedSkills, 0, 5));
+            $matchedDetails = $skillEval['matched_details'];
+            $displaySkills = array_values(array_map(
+                fn ($d) => $d['rating'] === null ? "{$d['name']} (Unrated)" : "{$d['name']} ({$d['rating']}/4)",
+                $matchedDetails
+            ));
 
-            return [
+            $entry = [
                 'user_id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
                 'has_resume' => $hasResume,
                 'resume_name' => $resume?->original_name,
-                'has_questionnaire' => $hasQuestionnaire,
                 'has_skill_profile' => $hasSkillProfile,
                 'skill_rating_count' => $userSkillRatings->count(),
                 'suitability_score' => $score,
@@ -615,25 +712,90 @@ class OllamaResumeScreeningService
                 'extracted_skills' => $displaySkills,
                 'matched_skill_details' => $matchedDetails,
                 'certifications' => array_values(array_slice($certifications, 0, 3)),
-                'top_strengths' => $topStrengths,
-                'availability_hours' => $availabilityHours,
-                'leadership_readiness' => $leadershipReadiness,
-                'deliberation_summary' => $deliberationNotes ?? $this->nullableTrimmedString($resume?->experience_summary),
+                'deliberation_summary' => $rawExperienceSummary,
             ];
-        })->filter()->sortByDesc('suitability_score')->values();
+
+            if ($qualifies) {
+                $qualifying[] = $entry;
+            } else {
+                $entry['exclusion_reason'] = $skillEval['exclusion_reason'];
+                $excluded[] = $entry;
+            }
+        }
+
+        usort($qualifying, function ($a, $b) {
+            $cmp = ($b['suitability_score'] ?? -1) <=> ($a['suitability_score'] ?? -1);
+            return $cmp !== 0 ? $cmp : strcmp((string) $a['name'], (string) $b['name']);
+        });
+
+        usort($excluded, function ($a, $b) {
+            $cmp = ($b['suitability_score'] ?? -1) <=> ($a['suitability_score'] ?? -1);
+            return $cmp !== 0 ? $cmp : strcmp((string) $a['name'], (string) $b['name']);
+        });
+
+        $finalProvenance = ! $allowOllama
+            ? 'Deterministic Match'
+            : ($ollamaReady
+                ? ($ollamaUsedAtLeastOnce || ! empty($effectiveRequirements) ? "Ollama Assisted ({$this->model})" : 'Ollama Unavailable — Deterministic Fallback')
+                : 'Ollama Unavailable — Deterministic Fallback');
+
+        return [
+            'recommendations' => collect($qualifying)->values(),
+            'excluded_candidates' => collect($excluded)->values(),
+            'resolved_skills' => $effectiveRequirements,
+            'needs_clarification' => $needsClarification,
+            'clarification_message' => $needsClarification
+                ? 'No matching competencies were detected for this scope. Pick specific skills or clarify the description.'
+                : null,
+            'llm_provenance' => $finalProvenance,
+            'ollama_active' => $ollamaReady,
+        ];
     }
 
     /**
-     * Score candidate UserSkillRating rows (0-4 scale) against explicit or inferred skill requirements.
+     * Unified deterministic deliberation scorer returning qualifying candidates sorted descending.
+     */
+    public function rankCandidatesForScope(
+        string $scopeTitle,
+        ?string $scopeDescription,
+        string $scopeType,
+        Collection $candidates,
+        bool $allowOllama = false,
+        ?string $scopeContext = null,
+        ?array $skillRequirements = null
+    ): Collection {
+        if ($candidates->isEmpty()) {
+            return collect();
+        }
+
+        return $this->screenCandidatesWithMetadata(
+            $scopeTitle,
+            $scopeDescription,
+            $scopeType,
+            $candidates,
+            $allowOllama,
+            $scopeContext,
+            $skillRequirements
+        )['recommendations'];
+    }
+
+    /**
+     * Score candidate UserSkillRating rows (0-4 scale) strictly using:
+     * round(sum(relevant ratings) / (4 * count(relevant competencies)) * 100).
      */
     protected function evaluateStandardizedSkillFit(Collection $userSkillRatings, array $requirements): array
     {
-        if ($userSkillRatings->isEmpty()) {
+        $requiredCount = count($requirements);
+        if ($requiredCount === 0) {
             return [
-                'score' => 0,
+                'score' => null,
+                'eligibility_status' => 'Insufficient Information',
+                'qualifies' => false,
+                'exclusion_reason' => 'needs_clarification',
+                'reason' => 'No specific competencies could be resolved for this scope.',
                 'matched_details' => [],
                 'met_count' => 0,
-                'required_count' => count($requirements),
+                'required_count' => 0,
                 'highlights' => [],
             ];
         }
@@ -641,63 +803,111 @@ class OllamaResumeScreeningService
         $ratingsBySkillId = $userSkillRatings->keyBy('skill_id');
         $matchedDetails = [];
         $highlights = [];
-        $weightedSum = 0.0;
-        $maxWeight = 0.0;
+        $missingNames = [];
+        $zeroNames = [];
+        $ratingSum = 0;
         $metCount = 0;
 
         foreach ($requirements as $req) {
             $skillId = (int) ($req['skill_id'] ?? 0);
+            $skillName = $req['name'] ?? 'Skill';
             $minRating = max(1, min(4, (int) ($req['minimum_rating'] ?? 2)));
             $isExplicit = (bool) ($req['explicit'] ?? false);
-            $weight = $isExplicit ? 2.0 : 1.0;
-            $maxWeight += $weight;
 
             $userRow = $ratingsBySkillId->get($skillId);
-            $rating = $userRow !== null ? max(0, min(4, (int) $userRow->rating)) : 0;
-            $met = $userRow !== null && $rating >= $minRating;
+            $rawRating = ($userRow !== null && $userRow->rating !== null) ? max(0, min(4, (int) $userRow->rating)) : null;
 
-            if ($met) {
-                $metCount++;
-                // Full alignment scales with proficiency (rating 3-4 yields up to 1.0)
-                $ratio = min(1.0, (0.65 + 0.35 * (($rating - $minRating) / max(1, 4 - $minRating))));
-                $weightedSum += $weight * $ratio;
-                $highlights[] = "{$req['name']} ({$rating}/4)";
-            } elseif ($userRow !== null && $rating > 0) {
-                // Partial credit when candidate has some competency below minimum target
-                $weightedSum += $weight * (0.4 * ($rating / $minRating));
+            if ($rawRating === null) {
+                $missingNames[] = $skillName;
+            } else {
+                $ratingSum += $rawRating;
+                if ($rawRating === 0) {
+                    $zeroNames[] = $skillName;
+                }
+                if ($rawRating >= $minRating) {
+                    $metCount++;
+                }
+                $highlights[] = "{$skillName} ({$rawRating}/4)";
             }
 
             $matchedDetails[] = [
                 'skill_id' => $skillId,
                 'code' => $req['code'] ?? '',
-                'name' => $req['name'] ?? 'Skill',
-                'rating' => $rating,
+                'name' => $skillName,
+                'rating' => $rawRating,
                 'minimum_rating' => $minRating,
-                'met' => $met,
+                'met' => $rawRating !== null && $rawRating >= $minRating,
                 'explicit' => $isExplicit,
             ];
         }
 
-        usort($matchedDetails, function ($a, $b) {
-            if ($a['met'] !== $b['met']) {
-                return $a['met'] ? -1 : 1;
-            }
-            return $b['rating'] <=> $a['rating'];
-        });
+        if (! empty($missingNames)) {
+            return [
+                'score' => null,
+                'eligibility_status' => 'Insufficient Information',
+                'qualifies' => false,
+                'exclusion_reason' => 'missing_rating',
+                'reason' => 'Missing self-assessed ratings for: ' . implode(', ', $missingNames) . '.',
+                'matched_details' => $matchedDetails,
+                'met_count' => $metCount,
+                'required_count' => $requiredCount,
+                'highlights' => $highlights,
+            ];
+        }
 
-        if ($maxWeight > 0) {
-            $skillScore = (int) round(28 * ($weightedSum / $maxWeight));
-        } else {
-            // General baseline from overall average standardized rating if scope keywords had zero overlap
-            $avgRating = $userSkillRatings->avg('rating') ?? 0;
-            $skillScore = (int) round(10 * min(1.0, $avgRating / 4.0));
+        $score = (int) round(($ratingSum / (4 * $requiredCount)) * 100);
+
+        if (! empty($zeroNames)) {
+            return [
+                'score' => $score,
+                'eligibility_status' => 'Not Qualified',
+                'qualifies' => false,
+                'exclusion_reason' => 'zero_rating',
+                'reason' => 'Rated 0/4 on required competency: ' . implode(', ', $zeroNames) . '.',
+                'matched_details' => $matchedDetails,
+                'met_count' => $metCount,
+                'required_count' => $requiredCount,
+                'highlights' => $highlights,
+            ];
+        }
+
+        if ($score >= 85) {
+            return [
+                'score' => $score,
+                'eligibility_status' => 'Highly Recommended',
+                'qualifies' => true,
+                'exclusion_reason' => null,
+                'reason' => "Strong alignment ({$score}%) across required skills: " . implode(', ', array_slice($highlights, 0, 3)) . '.',
+                'matched_details' => $matchedDetails,
+                'met_count' => $metCount,
+                'required_count' => $requiredCount,
+                'highlights' => $highlights,
+            ];
+        }
+
+        if ($score >= 60) {
+            return [
+                'score' => $score,
+                'eligibility_status' => 'Recommended',
+                'qualifies' => true,
+                'exclusion_reason' => null,
+                'reason' => "Qualifying competency alignment ({$score}%): " . implode(', ', array_slice($highlights, 0, 3)) . '.',
+                'matched_details' => $matchedDetails,
+                'met_count' => $metCount,
+                'required_count' => $requiredCount,
+                'highlights' => $highlights,
+            ];
         }
 
         return [
-            'score' => $skillScore,
+            'score' => $score,
+            'eligibility_status' => 'Below Threshold',
+            'qualifies' => false,
+            'exclusion_reason' => 'below_threshold',
+            'reason' => "Competency alignment ({$score}%) is below the 60% recommendation threshold.",
             'matched_details' => $matchedDetails,
             'met_count' => $metCount,
-            'required_count' => count($requirements),
+            'required_count' => $requiredCount,
             'highlights' => $highlights,
         ];
     }
@@ -786,44 +996,79 @@ class OllamaResumeScreeningService
     }
 
     /**
-     * Evaluate candidate fit against a committee or task scope using Ollama.
+     * Ask Ollama to suggest 18-skill catalog codes matching a task/deliverable description when deterministic keywords matched nothing.
      */
-    protected function evaluateCandidateFitWithOllama(
+    protected function suggestCatalogSkillCodesWithOllama(string $scopeText, Collection $skills): array
+    {
+        $catalogLines = $skills->map(fn (Skill $s) => "- {$s->code}: {$s->name}")->implode("\n");
+        $prompt = "Map this institutional task/deliverable to at most 3 matching competency codes from the catalog below.\n"
+            . "If none apply, return {\"skill_codes\": []}.\n\n"
+            . "Task/Deliverable: {$scopeText}\n\nCatalog:\n{$catalogLines}\n\n"
+            . "Return strictly valid JSON: {\"skill_codes\": [\"code_here\"]}";
+
+        try {
+            $response = Http::timeout($this->timeout)->post("{$this->host}/api/chat", [
+                'model' => $this->model,
+                'format' => 'json',
+                'stream' => false,
+                'messages' => [
+                    ['role' => 'user', 'content' => $prompt],
+                ],
+            ]);
+
+            if ($response->successful()) {
+                $data = json_decode((string) $response->json('message.content'), true);
+                $codes = is_array($data['skill_codes'] ?? null) ? $data['skill_codes'] : [];
+                $skillsByCode = $skills->keyBy('code');
+                $resolved = [];
+                foreach (array_slice($codes, 0, 3) as $code) {
+                    $skill = $skillsByCode->get((string) $code);
+                    if ($skill) {
+                        $resolved[] = [
+                            'skill_id' => (int) $skill->id,
+                            'code' => $skill->code,
+                            'name' => $skill->name,
+                            'minimum_rating' => 2,
+                            'explicit' => false,
+                        ];
+                    }
+                }
+                return $resolved;
+            }
+        } catch (\Throwable $e) {
+            Log::info('Ollama catalog suggestion error: ' . $e->getMessage());
+        }
+
+        return [];
+    }
+
+    /**
+     * Option A: Generate a grounded 1-2 sentence explanation using Ollama without ever modifying numeric scores or statuses.
+     */
+    protected function explainCandidateFitWithOllama(
         string $scopeType,
         string $scopeTitle,
         ?string $scopeDescription,
         string $candidateName,
-        array $skills,
-        string $experience,
-        array $topStrengths = [],
-        ?string $deliberationNotes = null,
-        ?string $leadershipReadiness = null,
-        ?string $availabilityHours = null,
-        ?string $scopeContext = null,
-        array $matchedSkillDetails = []
-    ): ?array {
-        $scopeLabel = ucfirst($scopeType);
+        int $deterministicScore,
+        string $deterministicStatus,
+        array $matchedSkillDetails,
+        ?string $experience = null,
+        ?string $scopeContext = null
+    ): ?string {
         $skillProfileLines = array_map(
-            fn ($d) => "{$d['name']}: {$d['rating']}/4 (target {$d['minimum_rating']}/4" . ($d['met'] ? ', met' : ', below target') . ')',
+            fn ($d) => "{$d['name']}: " . ($d['rating'] === null ? 'unrated' : "{$d['rating']}/4"),
             array_slice($matchedSkillDetails, 0, 5)
         );
-        $prompt = "Evaluate candidate '{$candidateName}' for assignment to this {$scopeType}.\n"
-            . "{$scopeLabel}: {$scopeTitle}\n"
-            . "Description: " . ($scopeDescription ?: 'General departmental and institutional deliverables.') . "\n"
-            . ($scopeContext ? "Committee Context: {$scopeContext}\n" : '')
-            . (!empty($skillProfileLines) ? "18-Skill Profile Match: " . implode('; ', $skillProfileLines) . "\n" : '')
-            . "Candidate Skills: " . implode(', ', $skills) . "\n"
-            . "Candidate Experience: {$experience}\n"
-            . (!empty($topStrengths) ? "Self-Assessed Strengths: " . implode(', ', $topStrengths) . "\n" : '')
-            . ($leadershipReadiness ? "Leadership Readiness: {$leadershipReadiness}\n" : '')
-            . ($availabilityHours ? "Availability: {$availabilityHours}\n" : '')
-            . ($deliberationNotes ? "Deliberation Notes: {$deliberationNotes}\n" : '')
-            . "\nReturn strictly valid JSON with:\n"
-            . "{\n"
-            . "  \"suitability_score\": <integer 50-100>,\n"
-            . "  \"eligibility_status\": \"Highly Recommended\" | \"Eligible\" | \"Needs Verification\",\n"
-            . "  \"recommendation_reason\": \"<1-2 sentences explaining why candidate fits this {$scopeType}>\"\n"
-            . "}";
+
+        $prompt = "Write a concise 1-2 sentence rationale explaining why '{$candidateName}' fits this {$scopeType}.\n"
+            . "Do NOT invent scores or override the deterministic status ({$deterministicStatus}, {$deterministicScore}%).\n"
+            . ucfirst($scopeType) . ": {$scopeTitle}\n"
+            . "Description: " . ($scopeDescription ?: 'General committee deliverables.') . "\n"
+            . ($scopeContext ? "Committee: {$scopeContext}\n" : '')
+            . "Verified Competency Ratings: " . implode('; ', $skillProfileLines) . "\n"
+            . ($experience ? "CV Summary: {$experience}\n" : '')
+            . "Return strictly valid JSON: {\"recommendation_reason\": \"<1-2 concise grounded sentences>\"}";
 
         $response = Http::timeout($this->timeout)->post("{$this->host}/api/chat", [
             'model' => $this->model,
@@ -835,10 +1080,10 @@ class OllamaResumeScreeningService
         ]);
 
         if ($response->successful()) {
-            $content = $response->json('message.content');
-            $data = json_decode($content, true);
-            if (is_array($data) && isset($data['suitability_score'])) {
-                return $data;
+            $data = json_decode((string) $response->json('message.content'), true);
+            $reason = trim((string) ($data['recommendation_reason'] ?? ''));
+            if ($reason !== '') {
+                return $reason;
             }
         }
 
@@ -900,15 +1145,11 @@ class OllamaResumeScreeningService
             }
         }
 
-        if (empty($matchedSkills)) {
-            $matchedSkills = ['Event Coordination', 'Documentation', 'Committee Operations'];
-        }
-
         return [
             'extracted_text' => substr($rawText, 0, 5000),
             'extracted_skills' => array_values(array_unique($matchedSkills)),
-            'certifications' => ['CarSU Institutional Leadership Certificate'],
-            'experience_summary' => 'Active participant in departmental events and academic committee deliverables.',
+            'certifications' => [],
+            'experience_summary' => trim($rawText) !== '' ? substr(preg_replace('/\s+/', ' ', trim($rawText)), 0, 280) : null,
             'eligibility_status' => 'Eligible',
             'raw_ai_analysis' => [
                 'mode' => 'heuristic_fallback',
@@ -1219,8 +1460,9 @@ class OllamaResumeScreeningService
     {
         $hits = 0;
         foreach ($keywords as $keyword) {
-            if (preg_match('/\b' . preg_quote(strtolower($keyword), '/') . '/i', $text) === 1) {
-                $hits++;
+            $normalized = strtolower($keyword);
+            if (preg_match('/\b' . preg_quote($normalized, '/') . '/i', $text) === 1) {
+                $hits += str_contains($normalized, ' ') ? 3 : 1;
             }
         }
 
@@ -1276,7 +1518,7 @@ class OllamaResumeScreeningService
     }
 
     /**
-     * Build the full eligibility & strengths workspace payload for a user.
+     * Build the full skill & CV workspace payload for a user.
      */
     public function getProfileWorkspaceData(User $user): array
     {
@@ -1284,32 +1526,23 @@ class OllamaResumeScreeningService
 
         return [
             'profile' => $this->formatEligibilityProfile($resume),
-            'framework' => $this->getCompetencyFramework(),
-            'sampleDeliberationTasks' => $this->getSampleDeliberationTasks(),
             'ollamaActive' => $this->isAvailable(),
         ];
     }
 
     /**
-     * Format a MemberResume model into the frontend eligibility profile shape.
+     * Format a MemberResume model into the frontend CV summary shape.
      */
     public function formatEligibilityProfile(?MemberResume $resume): array
     {
         return [
             'has_resume' => (bool) ($resume?->original_name),
-            'has_questionnaire' => (bool) ($resume?->assessment_completed_at),
             'original_name' => $resume?->original_name,
             'extracted_skills' => $resume?->extracted_skills ?? [],
             'certifications' => $resume?->certifications ?? [],
             'cv_certifications' => $this->extractCvCertifications($resume),
             'experience_summary' => $resume?->experience_summary,
             'eligibility_status' => $resume?->eligibility_status,
-            'strengths_assessment' => $resume?->strengths_assessment ?? [],
-            'preferred_task_categories' => $resume?->preferred_task_categories ?? [],
-            'leadership_readiness' => $resume?->leadership_readiness,
-            'availability_hours' => $resume?->availability_hours,
-            'deliberation_notes' => $resume?->deliberation_notes,
-            'assessment_completed_at' => $resume?->assessment_completed_at?->toIso8601String(),
         ];
     }
 

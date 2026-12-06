@@ -55,6 +55,11 @@ class ActivityController extends Controller
             'status'      => $request->validated('status', Activity::STATUS_TO_DO),
         ]);
 
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncDeliverableSkillRequirements($activity, $request->validated('required_skill_ids', []) ?? []);
+        }
+
         // Notify assigned committee staff and members of the new activity assignment
         $assignedUsers = $committee->roleAssignments()
             ->with('user')
@@ -101,7 +106,9 @@ class ActivityController extends Controller
             'creator',
             'reviewer',
             'committee.staffAssignment.user',
+            'deliverableSkillRequirements',
             'tasks.assignee',
+            'tasks.skillRequirements',
             'tasks.checklistItems',
             'tasks.evidences.uploader',
         ]);
@@ -136,6 +143,7 @@ class ActivityController extends Controller
             'start_date_raw'  => $activity->start_date?->format('Y-m-d'),
             'due_date'        => $activity->due_date?->format('M d, Y'),
             'due_date_raw'    => $activity->due_date?->format('Y-m-d'),
+            'required_skill_ids' => $activity->deliverableSkillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
             'submission_notes' => $activity->submission_notes,
             'review_feedback' => $activity->review_feedback,
             'reviewed_at' => $activity->reviewed_at?->format('M d, Y, g:i A'),
@@ -169,6 +177,7 @@ class ActivityController extends Controller
                 'requires_review' => (bool) $task->requires_review,
                 'due_date'        => $task->due_date?->format('M d, Y'),
                 'due_date_raw'    => $task->due_date?->format('Y-m-d'),
+                'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                 'is_assigned_to_me' => $user ? (int) $task->assigned_to === (int) $user->id : false,
                 'assignee'        => $task->assignee ? [
                     'id'    => $task->assignee->id,
@@ -238,6 +247,7 @@ class ActivityController extends Controller
             ],
             'activity' => $activityData,
             'eligibleAssignees' => $eligibleAssignees,
+            'allSkills' => app(\App\Services\Skills\SkillProfileService::class)->getSkillCatalog(),
         ]);
     }
 
@@ -258,7 +268,15 @@ class ActivityController extends Controller
         // 2. Authorize
         Gate::authorize('update', $activity);
 
-        $activity->update($request->validated());
+        $validated = $request->validated();
+        $requiredSkillIds = $validated['required_skill_ids'] ?? null;
+        unset($validated['required_skill_ids']);
+
+        $activity->update($validated);
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncDeliverableSkillRequirements($activity, $requiredSkillIds ?? []);
+        }
 
         return redirect()->route('projects.committees.activities.show', [
             'project' => $project->id,

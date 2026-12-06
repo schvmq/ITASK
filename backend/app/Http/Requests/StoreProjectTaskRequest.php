@@ -64,6 +64,8 @@ class StoreProjectTaskRequest extends FormRequest
             'checklist' => ['nullable', 'array'],
             'checklist.*' => ['required', 'string', 'max:500'],
             'deliverable_guidelines' => ['nullable', 'string', 'max:2000'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'assigned_to' => [
                 'nullable',
                 'integer',

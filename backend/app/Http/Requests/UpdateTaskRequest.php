@@ -106,6 +106,8 @@ class UpdateTaskRequest extends FormRequest
             $rules['due_date'] = ['nullable', 'date'];
             $rules['priority'] = ['nullable', 'string', 'max:50'];
             $rules['requires_review'] = ['sometimes', 'boolean'];
+            $rules['required_skill_ids'] = ['sometimes', 'nullable', 'array'];
+            $rules['required_skill_ids.*'] = ['integer', 'exists:skills,id'];
         }
 
         if ($canAssistAssign) {

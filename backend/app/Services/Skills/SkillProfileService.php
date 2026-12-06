@@ -380,4 +380,65 @@ class SkillProfileService
             'ratings_created' => $ratingsCreated,
         ];
     }
+
+    /**
+     * Retrieve the standardized 18-skill catalog for requirement pickers.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getSkillCatalog(): array
+    {
+        return Skill::with('category:id,name')
+            ->orderBy('display_order')
+            ->get()
+            ->map(fn (Skill $s) => [
+                'id' => (int) $s->id,
+                'code' => $s->code,
+                'name' => $s->name,
+                'statement' => $s->statement,
+                'category_name' => $s->category?->name ?? 'General',
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Replace explicit skill requirements for a deliverable (Activity).
+     *
+     * @param array<int|string> $skillIds
+     */
+    public function syncDeliverableSkillRequirements(\App\Models\Activity $activity, array $skillIds, int $minimumRating = 2): void
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $skillIds), fn ($id) => $id > 0)));
+        DB::transaction(function () use ($activity, $cleanIds, $minimumRating) {
+            \App\Models\DeliverableSkillRequirement::where('activity_id', $activity->id)->delete();
+            foreach ($cleanIds as $skillId) {
+                \App\Models\DeliverableSkillRequirement::create([
+                    'activity_id' => $activity->id,
+                    'skill_id' => $skillId,
+                    'minimum_rating' => max(1, min(4, $minimumRating)),
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Replace explicit skill requirements for a task.
+     *
+     * @param array<int|string> $skillIds
+     */
+    public function syncTaskSkillRequirements(\App\Models\Task $task, array $skillIds, int $minimumRating = 2): void
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $skillIds), fn ($id) => $id > 0)));
+        DB::transaction(function () use ($task, $cleanIds, $minimumRating) {
+            \App\Models\TaskSkillRequirement::where('task_id', $task->id)->delete();
+            foreach ($cleanIds as $skillId) {
+                \App\Models\TaskSkillRequirement::create([
+                    'task_id' => $task->id,
+                    'skill_id' => $skillId,
+                    'minimum_rating' => max(1, min(4, $minimumRating)),
+                ]);
+            }
+        });
+    }
 }

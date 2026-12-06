@@ -143,6 +143,11 @@ class TaskController extends Controller
             return $task;
         });
 
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncTaskSkillRequirements($task, $request->validated('required_skill_ids', []) ?? []);
+        }
+
         // Notify assigned member if assigned upon creation
         if ($task->assigned_to && $task->assignee) {
             $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
@@ -219,6 +224,11 @@ class TaskController extends Controller
             return $task;
         });
 
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncTaskSkillRequirements($task, $request->validated('required_skill_ids', []) ?? []);
+        }
+
         // Notify assigned member if assigned upon creation
         if ($task->assigned_to && $task->assignee) {
             $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
@@ -256,7 +266,7 @@ class TaskController extends Controller
         if (! $canManageConfig) {
             $configKeys = array_intersect(
                 array_keys($validated),
-                ['title', 'description', 'due_date', 'priority', 'requires_review']
+                ['title', 'description', 'due_date', 'priority', 'requires_review', 'required_skill_ids']
             );
             if (! empty($configKeys)) {
                 abort(403, 'Only the Committee Chair may edit task requirements and schedule.');
@@ -280,8 +290,16 @@ class TaskController extends Controller
             }
         }
 
+        $requiredSkillIds = $validated['required_skill_ids'] ?? null;
+        unset($validated['required_skill_ids']);
+
         $oldAssigneeId = $task->assigned_to;
         $task->update($validated);
+
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncTaskSkillRequirements($task, $requiredSkillIds ?? []);
+        }
 
         // Notify newly assigned member if assignment changed
         if ($request->has('assigned_to')) {
@@ -523,6 +541,8 @@ class TaskController extends Controller
             'committee_id' => ['nullable', 'integer', 'exists:committees,id'],
             'activity_id' => ['nullable', 'integer', 'exists:activities,id'],
             'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'use_ollama' => ['nullable', 'boolean'],
         ]);
 
@@ -588,18 +608,23 @@ class TaskController extends Controller
 
         $committeeMemberLookup = $committeeScopedIds->map(fn ($id) => (int) $id)->all();
 
+        $useOllama = (bool) ($validated['use_ollama'] ?? false);
+
         $skillRequirements = $screeningService->resolveSkillRequirementsForScope(
             trim($validated['task_title'] . ' ' . ($validated['task_description'] ?? '')),
             $taskId,
-            $activityId
+            $activityId,
+            $validated['required_skill_ids'] ?? null,
+            $useOllama
         );
 
-        $recommendations = $screeningService->rankCandidatesForTask(
+        $screeningResult = $screeningService->screenCandidatesWithMetadata(
             $validated['task_title'],
             $validated['task_description'] ?? null,
-            $committee?->name,
+            'task',
             $candidates,
-            (bool) ($validated['use_ollama'] ?? false),
+            $useOllama,
+            $committee?->name,
             $skillRequirements
         );
 
@@ -609,17 +634,25 @@ class TaskController extends Controller
         $coChairUserIds = $project->coChairDesignations()->pluck('user_id')->all();
         $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
 
-        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds, $committeeMemberLookup) {
+        $annotateCandidate = function ($rec) use ($allEventUserIds, $committeeMemberLookup) {
             $uid = (int) ($rec['user_id'] ?? 0);
             $rec['is_event_participant'] = in_array($uid, $allEventUserIds, true);
             $rec['is_committee_member'] = in_array($uid, $committeeMemberLookup, true);
             return $rec;
-        });
+        };
+
+        $recommendations = $screeningResult['recommendations']->map($annotateCandidate);
+        $excludedCandidates = $screeningResult['excluded_candidates']->map($annotateCandidate);
 
         return response()->json([
             'success' => true,
-            'ollama_active' => $screeningService->isAvailable(),
+            'ollama_active' => $screeningResult['ollama_active'],
+            'llm_provenance' => $screeningResult['llm_provenance'],
+            'needs_clarification' => $screeningResult['needs_clarification'],
+            'clarification_message' => $screeningResult['clarification_message'],
+            'resolved_skills' => $screeningResult['resolved_skills'],
             'recommendations' => $recommendations,
+            'excluded_candidates' => $excludedCandidates,
         ]);
     }
 

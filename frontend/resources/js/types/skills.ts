@@ -63,3 +63,21 @@ export interface SkillProfileData {
     skill_onboarding_acknowledged_at: string | null;
     skill_assessment_completed_at: string | null;
 }
+
+export interface SkillCatalogItem {
+    id: number;
+    code: string;
+    name: string;
+    statement?: string;
+    category_name?: string;
+}
+
+export interface ProfileResumeSummary {
+    has_resume: boolean;
+    original_name: string | null;
+    extracted_skills: string[];
+    certifications: string[];
+    cv_certifications: string[];
+    experience_summary: string | null;
+    eligibility_status: string | null;
+}

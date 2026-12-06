@@ -219,11 +219,11 @@ export function CommandPalette({
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => handleSelect('/eligibility-profile')}
+                                    onClick={() => handleSelect('/profile?tab=skills')}
                                     className="flex items-center gap-2 px-3 py-2 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[13px] font-medium bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] hover:border-[color:var(--primary)] transition-colors text-left cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                                 >
                                     <UserCheck className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
-                                    Eligibility & Strengths
+                                    Skills &amp; Eligibility
                                 </button>
                             </>
                         )}

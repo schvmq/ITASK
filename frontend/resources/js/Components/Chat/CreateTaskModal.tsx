@@ -431,7 +431,9 @@ export function CreateTaskModal({
                             onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
                                 const scores: Record<number, number> = {};
                                 recs.forEach((r) => {
-                                    scores[r.user_id] = r.score;
+                                    if (r.score !== null) {
+                                        scores[r.user_id] = r.score;
+                                    }
                                 });
                                 setDeliberationScores(scores);
                                 setBestFitMemberId(recs.length > 0 ? recs[0].user_id : null);

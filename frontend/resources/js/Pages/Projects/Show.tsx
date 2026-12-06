@@ -16,6 +16,8 @@ import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
+import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
+import { SkillCatalogItem } from '@/types/skills';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -294,6 +296,7 @@ export interface ProjectShowProps {
     timeline?: ProjectTimelineData | null;
     calendarEvents?: WorkspaceCalendarEvent[];
     initialTab?: TabKey | string | null;
+    allSkills?: SkillCatalogItem[];
 }
 
 type TabKey = 'overview' | 'committees' | 'gantt' | 'calendar' | 'files' | 'chat';
@@ -320,6 +323,7 @@ export default function ProjectShow({
     timeline: propTimeline,
     calendarEvents = [],
     initialTab = 'overview',
+    allSkills = [],
 }: ProjectShowProps) {
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         if (initialTab === 'deliverables' || initialTab === 'tasks') return 'committees';
@@ -379,6 +383,7 @@ export default function ProjectShow({
         description: '',
         start_date: '',
         due_date: '',
+        required_skill_ids: [] as number[],
     });
     const {
         data: editData,
@@ -1864,6 +1869,12 @@ export default function ProjectShow({
                             disabled={deliverableProcessing}
                         />
                     </div>
+                    <SkillRequirementPicker
+                        skills={allSkills}
+                        selectedSkillIds={deliverableData.required_skill_ids}
+                        onChange={(ids) => setDeliverableData('required_skill_ids', ids)}
+                        disabled={deliverableProcessing}
+                    />
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
                         <Button type="button" variant="secondary" onClick={() => setIsCreateDeliverableModalOpen(false)} disabled={deliverableProcessing}>
                             Cancel

@@ -65,6 +65,11 @@ class ApiTaskWorkflowController extends Controller
             'requires_review' => $request->boolean('requires_review', false),
         ]);
 
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncTaskSkillRequirements($task, $request->validated('required_skill_ids', []) ?? []);
+        }
+
         if ($task->assigned_to && $task->assignee) {
             try {
                 $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
@@ -96,7 +101,15 @@ class ApiTaskWorkflowController extends Controller
         Gate::authorize('update', $task);
 
         $oldAssigneeId = $task->assigned_to;
-        $task->update($request->validated());
+        $validated = $request->validated();
+        $requiredSkillIds = $validated['required_skill_ids'] ?? null;
+        unset($validated['required_skill_ids']);
+        $task->update($validated);
+
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)
+                ->syncTaskSkillRequirements($task, $requiredSkillIds ?? []);
+        }
 
         if ($request->has('assigned_to')) {
             $newAssigneeId = $task->assigned_to;
