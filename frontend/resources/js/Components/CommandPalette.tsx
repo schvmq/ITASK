@@ -22,6 +22,8 @@ interface CommandPaletteProps {
     onClose: () => void;
     onOpenNewTask?: () => void;
     onOpenCreateProject?: () => void;
+    events?: Array<{ id: string | number; title: string; role?: string }>;
+    onOpenEventPopup?: (projectId: string | number) => void;
 }
 
 export function CommandPalette({
@@ -29,6 +31,8 @@ export function CommandPalette({
     onClose,
     onOpenNewTask,
     onOpenCreateProject,
+    events = [],
+    onOpenEventPopup,
 }: CommandPaletteProps) {
     const { auth } = usePage<PageProps>().props;
     const isAdmin = Boolean(auth?.user?.is_admin);
@@ -42,20 +46,25 @@ export function CommandPalette({
             { label: 'Pending Registrations', href: '/admin/dashboard?tab=pending', icon: UserCheck },
             { label: 'Home', href: '/dashboard', icon: LayoutDashboard },
             { label: 'Events', href: '/projects', icon: FolderOpen },
-            { label: 'Notifications', href: '/notifications', icon: Bell },
+            { label: 'Inbox / Notifications', href: '/notifications', icon: Bell },
         ]
         : [
               { label: 'Home', href: '/dashboard', icon: LayoutDashboard },
               { label: 'My Tasks', href: '/my-tasks', icon: CheckSquare },
               { label: 'Events', href: '/projects', icon: FolderOpen },
+              { label: 'Schedule (Calendar)', href: '/calendar', icon: CalendarDays },
+              { label: 'Schedule (Timeline / Gantt)', href: '/timeline', icon: GanttChartSquare },
+              { label: 'Inbox (Messages)', href: '/messages', icon: MessageSquare },
+              { label: 'Inbox (Notifications)', href: '/notifications', icon: Bell },
               { label: 'Smart S.O. Import', href: '/projects/smart-import', icon: Sparkles },
-              { label: 'Profile & Settings', href: '/profile', icon: UserCheck },
-              { label: 'Skills & Eligibility', href: '/profile?tab=skills', icon: Sparkles },
-              { label: 'Calendar', href: '/calendar', icon: CalendarDays },
-              { label: 'Timeline', href: '/timeline', icon: GanttChartSquare },
-              { label: 'Messages', href: '/messages', icon: MessageSquare },
-              { label: 'Notifications', href: '/notifications', icon: Bell },
+              { label: 'Profile & 18-Skill Assessment', href: '/profile', icon: UserCheck },
           ];
+
+    const matchingEvents = React.useMemo(() => {
+        if (!query.trim()) return events.slice(0, 4);
+        const q = query.toLowerCase();
+        return events.filter((e) => (e.title || '').toLowerCase().includes(q)).slice(0, 5);
+    }, [events, query]);
 
     const filteredLinks = quickLinks.filter((item) =>
         item.label.toLowerCase().includes(query.toLowerCase())
@@ -181,24 +190,24 @@ export function CommandPalette({
                                     type="button"
                                     onClick={() => {
                                         onClose();
-                                        if (onOpenNewTask) onOpenNewTask();
-                                    }}
-                                    className="flex items-center gap-2 px-3 py-2 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[13px] font-medium bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] hover:border-[color:var(--primary)] transition-colors text-left cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                                >
-                                    <Plus className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
-                                    Create new task
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        onClose();
                                         if (onOpenCreateProject) onOpenCreateProject();
                                         else router.visit('/projects');
                                     }}
                                     className="flex items-center gap-2 px-3 py-2 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[13px] font-medium bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] hover:border-[color:var(--primary)] transition-colors text-left cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                                 >
                                     <FolderOpen className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
-                                    Create new event
+                                    Create Event
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onClose();
+                                        if (onOpenNewTask) onOpenNewTask();
+                                    }}
+                                    className="flex items-center gap-2 px-3 py-2 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[13px] font-medium bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] hover:border-[color:var(--primary)] transition-colors text-left cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                >
+                                    <Plus className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
+                                    Add new task
                                 </button>
                                 <button
                                     type="button"
@@ -228,6 +237,37 @@ export function CommandPalette({
                     role="listbox"
                     aria-label="Navigation destinations"
                 >
+                    {matchingEvents.length > 0 && (
+                        <div className="mb-2">
+                            <p className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider px-2 py-1">
+                                Events
+                            </p>
+                            {matchingEvents.map((ev) => (
+                                <button
+                                    key={`cmd-ev-${ev.id}`}
+                                    type="button"
+                                    onClick={() => {
+                                        onClose();
+                                        if (onOpenEventPopup) {
+                                            onOpenEventPopup(ev.id);
+                                        } else {
+                                            router.visit(`/projects/${ev.id}`);
+                                        }
+                                    }}
+                                    className="w-full flex items-center justify-between px-3 py-2 min-h-[44px] rounded-[8px] text-left text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <FolderOpen className="w-[18px] h-[18px] text-[color:var(--accent)] shrink-0 stroke-[2px]" />
+                                        <span className="truncate">{ev.title}</span>
+                                    </div>
+                                    <span className="text-[11px] font-mono text-[color:var(--muted)] shrink-0">
+                                        {ev.role || 'Event'}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     <p className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider px-2 py-1">
                         Navigation
                     </p>

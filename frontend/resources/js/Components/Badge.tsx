@@ -22,8 +22,8 @@ const variantStyles: Record<BadgeVariant, { badge: string; dot: string }> = {
         dot: 'bg-[color:var(--secondary)]',
     },
     warning: {
-        badge: 'bg-[color:var(--status-neutral-bg)] text-[color:var(--status-neutral-text)] border-[color:var(--status-neutral-border)]',
-        dot: 'bg-[color:var(--secondary)]',
+        badge: 'bg-[color:var(--status-warn-bg)] text-[color:var(--status-warn-text)] border-[color:var(--status-warn-border)]',
+        dot: 'bg-[#8F4F00]',
     },
     // Danger for "At risk" and "Overdue"
     danger: {
@@ -32,8 +32,8 @@ const variantStyles: Record<BadgeVariant, { badge: string; dot: string }> = {
     },
     // Primary light orange tint for active or highlighted badges
     primary: {
-        badge: 'bg-[color:var(--status-primary-bg)] text-[color:var(--status-primary-text)] border-[color:var(--status-primary-border)]',
-        dot: 'bg-[color:var(--primary)]',
+        badge: 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent)] border-[color:var(--status-primary-border)]',
+        dot: 'bg-[color:var(--accent)]',
     },
     neutral: {
         badge: 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border-[color:var(--border)]',

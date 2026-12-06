@@ -6,6 +6,7 @@ import { AppLayout } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
+import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { SearchableUserSelect } from '@/Components/SearchableUserSelect';
 import {
     FileText,
@@ -14,19 +15,14 @@ import {
     AlertTriangle,
     Users,
     Briefcase,
-    Calendar,
-    ArrowLeft,
     Sparkles,
     Check,
     ChevronDown,
     ChevronRight,
     ShieldCheck,
     RefreshCw,
-    FolderPlus,
     UserCheck,
-    UserX,
     FileCheck,
-    HelpCircle,
     Plus,
     Trash2,
     Pencil,
@@ -34,10 +30,11 @@ import {
     Search,
     ScanLine,
     MapPin,
-    ArrowUpDown,
     ChevronLeft,
     Columns2,
-    LayoutList
+    LayoutList,
+    ArrowRight,
+    ArrowUpDown,
 } from 'lucide-react';
 
 export interface SourceTrace {
@@ -61,6 +58,8 @@ export interface ExtractionMeta {
     method: string;
     method_label: string;
     parser_mode: string;
+    detected_format?: string;
+    role_translations_count?: number;
     page_count: number;
     warnings: string[];
     pages: ExtractionPage[];
@@ -82,6 +81,9 @@ export interface MatchedPersonnel {
     confidence: 'exact' | 'high' | 'unmatched';
     candidates?: CandidateUser[];
     source_trace?: SourceTrace | null;
+    source_role_label?: string | null;
+    system_role?: string | null;
+    translation_reason?: string | null;
 }
 
 export interface DeliverableItem {
@@ -131,6 +133,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const traceInspectorRef = useRef<HTMLDivElement>(null);
     const traceLineRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const [isParsing, setIsParsing] = useState(false);
+    const [isDraggingFile, setIsDraggingFile] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [parsedData, setParsedData] = useState<ParsedSOData | null>(null);
@@ -228,11 +231,99 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setCommitteeStatusFilter('all');
     };
 
-    // Handle Upload & Parse
-    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    const renderRoleTranslationBadge = (person: MatchedPersonnel, defaultSystemRole: string) => {
+        const sysRole = person.system_role || defaultSystemRole;
+        const srcLabel = person.source_role_label?.trim();
+        const isTranslated = Boolean(srcLabel && srcLabel.toLowerCase() !== sysRole.toLowerCase());
 
+        return (
+            <span
+                title={person.translation_reason || `Mapped to ${sysRole}`}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border shrink-0 ${
+                    isTranslated
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#DBEAFE]'
+                        : 'bg-[#F0F2F5] text-[#4B5866] border-[#DFE4EA]'
+                }`}
+            >
+                {isTranslated ? (
+                    <>
+                        <span className="max-w-[110px] truncate">{srcLabel}</span>
+                        <ArrowRight className="w-2.5 h-2.5 shrink-0" />
+                        <span className="font-semibold">{sysRole}</span>
+                    </>
+                ) : (
+                    <span>{sysRole}</span>
+                )}
+            </span>
+        );
+    };
+
+    const handleMoveCommitteeRole = (
+        cIndex: number,
+        fromRole: 'chairperson' | 'co_chair' | 'member',
+        itemIndex: number,
+        toRole: 'chairperson' | 'co_chair' | 'member'
+    ) => {
+        if (!parsedData || fromRole === toRole) return;
+        const updated = [...parsedData.committees];
+        const comm = {
+            ...updated[cIndex],
+            co_chairs: [...updated[cIndex].co_chairs],
+            members: [...updated[cIndex].members],
+        };
+
+        let moving: MatchedPersonnel | null = null;
+        if (fromRole === 'chairperson') {
+            moving = comm.chairperson;
+            comm.chairperson = {
+                name: '',
+                user_id: null,
+                matched_name: null,
+                matched_email: null,
+                matched: false,
+                confidence: 'unmatched',
+            };
+        } else if (fromRole === 'co_chair') {
+            moving = comm.co_chairs.splice(itemIndex, 1)[0] || null;
+        } else {
+            moving = comm.members.splice(itemIndex, 1)[0] || null;
+        }
+
+        if (!moving || !moving.name.trim()) return;
+
+        const systemRoleMap = {
+            chairperson: 'Committee Chairperson',
+            co_chair: 'Committee Co-Chair',
+            member: 'Committee Member',
+        } as const;
+
+        const patched: MatchedPersonnel = {
+            ...moving,
+            system_role: systemRoleMap[toRole],
+            translation_reason: moving.source_role_label
+                ? `Reassigned from "${moving.source_role_label}" to ${systemRoleMap[toRole]}`
+                : `Reassigned to ${systemRoleMap[toRole]}`,
+        };
+
+        if (toRole === 'chairperson') {
+            if (comm.chairperson.name.trim()) {
+                comm.co_chairs.unshift({
+                    ...comm.chairperson,
+                    system_role: 'Committee Co-Chair',
+                });
+            }
+            comm.chairperson = patched;
+        } else if (toRole === 'co_chair') {
+            comm.co_chairs.push(patched);
+        } else {
+            comm.members.push(patched);
+        }
+
+        updated[cIndex] = comm;
+        setParsedData({ ...parsedData, committees: updated });
+    };
+
+    const parseSelectedFile = async (file: File) => {
         setIsParsing(true);
         setErrorMsg(null);
 
@@ -255,8 +346,15 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             setErrorMsg(msg || 'Error uploading Special Order document.');
         } finally {
             setIsParsing(false);
-            e.target.value = '';
         }
+    };
+
+    // Handle Upload & Parse
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        await parseSelectedFile(file);
+        e.target.value = '';
     };
 
     // Load Sample S.O. No. 755
@@ -926,18 +1024,28 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Chairperson */}
                             <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                                            Committee Chairperson
-                                        </span>
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        {renderRoleTranslationBadge(committee.chairperson, 'Committee Chairperson')}
                                         {renderTracePill(committee.chairperson.source_trace, 'Chairperson')}
                                     </div>
-                                    {committee.chairperson.matched ? (
-                                        <span className="text-[11px] text-emerald-500 font-medium">✓ Matched</span>
-                                    ) : (
-                                        <span className="text-[11px] text-amber-500 font-medium">⚠ Review Needed</span>
-                                    )}
+                                    <div className="flex items-center gap-2">
+                                        {committee.chairperson.matched ? (
+                                            <span className="text-[11px] text-[#126B46] font-medium">✓ Matched</span>
+                                        ) : (
+                                            <span className="text-[11px] text-[#8F4F00] font-medium">Review needed</span>
+                                        )}
+                                        {committee.chairperson.name.trim() !== '' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleMoveCommitteeRole(cIndex, 'chairperson', 0, 'co_chair')}
+                                                className="text-[10.5px] font-medium text-[color:var(--muted)] hover:text-[#1D4ED8] underline cursor-pointer"
+                                                title="Move this person to Committee Co-Chair"
+                                            >
+                                                Set as Co-Chair
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                                 <div className="text-sm font-semibold text-[color:var(--text)]">
                                     {committee.chairperson.name || 'No Chairperson Listed'}
@@ -974,30 +1082,51 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         </p>
                                     ) : (
                                         committee.co_chairs.map((coChair, coIdx) => (
-                                            <div key={coIdx} className="flex items-center justify-between gap-2 text-xs">
-                                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                                    <span className="font-medium text-[color:var(--text)] truncate">
-                                                        {coChair.name}
-                                                    </span>
-                                                    {renderTracePill(coChair.source_trace, coChair.name)}
+                                            <div key={coIdx} className="p-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
+                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                    <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
+                                                        <span className="font-semibold text-[color:var(--text)] truncate">
+                                                            {coChair.name}
+                                                        </span>
+                                                        {renderRoleTranslationBadge(coChair, 'Committee Co-Chair')}
+                                                        {renderTracePill(coChair.source_trace, coChair.name)}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleMoveCommitteeRole(cIndex, 'co_chair', coIdx, 'chairperson')}
+                                                            className="text-[10.5px] font-medium text-[color:var(--muted)] hover:text-[#C94A0C] underline cursor-pointer"
+                                                            title="Promote to Committee Chair"
+                                                        >
+                                                            Promote
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleMoveCommitteeRole(cIndex, 'co_chair', coIdx, 'member')}
+                                                            className="text-[10.5px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] underline cursor-pointer"
+                                                            title="Move to Committee Member"
+                                                        >
+                                                            Member
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveCommitteeCoChair(cIndex, coIdx)}
+                                                            title="Remove committee co-chair"
+                                                            aria-label={`Remove ${coChair.name}`}
+                                                            className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
                                                 </div>
                                                 <SearchableUserSelect
                                                     users={candidateList}
                                                     value={coChair.user_id}
                                                     onChange={userId => handleCommitteeCoChairChange(cIndex, coIdx, userId)}
                                                     placeholder="-- Select User --"
-                                                    className="w-44 shrink-0"
+                                                    className="w-full"
                                                     buttonClassName="py-1 text-[11px]"
                                                 />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleRemoveCommitteeCoChair(cIndex, coIdx)}
-                                                    title="Remove committee co-chair"
-                                                    aria-label={`Remove ${coChair.name}`}
-                                                    className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
                                             </div>
                                         ))
                                     )}
@@ -1013,7 +1142,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 </span>
                                 <div className="flex items-center gap-2">
                                     <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
-                                        Assign registered accounts
+                                        Assign registered accounts or override role
                                     </span>
                                     <button
                                         type="button"
@@ -1031,7 +1160,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     No committee members assigned. Click &ldquo;Add Member&rdquo; to add one.
                                 </p>
                             ) : (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
                                     {committee.members.map((member, mIdx) => (
                                         <div key={mIdx} className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
                                             <div className="flex items-center justify-between gap-1">
@@ -1043,9 +1172,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 </div>
                                                 <div className="flex items-center gap-1 shrink-0">
                                                     {member.matched ? (
-                                                        <span className="text-emerald-500 text-[10px]">✓</span>
+                                                        <span className="text-[#126B46] text-[10px] font-semibold">✓</span>
                                                     ) : (
-                                                        <span className="text-amber-500 text-[10px]">?</span>
+                                                        <span className="text-[#8F4F00] text-[10px] font-semibold">?</span>
                                                     )}
                                                     <button
                                                         type="button"
@@ -1057,6 +1186,16 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         <Trash2 className="w-3 h-3" />
                                                     </button>
                                                 </div>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                                {renderRoleTranslationBadge(member, 'Committee Member')}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleMoveCommitteeRole(cIndex, 'member', mIdx, 'co_chair')}
+                                                    className="text-[10px] font-medium text-[color:var(--muted)] hover:text-[#1D4ED8] underline cursor-pointer"
+                                                >
+                                                    Set Co-Chair
+                                                </button>
                                             </div>
                                             <SearchableUserSelect
                                                 users={candidateList.map(u => {
@@ -1168,8 +1307,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
     return (
         <AppLayout
-            title="Smart S.O. Import (Optional Helper)"
-            subtitle="Optionally convert an existing institutional Special Order document into structured committees and deliverables—or create events directly in the Events workspace."
+            title="Smart Special Order Import"
+            subtitle="Parse institutional Special Orders, Office Orders, and Memoranda into verified ITASK roles, committees, and deliverables."
             breadcrumbs={[
                 { label: 'Events', href: '/projects' },
                 { label: 'Smart S.O. Import' },
@@ -1178,8 +1317,39 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             <Head title="Smart S.O. Import" />
 
             <div className="max-w-6xl mx-auto space-y-6 pb-12">
-                {parsedData && (
-                    <div className="flex items-center justify-end gap-2 pb-2">
+                {/* ── 3-Step Workflow Stepper ── */}
+                <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 flex-wrap">
+                        {[
+                            { step: '01', label: 'Upload Special Order', active: !parsedData, done: Boolean(parsedData) },
+                            { step: '02', label: 'Verify Roles & Trace', active: Boolean(parsedData) && !isSubmitting, done: false },
+                            { step: '03', label: 'Create Event', active: isSubmitting, done: false },
+                        ].map((item, idx) => (
+                            <div key={item.step} className="flex items-center gap-2.5">
+                                <span
+                                    className={`w-7 h-7 rounded-full font-mono text-[11px] font-semibold flex items-center justify-center border ${
+                                        item.done
+                                            ? 'bg-[#126B46] text-white border-[#126B46]'
+                                            : item.active
+                                            ? 'bg-[#C94A0C] text-white border-[#C94A0C]'
+                                            : 'bg-[#F0F2F5] text-[#4B5866] border-[#DFE4EA]'
+                                    }`}
+                                >
+                                    {item.done ? <Check className="w-3.5 h-3.5" /> : item.step}
+                                </span>
+                                <span
+                                    className={`text-xs font-semibold ${
+                                        item.active || item.done ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
+                                    }`}
+                                >
+                                    {item.label}
+                                </span>
+                                {idx < 2 && <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] hidden md:inline" />}
+                            </div>
+                        ))}
+                    </div>
+
+                    {parsedData && (
                         <Button
                             variant="secondary"
                             size="sm"
@@ -1189,10 +1359,10 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             }}
                             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
                         >
-                            Re-upload / Reset
+                            Upload Another S.O.
                         </Button>
-                    </div>
-                )}
+                    )}
+                </div>
 
                 {(errorMsg || duplicateConflict) && (
                     <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm flex items-start gap-3">
@@ -1213,90 +1383,156 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 )}
 
                 {/* ═══════════════════════════════════════════════════
-                    PHASE 1: UPLOAD & EXTRACTION DROPZONE
+                    PHASE 1: UPLOAD & FORMAT GUIDE
                 ═══════════════════════════════════════════════════ */}
                 {!parsedData && (
                     <div className="space-y-6">
-                        <Card className="p-8 border-dashed border-2 border-[color:var(--border)] hover:border-emerald-500/50 transition-all text-center">
-                            <div className="max-w-md mx-auto space-y-4">
-                                <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto shadow-inner">
-                                    <UploadCloud className="w-8 h-8" />
-                                </div>
-                                <div>
-                                    <h3 className="text-lg font-bold text-[color:var(--text)]">
-                                        Upload University Special Order (PDF, Scanned Image, DOCX, TXT)
-                                    </h3>
-                                    <p className="text-xs text-[color:var(--muted)] mt-1">
-                                        Drop any Special Order document, including scanned PDFs or images (PDF, PNG, JPG, DOCX, TXT up to 20MB). Every extracted item traces back to its exact page and line.
-                                    </p>
-                                </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5 items-stretch">
+                            {/* Left: Drag-and-Drop Document Dropzone */}
+                            <div
+                                onDragOver={(e) => {
+                                    e.preventDefault();
+                                    setIsDraggingFile(true);
+                                }}
+                                onDragLeave={() => setIsDraggingFile(false)}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    setIsDraggingFile(false);
+                                    const file = e.dataTransfer.files?.[0];
+                                    if (file) parseSelectedFile(file);
+                                }}
+                                className={`rounded-xl border-2 border-dashed p-7 sm:p-8 flex flex-col justify-center text-center transition-colors ${
+                                    isDraggingFile
+                                        ? 'border-[#C94A0C] bg-[#FFF8F4]'
+                                        : 'border-[color:var(--border-strong)] bg-[color:var(--card)] hover:border-[#C94A0C]/60'
+                                }`}
+                            >
+                                <div className="max-w-md mx-auto space-y-4">
+                                    <div className="w-14 h-14 rounded-xl bg-[#FFF3EC] text-[#C94A0C] border border-[#F3D3C1] flex items-center justify-center mx-auto">
+                                        <UploadCloud className="w-7 h-7" />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <h3
+                                            className="text-lg font-bold text-[color:var(--text)]"
+                                            style={{ fontFamily: 'Archivo, sans-serif' }}
+                                        >
+                                            Drop any University Special Order or Memo
+                                        </h3>
+                                        <p className="text-xs text-[color:var(--muted)] leading-relaxed">
+                                            Supports digital PDFs, scanned images via OCR, Word files (DOCX), and plain text up to 20MB. Every extracted committee, person, and role label traces back to its exact page and line.
+                                        </p>
+                                    </div>
 
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
-                                    onChange={handleFileUpload}
-                                    className="hidden"
-                                />
+                                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                        {['PDF', 'Scanned OCR', 'DOCX', 'PNG / JPG', 'TXT'].map((fmt) => (
+                                            <span
+                                                key={fmt}
+                                                className="px-2 py-0.5 rounded bg-[#F0F2F5] border border-[#DFE4EA] font-mono text-[10.5px] font-medium text-[#4B5866]"
+                                            >
+                                                {fmt}
+                                            </span>
+                                        ))}
+                                    </div>
 
-                                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                                    <Button
-                                        variant="primary"
-                                        size="md"
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 w-full sm:w-auto"
-                                        disabled={isParsing}
-                                        onClick={() => fileInputRef.current?.click()}
-                                        leftIcon={isParsing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
-                                    >
-                                        {isParsing ? 'Parsing Document...' : 'Select S.O. Document'}
-                                    </Button>
+                                    <input
+                                        ref={fileInputRef}
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
+                                        onChange={handleFileUpload}
+                                        className="hidden"
+                                    />
 
-                                    <span className="text-xs text-[color:var(--muted)] font-medium">or</span>
+                                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                                        <Button
+                                            variant="primary"
+                                            size="md"
+                                            className="w-full sm:w-auto min-h-[44px]"
+                                            disabled={isParsing}
+                                            onClick={() => fileInputRef.current?.click()}
+                                            leftIcon={isParsing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                                        >
+                                            {isParsing ? 'Analyzing S.O. Structure...' : 'Select S.O. Document'}
+                                        </Button>
 
-                                    <Button
-                                        variant="secondary"
-                                        size="md"
-                                        disabled={isParsing}
-                                        onClick={handleLoadSample}
-                                        className="w-full sm:w-auto border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
-                                        leftIcon={<Sparkles className="w-4 h-4 text-emerald-500" />}
-                                    >
-                                        Load Sample S.O. No. 755
-                                    </Button>
+                                        <span className="text-xs text-[color:var(--muted)] font-medium">or</span>
+
+                                        <Button
+                                            variant="secondary"
+                                            size="md"
+                                            disabled={isParsing}
+                                            onClick={handleLoadSample}
+                                            className="w-full sm:w-auto min-h-[44px]"
+                                            leftIcon={<Sparkles className="w-4 h-4 text-[#C94A0C]" />}
+                                        >
+                                            Try Sample S.O. No. 755
+                                        </Button>
+                                    </div>
+
+                                    {isParsing && (
+                                        <div className="pt-2 space-y-1.5 text-left">
+                                            <StatusProgressBar
+                                                progress={72}
+                                                labelText="Running OCR, line provenance tracing, and role translation..."
+                                                size="sm"
+                                                ariaLabel="Parsing Special Order document"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             </div>
-                        </Card>
 
-                        {/* Informational Guidelines Card */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <Card className="p-4 space-y-2 border-[color:var(--border)]">
-                                <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text)]">
-                                    <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                                    <span>Human Verification</span>
-                                </div>
-                                <p className="text-xs text-[color:var(--muted)] leading-relaxed">
-                                    Extraction is never committed blind. The Event Chairperson reviews every extracted personnel mapping and committee deliverable before saving.
-                                </p>
-                            </Card>
+                            {/* Right: Format & AI Role Translation Reference */}
+                            <Card className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col justify-between space-y-4">
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C94A0C]">
+                                            Semantic Role Translation
+                                        </span>
+                                        <Badge variant="secondary" className="text-[10.5px]">Multi-Format Parser</Badge>
+                                    </div>
+                                    <h4
+                                        className="text-sm font-bold text-[color:var(--text)]"
+                                        style={{ fontFamily: 'Archivo, sans-serif' }}
+                                    >
+                                        Custom S.O. titles map automatically to ITASK roles
+                                    </h4>
+                                    <p className="text-xs text-[color:var(--muted)] leading-relaxed">
+                                        Whether an order uses tables, numbered clusters, or narrative paragraphs, ITASK traces the original heading and translates custom titles into canonical roles:
+                                    </p>
 
-                            <Card className="p-4 space-y-2 border-[color:var(--border)]">
-                                <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text)]">
-                                    <Users className="w-4 h-4 text-blue-500 shrink-0" />
-                                    <span>Dual Roles Preserved</span>
+                                    <div className="space-y-2 pt-1">
+                                        {[
+                                            { source: 'Project Director / Over-all In-Charge', target: 'Event Chairperson' },
+                                            { source: 'TWG Head / Focal Person / Cluster Lead', target: 'Committee Chairperson' },
+                                            { source: 'Assistant Head / Sub-Chair / Co-Lead', target: 'Committee Co-Chair' },
+                                            { source: 'Secretariat / Documentor / Support Staff', target: 'Committee Member' },
+                                        ].map((row) => (
+                                            <div
+                                                key={row.source}
+                                                className="px-3 py-2 rounded-lg bg-[#F6F7F9] border border-[#DFE4EA] flex items-center justify-between gap-2 text-[11.5px]"
+                                            >
+                                                <span className="text-[#4B5866] truncate">{row.source}</span>
+                                                <ArrowRight className="w-3 h-3 text-[#C94A0C] shrink-0" />
+                                                <span className="font-semibold text-[#111820] shrink-0">{row.target}</span>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
-                                <p className="text-xs text-[color:var(--muted)] leading-relaxed">
-                                    Personnel serving simultaneously as Event Co-Chairs and Committee Chairpersons have both designations preserved accurately.
-                                </p>
-                            </Card>
 
-                            <Card className="p-4 space-y-2 border-[color:var(--border)]">
-                                <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text)]">
-                                    <FileCheck className="w-4 h-4 text-purple-500 shrink-0" />
-                                    <span>Official Documentation</span>
+                                <div className="pt-3 border-t border-[color:var(--border)] grid grid-cols-3 gap-2 text-[11px] text-[color:var(--muted)]">
+                                    <div className="flex items-center gap-1.5">
+                                        <ShieldCheck className="w-3.5 h-3.5 text-[#126B46] shrink-0" />
+                                        <span>Human review</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <Users className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                                        <span>Dual roles kept</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <FileCheck className="w-3.5 h-3.5 text-[#C94A0C] shrink-0" />
+                                        <span>P#·L# traces</span>
+                                    </div>
                                 </div>
-                                <p className="text-xs text-[color:var(--muted)] leading-relaxed">
-                                    The uploaded Special Order document is securely stored as the event's permanent Project Approval Document.
-                                </p>
                             </Card>
                         </div>
                     </div>
@@ -1307,60 +1543,70 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 ═══════════════════════════════════════════════════ */}
                 {parsedData && (
                     <div className="space-y-6">
-                        {/* ── Top Metric Stats Bar (matching PDF Page 3) ── */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)] shadow-sm">
-                                <div className="text-xs text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                    Document Reference
-                                </div>
-                                <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1 truncate" title={parsedData.so_number}>
-                                    {parsedData.so_number}
-                                </div>
-                                <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                    Status: Draft Verification
-                                </div>
-                            </Card>
+                        {/* ── Top Metric Stats Bar + Live Account Readiness Bar ── */}
+                        <div className="space-y-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
+                                            Document Reference
+                                        </span>
+                                        <span className="w-2 h-2 rounded-full bg-[#C94A0C]" aria-hidden="true" />
+                                    </div>
+                                    <div className="text-base font-bold text-[#111820] mt-1 truncate" title={parsedData.so_number}>
+                                        {parsedData.so_number}
+                                    </div>
+                                    <div className="text-[11px] text-[color:var(--muted)] mt-0.5 font-mono">
+                                        {parsedData.extraction_meta?.detected_format?.replace(/_/g, ' ') || 'structured sections'}
+                                    </div>
+                                </Card>
 
-                            <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)] shadow-sm">
-                                <div className="text-xs text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                    Committees / Groups
-                                </div>
-                                <div className="text-2xl font-black text-[color:var(--text)] mt-1">
-                                    {parsedData.committees.length}
-                                </div>
-                                <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                    {parsedData.committees.length} extracted committee group{parsedData.committees.length === 1 ? '' : 's'}
-                                </div>
-                            </Card>
+                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
+                                    <div className="text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
+                                        Committees / Groups
+                                    </div>
+                                    <div className="text-2xl font-bold font-mono tabular-nums text-[color:var(--text)] mt-1">
+                                        {parsedData.committees.length}
+                                    </div>
+                                    <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
+                                        {parsedData.event_co_chairs.length} executive co-chair{parsedData.event_co_chairs.length === 1 ? '' : 's'}
+                                    </div>
+                                </Card>
 
-                            <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)] shadow-sm">
-                                <div className="text-xs text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                    Event Co-Chairs
-                                </div>
-                                <div className="text-2xl font-black text-[color:var(--text)] mt-1">
-                                    {parsedData.event_co_chairs.length}
-                                </div>
-                                <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                    Executive leadership team
-                                </div>
-                            </Card>
+                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
+                                    <div className="text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
+                                        Role Translations
+                                    </div>
+                                    <div className="text-2xl font-bold font-mono tabular-nums text-[#1D4ED8] mt-1">
+                                        {parsedData.extraction_meta?.role_translations_count ?? 0}
+                                    </div>
+                                    <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
+                                        Mapped from S.O. titles
+                                    </div>
+                                </Card>
 
-                            <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)] shadow-sm">
-                                <div className="text-xs text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                    Personnel Matching
-                                </div>
-                                <div className="text-2xl font-black mt-1 flex items-center gap-1.5">
-                                    <span className="text-emerald-500">{stats.matched}</span>
-                                    <span className="text-[color:var(--muted)] text-sm font-normal">/ {stats.total}</span>
-                                </div>
-                                <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                    {stats.unmatched > 0 ? (
-                                        <span className="text-amber-500 font-medium">{stats.unmatched} require account selection</span>
-                                    ) : (
-                                        <span className="text-emerald-500 font-medium">All accounts mapped</span>
-                                    )}
-                                </div>
-                            </Card>
+                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
+                                    <div className="flex items-center justify-between text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
+                                        <span>Account Match</span>
+                                        <span className="font-mono text-[#126B46]">{stats.matched}/{stats.total}</span>
+                                    </div>
+                                    <div className="mt-2.5">
+                                        <StatusProgressBar
+                                            progress={stats.total > 0 ? Math.round((stats.matched / stats.total) * 100) : 0}
+                                            isCompleted={stats.unmatched === 0 && stats.total > 0}
+                                            size="sm"
+                                            ariaLabel="Mapped S.O. personnel percentage"
+                                        />
+                                    </div>
+                                    <div className="text-[11px] text-[color:var(--muted)] mt-1.5">
+                                        {stats.unmatched > 0 ? (
+                                            <span className="text-[#8F4F00] font-medium">{stats.unmatched} need account link</span>
+                                        ) : (
+                                            <span className="text-[#126B46] font-medium">All personnel verified</span>
+                                        )}
+                                    </div>
+                                </Card>
+                            </div>
                         </div>
 
                         {/* ── Extraction Provenance & Document Trace Inspector ── */}
@@ -1582,10 +1828,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 <div className="p-4 rounded-xl bg-[color:var(--bg)] border border-[color:var(--border)] space-y-2">
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div>
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                                                    Event Chairperson
-                                                </span>
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                {renderRoleTranslationBadge(parsedData.overall_chair, 'Event Chairperson')}
                                                 {renderTracePill(parsedData.overall_chair.source_trace, 'Event Chairperson')}
                                             </div>
                                             <div className="text-sm font-semibold text-[color:var(--text)] mt-0.5">
@@ -1639,21 +1883,34 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     ) : (
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                                             {parsedData.event_co_chairs.map((coChair, idx) => (
-                                                <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-between gap-2 text-xs">
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center gap-1.5 min-w-0">
-                                                            <div className="font-semibold text-[color:var(--text)] truncate">
-                                                                {coChair.name}
+                                                <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] space-y-2 text-xs">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0 flex-1 space-y-1">
+                                                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                                                <div className="font-semibold text-[color:var(--text)] truncate">
+                                                                    {coChair.name}
+                                                                </div>
+                                                                {renderRoleTranslationBadge(coChair, 'Event Co-Chair')}
+                                                                {renderTracePill(coChair.source_trace, coChair.name)}
                                                             </div>
-                                                            {renderTracePill(coChair.source_trace, coChair.name)}
+                                                            <div className="text-[11px] text-[color:var(--muted)] flex items-center gap-1">
+                                                                {coChair.matched ? (
+                                                                    <span className="text-[#126B46] font-medium">✓ {coChair.matched_name}</span>
+                                                                ) : (
+                                                                    <span className="text-[#8F4F00]">Unlinked account</span>
+                                                                )}
+                                                            </div>
                                                         </div>
-                                                        <div className="text-[11px] text-[color:var(--muted)] flex items-center gap-1 mt-0.5">
-                                                            {coChair.matched ? (
-                                                                <span className="text-emerald-500 font-medium">✓ {coChair.matched_name}</span>
-                                                            ) : (
-                                                                <span className="text-amber-500">Unlinked account</span>
-                                                            )}
-                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveEventCoChair(idx)}
+                                                            title="Remove event co-chair"
+                                                            aria-label={`Remove ${coChair.name}`}
+                                                            className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
                                                     </div>
 
                                                     <SearchableUserSelect
@@ -1661,19 +1918,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         value={coChair.user_id}
                                                         onChange={userId => handleEventCoChairChange(idx, userId)}
                                                         placeholder="-- Assign User --"
-                                                        className="w-44 shrink-0"
+                                                        className="w-full"
                                                         buttonClassName="py-1 text-[11px]"
                                                     />
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveEventCoChair(idx)}
-                                                        title="Remove event co-chair"
-                                                        aria-label={`Remove ${coChair.name}`}
-                                                        className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
                                                 </div>
                                             ))}
                                         </div>
@@ -1973,14 +2220,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         )}
 
                         {/* ── Action & Confirmation Bar ── */}
-                        <Card className="p-6 border-[color:var(--border)] bg-gradient-to-r from-emerald-500/5 via-[color:var(--card)] to-[color:var(--primary)]/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <Card className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="space-y-1">
                                 <div className="flex items-center gap-2 text-sm font-bold text-[color:var(--text)]">
-                                    <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                                    <span>Ready to Generate Event Structure</span>
+                                    <ShieldCheck className="w-4 h-4 text-[#126B46]" />
+                                    <span>Ready to Create Event &amp; Notify Teams</span>
                                 </div>
                                 <p className="text-xs text-[color:var(--muted)]">
-                                    Will create Project, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and linked deliverables cleanly.
+                                    Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
                                 </p>
                             </div>
 
@@ -1990,6 +2237,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     size="md"
                                     onClick={() => setParsedData(null)}
                                     disabled={isSubmitting}
+                                    className="min-h-[44px]"
                                 >
                                     Cancel
                                 </Button>
@@ -1999,10 +2247,10 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     size="md"
                                     onClick={handleConfirmImport}
                                     disabled={isSubmitting || !parsedData.overall_chair.user_id}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 shadow-lg shadow-emerald-600/20"
+                                    className="min-h-[44px] px-6 font-semibold"
                                     leftIcon={isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                                 >
-                                    {isSubmitting ? 'Creating Structure...' : 'Confirm & Create Event Structure'}
+                                    {isSubmitting ? 'Creating Event...' : 'Confirm & Create Event'}
                                 </Button>
                             </div>
                         </Card>

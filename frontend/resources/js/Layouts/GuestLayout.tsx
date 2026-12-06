@@ -1,11 +1,13 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
+import { CheckSquare } from 'lucide-react';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 
 export interface GuestLayoutProps {
     title?: string;
     subtitle?: string;
     backgroundImage?: string;
+    aside?: React.ReactNode;
     children: React.ReactNode;
 }
 
@@ -13,77 +15,171 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
     title,
     subtitle,
     backgroundImage = '/images/hiraya-building.webp',
+    aside,
     children,
 }) => {
+    if (aside) {
+        return (
+            <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[460px_1fr] bg-[color:var(--ink)] font-sans selection:bg-[color:var(--accent)] selection:text-white overflow-x-hidden">
+                {/* Left: Full-Height Anchored Institutional Auth Panel (Mobile keeps atmospheric backdrop) */}
+                <div className="relative z-10 flex flex-col justify-between bg-[color:var(--surface)] text-[color:var(--text)] border-b lg:border-b-0 lg:border-r border-[color:var(--border)] px-6 sm:px-10 py-7 lg:py-9">
+                    <header className="flex items-center justify-between gap-4">
+                        <Link
+                            href="/login"
+                            className="inline-flex items-center gap-3 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[8px]"
+                        >
+                            <div className="w-9 h-9 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center text-white shrink-0">
+                                <CheckSquare className="w-4 h-4 stroke-[2.2]" />
+                            </div>
+                            <div className="text-left">
+                                <span className="font-heading text-[17px] font-bold tracking-tight text-[color:var(--text)] block leading-none">
+                                    ITASK
+                                </span>
+                                <span className="text-[11px] font-medium text-[color:var(--muted)] block mt-0.5 leading-none">
+                                    CarSU CCIS Institutional Workspace
+                                </span>
+                            </div>
+                        </Link>
+
+                        <div className="lg:hidden">
+                            <ThemeToggle />
+                        </div>
+                    </header>
+
+                    <main className="w-full max-w-[380px] mx-auto my-8 lg:my-auto py-4">
+                        {(title || subtitle) && (
+                            <div className="mb-6">
+                                {title && (
+                                    <h1 className="font-heading text-[26px] font-semibold tracking-[-0.02em] text-[color:var(--text)] leading-tight">
+                                        {title}
+                                    </h1>
+                                )}
+                                {subtitle && (
+                                    <p className="mt-1.5 text-[13.5px] text-[color:var(--muted)] leading-relaxed">
+                                        {subtitle}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                        {children}
+                    </main>
+
+                    <footer className="pt-4 border-t border-[color:var(--border)] flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start sm:items-center lg:items-start xl:items-center justify-between gap-1.5 text-[11.5px] text-[color:var(--muted)]">
+                        <p className="font-semibold text-[color:var(--text)]">
+                            College of Computing and Information Sciences
+                        </p>
+                        <p className="font-mono text-[11px]">
+                            Caraga State University
+                        </p>
+                    </footer>
+                </div>
+
+                {/* Right: Full-Height Architectural Campus Hero */}
+                <div className="hidden lg:flex relative flex-col justify-between p-10 xl:p-12 text-white overflow-hidden">
+                    {backgroundImage && (
+                        <div className="absolute inset-0 z-0 pointer-events-none select-none" aria-hidden="true">
+                            <img
+                                src={backgroundImage}
+                                alt="CarSU Hiraya Building"
+                                className="w-full h-full object-cover object-center"
+                            />
+                            <div className="absolute inset-0 bg-[#0F171E]/62 dark:bg-[#0B1117]/74" />
+                        </div>
+                    )}
+
+                    <div className="relative z-10 flex items-center justify-between gap-4">
+                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0F171E]/80 border border-white/15 text-[11px] font-mono font-medium text-slate-200 tracking-wide">
+                            <span className="w-2 h-2 rounded-full bg-[#126B46]" aria-hidden="true" />
+                            <span>Hiraya Campus Hub · Institutional Portal</span>
+                        </div>
+
+                        <div className="bg-[#0F171E]/85 rounded-[8px] border border-white/20 p-0.5">
+                            <ThemeToggle darkSurface={true} />
+                        </div>
+                    </div>
+
+                    <div className="relative z-10 mt-auto pt-12">
+                        {aside}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className="min-h-screen relative flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 font-sans selection:bg-[color:var(--primary)] selection:text-white overflow-x-hidden">
-            {/* Background Image Layer with Orange Gradient Blend */}
+        <div className="min-h-screen relative bg-[color:var(--ink)] text-white flex flex-col justify-between py-6 px-4 sm:px-6 lg:px-10 font-sans selection:bg-[color:var(--accent)] selection:text-white overflow-x-hidden">
+            {/* Full-Bleed Architectural Background Layer */}
             {backgroundImage && (
-                <div className="fixed inset-0 pointer-events-none z-0">
-                    {/* Brighter, vibrant image rendering */}
+                <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
                     <img
                         src={backgroundImage}
-                        alt="CarSU Hiraya Building"
-                        className="w-full h-full object-cover object-center brightness-[1.12] contrast-[1.05] saturate-[1.1] scale-105 motion-safe:transition-transform motion-safe:duration-1000"
+                        alt=""
+                        className="w-full h-full object-cover object-center"
                     />
-
-                    {/* Warm Orange Brand Gradient Overlay (blends harmoniously with primary orange theme) */}
-                    <div className="absolute inset-0 bg-gradient-to-br from-amber-500/40 via-orange-500/45 to-orange-950/75 dark:from-orange-950/60 dark:via-[#1c0d05]/85 dark:to-[#0a0705]/92 transition-colors duration-300" />
-
-                    {/* Radial highlight for a warm, luminous campus atmosphere */}
-                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-300/30 via-transparent to-black/35" />
+                    <div className="absolute inset-0 bg-[#0F171E]/68 dark:bg-[#0B1117]/78" />
                 </div>
             )}
 
-            {/* Top Bar with Floating Glass Theme Switcher */}
-            <div className="absolute top-4 right-4 sm:right-8 z-20 bg-black/20 dark:bg-white/10 backdrop-blur-md rounded-full border border-white/20 p-0.5">
-                <ThemeToggle />
-            </div>
-
-            {/* Header Brand */}
-            <div className="relative z-10 sm:mx-auto sm:w-full sm:max-w-md text-center">
-                <Link href="/login" className="inline-flex items-center gap-3 group">
-                    <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-white font-black text-sm tracking-tighter shadow-lg ring-2 ring-white/40">
-                        IT
+            {/* Top Bar */}
+            <header className="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between gap-4">
+                <Link
+                    href="/login"
+                    className="inline-flex items-center gap-3 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[8px]"
+                >
+                    <div className="w-9 h-9 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center text-white shrink-0">
+                        <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                     </div>
                     <div className="text-left">
-                        <span className="text-2xl font-black tracking-tight text-white block leading-none drop-shadow-md">
+                        <span className="font-heading text-[18px] font-bold tracking-tight text-white block leading-none">
                             ITASK
                         </span>
-                        <span className="text-[12px] font-medium text-amber-100/90 block mt-1 leading-snug drop-shadow-sm">
-                            Project Management for Student Teams
+                        <span className="text-[11.5px] font-medium text-slate-200 block mt-0.5 leading-none">
+                            CarSU CCIS Institutional Event Workspace
                         </span>
                     </div>
                 </Link>
 
-                {title && (
-                    <h1 className="mt-5 text-[24px] font-bold tracking-tight text-white drop-shadow-md">
-                        {title}
-                    </h1>
-                )}
-                {subtitle && (
-                    <p className="mt-1 text-[13px] font-medium text-amber-50/90 max-w-sm mx-auto leading-relaxed drop-shadow-sm">
-                        {subtitle}
-                    </p>
-                )}
-            </div>
-
-            {/* Auth Form Card with bright, frosted glass and elevated depth */}
-            <div className="relative z-10 mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-                <div className="bg-white/95 dark:bg-[#1a130e]/95 backdrop-blur-xl py-7 px-6 sm:px-8 rounded-[16px] border border-white/70 dark:border-orange-500/25 shadow-[0_20px_50px_rgba(0,0,0,0.25),0_0_40px_rgba(249,115,22,0.12)]">
-                    {children}
+                <div className="bg-[#0F171E]/85 rounded-[8px] border border-white/20 p-0.5">
+                    <ThemeToggle darkSurface={true} />
                 </div>
+            </header>
 
-                {/* Footer Brand Info */}
-                <div className="mt-6 text-center text-[12px] text-amber-100/90 space-y-1 drop-shadow-sm">
-                    <p className="font-semibold text-white drop-shadow-md">
-                        College of Computing and Information Sciences
-                    </p>
-                    <p className="text-[11px] text-orange-100/80">
-                        Caraga State University • Institutional Project Hub
-                    </p>
+            {/* Main Stage */}
+            <main className="relative z-10 w-full max-w-6xl mx-auto my-8">
+                <div className="w-full max-w-md mx-auto">
+                    {(title || subtitle) && (
+                        <div className="mb-5 text-center sm:text-left">
+                            {title && (
+                                <h1
+                                    className="font-heading text-[24px] font-bold tracking-tight !text-white leading-tight"
+                                    style={{ color: '#FFFFFF' }}
+                                >
+                                    {title}
+                                </h1>
+                            )}
+                            {subtitle && (
+                                <p className="mt-1.5 text-[14px] text-slate-200 leading-relaxed">
+                                    {subtitle}
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="bg-[color:var(--surface)] text-[color:var(--text)] py-7 px-6 sm:px-8 rounded-[12px] border border-[color:var(--border)] shadow-[0_18px_40px_rgba(15,23,30,0.36)]">
+                        {children}
+                    </div>
                 </div>
-            </div>
+            </main>
+
+            {/* Institutional Footer */}
+            <footer className="relative z-10 w-full max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px] text-slate-200">
+                <p className="font-semibold text-white">
+                    College of Computing and Information Sciences
+                </p>
+                <p className="font-mono text-[11px] text-slate-200">
+                    Caraga State University · Hiraya Campus Hub
+                </p>
+            </footer>
         </div>
     );
 };

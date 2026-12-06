@@ -9,7 +9,11 @@ import {
 
 export type ThemeOption = 'light' | 'dark' | 'system';
 
-export function ThemeToggle() {
+export interface ThemeToggleProps {
+    darkSurface?: boolean;
+}
+
+export function ThemeToggle({ darkSurface = false }: ThemeToggleProps) {
     const [theme, setTheme] = useState<ThemeOption>(() => {
         if (typeof window === 'undefined') return 'system';
         try {
@@ -96,14 +100,18 @@ export function ThemeToggle() {
             <DropdownMenuTrigger asChild>
                 <button
                     type="button"
-                    className="p-2 rounded-[8px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer relative focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                    className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] transition-colors cursor-pointer relative focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                        darkSurface
+                            ? 'text-white hover:bg-white/10'
+                            : 'text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
+                    }`}
                     aria-label={accessibleLabel}
                     title={accessibleLabel}
                 >
                     {resolvedDark ? (
-                        <Moon className="w-[18px] h-[18px] stroke-[2px] text-[color:var(--text)]" />
+                        <Moon className={`w-[18px] h-[18px] stroke-[2px] ${darkSurface ? 'text-white' : 'text-[color:var(--text)]'}`} />
                     ) : (
-                        <Sun className="w-[18px] h-[18px] stroke-[2px] text-[color:var(--text)]" />
+                        <Sun className={`w-[18px] h-[18px] stroke-[2px] ${darkSurface ? 'text-white' : 'text-[color:var(--text)]'}`} />
                     )}
                 </button>
             </DropdownMenuTrigger>

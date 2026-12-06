@@ -7,6 +7,7 @@ import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
+import { InboxModeTabs } from '@/Components/Inbox/InboxModeTabs';
 import {
     getNotificationCategory,
     NOTIFICATION_CATEGORIES,
@@ -31,7 +32,9 @@ interface NotificationsPageProps {
     };
 }
 
-function getDayGroup(createdDateStr: string): 'Today' | 'Yesterday' | 'Earlier this week' | 'Older' {
+function getDayGroup(
+    createdDateStr: string
+): 'Today' | 'Yesterday' | 'Earlier this week' | 'Older' {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -45,30 +48,30 @@ function getDayGroup(createdDateStr: string): 'Today' | 'Yesterday' | 'Earlier t
     const itemDateDay = new Date(itemDate);
     itemDateDay.setHours(0, 0, 0, 0);
 
-    if (itemDateDay.getTime() === today.getTime()) {
-        return 'Today';
-    }
-    if (itemDateDay.getTime() === yesterday.getTime()) {
-        return 'Yesterday';
-    }
-    if (itemDateDay > oneWeekAgo) {
-        return 'Earlier this week';
-    }
+    if (itemDateDay.getTime() === today.getTime()) return 'Today';
+    if (itemDateDay.getTime() === yesterday.getTime()) return 'Yesterday';
+    if (itemDateDay > oneWeekAgo) return 'Earlier this week';
     return 'Older';
 }
+
+const NOTIFICATIONS_PER_PAGE = 3;
 
 export default function NotificationsIndex({
     notifications,
     unreadCount,
     filters,
 }: NotificationsPageProps) {
-    const initialCategory = NOTIFICATION_CATEGORIES.includes(filters?.category as NotificationCategory)
+    const initialCategory = NOTIFICATION_CATEGORIES.includes(
+        filters?.category as NotificationCategory
+    )
         ? (filters?.category as NotificationCategory)
         : 'All';
 
-    const [selectedCategory, setSelectedCategory] = useState<NotificationCategory>(initialCategory);
+    const [selectedCategory, setSelectedCategory] =
+        useState<NotificationCategory>(initialCategory);
     const [unreadOnly, setUnreadOnly] = useState<boolean>(Boolean(filters?.unread_only));
     const [markingAll, setMarkingAll] = useState(false);
+    const [clientPage, setClientPage] = useState(1);
 
     const items = notifications.data || [];
 
@@ -82,12 +85,23 @@ export default function NotificationsIndex({
         });
     }, [items, selectedCategory, unreadOnly]);
 
+    const totalItems = filteredItems.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / NOTIFICATIONS_PER_PAGE));
+    const safePage = Math.min(Math.max(1, clientPage), totalPages);
+
+    const paginatedItems = useMemo(() => {
+        const start = (safePage - 1) * NOTIFICATIONS_PER_PAGE;
+        return filteredItems.slice(start, start + NOTIFICATIONS_PER_PAGE);
+    }, [filteredItems, safePage]);
+
     const handleCategoryChange = (cat: NotificationCategory) => {
         setSelectedCategory(cat);
+        setClientPage(1);
     };
 
     const handleUnreadToggle = () => {
         setUnreadOnly((prev) => !prev);
+        setClientPage(1);
     };
 
     const handleMarkAsRead = useCallback((id: string, actionUrl?: string) => {
@@ -119,14 +133,17 @@ export default function NotificationsIndex({
     };
 
     const groupedNotifications = useMemo(() => {
-        const groups: Record<'Today' | 'Yesterday' | 'Earlier this week' | 'Older', NotificationItem[]> = {
+        const groups: Record<
+            'Today' | 'Yesterday' | 'Earlier this week' | 'Older',
+            NotificationItem[]
+        > = {
             Today: [],
             Yesterday: [],
             'Earlier this week': [],
             Older: [],
         };
 
-        filteredItems.forEach((item) => {
+        paginatedItems.forEach((item) => {
             const groupKey = getDayGroup(item.created_at);
             groups[groupKey].push(item);
         });
@@ -137,35 +154,22 @@ export default function NotificationsIndex({
                 items: groups[key],
             }))
             .filter((g) => g.items.length > 0);
-    }, [filteredItems]);
+    }, [paginatedItems]);
 
-    const handlePageChange = (page: number) => {
-        router.get(
-            '/notifications',
-            { page },
-            { preserveState: true, preserveScroll: true }
-        );
+    const handleServerBatchPage = (page: number) => {
+        setClientPage(1);
+        router.get('/notifications', { page }, { preserveState: true, preserveScroll: true });
     };
 
     return (
-        <AppLayout hidePageHeadingBanner={true}>
-            <Head title="Notifications" />
+        <AppLayout hidePageHeadingBanner={true} pageKey="inbox">
+            <Head title="Inbox — Notifications" />
 
             <div className="space-y-4">
-                {/* ══ 1. Page Header ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
-                    <div>
-                        <h1 className="text-[24px] font-bold text-[color:var(--text)] tracking-tight">
-                            Notifications
-                        </h1>
-                        <p className="text-[14px] text-[color:var(--muted)] mt-0.5">
-                            {unreadCount > 0
-                                ? `You have ${unreadCount} unread ${unreadCount === 1 ? 'notification' : 'notifications'}.`
-                                : 'All notifications have been reviewed.'}
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
+                <InboxModeTabs
+                    activeMode="notifications"
+                    notificationsUnreadOverride={unreadCount}
+                    rightSlot={
                         <Button
                             variant="secondary"
                             size="sm"
@@ -175,11 +179,11 @@ export default function NotificationsIndex({
                             <Check className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
                             <span>Mark all as read</span>
                         </Button>
-                    </div>
-                </div>
+                    }
+                />
 
-                {/* ══ 2. Compact Category & Filter Bar ══ */}
-                <Card padding="none" className="px-3 py-2">
+                {/* ══ Compact 7-Category & Unread Bar ══ */}
+                <Card padding="none" className="px-3 py-2.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1">
                             {NOTIFICATION_CATEGORIES.map((cat) => {
@@ -189,9 +193,9 @@ export default function NotificationsIndex({
                                         key={cat}
                                         type="button"
                                         onClick={() => handleCategoryChange(cat)}
-                                        className={`px-2.5 py-1 rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
+                                        className={`px-3 min-h-[44px] sm:min-h-[36px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
                                             isActive
-                                                ? 'bg-[color:var(--primary)] text-white'
+                                                ? 'bg-[color:var(--accent)] text-white'
                                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
                                         }`}
                                     >
@@ -205,10 +209,10 @@ export default function NotificationsIndex({
                             <button
                                 type="button"
                                 onClick={handleUnreadToggle}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12.5px] font-medium border transition-colors cursor-pointer ${
+                                className={`px-3 min-h-[44px] sm:min-h-[36px] rounded-[6px] text-[12.5px] font-medium border transition-colors cursor-pointer ${
                                     unreadOnly
-                                        ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
-                                        : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--card)]'
+                                        ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)]'
+                                        : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--surface)]'
                                 }`}
                             >
                                 Unread only {unreadCount > 0 && `(${unreadCount})`}
@@ -217,7 +221,7 @@ export default function NotificationsIndex({
                     </div>
                 </Card>
 
-                {/* ══ 3. Notifications Grouped by Day ══ */}
+                {/* ══ Notifications Grouped by Day (3 per page) ══ */}
                 {filteredItems.length === 0 ? (
                     <EmptyState
                         title="No notifications"
@@ -225,15 +229,20 @@ export default function NotificationsIndex({
                             unreadOnly
                                 ? 'You have read all your notifications.'
                                 : selectedCategory !== 'All'
-                                ? `No ${selectedCategory.toLowerCase()} notifications found.`
-                                : 'No alerts have been logged for your account yet.'
+                                  ? `No ${selectedCategory.toLowerCase()} notifications found.`
+                                  : 'No alerts have been logged for your account yet.'
                         }
-                        actionLabel={unreadOnly || selectedCategory !== 'All' ? 'Show all notifications' : undefined}
+                        actionLabel={
+                            unreadOnly || selectedCategory !== 'All'
+                                ? 'Show all notifications'
+                                : undefined
+                        }
                         onAction={
                             unreadOnly || selectedCategory !== 'All'
                                 ? () => {
                                       setSelectedCategory('All');
                                       setUnreadOnly(false);
+                                      setClientPage(1);
                                   }
                                 : undefined
                         }
@@ -242,11 +251,14 @@ export default function NotificationsIndex({
                     <div className="space-y-4">
                         {groupedNotifications.map((group) => (
                             <div key={group.title} className="space-y-1.5">
-                                <h2 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)] px-1">
+                                <h2 className="text-[11px] font-mono font-bold uppercase tracking-wider text-[color:var(--muted)] px-1">
                                     {group.title}
                                 </h2>
 
-                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                <Card
+                                    padding="none"
+                                    className="divide-y divide-[color:var(--border)] overflow-hidden"
+                                >
                                     {group.items.map((item) => (
                                         <NotificationRow
                                             key={item.id}
@@ -258,18 +270,46 @@ export default function NotificationsIndex({
                             </div>
                         ))}
 
-                        {/* Server-side Pagination */}
-                        {notifications.last_page > 1 && (
-                            <Card padding="none" className="px-3 py-2 flex justify-center w-full">
-                                <Pagination
-                                    currentPage={notifications.current_page}
-                                    totalPages={notifications.last_page}
-                                    totalItems={notifications.total}
-                                    pageSize={notifications.per_page || 15}
-                                    onPageChange={handlePageChange}
-                                />
-                            </Card>
-                        )}
+                        {/* Pagination (3 notifications per page) */}
+                        <Card padding="none" className="px-3 py-2 flex flex-col sm:flex-row items-center justify-between gap-2">
+                            <Pagination
+                                currentPage={safePage}
+                                totalPages={totalPages}
+                                totalItems={totalItems}
+                                pageSize={NOTIFICATIONS_PER_PAGE}
+                                onPageChange={setClientPage}
+                            />
+
+                            {notifications.last_page > 1 && (
+                                <div className="flex items-center gap-2 text-[12px] font-mono text-[color:var(--muted)] px-2">
+                                    <span>
+                                        Batch {notifications.current_page}/{notifications.last_page}
+                                    </span>
+                                    {notifications.prev_page_url && (
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() =>
+                                                handleServerBatchPage(notifications.current_page - 1)
+                                            }
+                                        >
+                                            Newer
+                                        </Button>
+                                    )}
+                                    {notifications.next_page_url && (
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() =>
+                                                handleServerBatchPage(notifications.current_page + 1)
+                                            }
+                                        >
+                                            Older
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </Card>
                     </div>
                 )}
             </div>

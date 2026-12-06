@@ -17,8 +17,10 @@ class TabCache
     public const DEFAULT_TTL_SECONDS = 900; // 15 minutes
 
     public const HOME = 'home';
+    public const HOME_API = 'home_api';
     public const MY_TASKS = 'my_tasks';
     public const EVENTS = 'events';
+    public const PROJECT_DETAIL = 'project_detail';
     public const TIMELINE = 'timeline';
     public const CALENDAR = 'calendar';
     public const MESSAGES = 'messages';
@@ -82,14 +84,18 @@ class TabCache
         foreach ($userIds as $uid) {
             self::forgetUserTabs($uid, [
                 self::HOME,
+                self::HOME_API,
                 self::MY_TASKS,
                 self::EVENTS,
                 self::CALENDAR,
                 self::TIMELINE,
             ]);
             self::forgetUser(self::TIMELINE, $uid, "project:{$project->id}");
+            self::forgetUser(self::PROJECT_DETAIL, $uid, "project:{$project->id}");
             SharedPropsService::forgetWorkCountsCache($uid);
         }
+
+        \App\Services\ProjectProgressService::clearProjectProgressCache($project->id);
     }
 
     /**
@@ -115,6 +121,7 @@ class TabCache
         foreach (array_unique(array_filter($extraUserIds)) as $uid) {
             self::forgetUserTabs($uid, [
                 self::HOME,
+                self::HOME_API,
                 self::MY_TASKS,
                 self::EVENTS,
                 self::CALENDAR,

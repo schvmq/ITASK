@@ -9,71 +9,14 @@
     color: var(--text);
 }
 
-/* ── Full-Bleed Unified Chat Layout (Static UI, Zero Page Scrolling) ── */
-html:has(.messaging-root),
-body:has(.messaging-root) {
-    height: 100vh !important;
-    max-height: 100vh !important;
-    overflow: hidden !important;
-    overscroll-behavior: none !important;
-}
-
-body:has(.messaging-root) .min-h-screen {
-    height: 100vh !important;
-    max-height: 100vh !important;
-    min-height: 100vh !important;
-    overflow: hidden !important;
-}
-
-body:has(.messaging-root) .min-h-screen > div.flex-col {
-    height: 100vh !important;
-    max-height: 100vh !important;
-    overflow: hidden !important;
-}
-
-main:has(.messaging-root) {
-    max-width: 100% !important;
-    padding: 0 !important;
-    flex: 1 1 0% !important;
-    min-height: 0 !important;
-    height: calc(100vh - 3.5rem) !important;
-    max-height: calc(100vh - 3.5rem) !important;
-    overflow: hidden !important;
-}
-
-/* Page transition wrapper inside main */
-main:has(.messaging-root) > div {
-    height: 100% !important;
-    max-height: 100% !important;
-    min-height: 0 !important;
-    width: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 0% !important;
-    overflow: hidden !important;
-}
-
-/* Ensure flash alerts don't steal 100% height */
-main:has(.messaging-root) [role="alert"],
-main:has(.messaging-root) .mb-4 {
-    height: auto !important;
-    max-height: none !important;
-    flex-shrink: 0 !important;
-}
-
-/* The horizontal 3-pane shell */
-.messaging-root.messaging-shell,
-main:has(.messaging-root) .messaging-shell,
-div.messaging-root.messaging-shell {
-    margin: 0 !important;
-    height: 100% !important;
-    max-height: 100% !important;
-    min-height: 0 !important;
-    width: 100% !important;
-    display: flex !important;
-    flex-direction: row !important;
-    flex: 1 1 0% !important;
-    overflow: hidden !important;
+/* ── Clean Card-Scoped Inbox Flex Shell ── */
+.messaging-root.messaging-shell {
+    margin: 0;
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    overflow: hidden;
 }
 
 /* ── Scoped Custom Scrollbars ── */
@@ -280,9 +223,9 @@ div.messaging-root.messaging-shell {
 
 @media (min-width: 768px) {
     .messaging-root .msg-pane-conversations {
-        width: 320px !important;
-        min-width: 320px !important;
-        max-width: 320px !important;
+        width: 260px !important;
+        min-width: 260px !important;
+        max-width: 260px !important;
         display: flex !important;
         flex-shrink: 0 !important;
     }
@@ -299,19 +242,13 @@ div.messaging-root.messaging-shell {
 }
 
 .messaging-root .msg-pane-details {
-    display: none;
-    width: 320px !important;
-    min-width: 320px !important;
-    max-width: 320px !important;
+    display: flex !important;
+    width: 280px !important;
+    min-width: 280px !important;
+    max-width: 280px !important;
     height: 100% !important;
     flex-direction: column !important;
     flex-shrink: 0 !important;
-}
-
-@media (min-width: 1200px) {
-    .messaging-root .msg-pane-details {
-        display: flex !important;
-    }
 }
 
 .messaging-root .msg-mobile-back-btn {

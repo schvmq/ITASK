@@ -9,7 +9,7 @@ export interface ModalProps {
     description?: string;
     children: React.ReactNode;
     footer?: React.ReactNode;
-    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'popup';
 }
 
 const maxWidthStyles = {
@@ -18,6 +18,7 @@ const maxWidthStyles = {
     lg: 'max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
+    popup: 'max-w-[620px]',
 };
 
 export const Modal: React.FC<ModalProps> = ({
@@ -77,7 +78,7 @@ export const Modal: React.FC<ModalProps> = ({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.96, y: 12 }}
                             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                            className={`relative w-full ${maxWidthStyles[maxWidth]} transform overflow-hidden rounded-[12px] bg-[color:var(--card)] text-[color:var(--text)] text-left border border-[color:var(--border)] my-8`}
+                            className={`relative w-full ${maxWidthStyles[maxWidth]} max-h-[90vh] flex flex-col transform overflow-hidden rounded-[12px] bg-[color:var(--card)] text-[color:var(--text)] text-left border border-[color:var(--border)] my-4`}
                             style={{ boxShadow: 'none' }}
                         >
                             {/* Header */}
@@ -98,7 +99,7 @@ export const Modal: React.FC<ModalProps> = ({
                                     <button
                                         type="button"
                                         onClick={onClose}
-                                        className="text-[color:var(--muted)] hover:text-[color:var(--text)] p-1.5 rounded-[6px] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 shrink-0"
+                                        className="text-[color:var(--muted)] hover:text-[color:var(--text)] min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 shrink-0"
                                         aria-label="Close modal"
                                     >
                                         <X className="w-[18px] h-[18px] stroke-[2px]" />
@@ -107,7 +108,7 @@ export const Modal: React.FC<ModalProps> = ({
                             )}
 
                             {/* Body */}
-                            <div className="px-5 py-4 text-[14px] text-[color:var(--text)]">{children}</div>
+                            <div className="px-5 py-4 text-[14px] text-[color:var(--text)] overflow-y-auto flex-1">{children}</div>
 
                             {/* Footer */}
                             {footer && (

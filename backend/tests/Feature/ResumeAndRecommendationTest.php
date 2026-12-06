@@ -117,37 +117,28 @@ class ResumeAndRecommendationTest extends TestCase
 
     public function test_rank_candidates_for_task_handles_empty_collection_and_unreachable_ollama_gracefully(): void
     {
-        $previousHost = getenv('OLLAMA_HOST');
-        putenv('OLLAMA_HOST=http://127.0.0.1:59999');
+        Http::fake(['*' => Http::response([], 503)]);
 
-        try {
-            $service = new OllamaResumeScreeningService();
-            $this->assertTrue($service->rankCandidatesForTask('Empty Scope', null, null, collect())->isEmpty());
+        $service = new OllamaResumeScreeningService();
+        $this->assertTrue($service->rankCandidatesForTask('Empty Scope', null, null, collect())->isEmpty());
 
-            $techSkill = Skill::where('code', 'event_technical_support')->firstOrFail();
-            UserSkillRating::create(['user_id' => $this->techMember->id, 'skill_id' => $techSkill->id, 'rating' => 4]);
+        $techSkill = Skill::where('code', 'event_technical_support')->firstOrFail();
+        UserSkillRating::create(['user_id' => $this->techMember->id, 'skill_id' => $techSkill->id, 'rating' => 4]);
 
-            $result = $service->deliberateCandidatesForTask(
-                'Provide event technical support and AV setup',
-                'Manage auditorium microphones and live stream system',
-                null,
-                collect([$this->techMember->fresh(['resume', 'skillRatings.skill'])]),
-                true
-            );
+        $result = $service->deliberateCandidatesForTask(
+            'Provide event technical support and AV setup',
+            'Manage auditorium microphones and live stream system',
+            null,
+            collect([$this->techMember->fresh(['resume', 'skillRatings.skill'])]),
+            true
+        );
 
-            $this->assertCount(1, $result['recommendations']);
-            $this->assertEquals($this->techMember->id, $result['recommendations']->first()['user_id']);
-            $this->assertSame(100, $result['recommendations']->first()['suitability_score']);
-            $this->assertFalse($result['llm_provenance']['server_reachable']);
-            $this->assertFalse($result['llm_provenance']['used']);
-            $this->assertSame('ollama_fallback', $result['llm_provenance']['mode']);
-        } finally {
-            if ($previousHost === false) {
-                putenv('OLLAMA_HOST');
-            } else {
-                putenv("OLLAMA_HOST={$previousHost}");
-            }
-        }
+        $this->assertCount(1, $result['recommendations']);
+        $this->assertEquals($this->techMember->id, $result['recommendations']->first()['user_id']);
+        $this->assertSame(100, $result['recommendations']->first()['suitability_score']);
+        $this->assertFalse($result['llm_provenance']['server_reachable']);
+        $this->assertFalse($result['llm_provenance']['used']);
+        $this->assertSame('ollama_fallback', $result['llm_provenance']['mode']);
     }
 
     public function test_cv_presence_never_inflates_unrated_candidate_or_overrides_deterministic_threshold(): void

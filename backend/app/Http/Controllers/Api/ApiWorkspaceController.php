@@ -8,6 +8,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Services\Cache\TabCache;
 use App\Services\ProjectProgressService;
 use App\Services\ProjectTimelineService;
 use Carbon\Carbon;
@@ -29,6 +30,31 @@ class ApiWorkspaceController extends Controller
     {
         $user = $request->user();
         $userId = $user->id;
+
+        $payload = TabCache::rememberUser(
+            TabCache::HOME_API,
+            $userId,
+            TabCache::DEFAULT_TTL_SECONDS,
+            function () use ($user, $userId) {
+                return $this->buildDashboardApiPayload($user, $userId);
+            }
+        );
+
+        $sharedProps = app(\App\Services\SharedPropsService::class);
+        $payload['recent_notifications'] = $sharedProps->recentNotifications($user);
+        $payload['unread_notifications_count'] = $sharedProps->unreadNotificationCount($user);
+        $payload['announcement'] = Cache::get('itask_system_announcement', 'System is operating normally. All Capstone deliverables and committee submissions are active.');
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Build the role-scoped API dashboard payload.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildDashboardApiPayload($user, int|string $userId): array
+    {
 
         // 1. Role assignments for the authenticated user
         $userRoleAssignments = ProjectRoleAssignment::query()
@@ -286,7 +312,7 @@ class ApiWorkspaceController extends Controller
             'approachingTasksCount' => $assignedTasks->where('is_approaching', true)->count(),
         ];
 
-        return response()->json([
+        return [
             'primary_role' => $primaryRole,
             'stats' => $stats,
             'projects' => $projects,
@@ -296,7 +322,7 @@ class ApiWorkspaceController extends Controller
             'recent_notifications' => $recentNotifications,
             'unread_notifications_count' => $user->unreadNotifications()->count(),
             'announcement' => Cache::get('itask_system_announcement', 'System is operating normally. All Capstone deliverables and committee submissions are active.'),
-        ]);
+        ];
     }
 
     /**

@@ -439,5 +439,56 @@ TXT;
         $this->assertSame('Prof. Rhea S. Subere', $matched['committees'][1]['chairperson']['name']);
         $this->assertSame('Dr. Alexander T. Demetillo', $matched['committees'][1]['co_chairs'][0]['name']);
     }
+
+    public function test_translates_diverse_special_order_role_titles_and_varied_formats_into_itask_system_roles(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        $rawText = <<<TXT
+CARAGA STATE UNIVERSITY
+Office Order No. 114, s. 2026
+SUBJECT: Annual College Research Colloquium Working Force
+Target Date: December 18, 2026
+Project Director: Dr. Jaymer M. Jayoma
+
+Working Group on Technical Infrastructure:
+TWG Head: Dr. Roland P. Abao
+Assistant Head: Juan Dela Cruz (Co-Lead)
+Secretariat: Maria Clara Santos
+
+Program and Logistics Cluster
+Juan Dela Cruz (Focal Person)
+Pedro Penduko - Documentor
+TXT;
+
+        $parsed = $service->parseText($rawText, 'oo_114_variants.txt');
+        $matched = $service->matchPersonnelToAccounts($parsed);
+
+        $this->assertSame('S.O. No. 114, s. 2026', $matched['so_number']);
+        $this->assertSame('Annual College Research Colloquium Working Force', $matched['event_title']);
+        $this->assertSame('2026-12-18', $matched['submission_deadline']);
+
+        $this->assertSame('Project Director', $matched['overall_chair']['source_role_label']);
+        $this->assertSame('Event Chairperson', $matched['overall_chair']['system_role']);
+        $this->assertSame($this->overallChair->id, $matched['overall_chair']['user_id']);
+        $this->assertNotNull($matched['overall_chair']['source_trace']);
+
+        $this->assertGreaterThanOrEqual(2, count($matched['committees']));
+
+        $c0 = $matched['committees'][0];
+        $this->assertSame('TWG Head', $c0['chairperson']['source_role_label']);
+        $this->assertSame('Committee Chairperson', $c0['chairperson']['system_role']);
+        $this->assertSame('Assistant Head', $c0['co_chairs'][0]['source_role_label']);
+        $this->assertSame('Committee Co-Chair', $c0['co_chairs'][0]['system_role']);
+        $this->assertSame('Secretariat', $c0['members'][0]['source_role_label']);
+        $this->assertSame('Committee Member', $c0['members'][0]['system_role']);
+
+        $c1 = $matched['committees'][1];
+        $this->assertSame('Focal Person', $c1['chairperson']['source_role_label']);
+        $this->assertSame('Committee Chairperson', $c1['chairperson']['system_role']);
+        $this->assertSame('Documentor', $c1['members'][0]['source_role_label']);
+        $this->assertSame('Committee Member', $c1['members'][0]['system_role']);
+        $this->assertGreaterThan(0, $matched['extraction_meta']['role_translations_count']);
+    }
 }
 

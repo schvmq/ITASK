@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -16,134 +17,153 @@
 
 :root,
 :root[data-theme="light"] {
-    --text: #111827;
-    --background: #F8F9FA;
-    --primary: #EA580C;
-    --secondary: #F97316;
-    --accent: #10B981;
+    /* Spec Core Institutional Palette */
+    --ink: #0F171E;
+    --ink-hover: #18232D;
+    --ink-active: #1E2C38;
+    --canvas: #F6F7F9;
+    --surface: #FFFFFF;
+    --surface-subtle: #F0F2F5;
+    --border: #DFE4EA;
+    --border-strong: #CBD3DC;
+    --text-primary: #111820;
+    --text-secondary: #4B5866;
+    --accent: #C94A0C;
+    --accent-hover: #AE3E08;
 
-    /* Primary button (Warm ITASK Ember/Orange) */
-    --primary-btn: #EA580C;
-    --primary-btn-hover: #F97316;
-    --primary-btn-active: #C2410C;
-    --primary-btn-text: #ffffff;
+    /* Semantic ITASK Token Bridges */
+    --text: var(--text-primary);
+    --background: var(--canvas);
+    --primary: var(--accent);
+    --secondary: var(--accent-hover);
+
+    /* Primary button (WCAG AA Warm Ember) */
+    --primary-btn: var(--accent);
+    --primary-btn-hover: var(--accent-hover);
+    --primary-btn-active: #943305;
+    --primary-btn-text: #FFFFFF;
 
     /* Derived surfaces & hairline structural boundaries */
-    --card: #FFFFFF;
-    --card-surface: #FAFAFA;
-    --border: #E5E7EB; /* border-neutral-200 */
-    --muted: #6B7280;
-    --soft-surface: #F3F4F6;
-    --surface: var(--card);
-    --surface-elevated: var(--card-surface);
+    --card: var(--surface);
+    --card-surface: var(--surface-subtle);
+    --muted: var(--text-secondary);
+    --soft-surface: var(--surface-subtle);
+    --surface-elevated: var(--surface-subtle);
 
-    /* Semantic Status Mixes (Emerald, Amber, Crimson) */
-    /* Nominal / Completed (Emerald) */
-    --status-success: #10B981;
-    --status-success-bg: rgba(16, 185, 129, 0.1);
-    --status-success-border: rgba(16, 185, 129, 0.28);
-    --status-success-text: #059669;
+    /* Semantic Status Pills */
+    --status-success: #126B46;
+    --status-success-bg: #ECFDF5;
+    --status-success-border: #A7F3D0;
+    --status-success-text: #126B46;
 
-    /* In-Review / Planning (Amber) */
-    --status-neutral: #F59E0B;
-    --status-neutral-bg: rgba(245, 158, 11, 0.1);
-    --status-neutral-border: rgba(245, 158, 11, 0.28);
-    --status-neutral-text: #D97706;
+    --status-neutral: #8F4F00;
+    --status-neutral-bg: #FFF8EB;
+    --status-neutral-border: #FDE68A;
+    --status-neutral-text: #8F4F00;
 
-    /* Overdue / At-Risk / Critical (Crimson) */
-    --status-danger: #EF4444;
-    --status-danger-bg: rgba(239, 68, 68, 0.1);
-    --status-danger-border: rgba(239, 68, 68, 0.28);
-    --status-danger-text: #DC2626;
+    --status-danger: #B42318;
+    --status-danger-bg: #FEF3F2;
+    --status-danger-border: #FECACA;
+    --status-danger-text: #B42318;
 
-    /* Primary Signature / Active States (Warm Ember/Orange) */
-    --status-primary: #EA580C;
-    --status-primary-bg: rgba(234, 88, 12, 0.1);
-    --status-primary-border: rgba(234, 88, 12, 0.28);
-    --status-primary-text: #EA580C;
+    --status-info: #1D4ED8;
+    --status-info-bg: #EFF6FF;
+    --status-info-border: #BFDBFE;
+    --status-info-text: #1D4ED8;
 
-    /* Subtle depth shadows */
-    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    --shadow-2xs: 0 1px 1px 0 rgb(0 0 0 / 0.03);
+    --status-primary: var(--accent);
+    --status-primary-bg: #FFF3ED;
+    --status-primary-border: #FED7C3;
+    --status-primary-text: var(--accent);
+
+    /* Subtle depth shadows (restrained hairline-first) */
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 30 / 0.04);
+    --shadow-2xs: 0 1px 1px 0 rgb(15 23 30 / 0.02);
 
     /* Compatibility aliases */
-    --color-bg-page: var(--background);
-    --color-bg-card: var(--card);
-    --color-ink: var(--text);
-    --color-ink-muted: var(--muted);
+    --color-bg-page: var(--canvas);
+    --color-bg-card: var(--surface);
+    --color-ink: var(--text-primary);
+    --color-ink-muted: var(--text-secondary);
     --color-border-token: var(--border);
     --color-border-light: var(--border);
-    --color-text-main: var(--text);
-    --color-text-subtle: var(--muted);
-    --color-text-muted: var(--muted);
-    --color-brand-action-orange: var(--primary);
-    --color-brand-dark-green: var(--status-success);
+    --color-text-main: var(--text-primary);
+    --color-text-subtle: var(--text-secondary);
+    --color-text-muted: var(--text-secondary);
+    --color-brand-action-orange: var(--accent);
+    --color-brand-dark-green: #126B46;
 }
 
 :root[data-theme="dark"],
 html.dark {
-    --text: #F3F4F6;
-    --background: #14181F; /* Neutral dark slate canvas */
-    --primary: #F97316;
-    --secondary: #FB923C;
-    --accent: #34D399;
+    --ink: #0B1117;
+    --ink-hover: #141E28;
+    --ink-active: #1C2936;
+    --canvas: #0F171E;
+    --surface: #151F28;
+    --surface-subtle: #1A2631;
+    --border: #253341;
+    --border-strong: #324354;
+    --text-primary: #F1F5F9;
+    --text-secondary: #94A3B8;
+    --accent: #EA580C;
+    --accent-hover: #F97316;
 
-    /* Primary button for dark mode */
-    --primary-btn: #EA580C;
-    --primary-btn-hover: #F97316;
-    --primary-btn-active: #C2410C;
-    --primary-btn-text: #ffffff;
+    --text: var(--text-primary);
+    --background: var(--canvas);
+    --primary: var(--accent);
+    --secondary: var(--accent-hover);
 
-    /* Derived surfaces & hairline structural boundaries */
-    --card: #0F1216; /* Neutral dark canvas card */
-    --card-surface: #181D24;
-    --border: #262626; /* dark:border-neutral-800 */
-    --muted: #9CA3AF;
-    --soft-surface: #1E232B;
-    --surface: var(--card);
-    --surface-elevated: var(--card-surface);
+    --primary-btn: var(--accent);
+    --primary-btn-hover: var(--accent-hover);
+    --primary-btn-active: #C94A0C;
+    --primary-btn-text: #FFFFFF;
 
-    /* Semantic Status Mixes (Emerald, Amber, Crimson) */
-    /* Nominal / Completed (Emerald) */
+    --card: var(--surface);
+    --card-surface: var(--surface-subtle);
+    --muted: var(--text-secondary);
+    --soft-surface: var(--surface-subtle);
+    --surface-elevated: var(--surface-subtle);
+
     --status-success: #34D399;
-    --status-success-bg: rgba(16, 185, 129, 0.16);
-    --status-success-border: rgba(52, 211, 153, 0.32);
+    --status-success-bg: rgba(18, 107, 70, 0.22);
+    --status-success-border: rgba(52, 211, 153, 0.35);
     --status-success-text: #34D399;
 
-    /* In-Review / Planning (Amber) */
     --status-neutral: #FBBF24;
-    --status-neutral-bg: rgba(245, 158, 11, 0.16);
-    --status-neutral-border: rgba(251, 191, 36, 0.32);
+    --status-neutral-bg: rgba(143, 79, 0, 0.22);
+    --status-neutral-border: rgba(251, 191, 36, 0.35);
     --status-neutral-text: #FBBF24;
 
-    /* Overdue / At-Risk / Critical (Crimson) */
     --status-danger: #F87171;
-    --status-danger-bg: rgba(239, 68, 68, 0.16);
-    --status-danger-border: rgba(248, 113, 113, 0.32);
+    --status-danger-bg: rgba(180, 35, 24, 0.22);
+    --status-danger-border: rgba(248, 113, 113, 0.35);
     --status-danger-text: #F87171;
 
-    /* Primary Signature / Active States (Warm Ember/Orange) */
+    --status-info: #60A5FA;
+    --status-info-bg: rgba(29, 78, 216, 0.22);
+    --status-info-border: rgba(96, 165, 250, 0.35);
+    --status-info-text: #60A5FA;
+
     --status-primary: #FB923C;
-    --status-primary-bg: rgba(234, 88, 12, 0.16);
-    --status-primary-border: rgba(251, 146, 60, 0.32);
+    --status-primary-bg: rgba(201, 74, 12, 0.22);
+    --status-primary-border: rgba(251, 146, 60, 0.35);
     --status-primary-text: #FB923C;
 
-    /* Subtle depth shadows */
-    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-    --shadow-2xs: 0 1px 1px 0 rgb(0 0 0 / 0.3);
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+    --shadow-2xs: 0 1px 1px 0 rgb(0 0 0 / 0.25);
 
-    /* Compatibility aliases */
-    --color-bg-page: var(--background);
-    --color-bg-card: var(--card);
-    --color-ink: var(--text);
-    --color-ink-muted: var(--muted);
+    --color-bg-page: var(--canvas);
+    --color-bg-card: var(--surface);
+    --color-ink: var(--text-primary);
+    --color-ink-muted: var(--text-secondary);
     --color-border-token: var(--border);
     --color-border-light: var(--border);
-    --color-text-main: var(--text);
-    --color-text-subtle: var(--muted);
-    --color-text-muted: var(--muted);
-    --color-brand-action-orange: var(--primary);
-    --color-brand-dark-green: var(--status-success);
+    --color-text-main: var(--text-primary);
+    --color-text-subtle: var(--text-secondary);
+    --color-text-muted: var(--text-secondary);
+    --color-brand-action-orange: var(--accent);
+    --color-brand-dark-green: #34D399;
 }
 
 /* ==========================================================================
@@ -155,8 +175,8 @@ html.dark {
 }
 
 body {
-    font-family: 'Montserrat', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-size: 15px;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
     line-height: 1.5;
     color: var(--text);
     background-color: var(--background);
@@ -166,32 +186,26 @@ body {
     -moz-osx-font-smoothing: grayscale;
 }
 
-/* Tabular numerals & figures for dates, deadlines, timestamps, and percentages */
+/* Tabular numerals & figures for dates, deadlines, timestamps, and metadata */
 .tabular-nums,
-table,
 .stats-number,
 time,
 code,
 pre,
 .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
 }
 
-/* Subtle depth shadows */
-.shadow-xs {
-    box-shadow: var(--shadow-xs);
+/* Typography Scale (Archivo display headings) */
+h1, h2, h3, h4, .page-title, .section-title, .card-title, .font-display {
+    font-family: 'Archivo', 'IBM Plex Sans', system-ui, sans-serif;
 }
 
-.shadow-2xs {
-    box-shadow: var(--shadow-2xs);
-}
-
-/* Typography Scale */
 h1, .page-title {
     font-size: 26px;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.2;
     letter-spacing: -0.02em;
     color: var(--text);
 }
@@ -225,13 +239,27 @@ p, span, div {
     box-shadow: none !important;
 }
 
-/* Attention Card: The only card with a primary left edge */
+/* Attention Card: Clean hairline accent boundary (no side-tab border) */
 .itask-card-attention {
     background-color: var(--card);
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--primary);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
     border-radius: 12px;
     box-shadow: none !important;
+}
+
+/* Browser surface polish: selection, caret, link underline offset */
+::selection {
+    background-color: var(--accent);
+    color: #ffffff;
+}
+
+input,
+textarea {
+    caret-color: var(--accent);
+}
+
+a {
+    text-underline-offset: 3px;
 }
 
 /* ==========================================================================
@@ -251,6 +279,11 @@ textarea:focus-visible,
 [tabindex]:focus-visible {
     outline: 3px solid var(--primary) !important;
     outline-offset: 2px !important;
+}
+
+[data-slot="dropdown-menu-content"]:focus-visible,
+[role="menu"]:focus-visible {
+    outline: none !important;
 }
 
 /* ==========================================================================
