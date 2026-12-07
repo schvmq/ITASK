@@ -344,6 +344,23 @@ export default function CommitteeShow({
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
     const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
+    const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string>('all');
+    const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+
+    const filteredDeliverables = useMemo(() => {
+        return (committee?.activities || []).filter((act) => {
+            if (deliverableStatusFilter !== 'all' && act.status !== deliverableStatusFilter) {
+                return false;
+            }
+            const pct = Math.round(act.progress ?? 0);
+            if (deliverableProgressFilter === '0' && pct > 0) return false;
+            if (deliverableProgressFilter === '25' && pct < 25) return false;
+            if (deliverableProgressFilter === '50' && pct < 50) return false;
+            if (deliverableProgressFilter === '75' && pct < 75) return false;
+            if (deliverableProgressFilter === '100' && pct < 100) return false;
+            return true;
+        });
+    }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter]);
 
     // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
     const [isInlineAddingTask, setIsInlineAddingTask] = useState(false);
@@ -1724,7 +1741,7 @@ export default function CommitteeShow({
                         </div>
                     )}
 
-                    {/* ══ TAB 2: DELIVERABLES (Compact List or Cards View) ══ */}
+                    {/* ══ TAB 2: DELIVERABLES (Compact List or Cards View + Filter) ══ */}
                     {activeTab === 'deliverables' && (
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1733,36 +1750,78 @@ export default function CommitteeShow({
                                         Deliverables ({(committee.activities || []).length})
                                     </h2>
                                     {(committee.activities || []).length > 0 && (
-                                        <div
-                                            role="group"
-                                            aria-label="Deliverables layout view"
-                                            className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5"
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={() => setDeliverablesViewMode('list')}
-                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
-                                                    deliverablesViewMode === 'list'
-                                                        ? 'bg-[color:var(--primary)] text-white'
-                                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                                }`}
+                                        <>
+                                            <div
+                                                role="group"
+                                                aria-label="Deliverables layout view"
+                                                className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5"
                                             >
-                                                <LayoutList className="w-3.5 h-3.5" />
-                                                <span>List</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setDeliverablesViewMode('cards')}
-                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
-                                                    deliverablesViewMode === 'cards'
-                                                        ? 'bg-[color:var(--primary)] text-white'
-                                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                                }`}
-                                            >
-                                                <LayoutGrid className="w-3.5 h-3.5" />
-                                                <span>Cards</span>
-                                            </button>
-                                        </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeliverablesViewMode('list')}
+                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                                        deliverablesViewMode === 'list'
+                                                            ? 'bg-[color:var(--primary)] text-white'
+                                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                    }`}
+                                                >
+                                                    <LayoutList className="w-3.5 h-3.5" />
+                                                    <span>List</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeliverablesViewMode('cards')}
+                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                                        deliverablesViewMode === 'cards'
+                                                            ? 'bg-[color:var(--primary)] text-white'
+                                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                    }`}
+                                                >
+                                                    <LayoutGrid className="w-3.5 h-3.5" />
+                                                    <span>Cards</span>
+                                                </button>
+                                            </div>
+
+                                            <FilterPopover
+                                                label="Filter"
+                                                onReset={() => {
+                                                    setDeliverableStatusFilter('all');
+                                                    setDeliverableProgressFilter('all');
+                                                }}
+                                                groups={[
+                                                    {
+                                                        key: 'status',
+                                                        label: 'Status',
+                                                        value: deliverableStatusFilter,
+                                                        onChange: setDeliverableStatusFilter,
+                                                        options: [
+                                                            { value: 'all', label: 'All Status', count: (committee.activities || []).length },
+                                                            ...(['Completed', 'Under Review', 'In Progress', 'To Do'] as const).map((st) => ({
+                                                                value: st,
+                                                                label: st,
+                                                                count: (committee.activities || []).filter((a) => a.status === st).length,
+                                                                dotClassName: getActivityStatusDot(st),
+                                                            })),
+                                                        ],
+                                                    },
+                                                    {
+                                                        key: 'progress',
+                                                        label: 'Progress',
+                                                        value: deliverableProgressFilter,
+                                                        onChange: (val) =>
+                                                            setDeliverableProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+                                                        options: [
+                                                            { value: 'all', label: 'All Progress', count: (committee.activities || []).length },
+                                                            { value: '0', label: '0% (Not Started)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) <= 0).length },
+                                                            { value: '25', label: '25%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 25).length },
+                                                            { value: '50', label: '50%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 50).length },
+                                                            { value: '75', label: '75%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 75).length },
+                                                            { value: '100', label: '100% (Completed)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 100).length },
+                                                        ],
+                                                    },
+                                                ]}
+                                            />
+                                        </>
                                     )}
                                 </div>
                                 {committee.can?.createActivity && (
@@ -1784,9 +1843,26 @@ export default function CommitteeShow({
                             </div>
 
                             {committee.activities && committee.activities.length > 0 ? (
-                                deliverablesViewMode === 'list' ? (
+                                filteredDeliverables.length === 0 ? (
+                                    <Card padding="none" className="p-6 text-center space-y-2">
+                                        <p className="text-sm font-semibold text-[color:var(--text)]">No matching deliverables</p>
+                                        <p className="text-xs text-[color:var(--muted)]">
+                                            No deliverables match the selected status or progress filter.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDeliverableStatusFilter('all');
+                                                setDeliverableProgressFilter('all');
+                                            }}
+                                            className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        >
+                                            Reset filters
+                                        </button>
+                                    </Card>
+                                ) : deliverablesViewMode === 'list' ? (
                                     <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                        {committee.activities.map((act) => {
+                                        {filteredDeliverables.map((act) => {
                                             const assignedName =
                                                 act.assignee_names && act.assignee_names.length > 0
                                                     ? act.assignee_names.join(', ')
@@ -1828,14 +1904,16 @@ export default function CommitteeShow({
                                                                 {actVal}%
                                                             </span>
                                                         </div>
-                                                        <span
-                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${getActivityStatusBadge(
-                                                                act.status
-                                                            )}`}
-                                                        >
-                                                            <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
-                                                            <span>{act.status}</span>
-                                                        </span>
+                                                        {act.status && act.status !== 'To Do' && (
+                                                            <span
+                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                    act.status
+                                                                )}`}
+                                                            >
+                                                                <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
+                                                                <span>{act.status}</span>
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </Link>
                                             );
@@ -1843,7 +1921,7 @@ export default function CommitteeShow({
                                     </Card>
                                 ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                                        {committee.activities.map((act) => {
+                                        {filteredDeliverables.map((act) => {
                                             const assignedName =
                                                 act.assignee_names && act.assignee_names.length > 0
                                                     ? act.assignee_names.join(', ')
@@ -1890,14 +1968,16 @@ export default function CommitteeShow({
                                                             <span className="truncate">
                                                                 {assignedName} · {act.completed_tasks_count}/{act.tasks_count} tasks
                                                             </span>
-                                                            <span
-                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${getActivityStatusBadge(
-                                                                    act.status
-                                                                )}`}
-                                                            >
-                                                                <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
-                                                                <span>{act.status}</span>
-                                                            </span>
+                                                            {act.status && act.status !== 'To Do' && (
+                                                                <span
+                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                        act.status
+                                                                    )}`}
+                                                                >
+                                                                    <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
+                                                                    <span>{act.status}</span>
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </Card>
                                                 </Link>
