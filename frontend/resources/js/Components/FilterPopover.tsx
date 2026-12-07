@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { SlidersHorizontal, Check, X, Search } from 'lucide-react';
 
 export interface FilterOption {
@@ -26,8 +27,8 @@ export interface FilterPopoverProps {
 }
 
 /**
- * Compact ClickUp-inspired Filter pill trigger + structured dropdown popover.
- * Keeps filter chrome minimal until clicked, while displaying active filter summary pills.
+ * Compact ClickUp-inspired Filter pill trigger + structured portal dropdown popover.
+ * Uses a body portal so parent overflow-hidden containers never clip the menu.
  */
 export const FilterPopover: React.FC<FilterPopoverProps> = ({
     groups,
@@ -38,7 +39,9 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
 }) => {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const containerRef = useRef<HTMLDivElement>(null);
+    const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const popoverRef = useRef<HTMLDivElement>(null);
 
     const activeGroups = groups.filter((g) => g.value !== 'all');
     const activeCount = activeGroups.length;
@@ -48,23 +51,56 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
             ? singleGroup.options.find((o) => o.value === singleGroup.value)
             : null;
 
+    const updatePosition = useCallback(() => {
+        const btn = triggerRef.current;
+        if (!btn) return;
+        const rect = btn.getBoundingClientRect();
+        const popoverWidth = 256; // w-64
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+
+        let left = align === 'right' ? rect.right - popoverWidth : rect.left;
+        left = Math.max(8, Math.min(left, viewportW - popoverWidth - 8));
+
+        const estHeight = Math.min(340, popoverRef.current?.offsetHeight || 280);
+        const spaceBelow = viewportH - rect.bottom - 8;
+        const top =
+            spaceBelow >= estHeight || rect.top < estHeight
+                ? rect.bottom + 6
+                : Math.max(8, rect.top - estHeight - 6);
+
+        setCoords({ top, left });
+    }, [align]);
+
     useEffect(() => {
         if (!open) return;
+        updatePosition();
+
         const handleClickOutside = (e: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setOpen(false);
+            const target = e.target as Node;
+            if (
+                triggerRef.current?.contains(target) ||
+                popoverRef.current?.contains(target)
+            ) {
+                return;
             }
+            setOpen(false);
         };
         const handleEscape = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false);
         };
+
         document.addEventListener('mousedown', handleClickOutside);
         document.addEventListener('keydown', handleEscape);
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
             document.removeEventListener('keydown', handleEscape);
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
         };
-    }, [open]);
+    }, [open, updatePosition]);
 
     const handleResetAll = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -79,9 +115,110 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
     const q = searchQuery.trim().toLowerCase();
     const showSearch = groups.some((g) => g.searchable || g.options.length > 7);
 
+    const popoverMenu =
+        open && coords
+            ? createPortal(
+                  <div
+                      ref={popoverRef}
+                      style={{ top: coords.top, left: coords.left }}
+                      className="fixed z-50 w-64 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg p-2 space-y-2"
+                  >
+                      <div className="flex items-center justify-between px-1.5 pt-0.5">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              Filters
+                          </span>
+                          {activeCount > 0 && (
+                              <button
+                                  type="button"
+                                  onClick={handleResetAll}
+                                  className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                              >
+                                  Clear all
+                              </button>
+                          )}
+                      </div>
+
+                      {showSearch && (
+                          <div className="relative">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                  type="text"
+                                  value={searchQuery}
+                                  onChange={(e) => setSearchQuery(e.target.value)}
+                                  placeholder="Search..."
+                                  autoFocus
+                                  className="itask-borderless-input w-full pl-8 pr-2.5 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-lg text-[color:var(--text)] placeholder:text-slate-400 focus:border-[color:var(--primary)]"
+                              />
+                          </div>
+                      )}
+
+                      <div className="max-h-72 overflow-y-auto space-y-2.5 pr-0.5">
+                          {groups.map((group) => {
+                              const visibleOptions = q
+                                  ? group.options.filter(
+                                        (o) =>
+                                            o.value === 'all' ||
+                                            o.label.toLowerCase().includes(q)
+                                    )
+                                  : group.options;
+
+                              return (
+                                  <div key={group.key} className="space-y-0.5">
+                                      {groups.length > 1 && (
+                                          <p className="px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                              {group.label}
+                                          </p>
+                                      )}
+                                      {visibleOptions.map((opt) => {
+                                          const isSelected = group.value === opt.value;
+                                          return (
+                                              <button
+                                                  key={`${group.key}-${opt.value}`}
+                                                  type="button"
+                                                  onClick={() => {
+                                                      group.onChange(opt.value);
+                                                      if (groups.length === 1) {
+                                                          setOpen(false);
+                                                      }
+                                                  }}
+                                                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                                                      isSelected
+                                                          ? 'bg-[color:var(--soft-surface)] font-semibold text-[color:var(--text)]'
+                                                          : 'text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]/70'
+                                                  }`}
+                                              >
+                                                  <span className="flex items-center gap-2 min-w-0">
+                                                      {opt.dotClassName && (
+                                                          <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dotClassName}`} />
+                                                      )}
+                                                      <span className="truncate">{opt.label}</span>
+                                                  </span>
+                                                  <span className="flex items-center gap-1.5 shrink-0">
+                                                      {opt.count !== undefined && (
+                                                          <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                                              {opt.count}
+                                                          </span>
+                                                      )}
+                                                      {isSelected && (
+                                                          <Check className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                                      )}
+                                                  </span>
+                                              </button>
+                                          );
+                                      })}
+                                  </div>
+                              );
+                          })}
+                      </div>
+                  </div>,
+                  document.body
+              )
+            : null;
+
     return (
-        <div ref={containerRef} className={`relative inline-flex items-center ${className}`}>
+        <div className={`relative inline-flex items-center ${className}`}>
             <button
+                ref={triggerRef}
                 type="button"
                 onClick={() => setOpen((prev) => !prev)}
                 aria-expanded={open}
@@ -117,102 +254,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                     </span>
                 )}
             </button>
-
-            {open && (
-                <div
-                    className={`absolute top-full mt-1.5 z-40 w-64 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg p-2 space-y-2 ${
-                        align === 'right' ? 'right-0' : 'left-0'
-                    }`}
-                >
-                    <div className="flex items-center justify-between px-1.5 pt-0.5">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            Filters
-                        </span>
-                        {activeCount > 0 && (
-                            <button
-                                type="button"
-                                onClick={handleResetAll}
-                                className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
-                            >
-                                Clear all
-                            </button>
-                        )}
-                    </div>
-
-                    {showSearch && (
-                        <div className="relative">
-                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Search..."
-                                autoFocus
-                                className="itask-borderless-input w-full pl-8 pr-2.5 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-lg text-[color:var(--text)] placeholder:text-slate-400 focus:border-[color:var(--primary)]"
-                            />
-                        </div>
-                    )}
-
-                    <div className="max-h-72 overflow-y-auto space-y-2.5 pr-0.5">
-                        {groups.map((group) => {
-                            const visibleOptions = q
-                                ? group.options.filter(
-                                      (o) =>
-                                          o.value === 'all' ||
-                                          o.label.toLowerCase().includes(q)
-                                  )
-                                : group.options;
-
-                            return (
-                                <div key={group.key} className="space-y-0.5">
-                                    {groups.length > 1 && (
-                                        <p className="px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                            {group.label}
-                                        </p>
-                                    )}
-                                    {visibleOptions.map((opt) => {
-                                        const isSelected = group.value === opt.value;
-                                        return (
-                                            <button
-                                                key={`${group.key}-${opt.value}`}
-                                                type="button"
-                                                onClick={() => {
-                                                    group.onChange(opt.value);
-                                                    if (groups.length === 1) {
-                                                        setOpen(false);
-                                                    }
-                                                }}
-                                                className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                                                    isSelected
-                                                        ? 'bg-[color:var(--soft-surface)] font-semibold text-[color:var(--text)]'
-                                                        : 'text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]/70'
-                                                }`}
-                                            >
-                                                <span className="flex items-center gap-2 min-w-0">
-                                                    {opt.dotClassName && (
-                                                        <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dotClassName}`} />
-                                                    )}
-                                                    <span className="truncate">{opt.label}</span>
-                                                </span>
-                                                <span className="flex items-center gap-1.5 shrink-0">
-                                                    {opt.count !== undefined && (
-                                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                                            {opt.count}
-                                                        </span>
-                                                    )}
-                                                    {isSelected && (
-                                                        <Check className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
-                                                    )}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
+            {popoverMenu}
         </div>
     );
 };

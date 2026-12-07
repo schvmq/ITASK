@@ -1279,9 +1279,9 @@ export default function ProjectShow({
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
                     {/* ── TAB: OVERVIEW ── */}
                     {activeTab === 'overview' && (
-                        <Card padding="none" className="overflow-hidden border-[color:var(--border)]">
+                        <Card padding="none" className="border-[color:var(--border)]">
                             {/* Scannable Event Breakdown Strip */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 border-b border-[color:var(--border)]">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 rounded-t-[11px] border-b border-[color:var(--border)]">
                                 <div className="px-5 py-4">
                                     <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Deliverables Completed
