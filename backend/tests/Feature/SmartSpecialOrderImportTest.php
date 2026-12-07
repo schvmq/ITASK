@@ -674,5 +674,14 @@ TXT;
         $this->assertSame('Dr. Elena M. Navarro', $parsed['committees'][0]['chairperson']['name']);
         $this->assertSame(['Mr. Eduardo V. Pascual'], array_column($parsed['committees'][0]['members'], 'name'));
     }
+
+    public function test_parse_endpoint_does_not_fall_back_to_sample_preset_when_file_missing(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->postJson(route('projects.smart-import.parse'), []);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('success', false);
+    }
 }
 

@@ -394,6 +394,11 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     };
 
     const parseSelectedFile = async (file: File) => {
+        if (file.size > 20 * 1024 * 1024) {
+            setErrorMsg('File exceeds the 20MB upload limit. Please compress or split the document.');
+            return;
+        }
+
         setIsParsing(true);
         setErrorMsg(null);
 
@@ -412,7 +417,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 setErrorMsg(result.message || result.error || 'Unable to parse document. Please try again.');
             }
         } catch (err: any) {
-            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message;
+            const msg = err?.response?.status === 413
+                ? 'Uploaded file exceeds the server payload size limit (max 20MB).'
+                : (err?.response?.data?.message || err?.response?.data?.error || err?.message);
             setErrorMsg(msg || 'Error uploading Special Order document.');
         } finally {
             setIsParsing(false);
