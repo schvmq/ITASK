@@ -30,7 +30,6 @@ import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
 import { CreateCommitteeModal } from '@/Components/CreateCommitteeModal';
 import { JoinProjectModal } from '@/Components/JoinProjectModal';
-import { EventPopupModal } from '@/Components/Popups/EventPopupModal';
 import { TaskPopupModal, TaskPopupInput } from '@/Components/Popups/TaskPopupModal';
 import { ErrorBoundary } from '@/Components/ErrorBoundary';
 import { clearEventPopupCache } from '@/lib/popupCache';
@@ -554,7 +553,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     useEffect(() => {
         clearEventPopupCache();
-        setEventPopupProjectId(null);
         setTaskPopupItem(null);
     }, [currentUserId]);
 
@@ -564,7 +562,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
     const [isCreateCommitteeOpen, setIsCreateCommitteeOpen] = useState(false);
     const [isJoinProjectOpen, setIsJoinProjectOpen] = useState(false);
-    const [eventPopupProjectId, setEventPopupProjectId] = useState<string | null>(null);
     const [taskPopupItem, setTaskPopupItem] = useState<TaskPopupInput | null>(null);
     const [createProjectInitialValues, setCreateProjectInitialValues] = useState<{
         title?: string;
@@ -730,12 +727,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             if (isAdmin) return;
             setIsJoinProjectOpen(true);
         };
-        const handleOpenEventPopup = (e: Event) => {
-            const customEvent = e as CustomEvent<{ projectId?: string | number }>;
-            if (customEvent.detail?.projectId !== undefined && customEvent.detail?.projectId !== null) {
-                setEventPopupProjectId(String(customEvent.detail.projectId));
-            }
-        };
         const handleOpenTaskPopup = (e: Event) => {
             const customEvent = e as CustomEvent<{ task?: TaskPopupInput }>;
             if (customEvent.detail?.task) {
@@ -754,7 +745,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         window.addEventListener('itask:open-create-task', handleOpenCreateTask);
         window.addEventListener('itask:open-command-palette', handleOpenCommandPalette);
         window.addEventListener('itask:open-join-project', handleOpenJoinProject);
-        window.addEventListener('itask:open-event-popup', handleOpenEventPopup);
         window.addEventListener('itask:open-task-popup', handleOpenTaskPopup);
         window.addEventListener('keydown', handleGlobalKeyDown);
         return () => {
@@ -763,7 +753,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             window.removeEventListener('itask:open-create-task', handleOpenCreateTask);
             window.removeEventListener('itask:open-command-palette', handleOpenCommandPalette);
             window.removeEventListener('itask:open-join-project', handleOpenJoinProject);
-            window.removeEventListener('itask:open-event-popup', handleOpenEventPopup);
             window.removeEventListener('itask:open-task-popup', handleOpenTaskPopup);
             window.removeEventListener('keydown', handleGlobalKeyDown);
         };
@@ -856,7 +845,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     isCollapsed={isCollapsed}
                     chairedEvents={chairedEvents}
                     committeeChairedEvents={committeeChairedEvents}
-                    onOpenEventPopup={(projectId) => setEventPopupProjectId(projectId)}
+                    onOpenEventPopup={(projectId) => router.visit(`/projects/${projectId}`)}
                     onToggleCollapse={toggleCollapse}
                 />
             </aside>
@@ -1164,7 +1153,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 onOpenNewTask={() => setIsNewTaskOpen(true)}
                 onOpenCreateProject={() => setIsCreateProjectOpen(true)}
                 events={sidebarDashboardData.projects}
-                onOpenEventPopup={(projectId) => setEventPopupProjectId(String(projectId))}
             />
 
             <QuickNewTaskModal
@@ -1195,24 +1183,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 onClose={() => setIsJoinProjectOpen(false)}
             />
 
-            <EventPopupModal
-                projectId={eventPopupProjectId}
-                isOpen={eventPopupProjectId !== null}
-                onClose={() => setEventPopupProjectId(null)}
-                onOpenTaskPopup={(task) => {
-                    setEventPopupProjectId(null);
-                    setTaskPopupItem(task);
-                }}
-                onMutated={handlePopupMutated}
-            />
-
             <TaskPopupModal
                 task={taskPopupItem}
                 isOpen={taskPopupItem !== null}
                 onClose={() => setTaskPopupItem(null)}
                 onOpenEventPopup={(projectId) => {
                     setTaskPopupItem(null);
-                    setEventPopupProjectId(String(projectId));
+                    router.visit(`/projects/${projectId}`);
                 }}
                 onMutated={handlePopupMutated}
             />
@@ -1252,14 +1229,6 @@ export function openCommandPalette() {
 export function openJoinProjectModal() {
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('itask:open-join-project'));
-    }
-}
-
-export function openEventPopup(projectId: string | number) {
-    if (typeof window !== 'undefined') {
-        window.dispatchEvent(
-            new CustomEvent('itask:open-event-popup', { detail: { projectId } })
-        );
     }
 }
 

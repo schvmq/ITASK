@@ -4,7 +4,6 @@ import {
     AppLayout,
     openCreateProjectModal,
     openJoinProjectModal,
-    openEventPopup,
     openTaskPopup,
 } from '@/Layouts/AppLayout';
 import { can } from '@/lib/permissions';
@@ -903,7 +902,7 @@ export default function Welcome({
                                             <button
                                                 key={`wev-${ev.id}`}
                                                 type="button"
-                                                onClick={() => openEventPopup(ev.id)}
+                                                onClick={() => router.visit(`/projects/${ev.id}`)}
                                                 className="w-full text-left px-2 py-1.5 rounded-[6px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] text-[11.5px] font-medium text-[color:var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                                             >
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />

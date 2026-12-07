@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
-import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
+import { AppLayout, openCreateProjectModal } from '@/Layouts/AppLayout';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
@@ -323,11 +323,11 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                     key={project.id}
                                                     role="button"
                                                     tabIndex={0}
-                                                    onClick={() => openEventPopup(project.id)}
+                                                    onClick={() => router.visit(`/projects/${project.id}`)}
                                                     onKeyDown={(e) => {
                                                         if (e.key === 'Enter' || e.key === ' ') {
                                                             e.preventDefault();
-                                                            openEventPopup(project.id);
+                                                            router.visit(`/projects/${project.id}`);
                                                         }
                                                     }}
                                                     className={`hover:bg-[color:var(--soft-surface)]/50 transition-colors cursor-pointer group ${
