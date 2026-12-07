@@ -282,8 +282,11 @@ textarea:focus-visible,
 }
 
 [data-slot="dropdown-menu-content"]:focus-visible,
-[role="menu"]:focus-visible {
+[role="menu"]:focus-visible,
+.itask-borderless-input:focus,
+.itask-borderless-input:focus-visible {
     outline: none !important;
+    box-shadow: none !important;
 }
 
 /* ==========================================================================
@@ -394,20 +397,35 @@ textarea:focus-visible,
     border-radius: 6px;
 }
 
-/* Clean scrollbar */
+/* Clean unobtrusive scrollbars (arrowless WebKit pill; thin fallback elsewhere) */
 ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
+}
+::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
 }
 ::-webkit-scrollbar-track {
     background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 4px;
+    background: color-mix(in srgb, var(--border-strong) 50%, transparent);
+    border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: var(--muted);
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--border-strong) 55%, transparent) transparent;
+    }
 }
 
 /* ==========================================================================

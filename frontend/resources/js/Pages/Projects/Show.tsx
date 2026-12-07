@@ -15,6 +15,7 @@ import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
+import { FilterPopover } from '@/Components/FilterPopover';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -339,7 +340,7 @@ export default function ProjectShow({
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
-    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | 'not_started' | 'in_progress' | 'completed'>('all');
+    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
     const [isUploadDocumentModalOpen, setIsUploadDocumentModalOpen] = useState(false);
@@ -590,6 +591,37 @@ export default function ProjectShow({
 
         return list.sort((a, b) => a.name.localeCompare(b.name));
     }, [initialProject, globalAvailableUsers]);
+
+    const committeeProgressFilterGroup = useMemo(
+        () => ({
+            key: 'progress',
+            label: 'Deliverable Progress',
+            value: committeeProgressFilter,
+            onChange: (val: string) =>
+                setCommitteeProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+            options: [
+                { value: 'all', label: 'All Progress', count: allCommittees.length },
+                { value: '0', label: '0% (Not Started)', count: allCommittees.filter((c) => Math.round(c.progress) <= 0).length },
+                { value: '25', label: '25%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 25).length },
+                { value: '50', label: '50%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 50).length },
+                { value: '75', label: '75%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 75).length },
+                { value: '100', label: '100% (Completed)', count: allCommittees.filter((c) => Math.round(c.progress) >= 100).length },
+            ],
+        }),
+        [allCommittees, committeeProgressFilter]
+    );
+
+    const visibleCommittees = useMemo(() => {
+        return allCommittees.filter((comm) => {
+            const pct = Math.round(comm.progress);
+            if (committeeProgressFilter === '0') return pct <= 0;
+            if (committeeProgressFilter === '25') return pct >= 25;
+            if (committeeProgressFilter === '50') return pct >= 50;
+            if (committeeProgressFilter === '75') return pct >= 75;
+            if (committeeProgressFilter === '100') return pct >= 100;
+            return true;
+        });
+    }, [allCommittees, committeeProgressFilter]);
 
     // Paginated documents
     const totalFiles = allDocuments.length;
@@ -1290,67 +1322,42 @@ export default function ProjectShow({
                                 </div>
                             </div>
 
-                            {/* Committees Summary List inside the same card */}
-                            <div className="px-5 py-4 space-y-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-3">
-                                        <h2 className="text-base font-bold text-[color:var(--text)]">
-                                            Committees summary
-                                        </h2>
+                                {/* Committees Summary List inside the same card */}
+                                <div className="px-5 py-4 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-2.5">
+                                            <h2 className="text-base font-bold text-[color:var(--text)]">
+                                                Committees summary
+                                            </h2>
+                                            {allCommittees.length > 0 && (
+                                                <FilterPopover
+                                                    label="Filter"
+                                                    groups={[committeeProgressFilterGroup]}
+                                                />
+                                            )}
+                                        </div>
                                         {allCommittees.length > 0 && (
-                                            <div className="flex items-center gap-1 flex-wrap">
-                                                {[
-                                                    { id: 'all', label: `All (${allCommittees.length})` },
-                                                    { id: 'not_started', label: `Not Started (${allCommittees.filter((c) => Math.round(c.progress) <= 0).length})` },
-                                                    { id: 'in_progress', label: `In Progress (${allCommittees.filter((c) => Math.round(c.progress) > 0 && Math.round(c.progress) < 100).length})` },
-                                                    { id: 'completed', label: `Completed (${allCommittees.filter((c) => Math.round(c.progress) >= 100).length})` },
-                                                ].map((opt) => (
-                                                    <button
-                                                        key={opt.id}
-                                                        type="button"
-                                                        onClick={() => setCommitteeProgressFilter(opt.id as 'all' | 'not_started' | 'in_progress' | 'completed')}
-                                                        className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                                                            committeeProgressFilter === opt.id
-                                                                ? 'bg-[color:var(--primary)] text-white'
-                                                                : 'bg-[color:var(--soft-surface)] text-slate-600 dark:text-slate-300 hover:text-[color:var(--text)]'
-                                                        }`}
-                                                    >
-                                                        {opt.label}
-                                                    </button>
-                                                ))}
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('committees')}
+                                                className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                            >
+                                                View all committees
+                                            </button>
                                         )}
                                     </div>
-                                    {allCommittees.length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveTab('committees')}
-                                            className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
-                                        >
-                                            View all committees
-                                        </button>
-                                    )}
-                                </div>
 
-                                {allCommittees.length === 0 ? (
-                                    <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
-                                        No committees have been added to this event yet.
-                                    </p>
-                                ) : (() => {
-                                    const filteredSummary = allCommittees.filter((comm) => {
-                                        const pct = Math.round(comm.progress);
-                                        if (committeeProgressFilter === 'not_started') return pct <= 0;
-                                        if (committeeProgressFilter === 'in_progress') return pct > 0 && pct < 100;
-                                        if (committeeProgressFilter === 'completed') return pct >= 100;
-                                        return true;
-                                    });
-                                    return filteredSummary.length === 0 ? (
+                                    {allCommittees.length === 0 ? (
+                                        <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                                            No committees have been added to this event yet.
+                                        </p>
+                                    ) : visibleCommittees.length === 0 ? (
                                         <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
                                             No committees match this deliverable progress status.
                                         </p>
                                     ) : (
                                         <div className="divide-y divide-[color:var(--border)]">
-                                            {filteredSummary.map((comm) => (
+                                            {visibleCommittees.map((comm) => (
                                                 <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
                                                     <div className="min-w-0 flex items-center gap-2.5">
                                                         {comm.can?.view === false ? (
@@ -1375,8 +1382,7 @@ export default function ProjectShow({
                                                 </div>
                                             ))}
                                         </div>
-                                    );
-                                })()}
+                                    )}
                             </div>
                         </Card>
                     )}
@@ -1404,15 +1410,15 @@ export default function ProjectShow({
                     </Card>
                 )}
 
-                {/* ── TAB: FILES (Documents + Event-Wide Shared MOVs) ── */}
+                {/* ── TAB: FILES (Compact 2-Column Layout: Event Files + Shared Committee MOVs) ── */}
                 {activeTab === 'files' && (
-                    <div className="space-y-5">
-                        <Card className="p-5 space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
-                                <div>
-                                    <h2 className="text-[16px] font-bold text-[color:var(--text)]">Event files and Special Order documents</h2>
-                                    <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                        Official Special Orders, activity designs, approval letters, and charters
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                        <Card padding="none" className="p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
+                                <div className="min-w-0">
+                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                        Appointment letters, activity designs, and charters
                                     </p>
                                 </div>
                                 {initialProject.can?.uploadDocument && (
@@ -1424,34 +1430,50 @@ export default function ProjectShow({
                                             clearDocErrors();
                                             setIsUploadDocumentModalOpen(true);
                                         }}
+                                        className="shrink-0 cursor-pointer"
                                     >
-                                        <Upload className="w-4 h-4 mr-1.5" strokeWidth={2} />
+                                        <Upload className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
                                         <span>Attach file</span>
                                     </Button>
                                 )}
                             </div>
 
                             {allDocuments.length === 0 ? (
-                                <EmptyState
-                                    title="No documents attached"
-                                    description="Special Order documents such as official appointment letters or event charters will appear here."
-                                    actionLabel={initialProject.can?.uploadDocument ? "Attach first document" : undefined}
-                                    onAction={initialProject.can?.uploadDocument ? () => setIsUploadDocumentModalOpen(true) : undefined}
-                                />
+                                <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-2">
+                                    <FileText className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No documents attached</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                        Special Order letters and event charters appear here.
+                                    </p>
+                                    {initialProject.can?.uploadDocument && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                resetDocForm();
+                                                clearDocErrors();
+                                                setIsUploadDocumentModalOpen(true);
+                                            }}
+                                            className="mt-1 cursor-pointer"
+                                        >
+                                            Attach first document
+                                        </Button>
+                                    )}
+                                </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
                                     {paginatedDocuments.map((doc) => (
-                                        <div key={doc.id} className="py-3.5 flex items-center justify-between gap-4">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-9 h-9 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] shrink-0">
+                                        <div key={doc.id} className="py-2.5 flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="w-8 h-8 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] shrink-0">
                                                     <FileText className="w-4 h-4" />
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <p className="text-[14px] font-semibold text-[color:var(--text)] truncate">
+                                                    <p className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                         {doc.original_name}
                                                     </p>
-                                                    <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
-                                                        {formatFileSize(doc.file_size)} · Uploaded {doc.uploaded_at || 'upon creation'}
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                                        {formatFileSize(doc.file_size)} · {doc.uploaded_at || 'upon creation'}
                                                     </p>
                                                 </div>
                                             </div>
@@ -1462,9 +1484,8 @@ export default function ProjectShow({
                                                     download={doc.original_name}
                                                     className="shrink-0"
                                                 >
-                                                    <Button variant="outline" size="sm">
-                                                        <Download className="w-3.5 h-3.5 mr-1.5" />
-                                                        <span>Download</span>
+                                                    <Button variant="outline" size="sm" className="cursor-pointer">
+                                                        <Download className="w-3.5 h-3.5" />
                                                     </Button>
                                                 </a>
                                             )}
@@ -1488,43 +1509,46 @@ export default function ProjectShow({
                             )}
                         </Card>
 
-                        <Card className="p-5 space-y-4">
-                            <div className="pb-3 border-b border-[color:var(--border)]">
-                                <h2 className="text-[16px] font-bold text-[color:var(--text)]">Shared Committee Files (Read-Only)</h2>
-                                <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                    Individual committee evidence files explicitly shared event-wide by their owning Committee Chair
+                        <Card padding="none" className="p-4 space-y-3">
+                            <div className="pb-2.5 border-b border-[color:var(--border)]">
+                                <h2 className="text-[15px] font-bold text-[color:var(--text)]">Shared committee files</h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Read-only MOVs shared event-wide by Committee Chairs
                                 </p>
                             </div>
 
                             {sharedFiles.length === 0 ? (
-                                <EmptyState
-                                    title="No committee files shared event-wide"
-                                    description="When a Committee Chair shares an individual committee file event-wide from their Files tab, it appears here read-only."
-                                />
+                                <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-1.5">
+                                    <Paperclip className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No shared committee files</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                        Files shared event-wide from a committee workspace appear here.
+                                    </p>
+                                </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
                                     {sharedFiles.map((file) => (
-                                        <div key={file.id} className="py-3.5 flex items-center justify-between gap-4">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-9 h-9 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-emerald-600 shrink-0">
+                                        <div key={file.id} className="py-2.5 flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="w-8 h-8 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-emerald-600 shrink-0">
                                                     <Paperclip className="w-4 h-4" />
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <p className="text-[14px] font-semibold text-[color:var(--text)] truncate">
+                                                        <p className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                             {file.original_name}
                                                         </p>
                                                         {file.committee_name && (
                                                             <Badge variant="soft">{file.committee_name}</Badge>
                                                         )}
                                                     </div>
-                                                    <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                                         {file.file_size_formatted || formatFileSize(file.file_size)}
-                                                        {file.uploader_name ? ` · By ${file.uploader_name}` : ''}
-                                                        {file.shared_at ? ` · Shared ${file.shared_at}` : ''}
+                                                        {file.uploader_name ? ` · ${file.uploader_name}` : ''}
+                                                        {file.shared_at ? ` · ${file.shared_at}` : ''}
                                                     </p>
                                                     {file.remarks && (
-                                                        <p className="text-[11px] text-[color:var(--muted)] italic mt-0.5">
+                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5">
                                                             {file.remarks}
                                                         </p>
                                                     )}
@@ -1536,9 +1560,8 @@ export default function ProjectShow({
                                                 download={file.original_name}
                                                 className="shrink-0"
                                             >
-                                                <Button variant="outline" size="sm">
-                                                    <Download className="w-3.5 h-3.5 mr-1.5" />
-                                                    <span>Download</span>
+                                                <Button variant="outline" size="sm" className="cursor-pointer">
+                                                    <Download className="w-3.5 h-3.5" />
                                                 </Button>
                                             </a>
                                         </div>
@@ -1566,22 +1589,11 @@ export default function ProjectShow({
 
                 {/* ── TAB: COMMITTEES ── */}
                 {activeTab === 'committees' && (() => {
-                    const notStartedCount = allCommittees.filter((c) => Math.round(c.progress) <= 0).length;
-                    const inProgressCount = allCommittees.filter((c) => Math.round(c.progress) > 0 && Math.round(c.progress) < 100).length;
-                    const completedCount = allCommittees.filter((c) => Math.round(c.progress) >= 100).length;
-                    const visibleCommittees = allCommittees.filter((comm) => {
-                        const pct = Math.round(comm.progress);
-                        if (committeeProgressFilter === 'not_started') return pct <= 0;
-                        if (committeeProgressFilter === 'in_progress') return pct > 0 && pct < 100;
-                        if (committeeProgressFilter === 'completed') return pct >= 100;
-                        return true;
-                    });
-
                     const inlineAddCommitteeCard = canCreateCommittee && (
                         isInlineAddingCommittee ? (
                             <form
                                 onSubmit={handleCreateCommitteeSubmit}
-                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 space-y-2.5 shadow-sm flex flex-col justify-between"
+                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 space-y-2.5 shadow-sm flex flex-col justify-between self-start"
                             >
                                 <div className="space-y-2.5">
                                     <div className="flex items-center gap-2">
@@ -1599,7 +1611,7 @@ export default function ProjectShow({
                                             placeholder="Committee Name..."
                                             autoFocus
                                             required
-                                            className="flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500"
                                         />
                                         <button
                                             type="submit"
@@ -1636,9 +1648,9 @@ export default function ProjectShow({
                                                         aria-label="Committee Chairperson"
                                                         value={committeeData.user_id}
                                                         onChange={(e) => setCommitteeData('user_id', e.target.value)}
-                                                        className="w-full bg-transparent text-sm text-[color:var(--text)] focus:outline-none cursor-pointer truncate"
+                                                        className="itask-borderless-input w-full bg-transparent text-sm text-[color:var(--text)] cursor-pointer truncate"
                                                     >
-                                                        <option value="">Add chairperson (optional)</option>
+                                                        <option value="">Add chairperson</option>
                                                         {committeeCandidates.map((c) => (
                                                             <option
                                                                 key={c.id}
@@ -1658,9 +1670,9 @@ export default function ProjectShow({
                                                         aria-label="Committee Co-Chair"
                                                         value={committeeData.co_chair_id}
                                                         onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
-                                                        className="w-full bg-transparent text-sm text-[color:var(--text)] focus:outline-none cursor-pointer truncate"
+                                                        className="itask-borderless-input w-full bg-transparent text-sm text-[color:var(--text)] cursor-pointer truncate"
                                                     >
-                                                        <option value="">Add co-chair (optional)</option>
+                                                        <option value="">Add co-chair</option>
                                                         {committeeCandidates.map((c) => (
                                                             <option
                                                                 key={c.id}
@@ -1676,14 +1688,18 @@ export default function ProjectShow({
                                             </>
                                         )}
 
-                                        <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-                                            <FileText className="w-4 h-4 shrink-0" />
-                                            <input
-                                                type="text"
+                                        <div className="flex items-start gap-2 text-slate-500 dark:text-slate-400 pt-0.5">
+                                            <FileText className="w-4 h-4 shrink-0 mt-0.5" />
+                                            <textarea
+                                                rows={1}
                                                 value={committeeData.description}
-                                                onChange={(e) => setCommitteeData('description', e.target.value)}
+                                                onChange={(e) => {
+                                                    setCommitteeData('description', e.target.value);
+                                                    e.currentTarget.style.height = 'auto';
+                                                    e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                                                }}
                                                 placeholder="Add scope or description..."
-                                                className="w-full bg-transparent text-sm text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                                                className="itask-borderless-input w-full bg-transparent text-sm text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none overflow-hidden leading-relaxed"
                                             />
                                         </div>
                                         <InputError message={committeeErrors.description} />
@@ -1708,41 +1724,13 @@ export default function ProjectShow({
 
                     return (
                         <div className="space-y-4">
-                            {/* Chairperson Progress Status Filter Bar */}
+                            {/* Compact ClickUp-style Progress Filter Bar */}
                             {allCommittees.length > 0 && (
-                                <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter committees by deliverable progress">
-                                    {[
-                                        { id: 'all', label: 'All', count: allCommittees.length },
-                                        { id: 'not_started', label: 'Not Started', count: notStartedCount },
-                                        { id: 'in_progress', label: 'In Progress', count: inProgressCount },
-                                        { id: 'completed', label: 'Completed', count: completedCount },
-                                    ].map((opt) => {
-                                        const isActive = committeeProgressFilter === opt.id;
-                                        return (
-                                            <button
-                                                key={opt.id}
-                                                type="button"
-                                                aria-pressed={isActive}
-                                                onClick={() => setCommitteeProgressFilter(opt.id as 'all' | 'not_started' | 'in_progress' | 'completed')}
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold border transition-colors cursor-pointer ${
-                                                    isActive
-                                                        ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
-                                                        : 'bg-[color:var(--card)] text-slate-600 dark:text-slate-300 border-[color:var(--border)] hover:border-[color:var(--primary)]'
-                                                }`}
-                                            >
-                                                <span>{opt.label}</span>
-                                                <span
-                                                    className={`text-xs px-1.5 py-0.2 rounded-full tabular-nums ${
-                                                        isActive
-                                                            ? 'bg-white/20 text-white'
-                                                            : 'bg-[color:var(--soft-surface)] text-slate-500 dark:text-slate-400'
-                                                    }`}
-                                                >
-                                                    {opt.count}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
+                                <div className="flex items-center justify-between gap-2">
+                                    <FilterPopover
+                                        label="Filter"
+                                        groups={[committeeProgressFilterGroup]}
+                                    />
                                 </div>
                             )}
 

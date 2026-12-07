@@ -11,6 +11,7 @@ import { FormField } from '@/Components/FormField';
 import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
+import { FilterPopover } from '@/Components/FilterPopover';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
@@ -1290,75 +1291,67 @@ export default function CommitteeShow({
                     {/* ══ TAB 1: TASKS (with Committee Chair Task-Status Filter Bar — Comment #2) ══ */}
                     {activeTab === 'tasks' && (
                         <div className="space-y-4">
-                            {/* Tier 3: Lightweight Filter & Action Bar */}
-                            <Card className="p-4 space-y-3">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                    {committeeTaskFilterOptions.map((opt) => {
-                                        const isActive = taskStatusFilter === opt.key;
-                                        return (
-                                            <button
-                                                key={opt.key}
-                                                type="button"
-                                                onClick={() => setTaskStatusFilter(opt.key)}
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                                                    isActive
-                                                        ? 'bg-[color:var(--primary)] text-white shadow-xs'
-                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--primary)]/50'
-                                                }`}
-                                            >
-                                                <span>{opt.label}</span>
-                                                <span
-                                                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                                                        isActive
-                                                            ? 'bg-white/20 text-white'
-                                                            : 'bg-[color:var(--card)] text-[color:var(--muted)] border border-[color:var(--border)]'
-                                                    }`}
-                                                >
-                                                    {opt.count}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-                                        <div className="relative flex-1 max-w-sm">
-                                            <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                                            <input
-                                                type="text"
-                                                value={taskSearchQuery}
-                                                onChange={(e) => setTaskSearchQuery(e.target.value)}
-                                                placeholder="Search tasks or deliverables..."
-                                                className="w-full pl-8 pr-8 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)]"
-                                            />
-                                            {taskSearchQuery && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setTaskSearchQuery('')}
-                                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                >
-                                                    <X className="w-3.5 h-3.5" />
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        <select
-                                            value={taskAssigneeFilter}
-                                            onChange={(e) => setTaskAssigneeFilter(e.target.value)}
-                                            className="px-3 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                            {/* Tier 3: Clean Search + ClickUp-Style Filter Popover */}
+                            <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                                    <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={taskSearchQuery}
+                                        onChange={(e) => setTaskSearchQuery(e.target.value)}
+                                        placeholder="Search tasks or deliverables..."
+                                        className="itask-borderless-input w-full pl-8 pr-8 py-1.5 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-full focus:border-[color:var(--primary)]"
+                                    />
+                                    {taskSearchQuery && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTaskSearchQuery('')}
+                                            aria-label="Clear task search"
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                         >
-                                            <option value="all">All Assignees</option>
-                                            <option value="unassigned">Unassigned Only</option>
-                                            {eligibleAssignees.map((u) => (
-                                                <option key={u.id} value={String(u.id)}>
-                                                    {u.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
                                 </div>
-                            </Card>
+
+                                <FilterPopover
+                                    align="right"
+                                    label="Filter"
+                                    onReset={() => {
+                                        setTaskStatusFilter('all');
+                                        setTaskAssigneeFilter('all');
+                                    }}
+                                    groups={[
+                                        {
+                                            key: 'status',
+                                            label: 'Task Status',
+                                            value: taskStatusFilter,
+                                            onChange: setTaskStatusFilter,
+                                            options: committeeTaskFilterOptions.map((opt) => ({
+                                                value: opt.key,
+                                                label: opt.label,
+                                                count: opt.count,
+                                                dotClassName: opt.key !== 'all' ? getActivityStatusDot(opt.key) : undefined,
+                                            })),
+                                        },
+                                        {
+                                            key: 'assignee',
+                                            label: 'Assignee',
+                                            value: taskAssigneeFilter,
+                                            onChange: setTaskAssigneeFilter,
+                                            searchable: true,
+                                            options: [
+                                                { value: 'all', label: 'All Assignees' },
+                                                { value: 'unassigned', label: 'Unassigned Only' },
+                                                ...eligibleAssignees.map((u) => ({
+                                                    value: String(u.id),
+                                                    label: u.name,
+                                                })),
+                                            ],
+                                        },
+                                    ]}
+                                />
+                            </div>
 
                             {/* Filtered Tasks List */}
                             {tasks.length === 0 && !isInlineAddingTask ? (
@@ -1544,7 +1537,7 @@ export default function CommitteeShow({
                                                 placeholder="Task Name..."
                                                 autoFocus
                                                 required
-                                                className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:outline-none"
+                                                className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
                                             />
                                             <button
                                                 type="submit"
@@ -1578,7 +1571,7 @@ export default function CommitteeShow({
                                                     value={createTaskActivityId}
                                                     onChange={(e) => setCreateTaskActivityId(e.target.value)}
                                                     required
-                                                    className="bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 >
                                                     {(committee.activities || []).map((a) => (
                                                         <option key={a.id} value={a.id} className="bg-[color:var(--card)] text-[color:var(--text)]">
@@ -1595,7 +1588,7 @@ export default function CommitteeShow({
                                                     aria-label="Assign To"
                                                     value={createTaskAssigneeId}
                                                     onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
-                                                    className="bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 >
                                                     <option value="" className="bg-[color:var(--card)] text-[color:var(--muted)]">Add assignee</option>
                                                     {eligibleAssignees.map((u) => (
@@ -1623,7 +1616,7 @@ export default function CommitteeShow({
                                                     aria-label="Due Date"
                                                     value={createTaskDueDate}
                                                     onChange={(e) => setCreateTaskDueDate(e.target.value)}
-                                                    className="bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 />
                                                 {!createTaskDueDate && (
                                                     <span className="text-[11px] text-[color:var(--muted)] pointer-events-none">Add dates</span>
@@ -1638,12 +1631,29 @@ export default function CommitteeShow({
                                                     aria-label="Priority"
                                                     value={createTaskPriority}
                                                     onChange={(e) => setCreateTaskPriority(e.target.value as 'Low' | 'Medium' | 'High')}
-                                                    className="bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 >
                                                     <option value="Low" className="bg-[color:var(--card)] text-[color:var(--text)]">Low priority</option>
                                                     <option value="Medium" className="bg-[color:var(--card)] text-[color:var(--text)]">Medium priority</option>
                                                     <option value="High" className="bg-[color:var(--card)] text-[color:var(--text)]">High priority</option>
                                                 </select>
+                                            </div>
+
+                                            {/* Auto-expanding Description */}
+                                            <div className="flex items-start gap-2 text-[color:var(--muted)] pt-0.5">
+                                                <FileText className="w-3.5 h-3.5 shrink-0 mt-1" />
+                                                <textarea
+                                                    id="comm-task-desc"
+                                                    rows={1}
+                                                    value={createTaskDescription}
+                                                    onChange={(e) => {
+                                                        setCreateTaskDescription(e.target.value);
+                                                        e.currentTarget.style.height = 'auto';
+                                                        e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                                                    }}
+                                                    className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none overflow-hidden leading-relaxed py-0.5"
+                                                    placeholder="Add description..."
+                                                />
                                             </div>
                                         </div>
 
@@ -1662,36 +1672,24 @@ export default function CommitteeShow({
                                             </div>
                                         )}
 
-                                        {/* Progressive Disclosure for Description, Competencies & Chair Review */}
+                                        {/* Progressive Disclosure for Competencies & Chair Review */}
                                         <div className="pt-2 border-t border-[color:var(--border)]">
                                             <button
                                                 type="button"
                                                 onClick={() => setShowInlineTaskExtras((prev) => !prev)}
                                                 className="text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                             >
-                                                {showInlineTaskExtras ? '− Hide optional details' : '+ Add description, competencies & review setting'}
+                                                {showInlineTaskExtras ? '− Hide more options' : '+ Competencies & review setting'}
                                             </button>
 
                                             {showInlineTaskExtras && (
                                                 <div className="mt-3 space-y-3">
-                                                    <div>
-                                                        <Label htmlFor="comm-task-desc">Description (Optional)</Label>
-                                                        <textarea
-                                                            id="comm-task-desc"
-                                                            rows={2}
-                                                            value={createTaskDescription}
-                                                            onChange={(e) => setCreateTaskDescription(e.target.value)}
-                                                            className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)]"
-                                                            placeholder="Optional instructions or expected MOV details..."
-                                                        />
-                                                    </div>
-
                                                     <SkillRequirementPicker
                                                         skillCatalog={skillCatalog}
                                                         selectedIds={createTaskSkillIds}
                                                         onChange={setCreateTaskSkillIds}
                                                         disabled={createTaskProcessing}
-                                                        label="Relevant Task Competencies (Optional)"
+                                                        label="Relevant Task Competencies"
                                                     />
 
                                                     <label className="flex items-center gap-2 text-xs text-[color:var(--text)] cursor-pointer select-none">
@@ -1866,12 +1864,12 @@ export default function CommitteeShow({
 
                     {/* ══ TAB 5: FILES (Committee Files + Exclusive Event-Wide Share Toggle) ══ */}
                     {activeTab === 'files' && (
-                        <Card className="p-5 space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[color:var(--border)]">
+                        <Card padding="none" className="p-4 space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div>
-                                    <h2 className="text-[16px] font-bold text-[color:var(--text)]">Committee Files &amp; Evidence (MOVs)</h2>
-                                    <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                        Files uploaded inside this committee’s tasks stay private unless the Committee Chair shares individual files event-wide.
+                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Committee Files &amp; Evidence (MOVs)</h2>
+                                    <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                        Files uploaded inside this committee’s tasks stay private unless the Committee Chair shares them event-wide.
                                     </p>
                                 </div>
                                 {shareFeedback && (
@@ -1882,10 +1880,13 @@ export default function CommitteeShow({
                             </div>
 
                             {committeeFiles.length === 0 ? (
-                                <EmptyState
-                                    title="No committee files uploaded yet"
-                                    description="Task evidence / Means of Verification (MOV) files uploaded inside this committee appear here."
-                                />
+                                <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-1.5">
+                                    <Paperclip className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No committee files uploaded yet</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                        Task evidence / Means of Verification (MOV) files uploaded inside this committee appear here.
+                                    </p>
+                                </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
                                     {committeeFiles.map((file) => (

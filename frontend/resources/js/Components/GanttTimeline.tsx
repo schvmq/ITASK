@@ -14,6 +14,7 @@ import {
 } from '@/types';
 import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
+import { FilterPopover } from '@/Components/FilterPopover';
 
 export interface GanttTimelineProps {
     timeline?: ProjectTimelineData | null;
@@ -411,46 +412,51 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     return (
         <div className={className}>
             {/* ── Unified Gantt Chart Container (Toolbar + Legend + Timeline Grid in 1 card) ── */}
-            <div className="itask-card overflow-hidden">
+            <div className="itask-card">
                 {/* Compact Single-Strip Controls & Inline Legend */}
-                <div className="px-4 py-2.5 bg-[color:var(--card)] border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 py-2.5 bg-[color:var(--card)] rounded-t-[12px] border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        {(isGlobal || allProjects.length > 1) && (
-                            <div className="relative w-full sm:w-52">
-                                <select
-                                    id="gantt-project-filter"
-                                    value={selectedProjectId}
-                                    onChange={(e) => setSelectedProjectId(e.target.value)}
-                                    className="w-full appearance-none truncate bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
-                                >
-                                    <option value="all">All Events</option>
-                                    {allProjects.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.title || p.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            </div>
-                        )}
-
-                        <div className="relative">
-                            <select
-                                id="gantt-status-filter"
-                                value={selectedStatus}
-                                onChange={(e) => setSelectedStatus(e.target.value)}
-                                className="appearance-none bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
-                            >
-                                <option value="all">All Status</option>
-                                <option value="Completed">Completed</option>
-                                <option value="In Progress">In Progress</option>
-                                <option value="Under Review">Under Review</option>
-                                <option value="Returned">Returned</option>
-                                <option value="To Do">To Do</option>
-                                <option value="Submitted">Submitted</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
+                        <FilterPopover
+                            label="Filter"
+                            onReset={() => {
+                                setSelectedProjectId('all');
+                                setSelectedStatus('all');
+                            }}
+                            groups={[
+                                ...(isGlobal || allProjects.length > 1
+                                    ? [
+                                          {
+                                              key: 'event',
+                                              label: 'Event',
+                                              value: selectedProjectId,
+                                              onChange: setSelectedProjectId,
+                                              searchable: true,
+                                              options: [
+                                                  { value: 'all', label: 'All Events' },
+                                                  ...allProjects.map((p) => ({
+                                                      value: String(p.id),
+                                                      label: p.title || p.name || 'Untitled Event',
+                                                  })),
+                                              ],
+                                          },
+                                      ]
+                                    : []),
+                                {
+                                    key: 'status',
+                                    label: 'Status',
+                                    value: selectedStatus,
+                                    onChange: setSelectedStatus,
+                                    options: [
+                                        { value: 'all', label: 'All Status' },
+                                        ...Object.entries(STATUS_THEMES).map(([statusKey, theme]) => ({
+                                            value: statusKey,
+                                            label: theme.label,
+                                            dotClassName: theme.dotColor,
+                                        })),
+                                    ],
+                                },
+                            ]}
+                        />
 
                         {/* Scale Selector: Day | Week | Month */}
                         <div className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0">
@@ -501,7 +507,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         </span>
                     ))}
                 </div>
-                <div className="overflow-x-auto relative [scrollbar-width:thin] pb-0.5">
+                <div className="overflow-x-auto relative rounded-b-[12px]">
                     <div className="flex w-max min-w-full divide-x divide-[color:var(--border)]">
                         {/* ── LEFT COLUMN: Projects & Hierarchy ── */}
                         <div className="w-[280px] sm:w-[340px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
