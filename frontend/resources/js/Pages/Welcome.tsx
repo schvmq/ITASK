@@ -335,13 +335,18 @@ export default function Welcome({
 
             return {
                 iso,
-                label: `${dayNum} ${dayName}`,
+                label: `${dayName} ${dayNum}`,
                 isToday: idx === 0,
                 tasks: dayTasks,
                 events: dayEvents,
             };
         });
     }, [assignedTasks, projects]);
+
+    const hasUpcomingWeekItems = useMemo(
+        () => weekStripDays.some((day) => day.tasks.length > 0 || day.events.length > 0),
+        [weekStripDays]
+    );
 
     const handleOpenTaskInPopup = useCallback((task: DashboardTask) => {
         openTaskPopup({
@@ -383,7 +388,7 @@ export default function Welcome({
         <AppLayout hidePageHeadingBanner={true}>
             <Head title={`${getTimeGreeting()}, ${firstName} — ITASK`} />
 
-            <div className="space-y-6">
+            <div className="space-y-4 sm:space-y-5">
                 {/* ══ Pending Leadership Invitations (Chairperson Transfer FR15) ══ */}
                 {pendingLeadershipInvitations.length > 0 && (
                     <div className="space-y-3">
@@ -454,10 +459,10 @@ export default function Welcome({
                 {/* ══ 1. Greeting Header ══ */}
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
-                        <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             {getTimeGreeting()}, {firstName}
                         </h1>
-                        <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
+                        <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
                             {subtitleText}
                         </p>
                     </div>
@@ -481,57 +486,43 @@ export default function Welcome({
                         <Link
                             href="/my-tasks"
                             prefetch
-                            className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex items-center justify-between gap-3 group"
+                            className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
-                            <div className="min-w-0">
-                                <p className="text-[12px] font-medium text-[color:var(--muted)]">
-                                    Open tasks
-                                </p>
-                                <p className="font-heading text-[22px] font-semibold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
-                                    {openAssignedTasks.length}
-                                </p>
-                            </div>
-                            <span
-                                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                                    overdueTasks.length > 0 ? 'bg-[#B42318]' : 'bg-[color:var(--accent)]'
-                                }`}
-                                aria-hidden="true"
-                            />
+                            <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                                Open tasks
+                            </p>
+                            <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
+                                {openAssignedTasks.length}
+                            </p>
                         </Link>
 
                         <Link
                             href="/projects"
                             prefetch
-                            className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[#1D4ED8] transition-[border-color,background-color] flex items-center justify-between gap-3 group"
+                            className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
-                            <div className="min-w-0">
-                                <p className="text-[12px] font-medium text-[color:var(--muted)]">
-                                    Active events
-                                </p>
-                                <p className="font-heading text-[22px] font-semibold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
-                                    {stats?.activeProjectsCount ?? projects.filter((p) => p.status !== 'Archived').length}
-                                </p>
-                            </div>
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#1D4ED8] shrink-0" aria-hidden="true" />
+                            <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                                Active events
+                            </p>
+                            <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
+                                {stats?.activeProjectsCount ?? projects.filter((p) => p.status !== 'Archived').length}
+                            </p>
                         </Link>
 
                         <Link
                             href="/my-tasks?status=Under+Review"
                             prefetch
-                            className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[#D97706] transition-[border-color,background-color] flex items-center justify-between gap-3 group"
+                            className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
-                            <div className="min-w-0">
-                                <p className="text-[12px] font-medium text-[color:var(--muted)]">
-                                    Awaiting review
-                                </p>
-                                <p className="font-heading text-[22px] font-semibold text-[color:var(--text)] tabular-nums mt-0.5 leading-tight">
-                                    {pendingReviews.length}
-                                </p>
-                            </div>
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#D97706] shrink-0" aria-hidden="true" />
+                            <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                                Awaiting review
+                            </p>
+                            <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
+                                {pendingReviews.length}
+                            </p>
                         </Link>
 
-                        <div className="p-3.5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] flex flex-col justify-between gap-2">
+                        <div className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] flex flex-col justify-center">
                             {(() => {
                                 const totalTasks = assignedTasks.length || (stats?.assignedTasksCount ?? 0);
                                 const doneTasks =
@@ -658,22 +649,22 @@ export default function Welcome({
 
                 {/* ══ 2. Priority Triage Row: Do this next (Left) + Needs attention (Right) ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-5 items-start">
-                        {/* Left: Do this next (matching hairline card header — no eyebrow above heading) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4 items-start">
+                        {/* Left: Do this next */}
                         <Card isAttention={Boolean(topPriorityTask)} padding="none">
-                            <div className="px-5 py-3.5 border-b border-[color:var(--border)] flex flex-col items-start sm:flex-row sm:items-center justify-between gap-1 sm:gap-3">
-                                <h2 className="text-[14px] font-semibold text-[color:var(--text)] whitespace-nowrap shrink-0">
+                            <div className="px-4 py-3 border-b border-[color:var(--border)] flex flex-col items-start sm:flex-row sm:items-center justify-between gap-1 sm:gap-3">
+                                <h2 className="text-sm font-bold text-[color:var(--text)] whitespace-nowrap shrink-0">
                                     Do this next
                                 </h2>
                                 {topPriorityTask && (
-                                    <span className="text-[12px] text-[color:var(--muted)] truncate max-w-full">
+                                    <span className="text-[13px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full">
                                         {topPriorityTask.project.title} · {topPriorityTask.committee.name}
                                     </span>
                                 )}
                             </div>
 
                             {!topPriorityTask ? (
-                                <div className="p-6 py-8 text-center space-y-3">
+                                <div className="p-5 py-6 text-center space-y-3">
                                     <div className="w-10 h-10 rounded-full bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] flex items-center justify-center mx-auto">
                                         <CheckCircle2 className="w-5 h-5 stroke-[2]" />
                                     </div>
@@ -681,7 +672,7 @@ export default function Welcome({
                                         <p className="text-[15px] font-semibold text-[color:var(--text)]">
                                             You are all caught up
                                         </p>
-                                        <p className="text-[13px] text-[color:var(--muted)]">
+                                        <p className="text-sm text-slate-600 dark:text-slate-300">
                                             No pending tasks assigned to you right now.
                                         </p>
                                     </div>
@@ -704,28 +695,28 @@ export default function Welcome({
                                     </div>
                                 </div>
                             ) : (
-                                <div className="p-5 space-y-4">
-                                    <div className="space-y-2.5">
-                                        <h3 className="font-heading text-[20px] font-bold text-[color:var(--text)] leading-snug">
+                                <div className="p-4 space-y-3">
+                                    <div className="space-y-2">
+                                        <h3 className="font-heading text-lg sm:text-[20px] font-bold text-[color:var(--text)] leading-snug">
                                             {topPriorityTask.title}
                                         </h3>
 
-                                        <div className="flex items-center gap-2 flex-wrap">
+                                        <div className="flex items-center gap-2.5 flex-wrap text-[13px]">
                                             <span
-                                                className={`px-2.5 py-1 rounded-[6px] text-[11.5px] font-mono font-medium ${
+                                                className={`px-2.5 py-0.5 rounded-[6px] text-xs font-semibold ${
                                                     topPriorityTask.is_overdue
                                                         ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
-                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--text)]'
+                                                        : 'bg-[color:var(--soft-surface)] text-slate-700 dark:text-slate-200'
                                                 }`}
                                             >
                                                 {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)}
                                             </span>
-                                            <span className="px-2.5 py-1 rounded-[6px] bg-[color:var(--soft-surface)] text-[color:var(--text)] text-[11.5px] font-medium">
-                                                {topPriorityTask.status === 'Returned' ? 'Returned' : topPriorityTask.activity.title}
+                                            <span className="text-slate-600 dark:text-slate-300 font-medium truncate">
+                                                {topPriorityTask.status === 'Returned' ? 'Returned for revision' : topPriorityTask.activity.title}
                                             </span>
                                         </div>
 
-                                        <div className="pt-1">
+                                        <div className="pt-0.5">
                                             <StatusProgressBar
                                                 progress={calculateTaskCompletionPercentage({
                                                     status: isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)
@@ -745,15 +736,13 @@ export default function Welcome({
                                         </div>
                                     </div>
 
-                                    <div className="pt-3 border-t border-[color:var(--border)]">
-                                        <div className="flex items-center gap-2.5 text-[13.5px] text-[color:var(--text)] mb-4">
-                                            <Checkbox
-                                                checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                                disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                                onChange={() => handleToggleAssignedTask(topPriorityTask)}
-                                                label={topPriorityTask.activity.title || topPriorityTask.title}
-                                            />
-                                        </div>
+                                    <div className="pt-3 border-t border-[color:var(--border)] flex flex-col gap-3">
+                                        <Checkbox
+                                            checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
+                                            disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                            onChange={() => handleToggleAssignedTask(topPriorityTask)}
+                                            label={topPriorityTask.activity.title || topPriorityTask.title}
+                                        />
 
                                         <div className="flex items-center gap-2.5 flex-wrap">
                                             <Button
@@ -779,19 +768,19 @@ export default function Welcome({
 
                         {/* Right: Needs attention (Clean hairline rows, max 3) */}
                         <Card padding="none">
-                            <div className="px-5 py-3.5 border-b border-[color:var(--border)] flex items-center justify-between">
-                                <h2 className="text-[14px] font-semibold text-[color:var(--text)]">
+                            <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between">
+                                <h2 className="text-sm font-bold text-[color:var(--text)]">
                                     Needs attention
                                 </h2>
                                 {attentionItems.length > 0 && (
-                                    <span className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]">
+                                    <span className="px-2 py-0.5 text-xs font-semibold rounded-[6px] bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]">
                                         {attentionItems.length}
                                     </span>
                                 )}
                             </div>
 
                             {attentionItems.length === 0 ? (
-                                <div className="p-6 text-center text-[13px] text-[color:var(--muted)]">
+                                <div className="p-4 text-center text-[13px] text-slate-600 dark:text-slate-300">
                                     Nothing urgent flagged right now.
                                 </div>
                             ) : (
@@ -799,27 +788,15 @@ export default function Welcome({
                                     {attentionItems.map((item) => (
                                         <div
                                             key={item.id}
-                                            className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/50 transition-colors"
+                                            className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/50 transition-colors"
                                         >
-                                            <div className="min-w-0 flex-1 flex items-start gap-2.5">
-                                                <span
-                                                    className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                                                        item.rawTask?.is_overdue || item.id.includes('overdue')
-                                                            ? 'bg-[#B42318]'
-                                                            : item.id.includes('review') || item.id.includes('missing')
-                                                            ? 'bg-[#D97706]'
-                                                            : 'bg-[#1D4ED8]'
-                                                    }`}
-                                                    aria-hidden="true"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                     {item.title}
                                                 </p>
-                                                <p className="text-[12px] text-[color:var(--muted)] truncate mt-0.5">
+                                                <p className="text-[13px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
                                                     {item.subtitle}
                                                 </p>
-                                            </div>
                                             </div>
                                             <button
                                                 type="button"
@@ -830,7 +807,7 @@ export default function Welcome({
                                                         router.visit(item.actionUrl);
                                                     }
                                                 }}
-                                                className="px-2.5 min-h-[32px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[12px] font-medium text-[color:var(--text)] shrink-0 cursor-pointer transition-colors"
+                                                className="px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-xs font-semibold text-[color:var(--text)] shrink-0 cursor-pointer transition-colors"
                                             >
                                                 {item.actionLabel}
                                             </button>
@@ -845,68 +822,91 @@ export default function Welcome({
                 {/* ══ 3. Unified Next 7 Days Strip Card ══ */}
                 {!isAdmin && (
                     <Card padding="none" className="overflow-hidden">
-                        <div className="px-5 py-3.5 border-b border-[color:var(--border)] flex items-center justify-between">
-                            <h2 className="text-[14px] font-semibold text-[color:var(--text)]">
+                        <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between">
+                            <h2 className="text-sm font-bold text-[color:var(--text)]">
                                 Next 7 days
                             </h2>
                             <Link
                                 href="/calendar"
-                                className="text-[12.5px] font-medium text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors"
+                                className="text-[13px] font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors"
                             >
                                 Full schedule →
                             </Link>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)]">
-                            {weekStripDays.map((day) => (
-                                <div
-                                    key={day.iso}
-                                    className={`p-3 min-h-[104px] flex flex-col gap-2 ${
-                                        day.isToday ? 'bg-[color:var(--soft-surface)]/45' : 'bg-[color:var(--surface)]'
-                                    }`}
-                                >
-                                    <div className="flex items-center justify-between gap-1">
+                        {!hasUpcomingWeekItems ? (
+                            <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[color:var(--card)]">
+                                <p className="text-[13px] text-slate-600 dark:text-slate-300">
+                                    No tasks or event deadlines scheduled for the next 7 days.
+                                </p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {weekStripDays.map((day) => (
                                         <span
-                                            className={`font-mono text-[11px] font-medium ${
-                                                day.isToday ? 'text-[color:var(--accent)] font-semibold' : 'text-[color:var(--muted)]'
+                                            key={day.iso}
+                                            className={`px-2 py-0.5 rounded-md text-xs font-medium border ${
+                                                day.isToday
+                                                    ? 'border-[color:var(--accent)]/40 bg-[#FFF3EC] dark:bg-orange-950/30 text-[color:var(--accent)] font-semibold'
+                                                    : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 text-slate-600 dark:text-slate-300'
                                             }`}
                                         >
-                                            {day.label}
+                                            {day.isToday ? `Today · ${day.label}` : day.label}
                                         </span>
-                                        {day.isToday && (
-                                            <span className="px-1.5 py-0.5 rounded bg-[#FFF3EC] text-[#C94A0C] font-mono text-[9.5px] font-semibold">
-                                                Today
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        {day.tasks.slice(0, 2).map((t) => (
-                                            <button
-                                                key={`wtask-${t.id}`}
-                                                type="button"
-                                                onClick={() => handleOpenTaskInPopup(t)}
-                                                className="w-full text-left px-2 py-1.5 rounded-[6px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] text-[11.5px] font-medium text-[color:var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
-                                            >
-                                                <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--accent)] shrink-0" />
-                                                <span className="truncate">{t.title}</span>
-                                            </button>
-                                        ))}
-                                        {day.events.slice(0, 1).map((ev) => (
-                                            <button
-                                                key={`wev-${ev.id}`}
-                                                type="button"
-                                                onClick={() => openEventPopup(ev.id)}
-                                                className="w-full text-left px-2 py-1.5 rounded-[6px] bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] text-[11.5px] font-medium text-[color:var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
-                                            >
-                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
-                                                <span className="truncate">{ev.title}</span>
-                                            </button>
-                                        ))}
-                                    </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)]">
+                                {weekStripDays.map((day) => (
+                                    <div
+                                        key={day.iso}
+                                        className={`p-2.5 flex flex-col gap-1.5 ${
+                                            day.isToday ? 'bg-[color:var(--soft-surface)]/45' : 'bg-[color:var(--card)]'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-1">
+                                            <span
+                                                className={`text-xs font-semibold ${
+                                                    day.isToday ? 'text-[color:var(--accent)]' : 'text-slate-700 dark:text-slate-200'
+                                                }`}
+                                            >
+                                                {day.label}
+                                            </span>
+                                            {day.isToday && (
+                                                <span className="px-1.5 py-0.5 rounded bg-[#FFF3EC] dark:bg-orange-950/40 text-[#C94A0C] dark:text-orange-300 text-xs font-semibold">
+                                                    Today
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="space-y-1">
+                                            {day.tasks.slice(0, 2).map((t) => (
+                                                <button
+                                                    key={`wtask-${t.id}`}
+                                                    type="button"
+                                                    onClick={() => handleOpenTaskInPopup(t)}
+                                                    className="w-full text-left px-2 py-1 rounded-[6px] bg-[color:var(--soft-surface)]/70 hover:bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--text)] truncate cursor-pointer transition-colors"
+                                                >
+                                                    {t.title}
+                                                </button>
+                                            ))}
+                                            {day.events.slice(0, 1).map((ev) => (
+                                                <button
+                                                    key={`wev-${ev.id}`}
+                                                    type="button"
+                                                    onClick={() => openEventPopup(ev.id)}
+                                                    className="w-full text-left px-2 py-1 rounded-[6px] bg-emerald-500/10 hover:bg-emerald-500/15 text-xs font-medium text-emerald-800 dark:text-emerald-300 truncate cursor-pointer transition-colors"
+                                                >
+                                                    {ev.title}
+                                                </button>
+                                            ))}
+                                            {day.tasks.length === 0 && day.events.length === 0 && (
+                                                <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </Card>
                 )}
             </div>
