@@ -1,23 +1,18 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
-import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
-import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { formatRole } from '@/Config/navigation';
 import {
-    Plus,
     Search,
     X,
     Calendar,
     Users,
     Sparkles,
-    KeyRound,
-    FileText,
 } from 'lucide-react';
 
 export interface ProjectItem {
@@ -50,7 +45,6 @@ interface ProjectsIndexProps {
 export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     const { auth } = usePage<any>().props;
     const isAdmin = Boolean(auth?.user?.is_admin);
-    const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
 
     // ── URL Synchronization for Filters & Pagination ──
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -192,47 +186,13 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
 
             <div className="space-y-5">
                 {/* ══ 1. Page Header ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
-                            Events
-                        </h1>
-                        <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
-                            Select an event to manage committees, team assignments, and deliverables.
-                        </p>
-                    </div>
-
-                    {!isAdmin && (
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setIsJoinCodeOpen(true)}
-                                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[13px] font-medium text-[color:var(--text)] cursor-pointer transition-colors"
-                            >
-                                <KeyRound className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                <span>Join code</span>
-                            </button>
-
-                            <Link
-                                href="/projects/smart-import"
-                                prefetch
-                                data-testid="events-smart-so-import"
-                                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-[8px] border border-[#F3D3C1] bg-[#FFF8F4] hover:bg-[#FFF0E8] text-[13px] font-semibold text-[#C94A0C] transition-colors"
-                            >
-                                <FileText className="w-4 h-4 shrink-0" />
-                                <span>Smart S.O. Import</span>
-                            </Link>
-
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                onClick={() => openCreateProjectModal()}
-                                leftIcon={<Plus className="w-4 h-4 shrink-0" strokeWidth={2.5} />}
-                            >
-                                <span>Create Event</span>
-                            </Button>
-                        </div>
-                    )}
+                <div>
+                    <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        Events
+                    </h1>
+                    <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
+                        Select an event to manage committees, team assignments, and deliverables.
+                    </p>
                 </div>
 
                 {/* ══ 2. Search & Segmented Role Tabs ══ */}
@@ -464,11 +424,6 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                     )}
                 </Card>
             </div>
-
-            <JoinProjectModal
-                isOpen={isJoinCodeOpen}
-                onClose={() => setIsJoinCodeOpen(false)}
-            />
         </AppLayout>
     );
 }

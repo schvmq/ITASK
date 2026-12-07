@@ -108,14 +108,15 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         await expect(page.getByText(/\d+\/\d+\s+done/i).first()).toBeVisible();
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-mytasks-board.png'), fullPage: false });
 
-        // 3. Events directory with promoted Smart S.O. Import CTA + progress bars
+        // 3. Events directory without redundant header actions (available in topbar) + progress bars
         await page.goto('/projects', { waitUntil: 'networkidle' });
-        await expect(page.getByTestId('events-smart-so-import')).toBeVisible();
+        await expect(page.getByTestId('events-smart-so-import')).toHaveCount(0);
+        await expect(page.getByTestId('topbar-smart-so-import')).toBeVisible();
         await expect(page.locator('[role="progressbar"]').first()).toBeVisible();
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-events-directory.png'), fullPage: false });
 
         // 4. Smart S.O. Import organized workspace + multi-format role translation upload flow
-        await page.getByTestId('events-smart-so-import').click();
+        await page.getByTestId('topbar-smart-so-import').click();
         await page.waitForURL('**/projects/smart-import', { timeout: 10000 });
         await expect(page.getByText('Semantic Role Translation')).toBeVisible();
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-smart-so-upload.png'), fullPage: false });
