@@ -1853,12 +1853,22 @@ export default function ProjectShow({
                                     {visibleCommittees.map((comm) => {
                                         const canViewComm = comm.can?.view !== false;
                                         const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
-
-                                        return (
-                                            <Card key={comm.id} padding="none" className="p-4 space-y-2.5 flex flex-col justify-between hover:border-[color:var(--primary)] transition-colors">
+                                        const cardInner = (
+                                            <Card
+                                                padding="none"
+                                                className={`p-4 space-y-2.5 h-full flex flex-col justify-between transition-colors ${
+                                                    canViewComm
+                                                        ? 'hover:border-[color:var(--primary)] cursor-pointer'
+                                                        : 'opacity-90'
+                                                }`}
+                                            >
                                                 <div className="space-y-2">
                                                     <div className="flex items-start justify-between gap-2">
-                                                        <h3 className="text-base font-bold text-[color:var(--text)] truncate">
+                                                        <h3
+                                                            className={`text-base font-bold text-[color:var(--text)] truncate transition-colors ${
+                                                                canViewComm ? 'group-hover:text-[color:var(--primary)]' : ''
+                                                            }`}
+                                                        >
                                                             {comm.name}
                                                         </h3>
                                                         <span className="text-sm font-bold text-[color:var(--text)] tabular-nums shrink-0">
@@ -1883,36 +1893,43 @@ export default function ProjectShow({
 
                                                             <div className="text-sm text-slate-500 dark:text-slate-400 space-y-0.5">
                                                                 <p>Committee Chair: <span className="font-semibold text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
-                                                                <p>{comm.membersCount} members · {comm.activitiesCount} deliverables</p>
+                                                                <p>
+                                                                    {comm.membersCount} {comm.membersCount === 1 ? 'member' : 'members'} · {comm.activitiesCount} {comm.activitiesCount === 1 ? 'deliverable' : 'deliverables'}
+                                                                </p>
                                                             </div>
                                                         </>
                                                     ) : (
-                                                        <div className="flex items-center justify-between gap-2 pt-1">
-                                                            <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
-                                                                {comm.generalStatus === 'To Do' ? 'Not Started' : comm.generalStatus || 'In Progress'}
-                                                            </Badge>
-                                                            <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                                                                <Lock className="w-3.5 h-3.5 shrink-0" />
-                                                                Summary only
-                                                            </span>
+                                                        <div className="space-y-2 pt-1">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
+                                                                    {comm.generalStatus === 'To Do' ? 'Not Started' : comm.generalStatus || 'In Progress'}
+                                                                </Badge>
+                                                                <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                                                                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                                                                    Summary only
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+                                                                Restricted to assigned committee members
+                                                            </p>
                                                         </div>
                                                     )}
                                                 </div>
-
-                                                <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center justify-between">
-                                                    {canViewComm ? (
-                                                        <Link href={`/projects/${initialProject.id}/committees/${comm.id}`}>
-                                                            <Button variant="outline" size="sm">
-                                                                Open workspace
-                                                            </Button>
-                                                        </Link>
-                                                    ) : (
-                                                        <span className="text-xs text-slate-500 dark:text-slate-400 italic">
-                                                            Restricted to assigned committee members
-                                                        </span>
-                                                    )}
-                                                </div>
                                             </Card>
+                                        );
+
+                                        return canViewComm ? (
+                                            <Link
+                                                key={comm.id}
+                                                href={`/projects/${initialProject.id}/committees/${comm.id}`}
+                                                className="group block rounded-[12px] h-full"
+                                            >
+                                                {cardInner}
+                                            </Link>
+                                        ) : (
+                                            <div key={comm.id} className="h-full">
+                                                {cardInner}
+                                            </div>
                                         );
                                     })}
                                 </div>
