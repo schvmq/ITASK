@@ -1034,16 +1034,9 @@ export default function ProjectShow({
                         {/* Tier 2: Compact Title + Inline Metadata + Right Actions */}
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                             <div className="space-y-1.5 min-w-0 flex-1">
-                                <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
-                                        {initialProject.title}
-                                    </h1>
-                                    {initialProject.so_number && (
-                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                            {initialProject.so_number}
-                                        </span>
-                                    )}
-                                </div>
+                                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                                    {initialProject.title}
+                                </h1>
 
                                 {initialProject.description && (
                                     <p className="text-[15px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
