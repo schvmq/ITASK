@@ -341,11 +341,13 @@ class ProjectController extends Controller
         $isLeader = ($user && $projectModel && $this->authService->isProjectLeader($user, $projectModel));
         $hasEventWideVisibility = $isLeader || $isEventCoChair;
 
-        $userRole = $userAssignment
-            ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
-            : ($isLeader
-                ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
-                : ($isEventCoChair ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR : null));
+        $userRole = $isLeader
+            ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+            : ($isEventCoChair
+                ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                : ($userAssignment
+                    ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                    : null));
 
         $userCommittee = ($userAssignment && $userAssignment->committee_id)
             ? [

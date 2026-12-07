@@ -27,12 +27,24 @@ class CommitteeMembershipService
                     ->whereNull('committee_id')
                     ->first();
 
-                if ($nullAssignment) {
+                $isEventCoChair = CoChairDesignation::eventLevel()
+                    ->where('project_id', $project->id)
+                    ->where('user_id', $userId)
+                    ->exists();
+
+                $normalizedNullRole = $nullAssignment
+                    ? RoleRegistry::normalizeRole($nullAssignment->role)
+                    : null;
+
+                $preserveNullLeadershipRow = $normalizedNullRole === RoleRegistry::ROLE_CHAIRPERSON
+                    || $normalizedNullRole === RoleRegistry::ROLE_CO_CHAIR
+                    || $normalizedNullRole === RoleRegistry::ROLE_COMMITTEE_CHAIR
+                    || $isEventCoChair;
+
+                if ($nullAssignment && ! $preserveNullLeadershipRow) {
                     $nullAssignment->update([
                         'committee_id' => $committee->id,
-                        'role' => RoleRegistry::normalizeRole($nullAssignment->role) === RoleRegistry::ROLE_COMMITTEE_CHAIR
-                            ? RoleRegistry::ROLE_COMMITTEE_CHAIR
-                            : RoleRegistry::ROLE_MEMBER,
+                        'role' => RoleRegistry::ROLE_MEMBER,
                     ]);
                 } else {
                     ProjectRoleAssignment::firstOrCreate([
@@ -112,7 +124,7 @@ class CommitteeMembershipService
                 ->where('id', '!=', $assignment->id)
                 ->exists();
 
-            if ($otherAssignments) {
+            if ($otherAssignments || (int) $project->created_by === (int) $user->id) {
                 $assignment->delete();
             } else {
                 $assignment->update(['committee_id' => null]);

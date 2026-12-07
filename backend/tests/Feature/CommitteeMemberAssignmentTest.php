@@ -391,18 +391,32 @@ class CommitteeMemberAssignmentTest extends TestCase
         $this->assertEquals(0, $committee->fresh()->memberAssignments->count());
     }
 
-    public function test_a_project_leader_cannot_assign_themselves_as_a_project_member(): void
+    public function test_a_project_leader_can_be_assigned_as_a_committee_member_while_preserving_chairperson_role(): void
     {
         $leader = $this->createVerifiedUser();
         $project = $this->createProjectWithLeader($leader);
-        $committee = $this->createCommittee($project, ['name' => 'Leader Self Assignment Committee']);
+        $committee = $this->createCommittee($project, ['name' => 'Secretariat Committee']);
 
         $response = $this->actingAs($leader)->post(route('projects.committees.members.store', [$project, $committee]), [
             'user_id' => $leader->id,
         ]);
 
-        $response->assertSessionHasErrors(['user_id']);
-        $this->assertEquals(0, $committee->fresh()->memberAssignments->count());
+        $response->assertSessionHasNoErrors();
+        $this->assertEquals(1, $committee->fresh()->memberAssignments->count());
+
+        // Event Chairperson role (committee_id = null) remains preserved alongside the committee Member row
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'user_id' => $leader->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
+            'committee_id' => null,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'user_id' => $leader->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+            'committee_id' => $committee->id,
+        ]);
     }
 
     public function test_a_project_member_from_another_project_cannot_be_assigned(): void
@@ -669,13 +683,15 @@ class CommitteeMemberAssignmentTest extends TestCase
 
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Committees/Show')
-            ->has('availableMembers', 2)
-            ->where('availableMembers', function ($members) use ($memberSingle, $memberMulti) {
+            ->has('availableMembers', 3)
+            ->where('availableMembers', function ($members) use ($leader, $memberSingle, $memberMulti) {
                 $single = collect($members)->firstWhere('id', $memberSingle->id);
                 $multi = collect($members)->firstWhere('id', $memberMulti->id);
+                $chair = collect($members)->firstWhere('id', $leader->id);
 
                 return $single['context'] === 'Already assigned to Logistics'
-                    && $multi['context'] === 'Currently assigned to 2 other committees';
+                    && $multi['context'] === 'Currently assigned to 2 other committees'
+                    && $chair['context'] === 'Event Chairperson';
             })
         );
     }
