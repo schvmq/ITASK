@@ -3616,12 +3616,12 @@ Rules:
    - Inherit ONLY that program's "Program Chairperson" into "chairperson" and "Co-Chair" into "co_chairs" on EVERY area committee of that program, and do NOT duplicate them in "members".
 Example multi-program mapping:
 Input snippet:
-Overall Chairperson: Dr. J. Jayoma | Overall Co-chairperson: Assoc. Prof. J. Timosan
-Team Members: Bachelor of Science in Data Science (BSDS)
-Program Chairperson: Ms. Angel Lorraine Morales | Co-Chair: Dr. Roland P. Abao
-Curriculum: Dr. Roland P. Abao, Dr. C. Abalorio
+Overall Chairperson: Dr. Sample Leader | Overall Co-chairperson: Prof. Sample CoLead
+Team Members: Bachelor of Science in Example Computing (BSEC)
+Program Chairperson: Ms. Alice Example | Co-Chair: Mr. Bob Sample
+Curriculum: Mr. Bob Sample, Dr. Carol Demo
 Output committees:
-[{"name":"BSDS Curriculum","chairperson":{"name":"Ms. Angel Lorraine Morales","source_role_label":"Program Chairperson"},"co_chairs":[{"name":"Dr. Roland P. Abao","source_role_label":"Co-Chair"}],"members":[{"name":"Dr. C. Abalorio","source_role_label":"Committee Member (Curriculum)"}]}]
+[{"name":"BSEC Curriculum","chairperson":{"name":"Ms. Alice Example","source_role_label":"Program Chairperson"},"co_chairs":[{"name":"Mr. Bob Sample","source_role_label":"Co-Chair"}],"members":[{"name":"Dr. Carol Demo","source_role_label":"Committee Member (Curriculum)"}]}]
 4. Do NOT invent or guess any person or committee missing from the text.
 Return ONLY valid JSON:
 {
@@ -3644,7 +3644,7 @@ Chunk text:
 {$effectiveChunk}
 PROMPT;
 
-                $resp = Http::timeout(60)->post("{$host}/api/chat", [
+                $resp = Http::timeout(90)->post("{$host}/api/chat", [
                     'model' => $model,
                     'format' => 'json',
                     'stream' => false,
@@ -3705,6 +3705,59 @@ PROMPT;
                         fn ($p) => $normalizeAiPerson($p, 'Member', 'committee_member'),
                         (array) ($c['members'] ?? [])
                     )));
+
+                    $normPersonKey = fn (string $n): string => strtolower($this->normalizeName($this->cleanPersonName($n) ?: $n));
+                    $execKeys = [];
+                    if (! empty($overallChairEntry['name'])) {
+                        $execKeys[] = $normPersonKey((string) $overallChairEntry['name']);
+                    }
+                    foreach ($eventCoChairEntries as $ecc) {
+                        if (! empty($ecc['name'])) {
+                            $execKeys[] = $normPersonKey((string) $ecc['name']);
+                        }
+                    }
+
+                    $isExecutiveRoleEntry = function (array $entry) use ($execKeys, $normPersonKey): bool {
+                        $name = trim((string) ($entry['name'] ?? ''));
+                        $label = trim((string) ($entry['source_role_label'] ?? ''));
+                        if ($name === '' || $label === '') {
+                            return false;
+                        }
+                        $hasExecLabel = preg_match('/\b(?:Over-?all\s+(?:Organizing\s+)?(?:Co-?)?Chair(?:person)?s?|Event\s+Co-?Chair(?:person)?s?)\b/i', $label) === 1
+                            || preg_match(self::OVERALL_CHAIR_ROLE_REGEX, "{$label}:") === 1
+                            || preg_match(self::EVENT_CO_CHAIR_ROLE_REGEX, "{$label}:") === 1;
+                        if (! $hasExecLabel) {
+                            return false;
+                        }
+
+                        return empty($execKeys)
+                            || in_array($normPersonKey($name), $execKeys, true)
+                            || preg_match('/\b(?:Over-?all|Event\s+Co-?Chair)\b/i', $label) === 1;
+                    };
+
+                    if ($isExecutiveRoleEntry($chairEntry)) {
+                        $chairEntry = $this->buildRoleEntry('', null, 'Committee Chair', 'committee_chair');
+                    }
+
+                    $chairKey = $chairEntry['name'] !== '' ? $normPersonKey((string) $chairEntry['name']) : '';
+                    $seenCoKeys = [];
+                    $dedupedCoChairs = [];
+                    foreach ($coChairEntries as $cc) {
+                        if ($isExecutiveRoleEntry($cc)) {
+                            continue;
+                        }
+                        $ccKey = $normPersonKey((string) ($cc['name'] ?? ''));
+                        if ($ccKey === '' || ($chairKey !== '' && $ccKey === $chairKey) || isset($seenCoKeys[$ccKey])) {
+                            continue;
+                        }
+                        $seenCoKeys[$ccKey] = true;
+                        $dedupedCoChairs[] = $cc;
+                    }
+                    $coChairEntries = $dedupedCoChairs;
+                    $memberEntries = array_values(array_filter(
+                        $memberEntries,
+                        fn (array $m) => ! $isExecutiveRoleEntry($m)
+                    ));
 
                     $resolved = $this->resolveAreaMemberOverlaps($chairEntry, $coChairEntries, $memberEntries);
                     $chairEntry = $resolved['chairperson'];

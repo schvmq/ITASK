@@ -757,11 +757,22 @@ TXT;
                             [
                                 'name' => 'BSDS Administration',
                                 'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
-                                'co_chairs' => [['name' => 'Dr. Roland P. Abao', 'source_role_label' => 'Co-Chair']],
+                                'co_chairs' => [
+                                    ['name' => 'Dr. Roland P. Abao', 'source_role_label' => 'Co-Chair'],
+                                    ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Co-Chair'],
+                                    ['name' => 'Assoc. Prof. Jesterlyn Q. Timosan', 'source_role_label' => 'Overall Co-chairperson'],
+                                ],
                                 'members' => [
                                     ['name' => 'Ms. Joanna Victoria S. Pitao', 'source_role_label' => 'Committee Member (Administration)'],
                                     ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Committee Member (Administration)'],
+                                    ['name' => 'Dr. Carol Demo', 'source_role_label' => 'Committee Member (Administration)'],
                                 ],
+                            ],
+                            [
+                                'name' => 'BSDS Faculty',
+                                'chairperson' => ['name' => 'Dr. Jaymer M. Jayoma', 'source_role_label' => 'Overall Chairperson'],
+                                'co_chairs' => [['name' => 'Dr. Roland P. Abao', 'source_role_label' => 'Co-Chair']],
+                                'members' => [],
                             ],
                             [
                                 'name' => 'BSDS Invented Hallucination',
@@ -784,6 +795,7 @@ TXT;
             'Program Chairperson Ms. Angel Lorraine Morales',
             'Co-Chair Dr. Roland P. Abao',
             'Administration Ms. Joanna Victoria S. Pitao',
+            'Faculty',
             'Ms. Angel Lorraine Morales',
         ]);
 
@@ -798,14 +810,26 @@ TXT;
         $this->assertCount(1, $parsed['event_co_chairs']);
         $this->assertSame('Assoc. Prof. Jesterlyn Q. Timosan', $parsed['event_co_chairs'][0]['name']);
 
-        // Grounded "BSDS Administration" kept; hallucinated "BSDS Invented Hallucination" rejected
-        $this->assertCount(1, $parsed['committees']);
+        // Grounded "BSDS Administration" & "BSDS Faculty" kept; hallucinated "BSDS Invented Hallucination" rejected
+        $this->assertCount(2, $parsed['committees']);
         $bsdaAdmin = $parsed['committees'][0];
         $this->assertSame('BSDS Administration', $bsdaAdmin['name']);
         $this->assertSame('Program Chairperson (also Area Member)', $bsdaAdmin['chairperson']['source_role_label']);
+        $this->assertCount(1, $bsdaAdmin['co_chairs']);
         $this->assertSame('Dr. Roland P. Abao', $bsdaAdmin['co_chairs'][0]['name']);
         $this->assertSame(['Ms. Joanna Victoria S. Pitao'], array_column($bsdaAdmin['members'], 'name'));
         $this->assertNotNull($bsdaAdmin['source_trace']);
+
+        // Overall Chairperson leak stripped from area committee chair; empty-area warning emitted
+        $bsdsFaculty = $parsed['committees'][1];
+        $this->assertSame('BSDS Faculty', $bsdsFaculty['name']);
+        $this->assertSame('', $bsdsFaculty['chairperson']['name']);
+        $this->assertSame(['Dr. Roland P. Abao'], array_column($bsdsFaculty['co_chairs'], 'name'));
+        $this->assertCount(0, $bsdsFaculty['members']);
+        $this->assertNotEmpty(array_filter(
+            $parsed['extraction_meta']['warnings'] ?? [],
+            fn (string $w) => str_contains($w, 'BSDS Faculty')
+        ));
     }
 }
 
