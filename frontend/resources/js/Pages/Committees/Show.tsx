@@ -7,6 +7,7 @@ import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
+import { Pagination } from '@/Components/Pagination';
 import { Modal } from '@/Components/Modal';
 import { FormField } from '@/Components/FormField';
 import { Label } from '@/Components/Label';
@@ -260,6 +261,18 @@ function formatShortContext(ctx?: string | null): string {
         .replace(/^Event Co-Chair • Already assigned to /i, 'Co-Chair • In: ');
 }
 
+function paginateList<T>(items: T[], page: number, pageSize: number) {
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const start = (safePage - 1) * pageSize;
+    return {
+        items: items.slice(start, start + pageSize),
+        safePage,
+        totalPages,
+        totalItems: items.length,
+    };
+}
+
 export default function CommitteeShow({
     project,
     committee,
@@ -322,6 +335,14 @@ export default function CommitteeShow({
     const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
+    const [taskPage, setTaskPage] = useState<number>(1);
+    const [taskPageSize, setTaskPageSize] = useState<number>(10);
+    const [deliverablePage, setDeliverablePage] = useState<number>(1);
+    const [deliverablePageSize, setDeliverablePageSize] = useState<number>(6);
+    const [filePage, setFilePage] = useState<number>(1);
+    const [filePageSize, setFilePageSize] = useState<number>(6);
+    const [memberPage, setMemberPage] = useState<number>(1);
+    const [memberPageSize, setMemberPageSize] = useState<number>(8);
 
     // Create Task Modal (+ Progressive Disclosure AI/Skill Deliberation)
     const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
@@ -936,6 +957,23 @@ export default function CommitteeShow({
         });
     }, [tasks, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
+    const paginatedTasks = useMemo(
+        () => paginateList(filteredTasks, taskPage, taskPageSize),
+        [filteredTasks, taskPage, taskPageSize]
+    );
+    const paginatedDeliverables = useMemo(
+        () => paginateList(committee.activities || [], deliverablePage, deliverablePageSize),
+        [committee.activities, deliverablePage, deliverablePageSize]
+    );
+    const paginatedFiles = useMemo(
+        () => paginateList(committeeFiles, filePage, filePageSize),
+        [committeeFiles, filePage, filePageSize]
+    );
+    const paginatedMembers = useMemo(
+        () => paginateList(committee.members || [], memberPage, memberPageSize),
+        [committee.members, memberPage, memberPageSize]
+    );
+
     const handleOpenCreateTaskModal = () => {
         setCreateTaskActivityId(committee.activities?.[0]?.id ?? '');
         setCreateTaskTitle('');
@@ -1336,14 +1374,20 @@ export default function CommitteeShow({
                                         <input
                                             type="text"
                                             value={taskSearchQuery}
-                                            onChange={(e) => setTaskSearchQuery(e.target.value)}
+                                            onChange={(e) => {
+                                                setTaskSearchQuery(e.target.value);
+                                                setTaskPage(1);
+                                            }}
                                             placeholder="Search tasks or deliverables..."
                                             className="w-full h-9 pl-8 pr-8 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)]"
                                         />
                                         {taskSearchQuery && (
                                             <button
                                                 type="button"
-                                                onClick={() => setTaskSearchQuery('')}
+                                                onClick={() => {
+                                                    setTaskSearchQuery('');
+                                                    setTaskPage(1);
+                                                }}
                                                 aria-label="Clear task search"
                                                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                             >
@@ -1356,7 +1400,10 @@ export default function CommitteeShow({
                                         <select
                                             aria-label="Filter by task status"
                                             value={taskStatusFilter}
-                                            onChange={(e) => setTaskStatusFilter(e.target.value)}
+                                            onChange={(e) => {
+                                                setTaskStatusFilter(e.target.value);
+                                                setTaskPage(1);
+                                            }}
                                             className="h-9 px-3 text-xs font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                                         >
                                             {committeeTaskFilterOptions.map((opt) => (
@@ -1369,7 +1416,10 @@ export default function CommitteeShow({
                                         <select
                                             aria-label="Filter by assignee"
                                             value={taskAssigneeFilter}
-                                            onChange={(e) => setTaskAssigneeFilter(e.target.value)}
+                                            onChange={(e) => {
+                                                setTaskAssigneeFilter(e.target.value);
+                                                setTaskPage(1);
+                                            }}
                                             className="h-9 px-3 text-xs font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                                         >
                                             <option value="all">All Assignees</option>
@@ -1427,6 +1477,7 @@ export default function CommitteeShow({
                                             setTaskStatusFilter('all');
                                             setTaskSearchQuery('');
                                             setTaskAssigneeFilter('all');
+                                            setTaskPage(1);
                                         }}
                                         className="mt-2 cursor-pointer"
                                     >
@@ -1434,8 +1485,9 @@ export default function CommitteeShow({
                                     </Button>
                                 </Card>
                             ) : (
-                                <Card className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                    {filteredTasks.map((task) => {
+                                <Card className="overflow-hidden">
+                                    <div className="divide-y divide-[color:var(--border)]">
+                                        {paginatedTasks.items.map((task) => {
                                         const assigneeLabel =
                                             task.assignees && task.assignees.length > 0
                                                 ? task.assignees.map((u) => u.name).join(', ')
@@ -1533,6 +1585,22 @@ export default function CommitteeShow({
                                             </div>
                                         );
                                     })}
+                                    </div>
+                                    <div className="border-t border-[color:var(--border)]">
+                                        <Pagination
+                                            currentPage={paginatedTasks.safePage}
+                                            totalPages={paginatedTasks.totalPages}
+                                            totalItems={paginatedTasks.totalItems}
+                                            pageSize={taskPageSize}
+                                            onPageChange={setTaskPage}
+                                            onPageSizeChange={(newSize) => {
+                                                setTaskPageSize(newSize);
+                                                setTaskPage(1);
+                                            }}
+                                            pageSizeOptions={[5, 10, 25]}
+                                            itemLabel="tasks"
+                                        />
+                                    </div>
                                 </Card>
                             )}
                         </div>
@@ -1564,80 +1632,101 @@ export default function CommitteeShow({
                             </div>
 
                             {committee.activities && committee.activities.length > 0 ? (
-                                <div className="space-y-3.5">
-                                    {committee.activities.map((act) => {
-                                        const assignedName =
-                                            act.assignee_names && act.assignee_names.length > 0
-                                                ? act.assignee_names.join(', ')
-                                                : 'Unassigned';
+                                <div className="space-y-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {paginatedDeliverables.items.map((act) => {
+                                            const assignedName =
+                                                act.assignee_names && act.assignee_names.length > 0
+                                                    ? act.assignee_names.join(', ')
+                                                    : 'Unassigned';
 
-                                        return (
-                                            <div
-                                                key={act.id}
-                                                className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)] hover:border-slate-400 dark:hover:border-slate-600 transition-colors"
-                                            >
-                                                <div className="flex items-start justify-between gap-4">
-                                                    <Link
-                                                        href={`/projects/${project.id}/committees/${committee.id}/activities/${act.id}`}
-                                                        className="font-bold text-slate-900 dark:text-slate-100 text-sm hover:text-[color:var(--primary)] hover:underline transition-colors leading-snug"
-                                                    >
-                                                        {act.title}
-                                                    </Link>
-                                                    <span
-                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 border ${getActivityStatusBadge(
-                                                            act.status
-                                                        )}`}
-                                                    >
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
-                                                        <span>{act.status}</span>
-                                                    </span>
-                                                </div>
-
-                                                {act.description && (
-                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-                                                        {act.description}
-                                                    </p>
-                                                )}
-
-                                                {/* Progress bar and percentage */}
-                                                {(() => {
-                                                    const actVal = Math.round(act.progress ?? 0);
-                                                    const isDone = act.status === 'Completed' || actVal >= 100;
-                                                    const actStyles = getProgressBarGradient(actVal, isDone);
-                                                    return (
-                                                        <div className="mt-4 flex items-center gap-3">
-                                                            <div className="flex-1 h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
-                                                                <div
-                                                                    className={`h-full rounded-full transition-all duration-300 ${actStyles.barGradient}`}
-                                                                    style={{ width: `${actVal > 0 ? Math.max(3, actVal) : 0}%` }}
-                                                                />
-                                                            </div>
-                                                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border tabular-nums shrink-0 ${actStyles.badgeBg} ${actStyles.badgeText} ${actStyles.badgeBorder}`}>
-                                                                {actVal}%
+                                            return (
+                                                <div
+                                                    key={act.id}
+                                                    className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)] hover:border-slate-400 dark:hover:border-slate-600 transition-colors flex flex-col justify-between"
+                                                >
+                                                    <div>
+                                                        <div className="flex items-start justify-between gap-3">
+                                                            <Link
+                                                                href={`/projects/${project.id}/committees/${committee.id}/activities/${act.id}`}
+                                                                className="font-bold text-slate-900 dark:text-slate-100 text-sm hover:text-[color:var(--primary)] hover:underline transition-colors leading-snug"
+                                                            >
+                                                                {act.title}
+                                                            </Link>
+                                                            <span
+                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 border ${getActivityStatusBadge(
+                                                                    act.status
+                                                                )}`}
+                                                            >
+                                                                <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
+                                                                <span>{act.status}</span>
                                                             </span>
                                                         </div>
-                                                    );
-                                                })()}
 
-                                                {/* Footer info: Assigned, Tasks count, Due date */}
-                                                <div className="mt-3 pt-2.5 border-t border-[color:var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                                                    <div className="flex items-center gap-2.5 flex-wrap">
-                                                        <span>
-                                                            <strong className="font-semibold text-slate-700 dark:text-slate-200">Assigned:</strong>{' '}
-                                                            <span className="font-medium text-slate-900 dark:text-slate-100">{assignedName}</span>
-                                                        </span>
-                                                        <span className="text-slate-300 dark:text-slate-600">•</span>
-                                                        <span>
-                                                            {act.completed_tasks_count}/{act.tasks_count} tasks done
-                                                        </span>
+                                                        {act.description && (
+                                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">
+                                                                {act.description}
+                                                            </p>
+                                                        )}
                                                     </div>
-                                                    <div className="text-slate-700 dark:text-slate-200 font-medium shrink-0">
-                                                        {act.due_date ? `Due ${act.due_date}` : <span className="text-slate-400 dark:text-slate-500 italic font-normal">No deadline</span>}
+
+                                                    <div>
+                                                        {/* Progress bar and percentage */}
+                                                        {(() => {
+                                                            const actVal = Math.round(act.progress ?? 0);
+                                                            const isDone = act.status === 'Completed' || actVal >= 100;
+                                                            const actStyles = getProgressBarGradient(actVal, isDone);
+                                                            return (
+                                                                <div className="mt-4 flex items-center gap-3">
+                                                                    <div className="flex-1 h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
+                                                                        <div
+                                                                            className={`h-full rounded-full transition-all duration-300 ${actStyles.barGradient}`}
+                                                                            style={{ width: `${actVal > 0 ? Math.max(3, actVal) : 0}%` }}
+                                                                        />
+                                                                    </div>
+                                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border tabular-nums shrink-0 ${actStyles.badgeBg} ${actStyles.badgeText} ${actStyles.badgeBorder}`}>
+                                                                        {actVal}%
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        })()}
+
+                                                        {/* Footer info: Assigned, Tasks count, Due date */}
+                                                        <div className="mt-3 pt-2.5 border-t border-[color:var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                                                <span>
+                                                                    <strong className="font-semibold text-slate-700 dark:text-slate-200">Assigned:</strong>{' '}
+                                                                    <span className="font-medium text-slate-900 dark:text-slate-100">{assignedName}</span>
+                                                                </span>
+                                                                <span className="text-slate-300 dark:text-slate-600">•</span>
+                                                                <span>
+                                                                    {act.completed_tasks_count}/{act.tasks_count} tasks done
+                                                                </span>
+                                                            </div>
+                                                            <div className="text-slate-700 dark:text-slate-200 font-medium shrink-0">
+                                                                {act.due_date ? `Due ${act.due_date}` : <span className="text-slate-400 dark:text-slate-500 italic font-normal">No deadline</span>}
+                                                            </div>
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </div>
-                                        );
-                                    })}
+                                            );
+                                        })}
+                                    </div>
+                                    <Card className="overflow-hidden">
+                                        <Pagination
+                                            currentPage={paginatedDeliverables.safePage}
+                                            totalPages={paginatedDeliverables.totalPages}
+                                            totalItems={paginatedDeliverables.totalItems}
+                                            pageSize={deliverablePageSize}
+                                            onPageChange={setDeliverablePage}
+                                            onPageSizeChange={(newSize) => {
+                                                setDeliverablePageSize(newSize);
+                                                setDeliverablePage(1);
+                                            }}
+                                            pageSizeOptions={[6, 12, 24]}
+                                            itemLabel="deliverables"
+                                        />
+                                    </Card>
                                 </div>
                             ) : (
                                 <div className="py-12 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]">
@@ -1688,60 +1777,78 @@ export default function CommitteeShow({
                                     description="Task evidence / Means of Verification (MOV) files uploaded inside this committee appear here."
                                 />
                             ) : (
-                                <div className="divide-y divide-[color:var(--border)]">
-                                    {committeeFiles.map((file) => (
-                                        <div key={file.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                            <div className="flex items-start gap-3 min-w-0">
-                                                <div className="w-9 h-9 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] shrink-0">
-                                                    <Paperclip className="w-4 h-4" />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="text-sm font-semibold text-[color:var(--text)] truncate">
-                                                            {file.original_name}
-                                                        </span>
-                                                        {file.is_shared_event_wide ? (
-                                                            <Badge variant="accent">Shared Event-Wide</Badge>
-                                                        ) : (
-                                                            <Badge variant="soft">Committee Only</Badge>
+                                <>
+                                    <div className="divide-y divide-[color:var(--border)]">
+                                        {paginatedFiles.items.map((file) => (
+                                            <div key={file.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                <div className="flex items-start gap-3 min-w-0">
+                                                    <div className="w-9 h-9 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] shrink-0">
+                                                        <Paperclip className="w-4 h-4" />
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className="text-sm font-semibold text-[color:var(--text)] truncate">
+                                                                {file.original_name}
+                                                            </span>
+                                                            {file.is_shared_event_wide ? (
+                                                                <Badge variant="accent">Shared Event-Wide</Badge>
+                                                            ) : (
+                                                                <Badge variant="soft">Committee Only</Badge>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                                            {file.file_size_formatted} · {file.activity_title} › {file.task_title}
+                                                            {file.uploader ? ` · By ${file.uploader.name}` : ''}
+                                                        </p>
+                                                        {file.remarks && (
+                                                            <p className="text-[11px] text-[color:var(--muted)] italic mt-0.5">
+                                                                {file.remarks}
+                                                            </p>
                                                         )}
                                                     </div>
-                                                    <p className="text-xs text-[color:var(--muted)] mt-0.5">
-                                                        {file.file_size_formatted} · {file.activity_title} › {file.task_title}
-                                                        {file.uploader ? ` · By ${file.uploader.name}` : ''}
-                                                    </p>
-                                                    {file.remarks && (
-                                                        <p className="text-[11px] text-[color:var(--muted)] italic mt-0.5">
-                                                            {file.remarks}
-                                                        </p>
+                                                </div>
+
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    {file.can.toggleShare && (
+                                                        <Button
+                                                            type="button"
+                                                            variant={file.is_shared_event_wide ? 'secondary' : 'outline'}
+                                                            size="sm"
+                                                            disabled={togglingShareId === file.id}
+                                                            onClick={() => handleToggleFileShare(file)}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            <Share2 className="w-3.5 h-3.5 mr-1.5" />
+                                                            <span>{file.is_shared_event_wide ? 'Make Private' : 'Share Event-Wide'}</span>
+                                                        </Button>
                                                     )}
+                                                    <a href={file.download_url} download={file.original_name}>
+                                                        <Button type="button" variant="outline" size="sm" className="cursor-pointer">
+                                                            <Download className="w-3.5 h-3.5 mr-1.5" />
+                                                            <span>Download</span>
+                                                        </Button>
+                                                    </a>
                                                 </div>
                                             </div>
-
-                                            <div className="flex items-center gap-2 shrink-0">
-                                                {file.can.toggleShare && (
-                                                    <Button
-                                                        type="button"
-                                                        variant={file.is_shared_event_wide ? 'secondary' : 'outline'}
-                                                        size="sm"
-                                                        disabled={togglingShareId === file.id}
-                                                        onClick={() => handleToggleFileShare(file)}
-                                                        className="cursor-pointer"
-                                                    >
-                                                        <Share2 className="w-3.5 h-3.5 mr-1.5" />
-                                                        <span>{file.is_shared_event_wide ? 'Make Private' : 'Share Event-Wide'}</span>
-                                                    </Button>
-                                                )}
-                                                <a href={file.download_url} download={file.original_name}>
-                                                    <Button type="button" variant="outline" size="sm" className="cursor-pointer">
-                                                        <Download className="w-3.5 h-3.5 mr-1.5" />
-                                                        <span>Download</span>
-                                                    </Button>
-                                                </a>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
+                                        ))}
+                                    </div>
+                                    <div className="pt-2 border-t border-[color:var(--border)]">
+                                        <Pagination
+                                            currentPage={paginatedFiles.safePage}
+                                            totalPages={paginatedFiles.totalPages}
+                                            totalItems={paginatedFiles.totalItems}
+                                            pageSize={filePageSize}
+                                            onPageChange={setFilePage}
+                                            onPageSizeChange={(newSize) => {
+                                                setFilePageSize(newSize);
+                                                setFilePage(1);
+                                            }}
+                                            pageSizeOptions={[6, 12, 24]}
+                                            itemLabel="files"
+                                            className="px-0 py-1"
+                                        />
+                                    </div>
+                                </>
                             )}
                         </Card>
                     )}
@@ -1813,97 +1920,119 @@ export default function CommitteeShow({
                                     </div>
                                 )}
 
-                                {committee.members.map((member) => (
-                                    <div
-                                        key={member.id}
-                                        className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-3.5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)]"
-                                    >
-                                        <div className="flex items-center justify-between gap-3">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${getAvatarColor(member.name)}`}>
-                                                    {getInitials(member.name)}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <Link
-                                                            href={`/users/${member.id}`}
-                                                            className="text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-[color:var(--primary)] hover:underline truncate"
-                                                        >
-                                                            {member.name}
-                                                        </Link>
-                                                        {member.is_co_chair && (
-                                                            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
-                                                                <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
-                                                                Co-Chair
+                                {committee.members.length > 0 && (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        {paginatedMembers.items.map((member) => (
+                                            <div
+                                                key={member.id}
+                                                className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-3.5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)] flex flex-col justify-between"
+                                            >
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${getAvatarColor(member.name)}`}>
+                                                            {getInitials(member.name)}
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <Link
+                                                                    href={`/users/${member.id}`}
+                                                                    className="text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-[color:var(--primary)] hover:underline truncate"
+                                                                >
+                                                                    {member.name}
+                                                                </Link>
+                                                                {member.is_co_chair && (
+                                                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
+                                                                        <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
+                                                                        Co-Chair
+                                                                    </span>
+                                                                )}
+                                                                {currentUserId && member.id === currentUserId && (
+                                                                    <span className="text-[9px] px-1 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
+                                                                        You
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                                                {member.is_co_chair ? 'Member · Committee Co-Chair' : 'Member'}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="shrink-0 flex items-center gap-3">
+                                                        <div className="text-right">
+                                                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                                                                {member.progress ?? 0}%
                                                             </span>
-                                                        )}
-                                                        {currentUserId && member.id === currentUserId && (
-                                                            <span className="text-[9px] px-1 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
-                                                                You
-                                                            </span>
+                                                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                                                {member.tasks_count ?? 0} task{(member.tasks_count ?? 0) === 1 ? '' : 's'}
+                                                            </p>
+                                                        </div>
+
+                                                        {(committee.can?.designateCoChair || committee.can.manageMembers) && (
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="p-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                                        aria-label={`Actions for ${member.name}`}
+                                                                    >
+                                                                        <MoreHorizontal className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent align="end" className="w-48 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                                                    {committee.can?.designateCoChair && (
+                                                                        <DropdownMenuItem
+                                                                            onClick={() => member.is_co_chair ? handleRemoveCoChair(member.id) : handleDesignateCoChair(member.id)}
+                                                                            disabled={coChairProcessing}
+                                                                            className="text-xs cursor-pointer"
+                                                                        >
+                                                                            <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600" />
+                                                                            {member.is_co_chair ? 'Remove Co-Chair role' : 'Designate as Co-Chair'}
+                                                                        </DropdownMenuItem>
+                                                                    )}
+                                                                    {committee.can.manageMembers && (
+                                                                        <DropdownMenuItem
+                                                                            onClick={() => handleOpenRemoveMemberModal(member)}
+                                                                            className="text-xs text-rose-600 cursor-pointer"
+                                                                        >
+                                                                            <UserMinus className="w-3.5 h-3.5 mr-2" />
+                                                                            Remove from committee
+                                                                        </DropdownMenuItem>
+                                                                    )}
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
                                                         )}
                                                     </div>
-                                                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                                        {member.is_co_chair ? 'Member · Committee Co-Chair' : 'Member'}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="shrink-0 flex items-center gap-3">
-                                                <div className="text-right">
-                                                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                                                        {member.progress ?? 0}%
-                                                    </span>
-                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                                        {member.tasks_count ?? 0} task{(member.tasks_count ?? 0) === 1 ? '' : 's'}
-                                                    </p>
                                                 </div>
 
-                                                {(committee.can?.designateCoChair || committee.can.manageMembers) && (
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <button
-                                                                type="button"
-                                                                className="p-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                                aria-label={`Actions for ${member.name}`}
-                                                            >
-                                                                <MoreHorizontal className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-48 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
-                                                            {committee.can?.designateCoChair && (
-                                                                <DropdownMenuItem
-                                                                    onClick={() => member.is_co_chair ? handleRemoveCoChair(member.id) : handleDesignateCoChair(member.id)}
-                                                                    disabled={coChairProcessing}
-                                                                    className="text-xs cursor-pointer"
-                                                                >
-                                                                    <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600" />
-                                                                    {member.is_co_chair ? 'Remove Co-Chair role' : 'Designate as Co-Chair'}
-                                                                </DropdownMenuItem>
-                                                            )}
-                                                            {committee.can.manageMembers && (
-                                                                <DropdownMenuItem
-                                                                    onClick={() => handleOpenRemoveMemberModal(member)}
-                                                                    className="text-xs text-rose-600 cursor-pointer"
-                                                                >
-                                                                    <UserMinus className="w-3.5 h-3.5 mr-2" />
-                                                                    Remove from committee
-                                                                </DropdownMenuItem>
-                                                            )}
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                )}
+                                                <div className="mt-2.5 w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
+                                                    <div
+                                                        className={`h-full rounded-full ${getProgressBarGradient(member.progress ?? 0).barGradient}`}
+                                                        style={{ width: `${member.progress ?? 0}%` }}
+                                                    />
+                                                </div>
                                             </div>
-                                        </div>
-
-                                        <div className="mt-2.5 w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
-                                            <div
-                                                className={`h-full rounded-full ${getProgressBarGradient(member.progress ?? 0).barGradient}`}
-                                                style={{ width: `${member.progress ?? 0}%` }}
-                                            />
-                                        </div>
+                                        ))}
                                     </div>
-                                ))}
+                                )}
+
+                                {committee.members.length > 0 && (
+                                    <Card className="overflow-hidden">
+                                        <Pagination
+                                            currentPage={paginatedMembers.safePage}
+                                            totalPages={paginatedMembers.totalPages}
+                                            totalItems={paginatedMembers.totalItems}
+                                            pageSize={memberPageSize}
+                                            onPageChange={setMemberPage}
+                                            onPageSizeChange={(newSize) => {
+                                                setMemberPageSize(newSize);
+                                                setMemberPage(1);
+                                            }}
+                                            pageSizeOptions={[8, 16, 32]}
+                                            itemLabel="members"
+                                        />
+                                    </Card>
+                                )}
 
                                 {committee.members.length === 0 && !committee.head && (
                                     <div className="py-8 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]">
