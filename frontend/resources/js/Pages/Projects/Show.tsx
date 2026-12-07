@@ -50,6 +50,7 @@ import {
     Copy,
     Check,
     Trash2,
+    X,
 } from 'lucide-react';
 import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
@@ -337,7 +338,8 @@ export default function ProjectShow({
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    const [isCreateCommitteeModalOpen, setIsCreateCommitteeModalOpen] = useState(false);
+    const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
+    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | 'not_started' | 'in_progress' | 'completed'>('all');
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
     const [isUploadDocumentModalOpen, setIsUploadDocumentModalOpen] = useState(false);
@@ -689,8 +691,9 @@ export default function ProjectShow({
     const handleCreateCommitteeSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         submitCommittee(`/projects/${initialProject.id}/committees`, {
+            preserveScroll: true,
             onSuccess: () => {
-                setIsCreateCommitteeModalOpen(false);
+                setIsInlineAddingCommittee(false);
                 resetCommitteeForm();
             },
         });
@@ -1040,23 +1043,9 @@ export default function ProjectShow({
                                 </div>
                             </div>
 
-                            {/* Tier 1 Right Actions: At most 1 Primary CTA + 1 Overflow Menu (•••) */}
+                            {/* Tier 1 Right Actions: Attach file (when non-creator) + Overflow Menu (•••); Add Committee lives inline inside Committees tab */}
                             <div className="flex items-center gap-2 shrink-0 self-start">
-                                {canCreateCommittee ? (
-                                    <Button
-                                        variant="primary"
-                                        size="md"
-                                        onClick={() => {
-                                            resetCommitteeForm();
-                                            clearCommitteeErrors();
-                                            setIsCreateCommitteeModalOpen(true);
-                                        }}
-                                        className="cursor-pointer"
-                                    >
-                                        <Plus className="w-4 h-4 mr-1.5" />
-                                        <span>Add committee</span>
-                                    </Button>
-                                ) : initialProject.can?.uploadDocument ? (
+                                {!canCreateCommittee && initialProject.can?.uploadDocument && (
                                     <Button
                                         variant="primary"
                                         size="md"
@@ -1070,7 +1059,7 @@ export default function ProjectShow({
                                         <Upload className="w-4 h-4 mr-1.5" />
                                         <span>Attach file</span>
                                     </Button>
-                                ) : null}
+                                )}
 
                                 {/* Three Dots Menu for Secondary Event Options */}
                                 {(isLeader || canCreateCommittee || initialProject.can?.uploadDocument || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
@@ -1303,10 +1292,35 @@ export default function ProjectShow({
 
                             {/* Committees Summary List inside the same card */}
                             <div className="px-5 py-4 space-y-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <h2 className="text-base font-bold text-[color:var(--text)]">
-                                        Committees summary
-                                    </h2>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <h2 className="text-base font-bold text-[color:var(--text)]">
+                                            Committees summary
+                                        </h2>
+                                        {allCommittees.length > 0 && (
+                                            <div className="flex items-center gap-1 flex-wrap">
+                                                {[
+                                                    { id: 'all', label: `All (${allCommittees.length})` },
+                                                    { id: 'not_started', label: `Not Started (${allCommittees.filter((c) => Math.round(c.progress) <= 0).length})` },
+                                                    { id: 'in_progress', label: `In Progress (${allCommittees.filter((c) => Math.round(c.progress) > 0 && Math.round(c.progress) < 100).length})` },
+                                                    { id: 'completed', label: `Completed (${allCommittees.filter((c) => Math.round(c.progress) >= 100).length})` },
+                                                ].map((opt) => (
+                                                    <button
+                                                        key={opt.id}
+                                                        type="button"
+                                                        onClick={() => setCommitteeProgressFilter(opt.id as 'all' | 'not_started' | 'in_progress' | 'completed')}
+                                                        className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                                                            committeeProgressFilter === opt.id
+                                                                ? 'bg-[color:var(--primary)] text-white'
+                                                                : 'bg-[color:var(--soft-surface)] text-slate-600 dark:text-slate-300 hover:text-[color:var(--text)]'
+                                                        }`}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
                                     {allCommittees.length > 0 && (
                                         <button
                                             type="button"
@@ -1322,34 +1336,47 @@ export default function ProjectShow({
                                     <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
                                         No committees have been added to this event yet.
                                     </p>
-                                ) : (
-                                    <div className="divide-y divide-[color:var(--border)]">
-                                        {allCommittees.map((comm) => (
-                                            <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
-                                                <div className="min-w-0 flex items-center gap-2.5">
-                                                    {comm.can?.view === false ? (
-                                                        <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
-                                                    ) : (
-                                                        <Link
-                                                            href={`/projects/${initialProject.id}/committees/${comm.id}`}
-                                                            className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] truncate"
-                                                        >
-                                                            {comm.name}
-                                                        </Link>
-                                                    )}
-                                                    {comm.generalStatus && (
-                                                        <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
-                                                            {comm.generalStatus}
-                                                        </Badge>
-                                                    )}
+                                ) : (() => {
+                                    const filteredSummary = allCommittees.filter((comm) => {
+                                        const pct = Math.round(comm.progress);
+                                        if (committeeProgressFilter === 'not_started') return pct <= 0;
+                                        if (committeeProgressFilter === 'in_progress') return pct > 0 && pct < 100;
+                                        if (committeeProgressFilter === 'completed') return pct >= 100;
+                                        return true;
+                                    });
+                                    return filteredSummary.length === 0 ? (
+                                        <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                                            No committees match this deliverable progress status.
+                                        </p>
+                                    ) : (
+                                        <div className="divide-y divide-[color:var(--border)]">
+                                            {filteredSummary.map((comm) => (
+                                                <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
+                                                    <div className="min-w-0 flex items-center gap-2.5">
+                                                        {comm.can?.view === false ? (
+                                                            <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
+                                                        ) : (
+                                                            <Link
+                                                                href={`/projects/${initialProject.id}/committees/${comm.id}`}
+                                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] truncate"
+                                                            >
+                                                                {comm.name}
+                                                            </Link>
+                                                        )}
+                                                        {comm.generalStatus && (
+                                                            <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
+                                                                {comm.generalStatus}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-sm font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                                                        {comm.progress}%
+                                                    </span>
                                                 </div>
-                                                <span className="text-sm font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                                                    {comm.progress}%
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
+                                            ))}
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         </Card>
                     )}
@@ -1538,86 +1565,277 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: COMMITTEES ── */}
-                {activeTab === 'committees' && (
-                    <div className="space-y-5">
-                        {allCommittees.length === 0 ? (
-                            <EmptyState
-                                title="No committees established"
-                                description="Organize your event into functional committees headed by designated Committee Chairs."
-                                actionLabel={canCreateCommittee ? "+ Add committee" : undefined}
-                                onAction={canCreateCommittee ? () => setIsCreateCommitteeModalOpen(true) : undefined}
-                            />
+                {activeTab === 'committees' && (() => {
+                    const notStartedCount = allCommittees.filter((c) => Math.round(c.progress) <= 0).length;
+                    const inProgressCount = allCommittees.filter((c) => Math.round(c.progress) > 0 && Math.round(c.progress) < 100).length;
+                    const completedCount = allCommittees.filter((c) => Math.round(c.progress) >= 100).length;
+                    const visibleCommittees = allCommittees.filter((comm) => {
+                        const pct = Math.round(comm.progress);
+                        if (committeeProgressFilter === 'not_started') return pct <= 0;
+                        if (committeeProgressFilter === 'in_progress') return pct > 0 && pct < 100;
+                        if (committeeProgressFilter === 'completed') return pct >= 100;
+                        return true;
+                    });
+
+                    const inlineAddCommitteeCard = canCreateCommittee && (
+                        isInlineAddingCommittee ? (
+                            <form
+                                onSubmit={handleCreateCommitteeSubmit}
+                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 space-y-2.5 shadow-sm flex flex-col justify-between"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={committeeData.name}
+                                            onChange={(e) => setCommitteeData('name', e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Escape') {
+                                                    setIsInlineAddingCommittee(false);
+                                                    resetCommitteeForm();
+                                                    clearCommitteeErrors();
+                                                }
+                                            }}
+                                            placeholder="Committee Name..."
+                                            autoFocus
+                                            required
+                                            className="flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={committeeProcessing || !committeeData.name.trim()}
+                                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+                                                committeeData.name.trim()
+                                                    ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
+                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            {committeeProcessing ? 'Saving...' : 'Save ↵'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsInlineAddingCommittee(false);
+                                                resetCommitteeForm();
+                                                clearCommitteeErrors();
+                                            }}
+                                            aria-label="Cancel add committee"
+                                            className="p-1 rounded text-slate-400 hover:text-[color:var(--text)] cursor-pointer shrink-0"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                    <InputError message={committeeErrors.name} />
+
+                                    <div className="space-y-1.5 text-sm">
+                                        {isLeader && (
+                                            <>
+                                                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                    <UserCheck className="w-4 h-4 shrink-0" />
+                                                    <select
+                                                        aria-label="Committee Chairperson"
+                                                        value={committeeData.user_id}
+                                                        onChange={(e) => setCommitteeData('user_id', e.target.value)}
+                                                        className="w-full bg-transparent text-sm text-[color:var(--text)] focus:outline-none cursor-pointer truncate"
+                                                    >
+                                                        <option value="">Add chairperson (optional)</option>
+                                                        {committeeCandidates.map((c) => (
+                                                            <option
+                                                                key={c.id}
+                                                                value={c.id}
+                                                                disabled={String(c.id) === String(committeeData.co_chair_id)}
+                                                            >
+                                                                {c.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <InputError message={committeeErrors.user_id} />
+
+                                                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                    <Users className="w-4 h-4 shrink-0" />
+                                                    <select
+                                                        aria-label="Committee Co-Chair"
+                                                        value={committeeData.co_chair_id}
+                                                        onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
+                                                        className="w-full bg-transparent text-sm text-[color:var(--text)] focus:outline-none cursor-pointer truncate"
+                                                    >
+                                                        <option value="">Add co-chair (optional)</option>
+                                                        {committeeCandidates.map((c) => (
+                                                            <option
+                                                                key={c.id}
+                                                                value={c.id}
+                                                                disabled={String(c.id) === String(committeeData.user_id)}
+                                                            >
+                                                                {c.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <InputError message={committeeErrors.co_chair_id} />
+                                            </>
+                                        )}
+
+                                        <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                            <FileText className="w-4 h-4 shrink-0" />
+                                            <input
+                                                type="text"
+                                                value={committeeData.description}
+                                                onChange={(e) => setCommitteeData('description', e.target.value)}
+                                                placeholder="Add scope or description..."
+                                                className="w-full bg-transparent text-sm text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                                            />
+                                        </div>
+                                        <InputError message={committeeErrors.description} />
+                                    </div>
+                                </div>
+                            </form>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                                {allCommittees.map((comm) => {
-                                    const canViewComm = comm.can?.view !== false;
-                                    const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    resetCommitteeForm();
+                                    clearCommitteeErrors();
+                                    setIsInlineAddingCommittee(true);
+                                }}
+                                className="rounded-[12px] border border-dashed border-[color:var(--border-strong)] hover:border-[color:var(--primary)] bg-[color:var(--card)]/40 hover:bg-[color:var(--card)] p-4 flex items-center justify-center gap-2 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-[color:var(--primary)] transition-colors cursor-pointer min-h-[124px]"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>Add Committee</span>
+                            </button>
+                        )
+                    );
 
-                                    return (
-                                        <Card key={comm.id} className="p-5 space-y-3 flex flex-col justify-between hover:border-[color:var(--primary)] transition-colors">
-                                            <div className="space-y-2.5">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <h3 className="text-[17px] font-bold text-[color:var(--text)] truncate">
-                                                        {comm.name}
-                                                    </h3>
-                                                    <span className="text-sm font-bold text-[color:var(--text)] tabular-nums shrink-0">
-                                                        {comm.progress}%
-                                                    </span>
-                                                </div>
+                    return (
+                        <div className="space-y-4">
+                            {/* Chairperson Progress Status Filter Bar */}
+                            {allCommittees.length > 0 && (
+                                <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter committees by deliverable progress">
+                                    {[
+                                        { id: 'all', label: 'All', count: allCommittees.length },
+                                        { id: 'not_started', label: 'Not Started', count: notStartedCount },
+                                        { id: 'in_progress', label: 'In Progress', count: inProgressCount },
+                                        { id: 'completed', label: 'Completed', count: completedCount },
+                                    ].map((opt) => {
+                                        const isActive = committeeProgressFilter === opt.id;
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                aria-pressed={isActive}
+                                                onClick={() => setCommitteeProgressFilter(opt.id as 'all' | 'not_started' | 'in_progress' | 'completed')}
+                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold border transition-colors cursor-pointer ${
+                                                    isActive
+                                                        ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
+                                                        : 'bg-[color:var(--card)] text-slate-600 dark:text-slate-300 border-[color:var(--border)] hover:border-[color:var(--primary)]'
+                                                }`}
+                                            >
+                                                <span>{opt.label}</span>
+                                                <span
+                                                    className={`text-xs px-1.5 py-0.2 rounded-full tabular-nums ${
+                                                        isActive
+                                                            ? 'bg-white/20 text-white'
+                                                            : 'bg-[color:var(--soft-surface)] text-slate-500 dark:text-slate-400'
+                                                    }`}
+                                                >
+                                                    {opt.count}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
 
-                                                <div className="w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-0">
-                                                    <div
-                                                        className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient}`}
-                                                        style={{ width: `${comm.progress > 0 ? Math.max(3, comm.progress) : 0}%` }}
-                                                    />
-                                                </div>
+                            {allCommittees.length === 0 && !canCreateCommittee ? (
+                                <EmptyState
+                                    title="No committees established"
+                                    description="Organize your event into functional committees headed by designated Committee Chairs."
+                                />
+                            ) : visibleCommittees.length === 0 && !canCreateCommittee ? (
+                                <Card padding="none" className="p-6 text-center space-y-2">
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this progress status</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCommitteeProgressFilter('all')}
+                                        className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                    >
+                                        Show all committees
+                                    </button>
+                                </Card>
+                            ) : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {visibleCommittees.map((comm) => {
+                                        const canViewComm = comm.can?.view !== false;
+                                        const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
 
-                                                {canViewComm ? (
-                                                    <>
-                                                        {comm.description && (
-                                                            <p className="text-sm text-[color:var(--muted)] line-clamp-2">
-                                                                {comm.description}
-                                                            </p>
-                                                        )}
-
-                                                        <div className="text-sm text-[color:var(--muted)] space-y-1 pt-1">
-                                                            <p>Committee Chair: <span className="font-medium text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
-                                                            <p>{comm.membersCount} members · {comm.activitiesCount} deliverables</p>
-                                                        </div>
-                                                    </>
-                                                ) : (
-                                                    <div className="flex items-center justify-between gap-2 pt-1">
-                                                        <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
-                                                            {comm.generalStatus || 'In Progress'}
-                                                        </Badge>
-                                                        <span className="inline-flex items-center gap-1 text-xs text-[color:var(--muted)]">
-                                                            <Lock className="w-3.5 h-3.5 shrink-0" />
-                                                            Summary only
+                                        return (
+                                            <Card key={comm.id} padding="none" className="p-4 space-y-2.5 flex flex-col justify-between hover:border-[color:var(--primary)] transition-colors">
+                                                <div className="space-y-2">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <h3 className="text-base font-bold text-[color:var(--text)] truncate">
+                                                            {comm.name}
+                                                        </h3>
+                                                        <span className="text-sm font-bold text-[color:var(--text)] tabular-nums shrink-0">
+                                                            {comm.progress}%
                                                         </span>
                                                     </div>
-                                                )}
-                                            </div>
 
-                                            <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-between">
-                                                {canViewComm ? (
-                                                    <Link href={`/projects/${initialProject.id}/committees/${comm.id}`}>
-                                                        <Button variant="outline" size="sm">
-                                                            Open workspace
-                                                        </Button>
-                                                    </Link>
-                                                ) : (
-                                                    <span className="text-xs text-[color:var(--muted)] italic">
-                                                        Restricted to assigned committee members
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </Card>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                )}
+                                                    <div className="w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-0">
+                                                        <div
+                                                            className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient}`}
+                                                            style={{ width: `${comm.progress > 0 ? Math.max(3, comm.progress) : 0}%` }}
+                                                        />
+                                                    </div>
+
+                                                    {canViewComm ? (
+                                                        <>
+                                                            {comm.description && (
+                                                                <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2">
+                                                                    {comm.description}
+                                                                </p>
+                                                            )}
+
+                                                            <div className="text-sm text-slate-500 dark:text-slate-400 space-y-0.5">
+                                                                <p>Committee Chair: <span className="font-semibold text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
+                                                                <p>{comm.membersCount} members · {comm.activitiesCount} deliverables</p>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex items-center justify-between gap-2 pt-1">
+                                                            <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
+                                                                {comm.generalStatus || 'In Progress'}
+                                                            </Badge>
+                                                            <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                                                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                                                                Summary only
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center justify-between">
+                                                    {canViewComm ? (
+                                                        <Link href={`/projects/${initialProject.id}/committees/${comm.id}`}>
+                                                            <Button variant="outline" size="sm">
+                                                                Open workspace
+                                                            </Button>
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="text-xs text-slate-500 dark:text-slate-400 italic">
+                                                            Restricted to assigned committee members
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </Card>
+                                        );
+                                    })}
+
+                                    {inlineAddCommitteeCard}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
                 </div>
             </div>
 
@@ -1781,102 +1999,6 @@ export default function ProjectShow({
                             className="bg-blue-600 hover:bg-blue-700 text-white"
                         >
                             Send Transfer Invitation
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            {/* Create Committee Modal */}
-            <Modal
-                isOpen={isCreateCommitteeModalOpen}
-                onClose={() => !committeeProcessing && setIsCreateCommitteeModalOpen(false)}
-                title="Create committee"
-                maxWidth="md"
-            >
-                <form onSubmit={handleCreateCommitteeSubmit} className="space-y-4">
-                    <FormField
-                        label="Committee name"
-                        name="name"
-                        value={committeeData.name}
-                        onChange={(e) => setCommitteeData('name', e.target.value)}
-                        error={committeeErrors.name}
-                        required
-                    />
-
-                    <div>
-                        <Label>Description</Label>
-                        <textarea
-                            rows={3}
-                            value={committeeData.description}
-                            onChange={(e) => setCommitteeData('description', e.target.value)}
-                            placeholder="Brief overview of committee scope and responsibilities"
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
-                        />
-                        <InputError message={committeeErrors.description} />
-                    </div>
-
-                    {isLeader && (
-                        <div className="space-y-4 pt-1 border-t border-[color:var(--border)]">
-                            <div>
-                                <Label htmlFor="create-committee-chair">Chairperson (Optional)</Label>
-                                <select
-                                    id="create-committee-chair"
-                                    value={committeeData.user_id}
-                                    onChange={(e) => setCommitteeData('user_id', e.target.value)}
-                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
-                                >
-                                    <option value="">-- None (Assign later) --</option>
-                                    {committeeCandidates.map((c) => (
-                                        <option
-                                            key={c.id}
-                                            value={c.id}
-                                            disabled={String(c.id) === String(committeeData.co_chair_id)}
-                                        >
-                                            {c.label} {String(c.id) === String(committeeData.co_chair_id) ? '(Selected as Co-Chair)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError message={committeeErrors.user_id} />
-                            </div>
-
-                            <div>
-                                <Label htmlFor="create-committee-cochair">Co-Chair (Optional)</Label>
-                                <select
-                                    id="create-committee-cochair"
-                                    value={committeeData.co_chair_id}
-                                    onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
-                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
-                                >
-                                    <option value="">-- None (Assign later) --</option>
-                                    {committeeCandidates.map((c) => (
-                                        <option
-                                            key={c.id}
-                                            value={c.id}
-                                            disabled={String(c.id) === String(committeeData.user_id)}
-                                        >
-                                            {c.label} {String(c.id) === String(committeeData.user_id) ? '(Selected as Chairperson)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError message={committeeErrors.co_chair_id} />
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsCreateCommitteeModalOpen(false)}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={committeeProcessing}
-                        >
-                            Create committee
                         </Button>
                     </div>
                 </form>

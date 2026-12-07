@@ -43,6 +43,7 @@ import {
     Clock,
     MoreHorizontal,
     Sparkles,
+    Flag,
     UploadCloud,
     FileText,
     CheckCircle2,
@@ -338,8 +339,9 @@ export default function CommitteeShow({
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
 
-    // Create Task Modal (+ Progressive Disclosure AI/Skill Deliberation)
-    const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
+    // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
+    const [isInlineAddingTask, setIsInlineAddingTask] = useState(false);
+    const [showInlineTaskExtras, setShowInlineTaskExtras] = useState(false);
     const [createTaskActivityId, setCreateTaskActivityId] = useState<string>(() => committee.activities?.[0]?.id ?? '');
     const [createTaskTitle, setCreateTaskTitle] = useState('');
     const [createTaskDescription, setCreateTaskDescription] = useState('');
@@ -920,7 +922,8 @@ export default function CommitteeShow({
         });
     }, [tasks, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
-    const handleOpenCreateTaskModal = () => {
+    const handleOpenInlineCreateTask = () => {
+        setActiveTab('tasks');
         setCreateTaskActivityId(committee.activities?.[0]?.id ?? '');
         setCreateTaskTitle('');
         setCreateTaskDescription('');
@@ -930,20 +933,21 @@ export default function CommitteeShow({
         setCreateTaskRequiresReview(false);
         setCreateTaskSkillIds([]);
         setShowTaskSkillSuggestion(false);
+        setShowInlineTaskExtras(false);
         setCreateTaskErrors({});
-        setIsCreateTaskModalOpen(true);
+        setIsInlineAddingTask(true);
     };
 
     const handleCreateTaskSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!createTaskActivityId || createTaskProcessing) return;
+        if (!createTaskActivityId || !createTaskTitle.trim() || createTaskProcessing) return;
         setCreateTaskProcessing(true);
         setCreateTaskErrors({});
 
         router.post(
             `/projects/${project.id}/committees/${committee.id}/activities/${createTaskActivityId}/tasks`,
             {
-                title: createTaskTitle,
+                title: createTaskTitle.trim(),
                 description: createTaskDescription || null,
                 due_date: createTaskDueDate || null,
                 priority: createTaskPriority,
@@ -954,7 +958,9 @@ export default function CommitteeShow({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setIsCreateTaskModalOpen(false);
+                    setIsInlineAddingTask(false);
+                    setShowInlineTaskExtras(false);
+                    setCreateTaskTitle('');
                 },
                 onError: (errs) => {
                     setCreateTaskErrors(errs as Record<string, string>);
@@ -1117,20 +1123,9 @@ export default function CommitteeShow({
                                 </div>
                             </div>
 
-                            {/* Single Primary CTA + Overflow Menu (•••) */}
+                            {/* Contextual Header Action + Overflow Menu (•••) */}
                             <div className="flex items-center gap-2 shrink-0">
-                                {committee.can.createTask && hasDeliverables ? (
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={handleOpenCreateTaskModal}
-                                        className="shadow-2xs font-semibold cursor-pointer"
-                                    >
-                                        <Plus className="w-4 h-4 mr-1" />
-                                        Add Task
-                                    </Button>
-                                ) : committee.can.createActivity ? (
+                                {!hasDeliverables && committee.can.createActivity ? (
                                     <Button
                                         type="button"
                                         variant="primary"
@@ -1145,7 +1140,7 @@ export default function CommitteeShow({
                                         <Plus className="w-4 h-4 mr-1" />
                                         Add Deliverable
                                     </Button>
-                                ) : committee.can.manageMembers ? (
+                                ) : !hasDeliverables && committee.can.manageMembers ? (
                                     <Button
                                         type="button"
                                         variant="primary"
@@ -1362,24 +1357,11 @@ export default function CommitteeShow({
                                             ))}
                                         </select>
                                     </div>
-
-                                    {committee.can.createTask && hasDeliverables && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleOpenCreateTaskModal}
-                                            className="cursor-pointer shrink-0"
-                                        >
-                                            <Plus className="w-3.5 h-3.5 mr-1" />
-                                            Add Task
-                                        </Button>
-                                    )}
                                 </div>
                             </Card>
 
                             {/* Filtered Tasks List */}
-                            {tasks.length === 0 ? (
+                            {tasks.length === 0 && !isInlineAddingTask ? (
                                 <EmptyState
                                     title="No committee tasks yet"
                                     description={
@@ -1396,7 +1378,7 @@ export default function CommitteeShow({
                                     }
                                     onAction={
                                         committee.can.createTask && hasDeliverables
-                                            ? handleOpenCreateTaskModal
+                                            ? handleOpenInlineCreateTask
                                             : committee.can.createActivity
                                             ? () => {
                                                   resetActivityForm();
@@ -1406,7 +1388,7 @@ export default function CommitteeShow({
                                             : undefined
                                     }
                                 />
-                            ) : filteredTasks.length === 0 ? (
+                            ) : tasks.length > 0 && filteredTasks.length === 0 ? (
                                 <Card className="p-8 text-center space-y-2">
                                     <ListTodo className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
                                     <p className="text-sm font-semibold text-[color:var(--text)]">No matching tasks</p>
@@ -1528,6 +1510,213 @@ export default function CommitteeShow({
                                         );
                                     })}
                                 </Card>
+                            )}
+
+                            {/* ClickUp-style Inline Task Creation Card / Trigger */}
+                            {committee.can.createTask && hasDeliverables && (
+                                isInlineAddingTask ? (
+                                    <form
+                                        onSubmit={handleCreateTaskSubmit}
+                                        className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
+                                    >
+                                        {duplicateConflict && duplicateConflict.type === 'task' && (
+                                            <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                                                <span>{duplicateConflict.message}</span>
+                                                {duplicateConflict.url && (
+                                                    <Link href={duplicateConflict.url} className="font-bold underline shrink-0">
+                                                        View deliverable
+                                                    </Link>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* Title + Save ↵ + Cancel */}
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={createTaskTitle}
+                                                onChange={(e) => setCreateTaskTitle(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Escape' && !createTaskProcessing) {
+                                                        setIsInlineAddingTask(false);
+                                                    }
+                                                }}
+                                                placeholder="Task Name..."
+                                                autoFocus
+                                                required
+                                                className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:outline-none"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={createTaskProcessing || !createTaskTitle.trim()}
+                                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                                                    createTaskTitle.trim() && !createTaskProcessing
+                                                        ? 'bg-[color:var(--primary)] text-white hover:opacity-90 shadow-2xs'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
+                                                }`}
+                                            >
+                                                <span>{createTaskProcessing ? 'Saving...' : 'Save ↵'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => !createTaskProcessing && setIsInlineAddingTask(false)}
+                                                aria-label="Cancel adding task"
+                                                className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                        <InputError message={createTaskErrors.title} />
+
+                                        {/* Clean ClickUp-style attribute rows */}
+                                        <div className="space-y-2 pt-1 text-xs">
+                                            {/* Target Deliverable */}
+                                            <div className="flex items-center gap-2 text-[color:var(--muted)]">
+                                                <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                                                <select
+                                                    aria-label="Target Deliverable"
+                                                    value={createTaskActivityId}
+                                                    onChange={(e) => setCreateTaskActivityId(e.target.value)}
+                                                    required
+                                                    className="bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                >
+                                                    {(committee.activities || []).map((a) => (
+                                                        <option key={a.id} value={a.id} className="bg-[color:var(--card)] text-[color:var(--text)]">
+                                                            {a.title}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            {/* Add assignee + Skill suggestions */}
+                                            <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
+                                                <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                                                <select
+                                                    aria-label="Assign To"
+                                                    value={createTaskAssigneeId}
+                                                    onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
+                                                    className="bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                >
+                                                    <option value="" className="bg-[color:var(--card)] text-[color:var(--muted)]">Add assignee</option>
+                                                    {eligibleAssignees.map((u) => (
+                                                        <option key={u.id} value={u.id} className="bg-[color:var(--card)] text-[color:var(--text)]">
+                                                            {u.name}{u.is_co_chair ? ' (Co-Chair)' : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowTaskSkillSuggestion((prev) => !prev)}
+                                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-1"
+                                                >
+                                                    <Sparkles className="w-3 h-3" />
+                                                    <span>{showTaskSkillSuggestion ? 'Hide skill match' : 'Suggest by skills'}</span>
+                                                </button>
+                                            </div>
+                                            <InputError message={createTaskErrors.assigned_to} />
+
+                                            {/* Add dates */}
+                                            <div className="flex items-center gap-2 text-[color:var(--muted)]">
+                                                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                                <input
+                                                    type="date"
+                                                    aria-label="Due Date"
+                                                    value={createTaskDueDate}
+                                                    onChange={(e) => setCreateTaskDueDate(e.target.value)}
+                                                    className="bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                />
+                                                {!createTaskDueDate && (
+                                                    <span className="text-[11px] text-[color:var(--muted)] pointer-events-none">Add dates</span>
+                                                )}
+                                            </div>
+                                            <InputError message={createTaskErrors.due_date} />
+
+                                            {/* Add priority */}
+                                            <div className="flex items-center gap-2 text-[color:var(--muted)]">
+                                                <Flag className="w-3.5 h-3.5 shrink-0" />
+                                                <select
+                                                    aria-label="Priority"
+                                                    value={createTaskPriority}
+                                                    onChange={(e) => setCreateTaskPriority(e.target.value as 'Low' | 'Medium' | 'High')}
+                                                    className="bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 focus:outline-none cursor-pointer"
+                                                >
+                                                    <option value="Low" className="bg-[color:var(--card)] text-[color:var(--text)]">Low priority</option>
+                                                    <option value="Medium" className="bg-[color:var(--card)] text-[color:var(--text)]">Medium priority</option>
+                                                    <option value="High" className="bg-[color:var(--card)] text-[color:var(--text)]">High priority</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        {showTaskSkillSuggestion && (
+                                            <div className="pt-1">
+                                                <TaskAssigneeDeliberationPanel
+                                                    projectId={project.id}
+                                                    committeeId={committee.id}
+                                                    activityId={createTaskActivityId}
+                                                    taskTitle={createTaskTitle}
+                                                    taskDescription={createTaskDescription}
+                                                    requiredSkillIds={createTaskSkillIds}
+                                                    selectedUserId={createTaskAssigneeId}
+                                                    onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
+                                                />
+                                            </div>
+                                        )}
+
+                                        {/* Progressive Disclosure for Description, Competencies & Chair Review */}
+                                        <div className="pt-2 border-t border-[color:var(--border)]">
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowInlineTaskExtras((prev) => !prev)}
+                                                className="text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                            >
+                                                {showInlineTaskExtras ? '− Hide optional details' : '+ Add description, competencies & review setting'}
+                                            </button>
+
+                                            {showInlineTaskExtras && (
+                                                <div className="mt-3 space-y-3">
+                                                    <div>
+                                                        <Label htmlFor="comm-task-desc">Description (Optional)</Label>
+                                                        <textarea
+                                                            id="comm-task-desc"
+                                                            rows={2}
+                                                            value={createTaskDescription}
+                                                            onChange={(e) => setCreateTaskDescription(e.target.value)}
+                                                            className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)]"
+                                                            placeholder="Optional instructions or expected MOV details..."
+                                                        />
+                                                    </div>
+
+                                                    <SkillRequirementPicker
+                                                        skillCatalog={skillCatalog}
+                                                        selectedIds={createTaskSkillIds}
+                                                        onChange={setCreateTaskSkillIds}
+                                                        disabled={createTaskProcessing}
+                                                        label="Relevant Task Competencies (Optional)"
+                                                    />
+
+                                                    <label className="flex items-center gap-2 text-xs text-[color:var(--text)] cursor-pointer select-none">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={createTaskRequiresReview}
+                                                            onChange={(e) => setCreateTaskRequiresReview(e.target.checked)}
+                                                            className="rounded border-[color:var(--border)] text-[color:var(--primary)]"
+                                                        />
+                                                        <span>Require MOV upload and Committee Chair review before completion</span>
+                                                    </label>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenInlineCreateTask}
+                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[13px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
+                                    >
+                                        <Plus className="w-4 h-4" />
+                                        <span>Add Task</span>
+                                    </button>
+                                )
                             )}
                         </div>
                     )}
@@ -2833,170 +3022,6 @@ export default function CommitteeShow({
                         )}
                     </div>
                 </div>
-            </Modal>
-
-            {/* ── Create Committee Task Modal (with Progressive Skill Fit Disclosure & Duplicate Alert) ── */}
-            <Modal
-                isOpen={isCreateTaskModalOpen}
-                onClose={() => !createTaskProcessing && setIsCreateTaskModalOpen(false)}
-                title="Add Committee Task"
-                description={`Create a task under ${committee.name} and optionally run skill-based candidate matching.`}
-                maxWidth="lg"
-            >
-                <form onSubmit={handleCreateTaskSubmit} className="space-y-4 pt-1">
-                    {duplicateConflict && duplicateConflict.type === 'task' && (
-                        <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-                            <span>{duplicateConflict.message}</span>
-                            {duplicateConflict.url && (
-                                <Link href={duplicateConflict.url} className="font-bold underline shrink-0">
-                                    View deliverable
-                                </Link>
-                            )}
-                        </div>
-                    )}
-
-                    <div>
-                        <Label htmlFor="comm-task-activity" required>Target Deliverable</Label>
-                        <select
-                            id="comm-task-activity"
-                            value={createTaskActivityId}
-                            onChange={(e) => setCreateTaskActivityId(e.target.value)}
-                            className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
-                            required
-                        >
-                            {(committee.activities || []).map((a) => (
-                                <option key={a.id} value={a.id}>
-                                    {a.title}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <FormField
-                        label="Task Title"
-                        id="comm-task-title"
-                        name="title"
-                        value={createTaskTitle}
-                        onChange={(e) => setCreateTaskTitle(e.target.value)}
-                        error={createTaskErrors.title}
-                        placeholder="e.g. Finalize Technical Stage Checklist"
-                        required
-                    />
-
-                    <div>
-                        <Label htmlFor="comm-task-desc">Description (Optional)</Label>
-                        <textarea
-                            id="comm-task-desc"
-                            rows={2}
-                            value={createTaskDescription}
-                            onChange={(e) => setCreateTaskDescription(e.target.value)}
-                            className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg"
-                            placeholder="Optional instructions or expected MOV details..."
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField
-                            label="Due Date (Optional)"
-                            id="comm-task-due"
-                            type="date"
-                            value={createTaskDueDate}
-                            onChange={(e) => setCreateTaskDueDate(e.target.value)}
-                            error={createTaskErrors.due_date}
-                        />
-                        <div>
-                            <Label htmlFor="comm-task-priority">Priority</Label>
-                            <select
-                                id="comm-task-priority"
-                                value={createTaskPriority}
-                                onChange={(e) => setCreateTaskPriority(e.target.value as 'Low' | 'Medium' | 'High')}
-                                className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
-                            >
-                                <option value="Low">Low</option>
-                                <option value="Medium">Medium</option>
-                                <option value="High">High</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <SkillRequirementPicker
-                        skillCatalog={skillCatalog}
-                        selectedIds={createTaskSkillIds}
-                        onChange={setCreateTaskSkillIds}
-                        disabled={createTaskProcessing}
-                        label="Relevant Task Competencies (Optional)"
-                    />
-
-                    <div>
-                        <div className="flex items-center justify-between gap-2">
-                            <Label htmlFor="comm-task-assignee">Assign To (Committee Member)</Label>
-                            <button
-                                type="button"
-                                onClick={() => setShowTaskSkillSuggestion((prev) => !prev)}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
-                            >
-                                <Sparkles className="w-3 h-3" />
-                                <span>{showTaskSkillSuggestion ? 'Hide Skill Suggestions' : 'Suggest by Skills'}</span>
-                            </button>
-                        </div>
-                        <select
-                            id="comm-task-assignee"
-                            value={createTaskAssigneeId}
-                            onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
-                            className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
-                        >
-                            <option value="">-- Leave Unassigned --</option>
-                            {eligibleAssignees.map((u) => (
-                                <option key={u.id} value={u.id}>
-                                    {u.name} ({u.email}){u.is_co_chair ? ' — Co-Chair' : ''}
-                                </option>
-                            ))}
-                        </select>
-                        <InputError message={createTaskErrors.assigned_to} />
-                    </div>
-
-                    {showTaskSkillSuggestion && (
-                        <TaskAssigneeDeliberationPanel
-                            projectId={project.id}
-                            committeeId={committee.id}
-                            activityId={createTaskActivityId}
-                            taskTitle={createTaskTitle}
-                            taskDescription={createTaskDescription}
-                            requiredSkillIds={createTaskSkillIds}
-                            selectedUserId={createTaskAssigneeId}
-                            onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
-                        />
-                    )}
-
-                    <label className="flex items-center gap-2 text-xs text-[color:var(--text)] cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            checked={createTaskRequiresReview}
-                            onChange={(e) => setCreateTaskRequiresReview(e.target.checked)}
-                            className="rounded border-[color:var(--border)] text-[color:var(--primary)]"
-                        />
-                        <span>Require MOV upload and Committee Chair review before completion</span>
-                    </label>
-
-                    <div className="pt-3 border-t border-[color:var(--border)] flex justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsCreateTaskModalOpen(false)}
-                            disabled={createTaskProcessing}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={createTaskProcessing}
-                            disabled={createTaskProcessing}
-                        >
-                            Create Task
-                        </Button>
-                    </div>
-                </form>
             </Modal>
 
             {/* ── Reassign Task Modal (Committee Chair & Co-Chair) ── */}

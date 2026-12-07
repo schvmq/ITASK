@@ -151,7 +151,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
         });
     };
 
-    const handleExpandAll = () => {
+    const allCollapsibleIds = useMemo(() => {
         const all = new Set<string>();
         allProjects.forEach((proj) => {
             all.add(`project-${proj.id}`);
@@ -162,11 +162,23 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 });
             });
         });
-        setExpandedIds(all);
-    };
+        return all;
+    }, [allProjects]);
 
-    const handleCollapseAll = () => {
-        setExpandedIds(new Set());
+    const isAllExpanded = useMemo(() => {
+        if (allCollapsibleIds.size === 0) return false;
+        for (const id of allCollapsibleIds) {
+            if (!expandedIds.has(id)) return false;
+        }
+        return true;
+    }, [allCollapsibleIds, expandedIds]);
+
+    const handleToggleAll = () => {
+        if (isAllExpanded) {
+            setExpandedIds(new Set());
+        } else {
+            setExpandedIds(new Set(allCollapsibleIds));
+        }
     };
 
     // 4. Filtered dataset based on dropdowns (prune empty filtered committees)
@@ -397,20 +409,19 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     }
 
     return (
-        <div className={`space-y-4 ${className}`}>
-            {/* ── Controls Row (Filters, Scale Selector, & Expand/Collapse) ── */}
-            <Card className="p-4 sm:p-5 space-y-3.5">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    {/* Left Dropdown Filters & Day/Week/Month Scale Selector */}
-                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-                        {/* Project Selector (only in global or multi-project mode) */}
+        <div className={className}>
+            {/* ── Unified Gantt Chart Container (Toolbar + Legend + Timeline Grid in 1 card) ── */}
+            <div className="itask-card overflow-hidden">
+                {/* Compact Single-Strip Controls & Inline Legend */}
+                <div className="px-4 py-2.5 bg-[color:var(--card)] border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
                         {(isGlobal || allProjects.length > 1) && (
-                            <div className="relative w-full sm:w-56 md:w-64">
+                            <div className="relative w-full sm:w-52">
                                 <select
                                     id="gantt-project-filter"
                                     value={selectedProjectId}
                                     onChange={(e) => setSelectedProjectId(e.target.value)}
-                                    className="w-full appearance-none truncate bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                                    className="w-full appearance-none truncate bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
                                 >
                                     <option value="all">All Events</option>
                                     {allProjects.map((p) => (
@@ -423,13 +434,12 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             </div>
                         )}
 
-                        {/* Status Filter */}
                         <div className="relative">
                             <select
                                 id="gantt-status-filter"
                                 value={selectedStatus}
                                 onChange={(e) => setSelectedStatus(e.target.value)}
-                                className="appearance-none bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                                className="appearance-none bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] transition-colors cursor-pointer"
                             >
                                 <option value="all">All Status</option>
                                 <option value="Completed">Completed</option>
@@ -444,76 +454,53 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                         {/* Scale Selector: Day | Week | Month */}
                         <div className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setScale('day')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    scale === 'day'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                Day
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setScale('week')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    scale === 'week'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                Week
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setScale('month')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    scale === 'month'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                Month
-                            </button>
+                            {(['day', 'week', 'month'] as TimelineScale[]).map((s) => (
+                                <button
+                                    key={s}
+                                    type="button"
+                                    onClick={() => setScale(s)}
+                                    className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold capitalize transition-colors cursor-pointer whitespace-nowrap ${
+                                        scale === s
+                                            ? 'bg-[color:var(--primary)] text-white'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                    }`}
+                                >
+                                    {s}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
-                    {/* Right Expand / Collapse Buttons */}
-                    <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={handleExpandAll}
-                            className="whitespace-nowrap shrink-0"
+                    {/* Inline Compact Legend & Single Expand/Collapse Toggle */}
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <div className="hidden xl:flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                            {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
+                                <span key={statusKey} className="inline-flex items-center gap-1.5">
+                                    <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
+                                    <span>{theme.label}</span>
+                                </span>
+                            ))}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleToggleAll}
+                            className="px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--primary)] text-xs font-semibold text-[color:var(--text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
-                            Expand all
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={handleCollapseAll}
-                            className="whitespace-nowrap shrink-0"
-                        >
-                            Collapse all
-                        </Button>
+                            {isAllExpanded ? 'Collapse all' : 'Expand all'}
+                        </button>
                     </div>
                 </div>
 
-                {/* ── Status Legend Row ── */}
-                <div className="pt-3 border-t border-[color:var(--border)] flex items-center gap-x-5 gap-y-2 flex-wrap text-[12px] text-[color:var(--muted)]">
+                {/* Compact Legend strip on smaller screens */}
+                <div className="xl:hidden px-4 py-2 bg-[color:var(--soft-surface)]/40 border-b border-[color:var(--border)] flex items-center gap-x-4 gap-y-1.5 flex-wrap text-xs text-slate-500 dark:text-slate-400">
                     {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
-                        <div key={statusKey} className="flex items-center gap-1.5">
-                            <span className={`w-2.5 h-2.5 rounded-full ${theme.dotColor} shrink-0`} />
-                            <span className="text-[12px] font-medium text-[color:var(--muted)]">{theme.label}</span>
-                        </div>
+                        <span key={statusKey} className="inline-flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
+                            <span>{theme.label}</span>
+                        </span>
                     ))}
                 </div>
-            </Card>
-
-            {/* ── Main Gantt Chart Container (Flat, Theme-Harmonious Card) ── */}
-            <div className="itask-card overflow-hidden">
                 <div className="overflow-x-auto relative [scrollbar-width:thin] pb-0.5">
                     <div className="flex w-max min-w-full divide-x divide-[color:var(--border)]">
                         {/* ── LEFT COLUMN: Projects & Hierarchy ── */}
