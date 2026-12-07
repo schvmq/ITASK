@@ -1074,9 +1074,9 @@ export default function ActivityShow({
                                     )}
                                 </div>
 
-                                <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
+                                <div className="flex items-center gap-x-2.5 gap-y-1 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
-                                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                                        <div className="flex items-center gap-1.5 font-medium text-[color:var(--text)]">
                                             <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
@@ -1084,29 +1084,33 @@ export default function ActivityShow({
                                             <span className="text-slate-500 dark:text-slate-400 font-normal">(Committee Chair)</span>
                                         </div>
                                     ) : (
-                                        <span className="font-medium text-slate-700 dark:text-slate-300">{committee.name}</span>
+                                        <div>
+                                            <span>Committee: </span>
+                                            <span className="font-semibold text-[color:var(--text)]">{committee.name}</span>
+                                        </div>
                                     )}
                                     <span className="text-slate-300 dark:text-slate-600">•</span>
-                                    <span>{tasksList.length} task{tasksList.length === 1 ? '' : 's'}</span>
+                                    <div>
+                                        <span>Tasks: </span>
+                                        <span className="font-semibold text-[color:var(--text)]">{tasksList.length}</span>
+                                    </div>
                                     {activity.start_date && (
                                         <>
                                             <span className="text-slate-300 dark:text-slate-600">•</span>
-                                            <span className="tabular-nums">Start: {activity.start_date}</span>
+                                            <div>
+                                                <span>Start: </span>
+                                                <span className="font-semibold text-[color:var(--text)]">{activity.start_date}</span>
+                                            </div>
                                         </>
                                     )}
                                     {activity.due_date && (
                                         <>
                                             <span className="text-slate-300 dark:text-slate-600">•</span>
-                                            <span className="inline-flex items-center gap-1 tabular-nums">
-                                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                                <span>Due: {activity.due_date}</span>
-                                            </span>
-                                        </>
-                                    )}
-                                    {activity.creator && (
-                                        <>
-                                            <span className="text-slate-300 dark:text-slate-600">•</span>
-                                            <span>Created by {activity.creator.name}</span>
+                                            <div className="inline-flex items-center gap-1.5">
+                                                <Clock className="w-4 h-4 shrink-0" />
+                                                <span>Deadline: </span>
+                                                <span className="font-semibold text-[color:var(--text)]">{activity.due_date}</span>
+                                            </div>
                                         </>
                                     )}
                                 </div>
@@ -1214,7 +1218,7 @@ export default function ActivityShow({
                         {/* Compact Deliverable Progress Bar (matches Event & Committee headers) */}
                         <div className="flex items-center gap-3">
                             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-                                Deliverable Progress ({completedTasksCount}/{tasksList.length} tasks)
+                                Deliverable Progress
                             </span>
                             <div className="flex-1 max-w-sm h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-0">
                                 <div
@@ -1222,7 +1226,7 @@ export default function ActivityShow({
                                     style={{ width: `${taskProgressPercent > 0 ? Math.max(3, taskProgressPercent) : 0}%` }}
                                 />
                             </div>
-                            <span className="text-xs font-bold tabular-nums text-[color:var(--text)] shrink-0">
+                            <span className="text-xs font-bold text-[color:var(--text)] shrink-0">
                                 {taskProgressPercent >= 100 ? '100%' : `${taskProgressPercent}%`}
                             </span>
                         </div>

@@ -1072,23 +1072,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </li>
                             {breadcrumbs.map((crumb, idx) => {
                                 const isLast = idx === breadcrumbs.length - 1;
+                                const truncatedLabel =
+                                    crumb.label.length > 30
+                                        ? `${crumb.label.slice(0, 30).trimEnd()}...`
+                                        : crumb.label;
                                 return (
                                     <li key={`${crumb.label}-${idx}`} className="flex items-center gap-1.5 min-w-0">
                                         <span aria-hidden="true" className="text-[color:var(--text)]/55">/</span>
                                         {crumb.href ? (
                                             <Link
                                                 href={crumb.href}
+                                                title={crumb.label}
                                                 aria-current={isLast ? 'page' : undefined}
-                                                className="hover:text-[color:var(--text)] rounded-[4px] transition-colors"
+                                                className="hover:text-[color:var(--text)] rounded-[4px] transition-colors whitespace-nowrap"
                                             >
-                                                {crumb.label}
+                                                {truncatedLabel}
                                             </Link>
                                         ) : (
                                             <span
+                                                title={crumb.label}
                                                 aria-current={isLast ? 'page' : undefined}
-                                                className="text-[color:var(--text)] font-medium truncate"
+                                                className="text-[color:var(--text)] font-medium whitespace-nowrap"
                                             >
-                                                {crumb.label}
+                                                {truncatedLabel}
                                             </span>
                                         )}
                                     </li>
