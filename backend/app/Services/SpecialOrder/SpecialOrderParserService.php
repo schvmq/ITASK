@@ -1951,7 +1951,7 @@ PS1;
                 }
             }
 
-            if (preg_match('/^(?:EVENT\s+CO-?CHAIRS?|OVERALL\s+(?:ORGANIZING\s+)?CO-?CHAIRS?|GENERAL\s+CO-?CHAIRS?|EXECUTIVE\s+CO-?CHAIRS?|DEPUTY\s+DIRECTORS?)\b/i', $line)) {
+            if (preg_match(self::EVENT_CO_CHAIR_ROLE_REGEX, $line)) {
                 $skipExecutiveBlock = true;
                 $pendingHeading = null;
                 $previousLineWasTableRow = false;
@@ -2210,7 +2210,7 @@ PS1;
                 && ! $this->looksLikePersonName($line)
                 && preg_match('/^[A-Z]/', $line)
                 && ! preg_match('/[.;]\s*$/', $line)
-                && ! preg_match('/\b(?:constitute|reconstituted|scheduled\s+on|following\s+functions|survey\s+visit)\b/i', $line)
+                && ! preg_match('/\b(?:constitute|reconstituted|scheduled\s+on|following\s+functions|survey\s+visit|bachelor\s+of|master\s+of|doctor\s+of)\b/i', $line)
                 && strlen($line) <= 110;
 
             if ($this->looksLikeCommitteeHeading($line, $currentRole, $currentCommittee) || $isLookaheadHeading) {
@@ -2266,7 +2266,7 @@ PS1;
             if (! $this->looksLikePersonName($line)
                 && ! preg_match('/^[a-z]/', $line)
                 && ! preg_match('/[.;]\s*$/', $line)
-                && ! preg_match('/\b(?:constitute|reconstituted|scheduled\s+on|following\s+functions|survey\s+visit)\b/i', $line)
+                && ! preg_match('/\b(?:constitute|reconstituted|scheduled\s+on|following\s+functions|survey\s+visit|bachelor\s+of|master\s+of|doctor\s+of)\b/i', $line)
                 && strlen($line) <= 110) {
                 $pendingHeading = [
                     'name' => $this->cleanHeadingName($line),
@@ -3549,7 +3549,7 @@ PS1;
      */
     protected function tryOllamaStructuredExtraction(string $cleanedText, array $indexedLines, array $preExtractedDeliverables = []): ?array
     {
-        if (app()->runningUnitTests()) {
+        if (app()->runningUnitTests() && ! config('services.ollama.allow_in_tests', false)) {
             return null;
         }
 
@@ -3597,13 +3597,31 @@ PS1;
                 return $this->buildRoleEntry($name, $trace, $label, $fallbackScope);
             };
 
+            $activeProgramHeader = '';
             foreach ($chunks as $chunkIdx => $chunkText) {
+                $effectiveChunk = $chunkText;
+                if ($chunkIdx > 0 && $activeProgramHeader !== ''
+                    && ! preg_match('/^Team\s+(?:I[‘\'\x{2018}\x{2019}]?\s*)?Members\s*:/imu', $chunkText)) {
+                    $effectiveChunk = "[Continued Program Leadership Context]\n{$activeProgramHeader}\n\n{$chunkText}";
+                }
+
                 $prompt = <<<PROMPT
 Extract committees and personnel from this university Special Order chunk as JSON.
 Rules:
 1. Preserve the exact source role title in "source_role_label" (e.g., "Over-all Chair", "Program Chairperson", "TWG Head", "Focal Person", "Committee Member (Administration)", "Secretariat").
 2. Two-column rows separated by " | " where each side has its own Chair/Members are TWO separate committees (Left committee and Right committee).
-3. Multi-program tables ("Team Members: <Program>" with "Area | Committee Members:") map each Program to one committee and tag area members as "Committee Member (<Area>)".
+3. Multi-program offering tables ("Team Members: <Program Name> (<ACRONYM>)" + "Program Chairperson" + "Co-Chair" + "Area | Committee Members:"):
+   - Keep "Overall Chairperson" in "overall_chair" and "Overall Co-chairperson" in "event_co_chairs" ONLY. NEVER repeat them onto area committees.
+   - Create ONE committee per Area row named "<ACRONYM> <Area>" (e.g., "BSDS Administration", "BSDS Faculty", "BSEMC Curriculum").
+   - Inherit ONLY that program's "Program Chairperson" into "chairperson" and "Co-Chair" into "co_chairs" on EVERY area committee of that program, and do NOT duplicate them in "members".
+Example multi-program mapping:
+Input snippet:
+Overall Chairperson: Dr. J. Jayoma | Overall Co-chairperson: Assoc. Prof. J. Timosan
+Team Members: Bachelor of Science in Data Science (BSDS)
+Program Chairperson: Ms. Angel Lorraine Morales | Co-Chair: Dr. Roland P. Abao
+Curriculum: Dr. Roland P. Abao, Dr. C. Abalorio
+Output committees:
+[{"name":"BSDS Curriculum","chairperson":{"name":"Ms. Angel Lorraine Morales","source_role_label":"Program Chairperson"},"co_chairs":[{"name":"Dr. Roland P. Abao","source_role_label":"Co-Chair"}],"members":[{"name":"Dr. C. Abalorio","source_role_label":"Committee Member (Curriculum)"}]}]
 4. Do NOT invent or guess any person or committee missing from the text.
 Return ONLY valid JSON:
 {
@@ -3623,7 +3641,7 @@ Return ONLY valid JSON:
 }
 
 Chunk text:
-{$chunkText}
+{$effectiveChunk}
 PROMPT;
 
                 $resp = Http::timeout(60)->post("{$host}/api/chat", [
@@ -3668,6 +3686,11 @@ PROMPT;
                     }
                     $cName = trim((string) $c['name']);
                     $cTrace = $this->findLineContaining($indexedLines, $cName);
+                    $isCompositeArea = false;
+                    if ($cTrace === null) {
+                        $cTrace = $this->findCompositeHeadingTrace($indexedLines, $cName);
+                        $isCompositeArea = $cTrace !== null;
+                    }
                     if ($cTrace === null) {
                         continue;
                     }
@@ -3683,11 +3706,16 @@ PROMPT;
                         (array) ($c['members'] ?? [])
                     )));
 
+                    $resolved = $this->resolveAreaMemberOverlaps($chairEntry, $coChairEntries, $memberEntries);
+                    $chairEntry = $resolved['chairperson'];
+                    $coChairEntries = $resolved['co_chairs'];
+                    $memberEntries = $resolved['members'];
+
                     if ($chairEntry['name'] === '' && empty($coChairEntries) && empty($memberEntries)) {
                         continue;
                     }
 
-                    $mergedCommittees[] = [
+                    $committeeEntry = [
                         'name' => $cName,
                         'description' => 'Committee extracted with AI semantic role mapping and provenance match.',
                         'source_trace' => $cTrace,
@@ -3696,6 +3724,15 @@ PROMPT;
                         'members' => $memberEntries,
                         'suggested_deliverables' => ! empty($mergedDeliverables) ? $mergedDeliverables : $this->getDefaultDeliverables(),
                     ];
+                    if ($isCompositeArea) {
+                        $committeeEntry['_is_multi_program_area'] = true;
+                    }
+                    $mergedCommittees[] = $committeeEntry;
+                }
+
+                $detectedHeader = $this->extractMultiProgramHeaderContext($chunkText);
+                if ($detectedHeader !== '') {
+                    $activeProgramHeader = $detectedHeader;
                 }
             }
 
@@ -3751,6 +3788,62 @@ PROMPT;
         }
 
         return $chunks;
+    }
+
+    /**
+     * Extract the active Team Members program header and leadership lines for chunk carryover.
+     */
+    protected function extractMultiProgramHeaderContext(string $chunkText): string
+    {
+        $lines = preg_split('/\r?\n/', $chunkText) ?: [];
+        $activeLines = [];
+        foreach ($lines as $line) {
+            if (preg_match('/^Team\s+(?:I[‘\'\x{2018}\x{2019}]?\s*)?Members\s*:/iu', $line)) {
+                $activeLines = [$line];
+            } elseif (! empty($activeLines) && count($activeLines) < 5
+                && preg_match('/^(?:\([A-Z0-9\-]{2,12}\)|Program\s+Chair(?:person)?|Chair(?:person)?|Co-?Chair(?:person)?)\b/i', $line)) {
+                $activeLines[] = $line;
+            }
+        }
+
+        return implode("\n", $activeLines);
+    }
+
+    /**
+     * Ground composite "<ACRONYM> <Area>" committee names when acronym and area appear on separate lines.
+     */
+    protected function findCompositeHeadingTrace(array $lines, string $committeeName): ?array
+    {
+        $parts = preg_split('/\s+/', trim($committeeName), 2);
+        if (! is_array($parts) || count($parts) < 2) {
+            return null;
+        }
+
+        [$prefix, $area] = [$parts[0], trim($parts[1])];
+        if (strlen($prefix) < 2 || strlen($area) < 3) {
+            return null;
+        }
+
+        $prefixMatched = false;
+        foreach ($lines as $lineObj) {
+            $t = (string) ($lineObj['text'] ?? '');
+            if ($t !== '' && preg_match('/\b' . preg_quote($prefix, '/') . '\b/i', $t)) {
+                $prefixMatched = true;
+                break;
+            }
+        }
+        if (! $prefixMatched) {
+            return null;
+        }
+
+        foreach ($lines as $lineObj) {
+            $t = (string) ($lineObj['text'] ?? '');
+            if ($t !== '' && stripos($t, $area) !== false) {
+                return $this->makeTrace($lineObj);
+            }
+        }
+
+        return null;
     }
 
     /**

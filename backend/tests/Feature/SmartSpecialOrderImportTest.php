@@ -736,5 +736,76 @@ TXT;
         $response->assertStatus(422)
             ->assertJsonPath('success', false);
     }
+
+    public function test_ollama_few_shot_expansion_grounds_composite_program_areas_and_tags_overlaps(): void
+    {
+        config()->set('services.ollama.allow_in_tests', true);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'http://127.0.0.1:11434/api/tags' => \Illuminate\Support\Facades\Http::response([
+                'models' => [['name' => 'llama3.2:latest']],
+            ], 200),
+            'http://127.0.0.1:11434/api/chat' => \Illuminate\Support\Facades\Http::response([
+                'message' => [
+                    'content' => json_encode([
+                        'so_number' => 'S.O. No. 350, s. 2025',
+                        'event_title' => 'Reconstitution of Committee for BSDS and BSEMC',
+                        'submission_deadline' => '',
+                        'overall_chair' => ['name' => 'Dr. Jaymer M. Jayoma', 'source_role_label' => 'Overall Chairperson'],
+                        'event_co_chairs' => [['name' => 'Assoc. Prof. Jesterlyn Q. Timosan', 'source_role_label' => 'Overall Co-chairperson']],
+                        'committees' => [
+                            [
+                                'name' => 'BSDS Administration',
+                                'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
+                                'co_chairs' => [['name' => 'Dr. Roland P. Abao', 'source_role_label' => 'Co-Chair']],
+                                'members' => [
+                                    ['name' => 'Ms. Joanna Victoria S. Pitao', 'source_role_label' => 'Committee Member (Administration)'],
+                                    ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Committee Member (Administration)'],
+                                ],
+                            ],
+                            [
+                                'name' => 'BSDS Invented Hallucination',
+                                'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
+                                'co_chairs' => [],
+                                'members' => [],
+                            ],
+                        ],
+                    ]),
+                ],
+            ], 200),
+        ]);
+
+        // Garbled headers prevent heuristic parseMultiProgramCommittees() from matching, triggering Ollama fallback
+        $garbledText = implode("\n", [
+            'Special Order No. 350, s. 2025',
+            'Overall Chairperson Dr. Jaymer M. Jayoma',
+            'Overall Co-chairperson Assoc. Prof. Jesterlyn Q. Timosan',
+            'Bachelor of Science in Data Science (BSDS)',
+            'Program Chairperson Ms. Angel Lorraine Morales',
+            'Co-Chair Dr. Roland P. Abao',
+            'Administration Ms. Joanna Victoria S. Pitao',
+            'Ms. Angel Lorraine Morales',
+        ]);
+
+        try {
+            $service = new SpecialOrderParserService();
+            $parsed = $service->parseText($garbledText, '350_garbled.docx', ['disable_sample_preset' => true]);
+        } finally {
+            config()->set('services.ollama.allow_in_tests', false);
+        }
+
+        $this->assertSame('hybrid_ollama', $parsed['extraction_meta']['parser_mode']);
+        $this->assertCount(1, $parsed['event_co_chairs']);
+        $this->assertSame('Assoc. Prof. Jesterlyn Q. Timosan', $parsed['event_co_chairs'][0]['name']);
+
+        // Grounded "BSDS Administration" kept; hallucinated "BSDS Invented Hallucination" rejected
+        $this->assertCount(1, $parsed['committees']);
+        $bsdaAdmin = $parsed['committees'][0];
+        $this->assertSame('BSDS Administration', $bsdaAdmin['name']);
+        $this->assertSame('Program Chairperson (also Area Member)', $bsdaAdmin['chairperson']['source_role_label']);
+        $this->assertSame('Dr. Roland P. Abao', $bsdaAdmin['co_chairs'][0]['name']);
+        $this->assertSame(['Ms. Joanna Victoria S. Pitao'], array_column($bsdaAdmin['members'], 'name'));
+        $this->assertNotNull($bsdaAdmin['source_trace']);
+    }
 }
 
