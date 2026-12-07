@@ -976,7 +976,7 @@ export default function ProjectShow({
                 )}
 
                 {/* ══ Project Header (with progress and members) ══ */}
-                <motion.div variants={cardVariant} whileHover={{ y: -2 }}>
+                <motion.div variants={cardVariant}>
                     <Card className="p-5 sm:p-6 space-y-5">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div className="space-y-1.5 min-w-0 flex-1">
