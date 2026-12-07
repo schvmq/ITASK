@@ -95,8 +95,8 @@ class OllamaResumeScreeningService
      * Domain keyword index mapping each of the 18 standardized skills (code) to searchable activity/task terms.
      */
     public const STANDARDIZED_SKILL_KEYWORDS = [
-        'criteria_and_evidence_review' => ['reviewing evidence', 'review evidence', 'evaluate evidence', 'verify evidence', 'criteria review', 'criteria inspection', 'criteria', 'criterion', 'accreditation', 'audit', 'compliance', 'rubric', 'verify', 'validation', 'benchmark'],
-        'supporting_document_compilation_and_organization' => ['compiling evidence', 'compile evidence', 'compiling supporting documents', 'supporting document', 'evidence compilation', 'compile', 'compilation', 'binder', 'archive', 'folder', 'inventory', 'collect', 'portfolio', 'organiz'],
+        'criteria_and_evidence_review' => ['reviewing evidence', 'review evidence', 'evaluate evidence', 'verify evidence', 'criteria review', 'criteria inspection', 'criteria', 'criterion', 'accreditation', 'audit', 'compliance', 'rubric', 'verify', 'validation', 'benchmark', 'curriculum', 'syllabi', 'syllabus', 'evaluat', 'assess'],
+        'supporting_document_compilation_and_organization' => ['compiling evidence', 'compile evidence', 'compiling supporting documents', 'supporting document', 'evidence compilation', 'compile', 'compilation', 'binder', 'archive', 'folder', 'inventory', 'collect', 'portfolio', 'organiz', 'courseware', 'program offering'],
         'report_writing' => ['accomplishment report', 'accomplishment reports', 'narrative report', 'terminal report', 'progress report', 'report writing', 'self-survey', 'ssr', 'narrative', 'accomplishment', 'write report', 'summary report'],
         'document_editing_and_formatting' => ['document editing', 'proofread', 'formatting', 'layout consistency', 'template', 'consolidat', 'format document', 'edit document'],
         'data_tabulation_and_summary' => ['tabulat', 'data summary', 'spreadsheet', 'excel', 'chart', 'statistics', 'survey', 'tally', 'encode data'],
@@ -108,9 +108,9 @@ class OllamaResumeScreeningService
         'presenting_and_responding_to_queries' => ['present', 'briefing', 'q&a', 'defend', 'evaluator', 'panel', 'orientation', 'respond to queries'],
         'program_hosting' => ['host', 'emcee', 'master of ceremony', 'moderator', 'program host'],
         'publicity_and_information_dissemination' => ['disseminating announcements', 'disseminate announcement', 'disseminate information', 'publicity', 'announcement', 'disseminat', 'advisory', 'promot', 'circulate', 'broadcast', 'information drive'],
-        'graphic_design_and_layout' => ['pubmat design', 'design pubmat', 'pubmat', 'graphic design', 'poster', 'banner', 'tarpaulin', 'canva', 'certificate design', 'visual branding', 'artwork', 'infographic', 'graphic'],
-        'event_photography' => ['photo documentation', 'event photography', 'photography', 'photograph', 'photographer', 'take photos', 'still camera', 'pictures'],
-        'video_recording' => ['video recording', 'recording video', 'record video', 'filming', 'shoot video', 'footage', 'videograph', 'capture video', 'camera operator'],
+        'graphic_design_and_layout' => ['pubmat design', 'design pubmat', 'pubmat', 'graphic design', 'poster', 'banner', 'tarpaulin', 'canva', 'certificate design', 'visual branding', 'artwork', 'infographic', 'graphic', 'brochure', 'flyer'],
+        'event_photography' => ['photo documentation', 'event photography', 'photo shoot', 'photoshoot', 'photography', 'photograph', 'photographer', 'take photos', 'still camera', 'pictures'],
+        'video_recording' => ['video recording', 'recording video', 'record video', 'video shoot', 'filming', 'shoot video', 'footage', 'videograph', 'capture video', 'camera operator'],
         'video_editing' => ['video editing', 'editing video', 'edit video', 'post-production', 'montage', 'avp', 'video preparation', 'reel', 'trailer', 'cut footage', 'color grading'],
         'event_technical_support' => ['technical support', 'system', 'web', 'portal', 'audio', 'av setup', 'projector', 'microphone', 'zoom', 'livestream', 'it support', 'dashboard'],
     ];

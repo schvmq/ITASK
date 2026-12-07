@@ -75,7 +75,7 @@ interface MemberRecommendation {
     has_resume: boolean;
     has_questionnaire?: boolean;
     resume_name?: string;
-    suitability_score: number;
+    suitability_score: number | null;
     eligibility_status: string;
     recommendation_reason: string;
     extracted_skills: string[];
@@ -409,9 +409,12 @@ export default function CommitteeShow({
 
     // AI Screening & Recommendation state
     const [recommendations, setRecommendations] = useState<MemberRecommendation[] | null>(null);
+    const [excludedRecommendations, setExcludedRecommendations] = useState<MemberRecommendation[]>([]);
     const [isRecommending, setIsRecommending] = useState(false);
     const [recommendationError, setRecommendationError] = useState<string | null>(null);
+    const [clarificationMessage, setClarificationMessage] = useState<string | null>(null);
     const [ollamaActive, setOllamaActive] = useState<boolean | null>(null);
+    const [llmProvenance, setLlmProvenance] = useState<string | null>(null);
 
     // Resume Upload Modal state
     const [isResumeModalOpen, setIsResumeModalOpen] = useState(false);
@@ -424,16 +427,30 @@ export default function CommitteeShow({
     const handleFetchRecommendations = async () => {
         setIsRecommending(true);
         setRecommendationError(null);
+        setClarificationMessage(null);
         try {
             const res = await axios.post(
                 `/projects/${project.id}/committees/${committee.id}/recommend-members`,
-                {},
+                { use_ollama: true },
                 { headers: { Accept: 'application/json' } }
             );
             const data = res.data;
             if (data.success) {
-                setRecommendations(data.recommendations);
-                setOllamaActive(data.ollama_active);
+                const qualified: MemberRecommendation[] = Array.isArray(data.recommendations)
+                    ? data.recommendations
+                    : [];
+                const excluded: MemberRecommendation[] = Array.isArray(data.excluded_candidates)
+                    ? data.excluded_candidates
+                    : [];
+                setRecommendations(qualified);
+                setExcludedRecommendations(excluded);
+                setOllamaActive(Boolean(data.ollama_active));
+                setLlmProvenance(data.llm_provenance || null);
+                setClarificationMessage(
+                    data.needs_clarification
+                        ? (data.clarification_message || 'No exact competency keywords matched — showing closest available profiles.')
+                        : null
+                );
             } else {
                 setRecommendationError(data.message || 'Unable to generate AI recommendations.');
             }
@@ -445,11 +462,29 @@ export default function CommitteeShow({
         }
     };
 
+    const sortedClosestFallback = React.useMemo(() => {
+        if (!excludedRecommendations || excludedRecommendations.length === 0) return [];
+        return [...excludedRecommendations].sort((a, b) => {
+            const sa = a.suitability_score ?? -1;
+            const sb = b.suitability_score ?? -1;
+            if (sb !== sa) return sb - sa;
+            const qa = a.has_questionnaire || a.has_resume ? 1 : 0;
+            const qb = b.has_questionnaire || b.has_resume ? 1 : 0;
+            if (qb !== qa) return qb - qa;
+            return a.name.localeCompare(b.name);
+        });
+    }, [excludedRecommendations]);
+
+    const bestOrClosestRecommendation = React.useMemo(() => {
+        if (recommendations && recommendations.length > 0) return recommendations[0];
+        if (sortedClosestFallback.length > 0) return sortedClosestFallback[0];
+        return null;
+    }, [recommendations, sortedClosestFallback]);
+
     const handleSelectTopMatch = () => {
-        if (!recommendations || recommendations.length === 0) return;
-        const top = recommendations[0];
-        if (!assignData.user_ids.includes(top.user_id)) {
-            setAssignData('user_ids', [...assignData.user_ids, top.user_id]);
+        if (!bestOrClosestRecommendation) return;
+        if (!assignData.user_ids.includes(bestOrClosestRecommendation.user_id)) {
+            setAssignData('user_ids', [...assignData.user_ids, bestOrClosestRecommendation.user_id]);
         }
     };
 
@@ -572,33 +607,36 @@ export default function CommitteeShow({
         );
     }, [eligibleMembers, memberSearchQuery]);
 
-    // Ensure best fit candidate always shows up first when recommendations are present
+    // Ensure best fit (or closest available) candidate always shows up first when recommendations are present
     const sortedEligibleMembers = React.useMemo(() => {
         const base = [...filteredEligibleMembers];
-        if (!recommendations || recommendations.length === 0) {
+        if ((!recommendations || recommendations.length === 0) && excludedRecommendations.length === 0) {
             return base;
         }
 
         const recMap = new Map<number, MemberRecommendation>();
-        recommendations.forEach((r) => recMap.set(r.user_id, r));
+        excludedRecommendations.forEach((r) => recMap.set(r.user_id, r));
+        (recommendations ?? []).forEach((r) => recMap.set(r.user_id, r));
 
         return base.sort((a, b) => {
-            const scoreA = recMap.get(a.id)?.suitability_score ?? -1;
-            const scoreB = recMap.get(b.id)?.suitability_score ?? -1;
+            const recA = recMap.get(a.id);
+            const recB = recMap.get(b.id);
+            const scoreA = recA?.suitability_score ?? -1;
+            const scoreB = recB?.suitability_score ?? -1;
 
             if (scoreB !== scoreA) {
                 return scoreB - scoreA; // Best fit (highest score) shows up first!
             }
 
-            const hasResumeA = recMap.get(a.id)?.has_resume ?? a.has_resume;
-            const hasResumeB = recMap.get(b.id)?.has_resume ?? b.has_resume;
+            const hasResumeA = recA?.has_resume ?? a.has_resume;
+            const hasResumeB = recB?.has_resume ?? b.has_resume;
             if (hasResumeA !== hasResumeB) {
                 return hasResumeA ? -1 : 1;
             }
 
             return a.name.localeCompare(b.name);
         });
-    }, [filteredEligibleMembers, recommendations]);
+    }, [filteredEligibleMembers, recommendations, excludedRecommendations]);
 
     const handleOpenStaffModal = () => {
         setStaffData('user_id', committee.head?.id ? String(committee.head.id) : '');
@@ -2016,7 +2054,11 @@ export default function CommitteeShow({
                                                 <span>Ollama AI Resume & Eligibility Screening</span>
                                                 {ollamaActive !== null && (
                                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                                        {ollamaActive ? '● Ollama Active' : '● Heuristic Mode'}
+                                                        {ollamaActive
+                                                            ? '● Ollama Active'
+                                                            : llmProvenance === 'Ollama Unavailable — Deterministic Fallback'
+                                                                ? '● Ollama Offline — Deterministic'
+                                                                : '● Deterministic Mode'}
                                                     </span>
                                                 )}
                                             </h4>
@@ -2048,18 +2090,36 @@ export default function CommitteeShow({
                                     </p>
                                 )}
 
-                                {recommendations && recommendations.length > 0 && (
-                                    <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[11px]">
-                                        <span className="text-[color:var(--text)] truncate">
-                                            Top match: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{recommendations[0].name}</strong> ({recommendations[0].suitability_score}% Match)
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={handleSelectTopMatch}
-                                            className="text-xs font-bold text-[color:var(--primary)] hover:underline cursor-pointer shrink-0 ml-2"
-                                        >
-                                            + Select Top Match
-                                        </button>
+                                {bestOrClosestRecommendation && (
+                                    <div className="pt-2 border-t border-[color:var(--border)] space-y-1">
+                                        {clarificationMessage && (
+                                            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                                {clarificationMessage}
+                                            </p>
+                                        )}
+                                        <div className="flex items-center justify-between text-[11px]">
+                                            <span className="text-[color:var(--text)] truncate">
+                                                {recommendations && recommendations.length > 0 ? 'Top match: ' : 'Closest available: '}
+                                                <strong
+                                                    className={`font-bold ${recommendations && recommendations.length > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
+                                                >
+                                                    {bestOrClosestRecommendation.name}
+                                                </strong>{' '}
+                                                (
+                                                {bestOrClosestRecommendation.suitability_score !== null &&
+                                                bestOrClosestRecommendation.suitability_score !== undefined
+                                                    ? `${bestOrClosestRecommendation.suitability_score}% Match`
+                                                    : bestOrClosestRecommendation.eligibility_status || 'Insufficient Information'}
+                                                )
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={handleSelectTopMatch}
+                                                className="text-xs font-bold text-[color:var(--primary)] hover:underline cursor-pointer shrink-0 ml-2"
+                                            >
+                                                {recommendations && recommendations.length > 0 ? '+ Select Top Match' : '+ Select Closest Match'}
+                                            </button>
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -2111,7 +2171,9 @@ export default function CommitteeShow({
                             <div className="max-h-80 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-xl">
                                 {sortedEligibleMembers.map((member) => {
                                     const isSelected = assignData.user_ids.includes(member.id);
-                                    const rec = recommendations?.find((r) => r.user_id === member.id);
+                                    const rec =
+                                        recommendations?.find((r) => r.user_id === member.id) ||
+                                        excludedRecommendations.find((r) => r.user_id === member.id);
                                     const skills = rec?.extracted_skills || member.resume?.skills || [];
                                     const score = rec?.suitability_score;
                                     const status = rec?.eligibility_status || member.resume?.eligibility_status;
@@ -2158,16 +2220,22 @@ export default function CommitteeShow({
                                                 </div>
 
                                                 {/* Row 2: Match eligibility */}
-                                                {score !== undefined && (
+                                                {(score !== undefined || rec) && (
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${score >= 85
-                                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                                                            : score >= 75
-                                                                ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
-                                                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                                                            }`}>
-                                                            {score}% Match • {status || 'Eligible'}
-                                                        </span>
+                                                        {score !== null && score !== undefined ? (
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${score >= 85
+                                                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                                                : score >= 60
+                                                                    ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
+                                                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                                                }`}>
+                                                                {score}% Match • {status || 'Eligible'}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                                                                {status || 'Insufficient Information'}
+                                                            </span>
+                                                        )}
                                                         {rec?.has_questionnaire && (
                                                             <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap shrink-0">
                                                                 Questionnaire

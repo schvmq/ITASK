@@ -116,7 +116,6 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
     const [needsClarification, setNeedsClarification] = useState(false);
     const [clarificationMessage, setClarificationMessage] = useState<string | null>(null);
     const [llmProvenance, setLlmProvenance] = useState<string>('Deterministic Match');
-    const [useOllamaAssist, setUseOllamaAssist] = useState(false);
     const [showExcluded, setShowExcluded] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [autoPickedUserId, setAutoPickedUserId] = useState<number | null>(null);
@@ -140,7 +139,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
 
     const runDeliberation = useCallback(async (force = false) => {
         if (!projectId) return;
-        const signature = `${projectId}|${committeeId ?? ''}|${activityId ?? ''}|${taskId ?? ''}|${effectiveTitle}|${(taskDescription || '').trim()}|${requiredSkillKey}|${useOllamaAssist ? '1' : '0'}`;
+        const signature = `${projectId}|${committeeId ?? ''}|${activityId ?? ''}|${taskId ?? ''}|${effectiveTitle}|${(taskDescription || '').trim()}|${requiredSkillKey}|ollama`;
         if (!force && lastSignatureRef.current === signature) return;
 
         lastSignatureRef.current = signature;
@@ -151,7 +150,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             const payload: Record<string, any> = {
                 task_title: effectiveTitle,
                 task_description: taskDescription ? taskDescription.trim() : null,
-                use_ollama: useOllamaAssist,
+                use_ollama: true,
             };
 
             if (committeeId) {
@@ -182,13 +181,20 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 const normalized: DeliberationRecommendation[] = rawList.map(normalizeRecommendation);
                 const normalizedExcluded: DeliberationRecommendation[] = rawExcluded.map(normalizeRecommendation);
                 normalized.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+                normalizedExcluded.sort((a, b) => {
+                    const scoreDiff = (b.score ?? -1) - (a.score ?? -1);
+                    if (scoreDiff !== 0) return scoreDiff;
+                    const profileDiff = (b.has_skill_profile || b.has_cv ? 1 : 0) - (a.has_skill_profile || a.has_cv ? 1 : 0);
+                    if (profileDiff !== 0) return profileDiff;
+                    return a.name.localeCompare(b.name);
+                });
                 setRecommendations(normalized);
                 setExcludedCandidates(normalizedExcluded);
                 setResolvedSkills(Array.isArray(response.data.resolved_skills) ? response.data.resolved_skills : []);
                 setNeedsClarification(Boolean(response.data.needs_clarification));
                 setClarificationMessage(response.data.clarification_message ?? null);
                 setLlmProvenance(String(response.data.llm_provenance || 'Deterministic Match'));
-                onRecommendationsLoadedRef.current?.(normalized);
+                onRecommendationsLoadedRef.current?.(normalized.length > 0 ? normalized : normalizedExcluded);
                 setHasDeliberated(true);
                 setIsExpanded(true);
 
@@ -237,7 +243,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
         } finally {
             setIsLoading(false);
         }
-    }, [projectId, committeeId, activityId, taskId, effectiveTitle, taskDescription, requiredSkillKey, useOllamaAssist, autoSelectBestMatch, autoPickedUserId]);
+    }, [projectId, committeeId, activityId, taskId, effectiveTitle, taskDescription, requiredSkillKey, autoSelectBestMatch, autoPickedUserId]);
 
     useEffect(() => {
         if (!autoDeliberate) return;
@@ -247,11 +253,147 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
         }, hasTitle ? 320 : 80);
 
         return () => window.clearTimeout(timer);
-    }, [autoDeliberate, hasTitle, projectId, committeeId, activityId, taskId, effectiveTitle, taskDescription, requiredSkillKey, useOllamaAssist, runDeliberation]);
+    }, [autoDeliberate, hasTitle, projectId, committeeId, activityId, taskId, effectiveTitle, taskDescription, requiredSkillKey, runDeliberation]);
 
     const handleDeliberate = () => {
         if (isLoading) return;
         runDeliberation(true);
+    };
+
+    const renderCandidateCard = (rec: DeliberationRecommendation, idx: number, isClosestFallback: boolean) => {
+        const hasScore = rec.score !== null && rec.score !== undefined;
+        const scoreNum = rec.score ?? 0;
+        const isSelected =
+            selectedUserId !== undefined &&
+            selectedUserId !== null &&
+            String(selectedUserId) === String(rec.user_id);
+
+        const badgeVariant = !hasScore
+            ? 'neutral'
+            : scoreNum >= 85
+            ? 'success'
+            : scoreNum >= 60
+            ? 'primary'
+            : 'neutral';
+
+        return (
+            <div
+                key={rec.user_id}
+                role="listitem"
+                className={`p-3 rounded-[8px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                    isSelected
+                        ? 'bg-[color:var(--primary)]/10 border-[color:var(--primary)]/50'
+                        : 'bg-[color:var(--card)] border-[color:var(--border)] hover:border-[color:var(--primary)]/30'
+                }`}
+            >
+                <div className="min-w-0 space-y-1 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {idx === 0 && !isClosestFallback && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#ECFDF5] border border-[#A7F3D0] text-[#126B46] text-[10px] font-bold">
+                                #1 Best Fit
+                            </span>
+                        )}
+                        {idx === 0 && isClosestFallback && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                                #1 Closest Match
+                            </span>
+                        )}
+                        <span className="text-[13px] font-semibold text-[color:var(--text)]">
+                            {rec.name}
+                        </span>
+                        <Badge
+                            variant={badgeVariant}
+                            className="text-[11px] font-bold tabular-nums"
+                        >
+                            {hasScore ? `${scoreNum}% Match · ` : ''}
+                            {rec.fit_level}
+                        </Badge>
+                        {rec.is_event_participant === false ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-500/10 border border-purple-200 dark:border-purple-800 px-1.5 py-0.5 rounded">
+                                <UserX className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                                Not part of current event
+                            </span>
+                        ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
+                                <UserCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                Event Member
+                            </span>
+                        )}
+                        {rec.has_skill_profile && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
+                                <Sparkles className="w-3 h-3" />
+                                18-Skill Profile
+                            </span>
+                        )}
+                        {rec.has_cv && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
+                                <FileText className="w-3 h-3" />
+                                CV
+                            </span>
+                        )}
+                    </div>
+
+                    {rec.reason && (
+                        <p className="text-[11px] text-[color:var(--muted)] leading-snug">
+                            {rec.reason}
+                        </p>
+                    )}
+
+                    {hasScore && (
+                        <div className="max-w-[220px] pt-0.5">
+                            <StatusProgressBar
+                                progress={scoreNum}
+                                isCompleted={scoreNum >= 85}
+                                size="sm"
+                                ariaLabel={`${rec.name} suitability match ${scoreNum}%`}
+                            />
+                        </div>
+                    )}
+
+                    {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                            {rec.matched_skill_details.slice(0, 4).map((sd) => (
+                                <span
+                                    key={sd.skill_id}
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                                        sd.met
+                                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                    }`}
+                                    title={`Proficiency: ${sd.rating ?? 'Unrated'}/4`}
+                                >
+                                    <span>{sd.name}</span>
+                                    <span className="tabular-nums font-bold">
+                                        {sd.rating === null ? 'Unrated' : `${sd.rating}/4`}
+                                    </span>
+                                </span>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="self-end sm:self-center shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => onSelectAssignee(String(rec.user_id), { id: rec.user_id, name: rec.name, email: rec.email })}
+                        className={`h-8 px-3 rounded-[6px] text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                            isSelected
+                                ? 'bg-[color:var(--primary)] text-white shadow-xs'
+                                : 'bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)]'
+                        }`}
+                    >
+                        {isSelected ? (
+                            <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Assigned</span>
+                            </>
+                        ) : (
+                            <span>Assign</span>
+                        )}
+                    </button>
+                </div>
+            </div>
+        );
     };
 
     return (
@@ -288,15 +430,6 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-center shrink-0 flex-wrap">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--text)] cursor-pointer select-none px-2 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)]">
-                        <input
-                            type="checkbox"
-                            checked={useOllamaAssist}
-                            onChange={(e) => setUseOllamaAssist(e.target.checked)}
-                            className="h-3.5 w-3.5 rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer"
-                        />
-                        <span>Use Ollama AI Assist</span>
-                    </label>
                     <button
                         type="button"
                         onClick={handleDeliberate}
@@ -354,7 +487,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             {/* Deliberation Results */}
             {hasDeliberated && isExpanded && (
                 <div className="pt-2.5 border-t border-[color:var(--border)] space-y-2.5">
-                    {needsClarification ? (
+                    {needsClarification && (
                         <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
                             <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                             <span>
@@ -362,9 +495,11 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                     'No matching competencies detected. Select required skills manually or refine the task title/description.'}
                             </span>
                         </div>
-                    ) : recommendations.length > 0 ? (
+                    )}
+
+                    {recommendations.length > 0 ? (
                         <>
-                            {!hasHighMatch && (
+                            {!hasHighMatch && !needsClarification && (
                                 <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
                                     <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                                     <span>
@@ -378,141 +513,37 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                 aria-label="Recommended Assignees"
                                 className="space-y-2 max-h-64 overflow-y-auto pr-1"
                             >
-                                {recommendations.map((rec, idx) => {
-                                    const scoreNum = rec.score ?? 0;
-                                    const isSelected =
-                                        selectedUserId !== undefined &&
-                                        selectedUserId !== null &&
-                                        String(selectedUserId) === String(rec.user_id);
-
-                                    const badgeVariant =
-                                        scoreNum >= 85
-                                            ? 'success'
-                                            : scoreNum >= 60
-                                            ? 'primary'
-                                            : 'neutral';
-
-                                    return (
-                                        <div
-                                            key={rec.user_id}
-                                            role="listitem"
-                                            className={`p-3 rounded-[8px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                                                isSelected
-                                                    ? 'bg-[color:var(--primary)]/10 border-[color:var(--primary)]/50'
-                                                    : 'bg-[color:var(--card)] border-[color:var(--border)] hover:border-[color:var(--primary)]/30'
-                                            }`}
-                                        >
-                                            <div className="min-w-0 space-y-1 flex-1">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    {idx === 0 && (
-                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#ECFDF5] border border-[#A7F3D0] text-[#126B46] text-[10px] font-bold">
-                                                            #1 Best Fit
-                                                        </span>
-                                                    )}
-                                                    <span className="text-[13px] font-semibold text-[color:var(--text)]">
-                                                        {rec.name}
-                                                    </span>
-                                                    <Badge
-                                                        variant={badgeVariant}
-                                                        className="text-[11px] font-bold tabular-nums"
-                                                    >
-                                                        {rec.score !== null ? `${scoreNum}% Match · ` : ''}
-                                                        {rec.fit_level}
-                                                    </Badge>
-                                                    {rec.is_event_participant === false ? (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-500/10 border border-purple-200 dark:border-purple-800 px-1.5 py-0.5 rounded">
-                                                            <UserX className="w-3 h-3 text-purple-600 dark:text-purple-400" />
-                                                            Not part of current event
-                                                        </span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
-                                                            <UserCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                                            Event Member
-                                                        </span>
-                                                    )}
-                                                    {rec.has_skill_profile && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
-                                                            <Sparkles className="w-3 h-3" />
-                                                            18-Skill Profile
-                                                        </span>
-                                                    )}
-                                                    {rec.has_cv && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
-                                                            <FileText className="w-3 h-3" />
-                                                            CV
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                {rec.reason && (
-                                                    <p className="text-[11px] text-[color:var(--muted)] leading-snug">
-                                                        {rec.reason}
-                                                    </p>
-                                                )}
-
-                                                <div className="max-w-[220px] pt-0.5">
-                                                    <StatusProgressBar
-                                                        progress={scoreNum}
-                                                        isCompleted={scoreNum >= 85}
-                                                        size="sm"
-                                                        ariaLabel={`${rec.name} suitability match ${scoreNum}%`}
-                                                    />
-                                                </div>
-
-                                                {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
-                                                    <div className="flex flex-wrap gap-1 pt-0.5">
-                                                        {rec.matched_skill_details.slice(0, 4).map((sd) => (
-                                                            <span
-                                                                key={sd.skill_id}
-                                                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
-                                                                    sd.met
-                                                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
-                                                                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                                                                }`}
-                                                                title={`Proficiency: ${sd.rating ?? 'Unrated'}/4`}
-                                                            >
-                                                                <span>{sd.name}</span>
-                                                                <span className="tabular-nums font-bold">
-                                                                    {sd.rating === null ? 'Unrated' : `${sd.rating}/4`}
-                                                                </span>
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <div className="self-end sm:self-center shrink-0">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onSelectAssignee(String(rec.user_id), { id: rec.user_id, name: rec.name, email: rec.email })}
-                                                    className={`h-8 px-3 rounded-[6px] text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
-                                                        isSelected
-                                                            ? 'bg-[color:var(--primary)] text-white shadow-xs'
-                                                            : 'bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)]'
-                                                    }`}
-                                                >
-                                                    {isSelected ? (
-                                                        <>
-                                                            <Check className="w-3.5 h-3.5" />
-                                                            <span>Assigned</span>
-                                                        </>
-                                                    ) : (
-                                                        <span>Assign</span>
-                                                    )}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                {recommendations.map((rec, idx) => renderCandidateCard(rec, idx, false))}
                             </div>
                         </>
-                    ) : (
+                    ) : excludedCandidates.length > 0 ? (
+                        <div className="space-y-2">
+                            {!needsClarification && (
+                                <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+                                    <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                    <span>
+                                        No committee members met the ≥ 60% threshold — showing the closest available candidates below.
+                                    </span>
+                                </div>
+                            )}
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--muted)]">
+                                Closest Available Candidates ({excludedCandidates.length})
+                            </p>
+                            <div
+                                role="list"
+                                aria-label="Closest Available Assignees"
+                                className="space-y-2 max-h-64 overflow-y-auto pr-1"
+                            >
+                                {excludedCandidates.map((cand, idx) => renderCandidateCard(cand, idx, true))}
+                            </div>
+                        </div>
+                    ) : !needsClarification ? (
                         <p className="text-xs text-[color:var(--muted)] py-2">
                             No committee members met the qualifying threshold (≥ 60% with all required skills rated &gt; 0). You can still assign any member manually below.
                         </p>
-                    )}
+                    ) : null}
 
-                    {excludedCandidates.length > 0 && (
+                    {recommendations.length > 0 && excludedCandidates.length > 0 && (
                         <div className="pt-1">
                             <button
                                 type="button"
