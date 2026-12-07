@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\SpecialOrder\SpecialOrderParserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -1109,6 +1110,330 @@ TXT;
         $this->assertSame('Committee Chairperson', $bsdaAdmin['chairperson']['system_role']);
         $this->assertSame(['Dr. Samuel P. Alvarez'], array_column($bsdaAdmin['co_chairs'], 'name'));
         $this->assertSame(['Prof. Lorenzo D. Pangilinan', 'Dr. Rafael K. Ocampo'], array_column($bsdaAdmin['members'], 'name'));
+    }
+
+    /**
+     * @return array<string, array{fixture: string, expect: array<string, mixed>}>
+     */
+    public static function calibratedSpecialOrderFormatProvider(): array
+    {
+        return [
+            'so_755_real_text_no_preset' => [
+                'fixture' => 'so_755_ground_truth.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 755, s. 2025',
+                    'detected_format' => 'structured_sections',
+                    'overall_chair' => 'Dr. Jaymer M. Jayoma',
+                    'event_co_chairs_count' => 6,
+                    'committees_count' => 8,
+                    'committee_names' => [
+                        'Criterion 1: Innovation Culture',
+                        'Criterion 2: Staff Development Tradition',
+                        'Criterion 3: Learner and Graduate Quality',
+                        'Criterion 4: Culture of Research and Creativity',
+                        'Criterion 5: International Outlook',
+                        'Criterion 6: Service Orientation',
+                        'Committee on Video Preparation',
+                        'Committee on Overall Document Preparation',
+                    ],
+                    'member_counts' => [3, 3, 3, 3, 3, 3, 3, 3],
+                    'global_deliverables' => [
+                        'Completion of assigned review tasks',
+                        'Review of supporting documents and evidence',
+                        'Evidence alignment checks against COE standards',
+                        'Completion of comprehensive review cycles',
+                    ],
+                ],
+            ],
+            'so_821_picab_two_col_deliverables' => [
+                'fixture' => 'so_anonymized_821_picab.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 821, s. 2025',
+                    'detected_format' => 'tabular_columns',
+                    'overall_chair' => 'Dr. Elena M. Navarro',
+                    'event_co_chairs_count' => 0,
+                    'committees_count' => 8,
+                    'committee_names' => [
+                        'PEO and Student Outcomes',
+                        'Curriculum & Additional Curriculum Requirements',
+                        'Students',
+                        'Facilities',
+                        'Institutional Support',
+                        'Industry-Academe Linkage',
+                        'Program Improvement',
+                        'Over-all Preparation',
+                    ],
+                    'member_counts' => [6, 4, 4, 2, 4, 2, 3, 7],
+                    'global_deliverables' => [
+                        '100% Percentage of PICAB-related meetings and activities attended',
+                        '100% Percentage of collected, collated and validated documents and evidences',
+                        '1 No. of draft Self-Survey Report crafted per Program',
+                        '1 No. of draft Self-Survey Report polished, finalized and submitted per Program',
+                        '1 No. of PICAB Evaluation Visit attended',
+                        '1 No. of Accomplishment/Progress Report Submitted per Quarter',
+                        '1 No. of Reports submitted to QuAMS for recording and information',
+                    ],
+                ],
+            ],
+            'so_350_multi_program_area_expansion' => [
+                'fixture' => 'so_anonymized_multi_program_offering.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 942, s. 2026',
+                    'detected_format' => 'multi_program_areas',
+                    'overall_chair' => 'Dr. Elena M. Navarro',
+                    'event_co_chairs_count' => 1,
+                    'committees_count' => 5,
+                    'committee_names' => [
+                        'BSDA Administration',
+                        'BSDA Faculty',
+                        'BSDA Laboratory Equipment',
+                        'BSGD Administration',
+                        'BSGD FS - Financial',
+                    ],
+                    'member_counts' => [2, 2, 2, 2, 2],
+                    'global_deliverables' => [
+                        '2 Number of preparatory documents submitted',
+                        '2 Progress reports or updates submitted to the Dean',
+                        '80% Percentage of scheduled meetings conducted/attended',
+                        '100% Percentage of assigned tasks completed on or before deadline',
+                    ],
+                ],
+            ],
+            'so_527_single_col_continuation' => [
+                'fixture' => 'so_anonymized_single_col_continuation.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. Draft, s. 2025',
+                    'detected_format' => 'tabular_columns',
+                    'overall_chair' => 'Prof. Samuel P. Alvarez',
+                    'event_co_chairs_count' => 1,
+                    'committees_count' => 2,
+                    'committee_names' => [
+                        'Technical & Scientific Review',
+                        'Secretariat and Documentation',
+                    ],
+                    'member_counts' => [2, 4],
+                    'global_deliverables' => [
+                        '100% Percentage of major milestones completed on schedule',
+                        '100% Percentage of committee issues resolved effectively',
+                    ],
+                ],
+            ],
+            'so_435_bordered_report_areas' => [
+                'fixture' => 'so_anonymized_bordered_areas.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 842, s. 2025',
+                    'detected_format' => 'tabular_columns',
+                    'overall_chair' => 'Prof. Elena M. Navarro',
+                    'event_co_chairs_count' => 0,
+                    'committees_count' => 8,
+                    'committee_names' => [
+                        'Compliance Report - 1. Vision, Mission, Goals, Objectives',
+                        'Compliance Report - 2. Faculty',
+                        'Compliance Report - 3. Curriculum & Instruction',
+                        'Compliance Report - 6. Extension & Community Involvement',
+                        'Compliance Report - 7. Library',
+                        'Narrative Report - 1. Research',
+                        'Narrative Report - 2. Performance of Graduates',
+                        'Narrative Report - 3. Content Quality Assurance',
+                    ],
+                    'member_counts' => [1, 2, 1, 1, 1, 2, 1, 3],
+                    'global_deliverables_count' => 12,
+                ],
+            ],
+            'so_521_dual_column_summit' => [
+                'fixture' => 'so_anonymized_dual_column_summit.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 612, s. 2026',
+                    'detected_format' => 'tabular_columns',
+                    'overall_chair' => 'Dr. Elena M. Navarro',
+                    'event_co_chairs_count' => 1,
+                    'committees_count' => 7,
+                    'committee_names' => [
+                        'Steering Committee',
+                        'Organizing Committee',
+                        'Program Secretariat Committee',
+                        'Registration and Certificate Committee',
+                        'Reception, Ushers, and Usherettes Committee',
+                        'Stage Decoration & Tarpaulin Committee',
+                        '1st Computing & Information Sciences Conference (CISCon) 2026',
+                    ],
+                    'member_counts' => [2, 2, 4, 2, 2, 3, 4],
+                    'global_deliverables' => [
+                        '100% Percentage of meetings attended',
+                        '100% Percentage of plans drafted and executed',
+                        '1 Number of BOR Resolutions approved',
+                    ],
+                ],
+            ],
+            'so_755_scanned_ocr_tabular' => [
+                'fixture' => 'so_anonymized_755_scanned_ocr.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 815, s. 2025',
+                    'detected_format' => 'tabular_columns',
+                    'overall_chair' => 'Dr. Elena M. Navarro',
+                    'event_co_chairs_count' => 6,
+                    'committees_count' => 8,
+                    'committee_names' => [
+                        '1. Innovation Culture',
+                        '2. Staff Development Tradition',
+                        '3. Learner and Graduate Quality',
+                        '4. Culture of Research and Creativity',
+                        '5. International Outlook',
+                        '6. Service Orientation',
+                        'Video Preparation',
+                        'Overall Document Preparation',
+                    ],
+                    'co_chair_counts' => [2, 2, 2, 2, 2, 2, 2, 1],
+                    'member_counts' => [6, 6, 5, 5, 4, 9, 3, 6],
+                    'global_deliverables_count' => 10,
+                ],
+            ],
+        ];
+    }
+
+    #[DataProvider('calibratedSpecialOrderFormatProvider')]
+    public function test_regression_matrix_across_all_calibrated_so_formats(string $fixture, array $expect): void
+    {
+        $service = new SpecialOrderParserService();
+        $path = base_path('tests/Fixtures/so/' . $fixture);
+        $this->assertFileExists($path);
+
+        $parsed = $service->parseFile($path, $fixture);
+
+        $this->assertNotSame('canonical_so755', $parsed['extraction_meta']['parser_mode'] ?? null);
+        $this->assertSame($expect['so_number'], $parsed['so_number']);
+        $this->assertSame($expect['detected_format'], $parsed['extraction_meta']['detected_format'] ?? null);
+        $this->assertSame($expect['overall_chair'], $parsed['overall_chair']['name'] ?? null);
+        $this->assertCount($expect['event_co_chairs_count'], $parsed['event_co_chairs']);
+        $this->assertCount($expect['committees_count'], $parsed['committees']);
+        $this->assertSame($expect['committee_names'], array_column($parsed['committees'], 'name'));
+
+        if (isset($expect['co_chair_counts'])) {
+            $actualCoChairCounts = array_map(fn (array $c) => count($c['co_chairs'] ?? []), $parsed['committees']);
+            $this->assertSame($expect['co_chair_counts'], $actualCoChairCounts);
+        }
+
+        $actualMemberCounts = array_map(fn (array $c) => count($c['members'] ?? []), $parsed['committees']);
+        $this->assertSame($expect['member_counts'], $actualMemberCounts);
+
+        if (isset($expect['global_deliverables'])) {
+            $this->assertSame(
+                $expect['global_deliverables'],
+                array_column($parsed['suggested_deliverables'], 'title')
+            );
+        } elseif (isset($expect['global_deliverables_count'])) {
+            $this->assertCount($expect['global_deliverables_count'], $parsed['suggested_deliverables']);
+        }
+    }
+
+    public function test_scanned_so_755_ocr_layout_and_out_of_order_so_number_rescue(): void
+    {
+        $service = new SpecialOrderParserService();
+        $path = base_path('tests/Fixtures/so/so_anonymized_755_scanned_ocr.txt');
+        $parsed = $service->parseFile($path, 'so_anonymized_755_scanned_ocr.txt');
+
+        $this->assertSame('heuristic', $parsed['extraction_meta']['parser_mode'] ?? null);
+        $this->assertSame('Constitution of Center of Excellence for ITE Education Application Task Force', $parsed['event_title']);
+        $this->assertSame('2025-10-31', $parsed['submission_deadline']);
+        $this->assertCount(6, $parsed['event_co_chairs']);
+        $this->assertCount(8, $parsed['committees']);
+
+        foreach ($parsed['committees'] as $committee) {
+            $this->assertNotEmpty($committee['chairperson']['name'] ?? null, 'Missing chair in ' . ($committee['name'] ?? 'unknown'));
+        }
+
+        $deliverableTitles = array_column($parsed['suggested_deliverables'], 'title');
+        $this->assertCount(10, $deliverableTitles);
+        foreach ($deliverableTitles as $title) {
+            $this->assertMatchesRegularExpression('/^(?:100%|3)\s+/', $title);
+            $this->assertStringNotContainsString('PIU', $title);
+            $this->assertStringNotContainsString('OFFICE OF THE', $title);
+        }
+
+        // Generic out-of-order Acrobat bottom-of-page SO block (non-755 number)
+        $outOfOrderRaw = implode("\n", [
+            'Republic of the Philippines',
+            'Subject: ANNUAL CURRICULUM SUMMIT TASK FORCE',
+            'Committee on Logistics',
+            'Chairperson: Dr. Elena M. Navarro',
+            'Members: Mr. Victor T. Manalo',
+            'Special Order',
+            'No.',
+            '_,',
+            's.',
+            '2026',
+            '942',
+        ]);
+        $outOfOrderParsed = $service->parseText($outOfOrderRaw, 'generic_out_of_order_so.txt');
+        $this->assertSame('S.O. No. 942, s. 2026', $outOfOrderParsed['so_number']);
+
+        // Generic mixed alphanumeric OCR digit ambiguity rescued via clean embedded PDF text hint (non-755 number)
+        $ocrAmbiguousRaw = implode("\n", [
+            'Special Order',
+            'No.9S, s. 2026',
+            'Subject: RESEARCH SYMPOSIUM PLANNING COMMITTEE',
+            'Steering Committee',
+            'Chairperson: Dr. Elena M. Navarro',
+        ]);
+        $hintParsed = $service->parseText($ocrAmbiguousRaw, 'generic_ocr_hint.txt', [
+            'embedded_text_hint' => "Special Order\nNo.\n_,\ns.\n2026\n955",
+        ]);
+        $this->assertSame('S.O. No. 955, s. 2026', $hintParsed['so_number']);
+    }
+
+    public function test_generalizable_fixes_handle_ocr_comma_typo_unpiped_areas_left_duty_numbers_and_no_755_bypass(): void
+    {
+        $regien = User::factory()->create([
+            'name' => 'Regien B. Nakazato',
+            'email' => 'regien.nakazato@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+        $henson = User::factory()->create([
+            'name' => 'Henson Dejarme',
+            'email' => 'henson.dejarme@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+
+        $service = new SpecialOrderParserService();
+
+        // 1. S.O. 755 text uploaded via parseFile/parseText does NOT hit canonical_so755 preset shortcut
+        $path755 = base_path('tests/Fixtures/so/so_755_ground_truth.txt');
+        $real755 = $service->parseFile($path755, 'so_755_ground_truth.txt');
+        $this->assertSame('heuristic', $real755['extraction_meta']['parser_mode']);
+
+        // 2. OCR comma-after-initial ("Prof. Regien B, Nakazato"), missing honorific period ("Prof Henson Dejarme"),
+        //    dynamic uppercase acronym ("BSED"), and bare left-column duty number ("6. | event") must parse cleanly
+        $raw = implode("\n", [
+            'Special Order No. 701, s. 2026',
+            'SUBJECT: OFFERING OF BSED SCIENCE AND TECHNICAL REVIEW',
+            'Conference Committee:',
+            'Chair | Prof. Regien B, Nakazato',
+            'Members | Prof Henson Dejarme',
+            'As CONFERENCE COMMITTEE, they shall discharge | COMMITTEE DELIVERABLES',
+            '1. Coordinate logistics | INDICATORS | TARGET',
+            '5. Assist in on-site logistics and | 1. Percentage of equipment tested | 100%',
+            '6. | event',
+        ]);
+        $parsed = $service->matchPersonnelToAccounts($service->parseText($raw, 'so_701_edge.txt'));
+        $this->assertStringContainsString('BSED', $parsed['event_title']);
+        $this->assertSame($regien->id, $parsed['committees'][0]['chairperson']['user_id']);
+        $this->assertSame($henson->id, $parsed['committees'][0]['members'][0]['user_id']);
+        $this->assertCount(1, $parsed['suggested_deliverables']);
+        $this->assertSame('100% Percentage of equipment tested event', $parsed['suggested_deliverables'][0]['title']);
+
+        // 3. Multi-program unpiped area outside hardcoded BSDS/BSEMC list ("Research" / "Extension") opens dedicated area
+        $multiRaw = implode("\n", [
+            'Special Order No. 702, s. 2026',
+            'Team Members: Bachelor of Secondary Education (BSED)',
+            'Program Chairperson: Dr. Elena M. Navarro',
+            'Area | Committee Members:',
+            'Research',
+            'Dr. Samuel P. Alvarez',
+            'Extension',
+            'Ms. Camille S. Mercado',
+        ]);
+        $multiParsed = $service->parseText($multiRaw, 'so_702_areas.txt');
+        $this->assertSame(['BSED Research', 'BSED Extension'], array_column($multiParsed['committees'], 'name'));
     }
 }
 
