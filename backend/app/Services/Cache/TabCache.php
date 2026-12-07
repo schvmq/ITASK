@@ -16,6 +16,8 @@ class TabCache
 {
     public const DEFAULT_TTL_SECONDS = 900; // 15 minutes
 
+    private static int $suspensionDepth = 0;
+
     public const HOME = 'home';
     public const HOME_API = 'home_api';
     public const MY_TASKS = 'my_tasks';
@@ -63,13 +65,31 @@ class TabCache
     }
 
     /**
+     * Suppress per-model cache invalidations during bulk multi-row transactions.
+     *
+     * @template T
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    public static function withoutInvalidation(Closure $callback): mixed
+    {
+        self::$suspensionDepth++;
+
+        try {
+            return $callback();
+        } finally {
+            self::$suspensionDepth = max(0, self::$suspensionDepth - 1);
+        }
+    }
+
+    /**
      * Invalidate all work-related tab caches for every participant in a project.
      *
      * @param  array<int, int|string|null>  $extraUserIds
      */
     public static function forgetForProject(?Project $project, array $extraUserIds = []): void
     {
-        if (! $project) {
+        if (self::$suspensionDepth > 0 || ! $project) {
             return;
         }
 
@@ -103,7 +123,7 @@ class TabCache
      */
     public static function forgetForTask(?Task $task): void
     {
-        if (! $task) {
+        if (self::$suspensionDepth > 0 || ! $task) {
             return;
         }
 

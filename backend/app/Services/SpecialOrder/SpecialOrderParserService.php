@@ -3448,8 +3448,15 @@ PS1;
         $model = (string) env('OLLAMA_TEXT_MODEL', env('OLLAMA_MODEL', 'llama3.2:latest'));
 
         try {
-            $health = Http::timeout(2)->get("{$host}/api/tags");
-            if (! $health->successful()) {
+            $healthKey = 'ollama_health_' . md5($host);
+            $ollamaReady = (bool) \Illuminate\Support\Facades\Cache::remember($healthKey, 20, function () use ($host) {
+                try {
+                    return Http::connectTimeout(0.4)->timeout(0.8)->get("{$host}/api/tags")->successful();
+                } catch (\Throwable $e) {
+                    return false;
+                }
+            });
+            if (! $ollamaReady) {
                 return null;
             }
 
@@ -3693,6 +3700,23 @@ PROMPT;
             'email' => $u->email,
         ])->values()->all();
 
+        // Pre-normalize each user once so personnel matching avoids O(P * U) regex overhead
+        $precomputedUsers = $allUsers->map(function ($u) {
+            $norm = $this->normalizeName($u->name);
+            return [
+                'user' => $u,
+                'norm' => $norm,
+                'tokens' => array_values(array_filter(explode(' ', $norm))),
+            ];
+        })->values()->all();
+
+        if (! empty($data['event_title'])) {
+            $data['event_title'] = \Illuminate\Support\Str::limit(trim((string) $data['event_title']), 240, '');
+        }
+        if (! empty($data['so_number'])) {
+            $data['so_number'] = \Illuminate\Support\Str::limit(trim((string) $data['so_number']), 115, '');
+        }
+
         $translationsCount = 0;
         $countTranslation = function (array $matched) use (&$translationsCount): array {
             if (! empty($matched['name']) && ! empty($matched['source_role_label']) && ! empty($matched['system_role'])) {
@@ -3706,14 +3730,14 @@ PROMPT;
 
         // Match Overall Chair
         $data['overall_chair'] = $countTranslation(
-            $this->matchPersonnelEntry($data['overall_chair'], $allUsers, $userCandidates, 'overall_chair')
+            $this->matchPersonnelEntry($data['overall_chair'], $precomputedUsers, [], 'overall_chair')
         );
 
         // Match Event Co-Chairs
         $matchedCoChairs = [];
         foreach ($data['event_co_chairs'] ?? [] as $coChair) {
             $matchedCoChairs[] = $countTranslation(
-                $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates, 'event_co_chair')
+                $this->matchPersonnelEntry($coChair, $precomputedUsers, [], 'event_co_chair')
             );
         }
         $data['event_co_chairs'] = $matchedCoChairs;
@@ -3722,29 +3746,32 @@ PROMPT;
         $matchedCommittees = [];
         foreach ($data['committees'] ?? [] as $committee) {
             $matchedChair = $countTranslation(
-                $this->matchPersonnelEntry($committee['chairperson'] ?? '', $allUsers, $userCandidates, 'committee_chair')
+                $this->matchPersonnelEntry($committee['chairperson'] ?? '', $precomputedUsers, [], 'committee_chair')
             );
 
             $matchedCommitteeCoChairs = [];
             foreach ($committee['co_chairs'] ?? [] as $coChair) {
                 $matchedCommitteeCoChairs[] = $countTranslation(
-                    $this->matchPersonnelEntry($coChair, $allUsers, $userCandidates, 'committee_co_chair')
+                    $this->matchPersonnelEntry($coChair, $precomputedUsers, [], 'committee_co_chair')
                 );
             }
 
             $matchedMembers = [];
             foreach ($committee['members'] ?? [] as $member) {
                 $matchedMembers[] = $countTranslation(
-                    $this->matchPersonnelEntry($member, $allUsers, $userCandidates, 'committee_member')
+                    $this->matchPersonnelEntry($member, $precomputedUsers, [], 'committee_member')
                 );
             }
 
             $deliverablesList = array_values(array_map(function (array $deliv) use ($committee) {
                 $committeeName = (string) $committee['name'];
-                $title = trim((string) ($deliv['title'] ?? ''));
+                $rawTitle = trim((string) ($deliv['title'] ?? ''));
+                $title = \Illuminate\Support\Str::limit($rawTitle, 240, '');
                 $desc = trim((string) ($deliv['description'] ?? ''));
                 if ($desc === '' || $desc === 'Deliverable extracted from Special Order.') {
-                    $desc = $this->buildDeliverableDescription($title, $committeeName, (string) ($committee['description'] ?? ''));
+                    $desc = $rawTitle !== '' && mb_strlen($rawTitle) > 240
+                        ? $rawTitle
+                        : $this->buildDeliverableDescription($title, $committeeName, (string) ($committee['description'] ?? ''));
                 }
 
                 return [
@@ -3766,7 +3793,7 @@ PROMPT;
             );
 
             $matchedCommittees[] = [
-                'name' => $committee['name'],
+                'name' => \Illuminate\Support\Str::limit(trim((string) $committee['name']), 240, ''),
                 'description' => $committee['description'] ?? "Committee formed under {$data['so_number']}",
                 'source_trace' => $committee['source_trace'] ?? null,
                 'chairperson' => $matchedChair,
@@ -3791,7 +3818,7 @@ PROMPT;
     /**
      * Normalize either string or ['name' => ..., 'source_trace' => ...] before matching while preserving role translation metadata.
      */
-    protected function matchPersonnelEntry(string|array $entry, Collection $allUsers, array $userCandidates, string $fallbackScope = 'committee_member'): array
+    protected function matchPersonnelEntry(string|array $entry, Collection|array $allUsers, array $userCandidates, string $fallbackScope = 'committee_member'): array
     {
         $name = is_array($entry) ? (string) ($entry['name'] ?? '') : $entry;
         $trace = is_array($entry) ? ($entry['source_trace'] ?? null) : null;
@@ -3809,9 +3836,9 @@ PROMPT;
     }
 
     /**
-     * Match a single name against the User collection.
+     * Match a single name against pre-normalized user entries (or a raw User collection).
      */
-    protected function matchSingleName(string $rawName, Collection $allUsers, array $userCandidates): array
+    protected function matchSingleName(string $rawName, Collection|array $allUsers, array $userCandidates): array
     {
         $normalizedRaw = $this->normalizeName($rawName);
         if ($normalizedRaw === '') {
@@ -3827,11 +3854,21 @@ PROMPT;
             ];
         }
 
+        $rawTokens = array_values(array_filter(explode(' ', $normalizedRaw)));
+        $rawTokenCount = count($rawTokens);
         $bestMatch = null;
         $highestScore = 0;
 
-        foreach ($allUsers as $user) {
-            $normalizedUser = $this->normalizeName($user->name);
+        foreach ($allUsers as $entry) {
+            if (is_array($entry) && isset($entry['user'])) {
+                $user = $entry['user'];
+                $normalizedUser = $entry['norm'];
+                $userTokens = $entry['tokens'];
+            } else {
+                $user = $entry;
+                $normalizedUser = $this->normalizeName($user->name);
+                $userTokens = array_values(array_filter(explode(' ', $normalizedUser)));
+            }
 
             if ($normalizedRaw === $normalizedUser) {
                 return [
@@ -3846,10 +3883,9 @@ PROMPT;
                 ];
             }
 
-            $rawTokens = array_filter(explode(' ', $normalizedRaw));
-            $userTokens = array_filter(explode(' ', $normalizedUser));
             $common = array_intersect($rawTokens, $userTokens);
-            $tokenScore = count($rawTokens) > 0 ? (count($common) / max(count($rawTokens), count($userTokens))) : 0;
+            $maxTokens = max($rawTokenCount, count($userTokens));
+            $tokenScore = $rawTokenCount > 0 && $maxTokens > 0 ? (count($common) / $maxTokens) : 0;
 
             similar_text($normalizedRaw, $normalizedUser, $percent);
             $combinedScore = ($tokenScore * 0.6) + (($percent / 100) * 0.4);

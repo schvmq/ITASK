@@ -141,7 +141,8 @@ class ProjectController extends Controller
         $soNumberInput = $request->validated('so_number');
 
         try {
-            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, &$uniqueMemberIds, $duplicateGuard, $titleInput, $soNumberInput) {
+            $project = TabCache::withoutInvalidation(function () use ($request, $file, &$storedFilePath, &$uniqueMemberIds, $duplicateGuard, $titleInput, $soNumberInput) {
+                return DB::transaction(function () use ($request, $file, &$storedFilePath, &$uniqueMemberIds, $duplicateGuard, $titleInput, $soNumberInput) {
                 $duplicateGuard->assertUniqueEvent($titleInput, $soNumberInput);
 
                 $project = Project::create([
@@ -226,6 +227,7 @@ class ProjectController extends Controller
                 }
 
                 return $project;
+                });
             });
 
             TabCache::forgetForProject($project, $uniqueMemberIds);

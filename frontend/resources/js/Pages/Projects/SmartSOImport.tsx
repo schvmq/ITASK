@@ -151,6 +151,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const duplicateConflict = flash?.duplicate_conflict;
     const fileInputRef = useRef<HTMLInputElement>(null);
     const traceInspectorRef = useRef<HTMLDivElement>(null);
+    const confirmSectionRef = useRef<HTMLDivElement>(null);
     const traceLineRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const [isParsing, setIsParsing] = useState(false);
     const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -891,14 +892,16 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         // Validation safeguard: Event Chairperson must have an assigned account
         if (!parsedData.overall_chair.user_id) {
             setErrorMsg('Please select a registered account for the Event Chairperson before continuing.');
+            confirmSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
 
         if (duplicateConflicts.length > 0 && !allowDuplicateAssignments) {
             const first = duplicateConflicts[0];
             setErrorMsg(
-                `${first.userName} is assigned to multiple different S.O. names (${first.personNames.join(', ')}). Please resolve the duplicate or check "Allow assigning the same account to multiple S.O. names" below.`
+                `${first.userName} is assigned to multiple different S.O. names (${first.personNames.join(', ')}). Check "Allow assigning the same account to multiple S.O. names" above or reassign one of them.`
             );
+            confirmSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
 
@@ -2761,43 +2764,86 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         )}
 
                         {/* ── Action & Confirmation Bar ── */}
-                        <Card className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2 text-sm font-bold text-[color:var(--text)]">
-                                    <ShieldCheck className="w-4 h-4 text-[#126B46]" />
-                                    <span>Ready to Create Event &amp; Notify Teams</span>
+                        <div ref={confirmSectionRef} className="space-y-3">
+                            {(errorMsg || duplicateConflict) && (
+                                <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2.5">
+                                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                                    <div className="space-y-1">
+                                        <p className="font-semibold">{duplicateConflict ? 'Duplicate Event Blocked' : 'Cannot Create Event Yet'}</p>
+                                        <p>{duplicateConflict?.message || errorMsg}</p>
+                                    </div>
                                 </div>
-                                <p className="text-xs text-[color:var(--muted)]">
-                                    Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
-                                </p>
-                            </div>
+                            )}
 
-                            <div className="flex items-center gap-3 shrink-0">
-                                <Button
-                                    variant="secondary"
-                                    size="md"
-                                    onClick={() => {
-                                        setParsedData(null);
-                                        setRemovedCommitteeHistory([]);
-                                    }}
-                                    disabled={isSubmitting}
-                                    className="min-h-[44px]"
-                                >
-                                    Cancel
-                                </Button>
+                            <Card className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center gap-2 text-sm font-bold text-[color:var(--text)]">
+                                        <ShieldCheck className="w-4 h-4 text-[#126B46]" />
+                                        <span>Ready to Create Event &amp; Notify Teams</span>
+                                    </div>
+                                    <p className="text-xs text-[color:var(--muted)]">
+                                        Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
+                                    </p>
+                                    {!parsedData.overall_chair.user_id && (
+                                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-amber-700 dark:text-amber-300">
+                                            <span className="font-medium">
+                                                Event Chairperson is not linked to an account yet.
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setParsedData((prev) =>
+                                                        prev
+                                                            ? {
+                                                                  ...prev,
+                                                                  overall_chair: {
+                                                                      ...prev.overall_chair,
+                                                                      user_id: currentUser.id,
+                                                                      matched_name: currentUser.name,
+                                                                      matched_email: currentUser.email,
+                                                                      matched: true,
+                                                                      confidence: 'exact',
+                                                                  },
+                                                              }
+                                                            : prev
+                                                    );
+                                                    setErrorMsg(null);
+                                                }}
+                                                className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 font-semibold cursor-pointer transition-colors"
+                                            >
+                                                Assign {currentUser.name} as Chairperson
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
 
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    onClick={handleConfirmImport}
-                                    disabled={isSubmitting || !parsedData.overall_chair.user_id || parsedData.committees.length === 0}
-                                    className="min-h-[44px] px-6 font-semibold"
-                                    leftIcon={isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                                >
-                                    {isSubmitting ? 'Creating Event...' : 'Confirm & Create Event'}
-                                </Button>
-                            </div>
-                        </Card>
+                                <div className="flex items-center gap-3 shrink-0">
+                                    <Button
+                                        variant="secondary"
+                                        size="md"
+                                        onClick={() => {
+                                            setParsedData(null);
+                                            setRemovedCommitteeHistory([]);
+                                        }}
+                                        disabled={isSubmitting}
+                                        className="min-h-[44px]"
+                                    >
+                                        Cancel
+                                    </Button>
+
+                                    <Button
+                                        variant="primary"
+                                        size="md"
+                                        onClick={handleConfirmImport}
+                                        disabled={isSubmitting || !parsedData.overall_chair.user_id || parsedData.committees.length === 0}
+                                        className="min-h-[44px] px-6 font-semibold"
+                                        leftIcon={isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                                    >
+                                        {isSubmitting ? 'Creating Event...' : 'Confirm & Create Event'}
+                                    </Button>
+                                </div>
+                            </Card>
+                        </div>
                     </div>
                 )}
             </div>

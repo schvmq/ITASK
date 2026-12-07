@@ -20,6 +20,7 @@ use App\Notifications\TaskSubmittedForReviewNotification;
 use App\Services\AI\OllamaResumeScreeningService;
 use App\Services\Authorization\AuthorizationService;
 use App\Services\Authorization\RoleRegistry;
+use App\Support\SafeNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -150,7 +151,7 @@ class TaskController extends Controller
 
         // Notify assigned member if assigned upon creation
         if ($task->assigned_to && $task->assignee) {
-            $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+            SafeNotifier::send($task->assignee, new TaskAssignedNotification($task, $activity, $committee, $project));
         }
 
         return redirect()->route('projects.show', [
@@ -231,7 +232,7 @@ class TaskController extends Controller
 
         // Notify assigned member if assigned upon creation
         if ($task->assigned_to && $task->assignee) {
-            $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+            SafeNotifier::send($task->assignee, new TaskAssignedNotification($task, $activity, $committee, $project));
         }
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task created successfully.');
@@ -305,7 +306,7 @@ class TaskController extends Controller
         if ($request->has('assigned_to')) {
             $newAssigneeId = $task->assigned_to;
             if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
-                $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+                SafeNotifier::send($task->assignee, new TaskAssignedNotification($task, $activity, $committee, $project));
             }
         }
 
@@ -380,7 +381,7 @@ class TaskController extends Controller
 
             foreach ($staffUsers as $staff) {
                 if ($staff->id !== $request->user()->id) {
-                    $staff->notify(new TaskSubmittedForReviewNotification(
+                    SafeNotifier::send($staff, new TaskSubmittedForReviewNotification(
                         $task,
                         $activity,
                         $committee,
@@ -422,7 +423,7 @@ class TaskController extends Controller
 
             // Notify assigned member
             if ($task->assigned_to && $task->assignee && $task->assignee->id !== $request->user()->id) {
-                $task->assignee->notify(new TaskReviewedNotification(
+                SafeNotifier::send($task->assignee, new TaskReviewedNotification(
                     $task,
                     $activity,
                     $committee,
@@ -467,7 +468,7 @@ class TaskController extends Controller
 
             // Notify assigned member with review feedback
             if ($task->assigned_to && $task->assignee && $task->assignee->id !== $request->user()->id) {
-                $task->assignee->notify(new TaskReviewedNotification(
+                SafeNotifier::send($task->assignee, new TaskReviewedNotification(
                     $task,
                     $activity,
                     $committee,

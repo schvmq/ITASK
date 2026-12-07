@@ -262,12 +262,24 @@ class OllamaResumeScreeningService
             return $this->availabilityCache;
         }
 
-        try {
-            $response = Http::timeout(2)->get("{$this->host}/api/tags");
-            return $this->availabilityCache = $response->successful();
-        } catch (\Throwable $e) {
-            return $this->availabilityCache = false;
+        if (app()->runningUnitTests()) {
+            try {
+                $response = Http::timeout(1)->get("{$this->host}/api/tags");
+                return $this->availabilityCache = $response->successful();
+            } catch (\Throwable $e) {
+                return $this->availabilityCache = false;
+            }
         }
+
+        $cacheKey = 'ollama_health_' . md5($this->host);
+        return $this->availabilityCache = (bool) \Illuminate\Support\Facades\Cache::remember($cacheKey, 20, function () {
+            try {
+                $response = Http::connectTimeout(0.4)->timeout(0.8)->get("{$this->host}/api/tags");
+                return $response->successful();
+            } catch (\Throwable $e) {
+                return false;
+            }
+        });
     }
 
     /**
