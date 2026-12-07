@@ -20,7 +20,6 @@ import {
     KeyRound,
     Crown,
     Shield,
-    Loader2,
     FileText,
 } from 'lucide-react';
 
@@ -552,34 +551,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }, [user?.avatar_url]);
 
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
-    const [isSlowNavigation, setIsSlowNavigation] = useState(false);
-
-    // Delayed throbber (60ms anti-flicker) on tab/page transitions — replaces Inertia's top progress bar
-    useEffect(() => {
-        let showTimer: number | null = null;
-        const removeStart = router.on('start', () => {
-            if (showTimer !== null) window.clearTimeout(showTimer);
-            showTimer = window.setTimeout(() => {
-                setIsSlowNavigation(true);
-            }, 30);
-        });
-        const stopLoading = () => {
-            if (showTimer !== null) {
-                window.clearTimeout(showTimer);
-                showTimer = null;
-            }
-            setIsSlowNavigation(false);
-        };
-        const removeFinish = router.on('finish', stopLoading);
-        const removeError = router.on('error', stopLoading);
-
-        return () => {
-            if (showTimer !== null) window.clearTimeout(showTimer);
-            removeStart();
-            removeFinish();
-            removeError();
-        };
-    }, []);
 
     useEffect(() => {
         clearEventPopupCache();
@@ -927,20 +898,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         </button>
                     </div>
 
-                    {/* Right: Throbber (when slow) + Join event + Create Event + Top-Right Account Profile */}
+                    {/* Right: Join event + Create Event + Top-Right Account Profile */}
                     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                        {isSlowNavigation && (
-                            <span
-                                role="status"
-                                aria-live="polite"
-                                data-testid="nav-throbber"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--primary)]/10 border border-[color:var(--primary)]/25 text-[11.5px] font-semibold text-[color:var(--primary)] shadow-2xs"
-                            >
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--primary)] shrink-0" />
-                                <span className="hidden sm:inline">Loading...</span>
-                            </span>
-                        )}
-
                         {!isAdmin && (
                             <>
                                 <Link

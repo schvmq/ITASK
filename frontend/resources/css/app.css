@@ -79,6 +79,8 @@
     /* Subtle depth shadows (restrained hairline-first) */
     --shadow-xs: 0 1px 2px 0 rgb(15 23 30 / 0.04);
     --shadow-2xs: 0 1px 1px 0 rgb(15 23 30 / 0.02);
+    --overlay-scrim: color-mix(in srgb, var(--ink) 60%, transparent);
+    --shadow-modal: 0 24px 60px -15px color-mix(in srgb, var(--ink) 28%, transparent);
 
     /* Compatibility aliases */
     --color-bg-page: var(--canvas);
@@ -152,6 +154,8 @@ html.dark {
 
     --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.35);
     --shadow-2xs: 0 1px 1px 0 rgb(0 0 0 / 0.25);
+    --overlay-scrim: color-mix(in srgb, var(--ink) 74%, transparent);
+    --shadow-modal: 0 24px 60px -15px color-mix(in srgb, var(--ink) 78%, transparent);
 
     --color-bg-page: var(--canvas);
     --color-bg-card: var(--surface);
@@ -414,6 +418,56 @@ textarea:focus-visible,
    INERTIA NAVIGATION PROGRESS BAR
    Reuses the global ITASK primary orange theme token (--primary)
    ========================================================================== */
+@keyframes itask-progress-shine {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes itask-step-pop {
+    50% {
+        transform: scale(1.25);
+    }
+}
+
+.itask-loading-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--card) 48%, transparent),
+        transparent
+    );
+    transform: translateX(-100%);
+    animation: itask-progress-shine 1.4s linear infinite;
+}
+
+.itask-step-pop {
+    animation: itask-step-pop 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .itask-loading-spin {
+        animation-duration: 2.5s !important;
+        animation-iteration-count: infinite !important;
+    }
+    .itask-loading-shine::after {
+        animation-duration: 2.5s !important;
+        animation-iteration-count: infinite !important;
+    }
+    .itask-loading-bar-fill,
+    .itask-loading-card,
+    .itask-step-pop {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
 #nprogress .bar {
     background: var(--primary) !important;
 }

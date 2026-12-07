@@ -14,10 +14,11 @@ const spinnerSizes = {
 export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', className = '' }) => {
     return (
         <svg
-            className={`animate-spin text-[#F68233] ${spinnerSizes[size]} ${className}`}
+            className={`animate-spin itask-loading-spin text-[color:var(--primary)] ${spinnerSizes[size]} ${className}`}
             xmlns="http://www.w3.org/2000/svg"
             fill="none"
             viewBox="0 0 24 24"
+            aria-hidden="true"
         >
             <circle
                 className="opacity-25"
@@ -42,9 +43,14 @@ export interface LoadingOverlayProps {
 
 export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ message = 'Loading...' }) => {
     return (
-        <div className="absolute inset-0 bg-white/70 backdrop-blur-xs flex flex-col items-center justify-center z-20 rounded-xl">
+        <div
+            role="status"
+            aria-live="polite"
+            className="absolute inset-0 backdrop-blur-[4px] flex flex-col items-center justify-center z-20 rounded-[12px]"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--surface) 78%, transparent)' }}
+        >
             <Spinner size="md" />
-            <p className="text-xs font-medium text-slate-600 mt-2.5">{message}</p>
+            <p className="text-[12.5px] font-medium text-[color:var(--muted)] mt-2.5">{message}</p>
         </div>
     );
 };
@@ -55,12 +61,14 @@ export interface PageLoaderProps {
 
 export const PageLoader: React.FC<PageLoaderProps> = ({ message = 'Loading workspace...' }) => {
     return (
-        <div className="min-h-[50vh] flex flex-col items-center justify-center p-8">
-            <div className="p-3 bg-orange-50 rounded-2xl border border-orange-100 mb-3 shadow-xs">
+        <div role="status" aria-live="polite" className="min-h-[50vh] flex flex-col items-center justify-center p-8">
+            <div
+                className="p-3 rounded-[16px] border border-[color:var(--status-primary-border)] bg-[color:var(--status-primary-bg)] mb-3"
+                style={{ boxShadow: 'var(--shadow-xs)' }}
+            >
                 <Spinner size="lg" />
             </div>
-            <p className="text-sm font-semibold text-slate-800">{message}</p>
-            <p className="text-xs text-slate-400 mt-0.5">Please wait a moment</p>
+            <p className="text-[13.5px] font-medium text-[color:var(--muted)]">{message}</p>
         </div>
     );
 };

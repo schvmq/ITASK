@@ -1,10 +1,15 @@
 import '../css/app.css';
 
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { TooltipProvider } from '@/Components/ui/tooltip';
 import { ErrorBoundary } from '@/Components/ErrorBoundary';
+import {
+    ExtractionProgress,
+    GlobalLoadingOverlay,
+    GlobalSpinner,
+} from '@/Components/LoadingSystem';
 import './bootstrap';
 import axios from 'axios';
 import { configureEcho } from '@laravel/echo-react';
@@ -57,6 +62,37 @@ try {
 
 const appName = import.meta.env.VITE_APP_NAME || 'ITASK';
 
+// Track active foreground Inertia navigations globally (skip prefetches & S.O. import card)
+if (typeof window !== 'undefined') {
+    const trackedVisits = new WeakSet<object>();
+
+    router.on('start', (event: any) => {
+        const visit = event?.detail?.visit;
+        if (!visit || typeof visit !== 'object' || visit.prefetch) {
+            return;
+        }
+        const urlStr = String(visit.url ?? '');
+        if (
+            urlStr.includes('/projects/smart-import/confirm') ||
+            ExtractionProgress.getSnapshot().isOpen
+        ) {
+            return;
+        }
+        if (!trackedVisits.has(visit)) {
+            trackedVisits.add(visit);
+            GlobalSpinner.show('Loading...');
+        }
+    });
+
+    router.on('finish', (event: any) => {
+        const visit = event?.detail?.visit;
+        if (visit && typeof visit === 'object' && trackedVisits.has(visit)) {
+            trackedVisits.delete(visit);
+            GlobalSpinner.hide();
+        }
+    });
+}
+
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     progress: false,
@@ -71,6 +107,7 @@ createInertiaApp({
                 <ErrorBoundary>
                     <TooltipProvider>
                         <App {...props} />
+                        <GlobalLoadingOverlay />
                     </TooltipProvider>
                 </ErrorBoundary>,
             );

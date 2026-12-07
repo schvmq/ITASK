@@ -5,6 +5,7 @@ import { SkillProfileData } from '@/types/skills';
 import { SkillRatingCard } from '@/Components/Skills/SkillRatingCard';
 import { SelfAssessmentNotice } from '@/Components/Skills/SelfAssessmentNotice';
 import { Button } from '@/Components/Button';
+import { GlobalSpinner } from '@/lib/loading';
 import {
     Sparkles,
     ChevronRight,
@@ -80,7 +81,10 @@ export default function SkillAssessmentOnboarding({
             : buildCategoryPayload(currentCategoryIndex);
 
         try {
-            const res = await axios.post('/profile/skills', { ratings: payload });
+            const res = await GlobalSpinner.wrap(
+                axios.post('/profile/skills', { ratings: payload }),
+                'Saving skill assessment...'
+            );
             if (res.data && res.data.success) {
                 if (!isLastCategory) {
                     setCurrentCategoryIndex((prev) => prev + 1);
@@ -114,7 +118,10 @@ export default function SkillAssessmentOnboarding({
         const payload = hasAnyRated ? buildAllRatingsPayload() : [];
 
         try {
-            const res = await axios.post('/onboarding/skills/complete-later', { ratings: payload });
+            const res = await GlobalSpinner.wrap(
+                axios.post('/onboarding/skills/complete-later', { ratings: payload }),
+                'Saving progress...'
+            );
             if (res.data && res.data.success) {
                 router.visit(res.data.redirect_url || '/dashboard');
             } else {

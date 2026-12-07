@@ -15,6 +15,7 @@ import { SelfAssessmentNotice } from '@/Components/Skills/SelfAssessmentNotice';
 import { CvUploadCard } from '@/Components/Profile/CvUploadCard';
 import { Button } from '@/Components/Button';
 import { PageProps } from '@/types';
+import { GlobalSpinner } from '@/lib/loading';
 
 interface UnifiedSkillsEligibilityPanelProps
     extends Pick<
@@ -120,7 +121,10 @@ export function UnifiedSkillsEligibilityPanel({
         }));
 
         try {
-            await axios.post('/profile/skills', { ratings: skillPayload });
+            await GlobalSpinner.wrap(
+                axios.post('/profile/skills', { ratings: skillPayload }),
+                'Saving skill profile...'
+            );
             setOriginalRatings({ ...ratingsMap });
             setStatusMessage(
                 '18-skill competency ratings saved. These ratings power deterministic task recommendations.'

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { ProfileResumeSummary } from '@/types/skills';
+import { GlobalSpinner } from '@/lib/loading';
 
 interface CvUploadCardProps {
     currentUserId?: number;
@@ -60,9 +61,12 @@ export function CvUploadCard({
         formData.append('resume', file);
 
         try {
-            const res = await axios.post(`/users/${currentUserId}/resume`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
+            const res = await GlobalSpinner.wrap(
+                axios.post(`/users/${currentUserId}/resume`, formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                }),
+                'Uploading and analyzing CV...'
+            );
             const uploaded = res.data?.resume ?? res.data;
             const nextProfile: ProfileResumeSummary = {
                 ...profile,

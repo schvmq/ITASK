@@ -3,10 +3,10 @@ import axios from 'axios';
 import { CalendarDays, GanttChartSquare } from 'lucide-react';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { GanttTimeline } from '@/Components/GanttTimeline';
-import { Spinner } from '@/Components/LoadingState';
 import { EmptyState } from '@/Components/EmptyState';
 import { Card } from '@/Components/Card';
 import { type ProjectTimelineData } from '@/types';
+import { GlobalSpinner } from '@/lib/loading';
 
 export interface TimelineProjectSummary {
     id: string;
@@ -60,69 +60,75 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
     useEffect(() => {
         if (mode === 'calendar' && !calendarLoaded && !loadingCalendar) {
             setLoadingCalendar(true);
-            axios
-                .get('/api/calendar')
-                .then((res) => {
-                    const list = Array.isArray(res.data?.events) ? res.data.events : [];
-                    const normalized: WorkspaceCalendarEvent[] = list.map((ev: any) => {
-                        let fallbackUrl = '/projects';
-                        if (ev.project?.id && ev.committee?.id && ev.activity?.id) {
-                            fallbackUrl = `/projects/${ev.project.id}/committees/${ev.committee.id}/activities/${ev.activity.id}`;
-                        } else if (ev.project?.id) {
-                            fallbackUrl = `/projects/${ev.project.id}`;
-                        }
-                        return {
-                            ...ev,
-                            url: ev.url || fallbackUrl,
-                        };
-                    });
-                    setCalendarEvents(normalized);
-                    setCalendarLoaded(true);
-                })
-                .catch(() => {
-                    setCalendarLoaded(true);
-                })
-                .finally(() => setLoadingCalendar(false));
+            GlobalSpinner.wrap(
+                axios
+                    .get('/api/calendar')
+                    .then((res) => {
+                        const list = Array.isArray(res.data?.events) ? res.data.events : [];
+                        const normalized: WorkspaceCalendarEvent[] = list.map((ev: any) => {
+                            let fallbackUrl = '/projects';
+                            if (ev.project?.id && ev.committee?.id && ev.activity?.id) {
+                                fallbackUrl = `/projects/${ev.project.id}/committees/${ev.committee.id}/activities/${ev.activity.id}`;
+                            } else if (ev.project?.id) {
+                                fallbackUrl = `/projects/${ev.project.id}`;
+                            }
+                            return {
+                                ...ev,
+                                url: ev.url || fallbackUrl,
+                            };
+                        });
+                        setCalendarEvents(normalized);
+                        setCalendarLoaded(true);
+                    })
+                    .catch(() => {
+                        setCalendarLoaded(true);
+                    })
+                    .finally(() => setLoadingCalendar(false)),
+                'Loading calendar deadlines...'
+            );
         }
 
         if (mode === 'timeline' && !timelineLoaded && !loadingTimeline) {
             setLoadingTimeline(true);
-            axios
-                .get('/api/timeline')
-                .then(async (res) => {
-                    const list: TimelineProjectSummary[] = Array.isArray(res.data?.projects)
-                        ? res.data.projects
-                        : [];
-                    setTimelineProjects(list);
+            GlobalSpinner.wrap(
+                axios
+                    .get('/api/timeline')
+                    .then(async (res) => {
+                        const list: TimelineProjectSummary[] = Array.isArray(res.data?.projects)
+                            ? res.data.projects
+                            : [];
+                        setTimelineProjects(list);
 
-                    if (list.length > 0) {
-                        const detailed = await Promise.all(
-                            list.slice(0, 8).map(async (p) => {
-                                try {
-                                    const tRes = await axios.get(`/api/projects/${p.id}/timeline`);
-                                    const payload = tRes.data?.data ?? tRes.data?.timeline ?? tRes.data;
-                                    if (payload && payload.id) {
-                                        return payload as ProjectTimelineData;
+                        if (list.length > 0) {
+                            const detailed = await Promise.all(
+                                list.slice(0, 8).map(async (p) => {
+                                    try {
+                                        const tRes = await axios.get(`/api/projects/${p.id}/timeline`);
+                                        const payload = tRes.data?.data ?? tRes.data?.timeline ?? tRes.data;
+                                        if (payload && payload.id) {
+                                            return payload as ProjectTimelineData;
+                                        }
+                                        return null;
+                                    } catch {
+                                        return null;
                                     }
-                                    return null;
-                                } catch {
-                                    return null;
-                                }
-                            })
-                        );
-                        const validTimelines = detailed.filter(
-                            (item): item is ProjectTimelineData => Boolean(item && item.id)
-                        );
-                        if (validTimelines.length > 0) {
-                            setTimelines(validTimelines);
+                                })
+                            );
+                            const validTimelines = detailed.filter(
+                                (item): item is ProjectTimelineData => Boolean(item && item.id)
+                            );
+                            if (validTimelines.length > 0) {
+                                setTimelines(validTimelines);
+                            }
                         }
-                    }
-                    setTimelineLoaded(true);
-                })
-                .catch(() => {
-                    setTimelineLoaded(true);
-                })
-                .finally(() => setLoadingTimeline(false));
+                        setTimelineLoaded(true);
+                    })
+                    .catch(() => {
+                        setTimelineLoaded(true);
+                    })
+                    .finally(() => setLoadingTimeline(false)),
+                'Loading Gantt schedule...'
+            );
         }
     }, [mode, calendarLoaded, loadingCalendar, timelineLoaded, loadingTimeline]);
 
@@ -208,17 +214,15 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
             {/* ══ Active Content ══ */}
             {mode === 'calendar' ? (
                 loadingCalendar ? (
-                    <Card className="p-8 flex items-center justify-center gap-3 text-[13px] text-[color:var(--muted)]">
-                        <Spinner size="md" />
-                        <span>Loading calendar deadlines...</span>
+                    <Card className="p-8 min-h-[240px]">
+                        <div className="h-44 w-full skeleton-shimmer" />
                     </Card>
                 ) : (
                     <WorkspaceCalendarPanel events={calendarEvents} />
                 )
             ) : loadingTimeline ? (
-                <Card className="p-8 flex items-center justify-center gap-3 text-[13px] text-[color:var(--muted)]">
-                    <Spinner size="md" />
-                    <span>Loading Gantt schedule...</span>
+                <Card className="p-8 min-h-[240px]">
+                    <div className="h-44 w-full skeleton-shimmer" />
                 </Card>
             ) : effectiveTimelines.length === 0 ? (
                 <EmptyState

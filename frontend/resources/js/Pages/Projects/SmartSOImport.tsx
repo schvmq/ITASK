@@ -8,6 +8,7 @@ import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { SearchableUserSelect } from '@/Components/SearchableUserSelect';
+import { ExtractionProgress } from '@/lib/loading';
 import {
     FileText,
     UploadCloud,
@@ -35,7 +36,6 @@ import {
     LayoutList,
     ArrowRight,
     ArrowUpDown,
-    Loader2,
     ListChecks,
     Undo2,
     X,
@@ -417,20 +417,75 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         const formData = new FormData();
         formData.append('file', file);
 
+        const steps = [
+            'Uploading S.O. document',
+            'Extracting structure & translating roles',
+            'Matching faculty accounts & deliverables',
+        ];
+        ExtractionProgress.start(steps, 'Extracting Special Order', () => {
+            void parseSelectedFile(file);
+        });
+        ExtractionProgress.setDetail(`Preparing ${file.name}…`, 0);
+
+        let movedToExtractionStep = false;
+
         try {
             const res = await axios.post('/projects/smart-import/parse', formData, {
                 headers: { Accept: 'application/json' },
+                onUploadProgress: (progressEvent) => {
+                    const total = progressEvent.total || file.size || 0;
+                    if (total > 0) {
+                        const fraction = Math.min(1, progressEvent.loaded / total);
+                        const pct = Math.round(fraction * 100);
+                        ExtractionProgress.setDetail(`Uploading ${file.name} (${pct}%)`, fraction);
+                        if (fraction >= 1 && !movedToExtractionStep) {
+                            movedToExtractionStep = true;
+                            ExtractionProgress.setStep(
+                                1,
+                                'Reading document pages, committees & deliverables…'
+                            );
+                        }
+                    }
+                },
             });
+
+            if (!movedToExtractionStep) {
+                ExtractionProgress.setStep(1, 'Reading document pages, committees & deliverables…');
+            }
 
             const result = res.data;
             if (result.success && result.data) {
-                applyParsedResult(result.data, result.temp_file_path || null, result.original_name || file.name);
+                const parsed = result.data as ParsedSOData;
+                const commCount = parsed.committees?.length ?? 0;
+                const roleCount =
+                    1 +
+                    (parsed.event_co_chairs?.length ?? 0) +
+                    (parsed.committees || []).reduce(
+                        (sum, c) =>
+                            sum + 1 + (c.co_chairs?.length ?? 0) + (c.members?.length ?? 0),
+                        0
+                    );
+                ExtractionProgress.setStep(
+                    2,
+                    `Matched ${roleCount} role entries across ${commCount} committees`
+                );
+                applyParsedResult(parsed, result.temp_file_path || null, result.original_name || file.name);
+                ExtractionProgress.finish(
+                    `Extracted ${parsed.so_number || 'Special Order'} (${commCount} committees)`
+                );
             } else {
-                setErrorMsg(result.message || result.error || 'Unable to parse document. Please try again.');
+                const msg = result.message || result.error || 'Unable to parse document. Please try again.';
+                setErrorMsg(msg);
+                ExtractionProgress.fail(msg);
             }
         } catch (err: any) {
-            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message;
-            setErrorMsg(msg || 'Error uploading Special Order document.');
+            const msg =
+                err?.response?.data?.message ||
+                err?.response?.data?.error ||
+                err?.message ||
+                'Error uploading Special Order document.';
+            setErrorMsg(msg);
+            ExtractionProgress.fail(msg);
         } finally {
             setIsParsing(false);
         }
@@ -449,6 +504,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setIsParsing(true);
         setErrorMsg(null);
 
+        ExtractionProgress.start(
+            ['Loading Sample S.O. No. 755', 'Matching faculty accounts & deliverables'],
+            'Extracting Sample S.O.',
+            () => {
+                void handleLoadSample();
+            }
+        );
+
         try {
             const res = await axios.post(
                 '/projects/smart-import/parse',
@@ -458,13 +521,24 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
             const result = res.data;
             if (result.success && result.data) {
-                applyParsedResult(result.data, null, 'Special_Order_No_755_s2025.pdf');
+                const parsed = result.data as ParsedSOData;
+                const commCount = parsed.committees?.length ?? 0;
+                ExtractionProgress.setStep(1, `Prepared ${commCount} committees & MOV tasks`);
+                applyParsedResult(parsed, null, 'Special_Order_No_755_s2025.pdf');
+                ExtractionProgress.finish('Sample Special Order loaded');
             } else {
-                setErrorMsg(result.message || result.error || 'Failed to load sample document.');
+                const msg = result.message || result.error || 'Failed to load sample document.';
+                setErrorMsg(msg);
+                ExtractionProgress.fail(msg);
             }
         } catch (err: any) {
-            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message;
-            setErrorMsg(msg || 'Error loading sample document.');
+            const msg =
+                err?.response?.data?.message ||
+                err?.response?.data?.error ||
+                err?.message ||
+                'Error loading sample document.';
+            setErrorMsg(msg);
+            ExtractionProgress.fail(msg);
         } finally {
             setIsParsing(false);
         }
@@ -811,7 +885,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     };
 
     // Confirm & Submit
-    const handleConfirmImport = () => {
+    const handleConfirmImport = async () => {
         if (!parsedData) return;
 
         // Validation safeguard: Event Chairperson must have an assigned account
@@ -875,12 +949,89 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             })),
         };
 
-        router.post('/projects/smart-import/confirm', payload, {
-            onError: (errors) => {
-                setIsSubmitting(false);
-                setErrorMsg(Object.values(errors).flat().join(', ') || 'Failed to create event structure.');
-            },
-        });
+        const committeeCount = payload.committees.length;
+        const assignedCount =
+            1 +
+            payload.event_co_chair_user_ids.length +
+            payload.committees.reduce(
+                (sum, comm) =>
+                    sum +
+                    (comm.chairperson_user_id ? 1 : 0) +
+                    comm.co_chair_user_ids.length +
+                    comm.member_user_ids.length,
+                0
+            );
+
+        ExtractionProgress.start(
+            [
+                'Submitting reviewed S.O. payload',
+                'Creating event, committees & assigning roles',
+                'Finalizing deliverables & workspaces',
+            ],
+            'Creating Event from S.O.',
+            () => {
+                void handleConfirmImport();
+            }
+        );
+
+        let movedToServerStep = false;
+
+        try {
+            const res = await axios.post('/projects/smart-import/confirm', payload, {
+                headers: { Accept: 'application/json' },
+                onUploadProgress: (progressEvent) => {
+                    const total = progressEvent.total || 0;
+                    if (total > 0) {
+                        const fraction = Math.min(1, progressEvent.loaded / total);
+                        ExtractionProgress.setDetail(
+                            `Sending ${committeeCount} committees & ${assignedCount} role assignments…`,
+                            fraction
+                        );
+                        if (fraction >= 1 && !movedToServerStep) {
+                            movedToServerStep = true;
+                            ExtractionProgress.setStep(
+                                1,
+                                `Creating "${payload.event_title}" & assigning ${assignedCount} roles…`
+                            );
+                        }
+                    }
+                },
+            });
+
+            if (!movedToServerStep) {
+                ExtractionProgress.setStep(
+                    1,
+                    `Creating "${payload.event_title}" & assigning ${assignedCount} roles…`
+                );
+            }
+
+            if (res.data?.success && res.data?.redirect_url) {
+                ExtractionProgress.setStep(
+                    2,
+                    `Created ${committeeCount} committees & assigned ${assignedCount} roles`
+                );
+                ExtractionProgress.finish('Event created successfully');
+                router.visit(res.data.redirect_url);
+            } else {
+                const msg = res.data?.message || 'Failed to create event structure.';
+                setErrorMsg(msg);
+                ExtractionProgress.fail(msg);
+            }
+        } catch (err: any) {
+            const errData = err?.response?.data;
+            const validationErrors = errData?.errors
+                ? Object.values(errData.errors).flat().join(', ')
+                : null;
+            const msg =
+                errData?.message ||
+                validationErrors ||
+                err?.message ||
+                'Failed to create event structure.';
+            setErrorMsg(msg);
+            ExtractionProgress.fail(msg);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     // Calculate match stats
@@ -1777,25 +1928,6 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             Try Sample S.O. No. 755
                                         </Button>
                                     </div>
-
-                                    {isParsing && (
-                                        <div
-                                            role="status"
-                                            aria-live="polite"
-                                            data-testid="so-parsing-throbber"
-                                            className="mt-3 p-3.5 rounded-xl border border-[#F3D3C1] bg-[#FFF8F4] dark:bg-[#C94A0C]/10 dark:border-[#C94A0C]/30 flex items-center gap-3 text-left"
-                                        >
-                                            <Loader2 className="w-5 h-5 text-[#C94A0C] animate-spin shrink-0" />
-                                            <div className="min-w-0">
-                                                <p className="text-xs font-semibold text-[color:var(--text)]">
-                                                    Analyzing Special Order &amp; Translating Roles...
-                                                </p>
-                                                <p className="text-[11px] text-[color:var(--muted)]">
-                                                    Extracting event summary, deliverables, committees, and initial task assignments.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             </div>
 

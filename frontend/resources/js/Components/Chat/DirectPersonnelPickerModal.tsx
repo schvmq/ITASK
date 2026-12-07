@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Users, Loader2, MessageSquare, X } from 'lucide-react';
+import { Search, Users, MessageSquare, X } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { api, EligibleDirectUser } from '@/lib/api';
 import { Modal } from '@/Components/Modal';
+import { GlobalSpinner } from '@/lib/loading';
 
 interface DirectPersonnelPickerModalProps {
     isOpen: boolean;
@@ -35,23 +36,26 @@ export function DirectPersonnelPickerModal({
         setIsLoading(true);
         setError(null);
 
-        api.chat
-            .getEligibleDirectUsers(projectId)
-            .then((data) => {
-                if (isMounted) {
-                    setPersonnel(Array.isArray(data) ? data : []);
-                }
-            })
-            .catch((err) => {
-                if (isMounted) {
-                    setError('Failed to load eligible personnel. Please try again.');
-                }
-            })
-            .finally(() => {
-                if (isMounted) {
-                    setIsLoading(false);
-                }
-            });
+        GlobalSpinner.wrap(
+            api.chat
+                .getEligibleDirectUsers(projectId)
+                .then((data) => {
+                    if (isMounted) {
+                        setPersonnel(Array.isArray(data) ? data : []);
+                    }
+                })
+                .catch((err) => {
+                    if (isMounted) {
+                        setError('Failed to load eligible personnel. Please try again.');
+                    }
+                })
+                .finally(() => {
+                    if (isMounted) {
+                        setIsLoading(false);
+                    }
+                }),
+            'Loading eligible personnel...'
+        );
 
         return () => {
             isMounted = false;
@@ -72,7 +76,7 @@ export function DirectPersonnelPickerModal({
         if (submittingUserId !== null) return;
         setSubmittingUserId(user.id);
         try {
-            await onSelectUser(user);
+            await GlobalSpinner.wrap(onSelectUser(user), 'Opening conversation...');
             onClose();
         } catch (err: any) {
             setError(err?.response?.data?.message || 'Failed to initiate conversation.');
@@ -123,9 +127,9 @@ export function DirectPersonnelPickerModal({
                 {/* Personnel List */}
                 <div className="max-h-72 overflow-y-auto space-y-1 pr-1 overscroll-contain">
                     {isLoading ? (
-                        <div className="py-12 flex flex-col items-center justify-center gap-2 text-[color:var(--muted)]">
-                            <Loader2 className="w-6 h-6 animate-spin text-[color:var(--primary)]" />
-                            <span className="text-xs font-medium">Loading eligible personnel...</span>
+                        <div className="py-6 space-y-2">
+                            <div className="h-12 w-full skeleton-shimmer" />
+                            <div className="h-12 w-full skeleton-shimmer" />
                         </div>
                     ) : filteredPersonnel.length === 0 ? (
                         <div className="py-10 text-center space-y-2 text-[color:var(--muted)]">
@@ -166,13 +170,9 @@ export function DirectPersonnelPickerModal({
                                         </div>
                                     </div>
                                     <div className="shrink-0">
-                                        {isSubmitting ? (
-                                            <Loader2 className="w-4 h-4 animate-spin text-[color:var(--primary)]" />
-                                        ) : (
-                                            <span className="text-[11px] font-bold text-[color:var(--primary)] px-2.5 py-1 rounded-lg bg-[color:var(--status-primary-bg)] group-hover:bg-[color:var(--primary)] group-hover:text-white transition-all">
-                                                Chat
-                                            </span>
-                                        )}
+                                        <span className="text-[11px] font-bold text-[color:var(--primary)] px-2.5 py-1 rounded-lg bg-[color:var(--status-primary-bg)] group-hover:bg-[color:var(--primary)] group-hover:text-white transition-all">
+                                            Chat
+                                        </span>
                                     </div>
                                 </button>
                             );

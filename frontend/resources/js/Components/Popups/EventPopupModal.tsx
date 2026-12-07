@@ -13,9 +13,9 @@ import {
     Trash2,
     Users,
     AlertTriangle,
-    Loader2,
 } from 'lucide-react';
 import { Modal } from '@/Components/Modal';
+import { GlobalSpinner } from '@/lib/loading';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
@@ -172,41 +172,46 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
 
         setLoading(true);
         try {
-            const [projRes, timelineRes] = await Promise.all([
-                axios.get(`/api/projects/${projectId}`),
-                axios.get(`/api/projects/${projectId}/timeline`).catch(() => null),
-            ]);
+            await GlobalSpinner.wrap(
+                (async () => {
+                    const [projRes, timelineRes] = await Promise.all([
+                        axios.get(`/api/projects/${projectId}`),
+                        axios.get(`/api/projects/${projectId}/timeline`).catch(() => null),
+                    ]);
 
-            const proj: EventPopupData | undefined = projRes.data?.project;
-            if (!proj) {
-                setError('Event data unavailable.');
-                return;
-            }
-            const nextCan = projRes.data?.can || {};
-            const tCommittees: CommitteeNode[] = timelineRes?.data?.data?.committees || [];
+                    const proj: EventPopupData | undefined = projRes.data?.project;
+                    if (!proj) {
+                        setError('Event data unavailable.');
+                        return;
+                    }
+                    const nextCan = projRes.data?.can || {};
+                    const tCommittees: CommitteeNode[] = timelineRes?.data?.data?.committees || [];
 
-            setCachedEventPopup(projectId, {
-                project: proj,
-                can: nextCan,
-                timelineCommittees: tCommittees,
-            });
+                    setCachedEventPopup(projectId, {
+                        project: proj,
+                        can: nextCan,
+                        timelineCommittees: tCommittees,
+                    });
 
-            setEventData(proj);
-            setCanManage(nextCan);
-            setTimelineCommittees(tCommittees);
+                    setEventData(proj);
+                    setCanManage(nextCan);
+                    setTimelineCommittees(tCommittees);
 
-            // Default activity selection strictly within committees where user is Committee Chair
-            const creatableIds = new Set(
-                (proj.committees || [])
-                    .filter((c) => c.can?.createTask === true)
-                    .map((c) => String(c.id))
+                    // Default activity selection strictly within committees where user is Committee Chair
+                    const creatableIds = new Set(
+                        (proj.committees || [])
+                            .filter((c) => c.can?.createTask === true)
+                            .map((c) => String(c.id))
+                    );
+                    for (const comm of tCommittees) {
+                        if (creatableIds.has(String(comm.id)) && comm.activities && comm.activities.length > 0) {
+                            setSelectedActivityKey(`${comm.id}:${comm.activities[0].id}`);
+                            break;
+                        }
+                    }
+                })(),
+                'Loading event details...'
             );
-            for (const comm of tCommittees) {
-                if (creatableIds.has(String(comm.id)) && comm.activities && comm.activities.length > 0) {
-                    setSelectedActivityKey(`${comm.id}:${comm.activities[0].id}`);
-                    break;
-                }
-            }
         } catch (err: any) {
             setError(err?.response?.data?.message || 'Unable to load event details.');
         } finally {
@@ -285,21 +290,26 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         setIsAssigning(true);
         setAssignError(null);
         try {
-            await axios.post(
-                `/api/projects/${eventData.id}/committees/${committeeId}/activities/${activityId}/tasks`,
-                {
-                    title: newTaskTitle.trim(),
-                    assigned_to: newTaskAssigneeId ? Number(newTaskAssigneeId) : null,
-                    due_date: newTaskDueDate || null,
-                    requires_review: true,
-                }
+            await GlobalSpinner.wrap(
+                (async () => {
+                    await axios.post(
+                        `/api/projects/${eventData.id}/committees/${committeeId}/activities/${activityId}/tasks`,
+                        {
+                            title: newTaskTitle.trim(),
+                            assigned_to: newTaskAssigneeId ? Number(newTaskAssigneeId) : null,
+                            due_date: newTaskDueDate || null,
+                            requires_review: true,
+                        }
+                    );
+                    setNewTaskTitle('');
+                    setNewTaskAssigneeId('');
+                    setNewTaskDueDate('');
+                    clearEventPopupCache(eventData.id);
+                    await loadEvent(true);
+                    onMutated?.();
+                })(),
+                'Creating task...'
             );
-            setNewTaskTitle('');
-            setNewTaskAssigneeId('');
-            setNewTaskDueDate('');
-            clearEventPopupCache(eventData.id);
-            await loadEvent(true);
-            onMutated?.();
         } catch (err: any) {
             const msg =
                 err?.response?.data?.message ||
@@ -315,7 +325,10 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         if (!eventData || isDeleting) return;
         setIsDeleting(true);
         try {
-            await axios.delete(`/api/projects/${eventData.id}`);
+            await GlobalSpinner.wrap(
+                axios.delete(`/api/projects/${eventData.id}`),
+                'Deleting event...'
+            );
             clearEventPopupCache(eventData.id);
             onClose();
             onMutated?.();
@@ -436,11 +449,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
             }
         >
             {loading ? (
-                <div className="space-y-3 py-6" role="status" aria-live="polite">
-                    <div className="flex items-center gap-2 text-[13px] font-medium text-[color:var(--muted)]">
-                        <Loader2 className="w-4 h-4 animate-spin text-[color:var(--primary)] shrink-0" />
-                        <span>Loading event details...</span>
-                    </div>
+                <div className="space-y-3 py-6">
                     <div className="h-5 w-1/2 skeleton-shimmer" />
                     <div className="h-20 w-full skeleton-shimmer" />
                     <div className="h-32 w-full skeleton-shimmer" />

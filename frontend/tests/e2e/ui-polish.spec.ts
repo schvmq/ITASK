@@ -249,4 +249,63 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         expect(consoleErrors).toEqual([]);
         expect(failedResponses).toEqual([]);
     });
+
+    test('Center throbber and S.O. extraction progress card follow accessibility, error recovery, and design tokens', async ({ page }) => {
+        const { consoleErrors, failedResponses } = attachErrorCollectors(page);
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await signInAsDemoUser(page);
+
+        // Old top-center nav throbber is completely removed
+        await expect(page.locator('[data-testid="nav-throbber"]')).toHaveCount(0);
+
+        // 1. Center throbber appears during global wrapped request (UnifiedScheduleView Timeline/Calendar switch)
+        await page.route('**/api/timeline*', async (route) => {
+            await new Promise((r) => setTimeout(r, 350));
+            await route.continue();
+        });
+        await page.goto('/calendar', { waitUntil: 'networkidle' });
+        await page.getByRole('tab', { name: /Timeline/i }).click();
+        const throbber = page.locator('[data-testid="global-throbber"][role="status"]');
+        await expect(throbber).toBeVisible({ timeout: 5000 });
+        await expect(throbber).toBeHidden({ timeout: 10000 });
+        await page.unroute('**/api/timeline*');
+
+        // 2. Real S.O. Extraction progress card on Smart S.O. Import (success path -> auto-close)
+        await page.goto('/projects/smart-import', { waitUntil: 'networkidle' });
+        await page.route('**/projects/smart-import/parse', async (route) => {
+            await new Promise((r) => setTimeout(r, 400));
+            await route.continue();
+        });
+        await page.getByRole('button', { name: /Try Sample S\.O\. No\. 755/i }).click();
+        const extractionDialog = page.locator('[data-testid="so-extraction-dialog"][role="dialog"]');
+        await expect(extractionDialog).toBeVisible({ timeout: 5000 });
+        const progressBar = extractionDialog.locator('[role="progressbar"]');
+        await expect(progressBar).toHaveAttribute('aria-valuenow', /\d+/);
+        await expect(extractionDialog).toBeHidden({ timeout: 10000 });
+        await expect(page.getByText('S.O. No. 755, s. 2025').first()).toBeVisible();
+        await page.unroute('**/projects/smart-import/parse');
+
+        // 3. Error recovery path keeps card open, focuses Retry button, and closes on Close
+        await page.goto('/projects/smart-import', { waitUntil: 'networkidle' });
+        await page.route('**/projects/smart-import/parse', async (route) => {
+            await route.fulfill({
+                status: 422,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: false, message: 'Corrupted test S.O. stream.' }),
+            });
+        });
+        await page.getByRole('button', { name: /Try Sample S\.O\. No\. 755/i }).click();
+        await expect(extractionDialog).toBeVisible({ timeout: 5000 });
+        await expect(extractionDialog.getByRole('alert')).toContainText('Corrupted test S.O. stream.');
+        const retryBtn = extractionDialog.getByRole('button', { name: 'Retry' });
+        await expect(retryBtn).toBeFocused();
+        await extractionDialog.getByRole('button', { name: 'Close' }).click();
+        await expect(extractionDialog).toBeHidden();
+        await page.unroute('**/projects/smart-import/parse');
+
+        // Ignore the synthetic 422 console/network entries triggered by the intentional failure simulation
+        expect(consoleErrors.filter((m) => !m.includes('status of 422'))).toEqual([]);
+        expect(failedResponses.filter((r) => !r.startsWith('422 '))).toEqual([]);
+    });
 });
