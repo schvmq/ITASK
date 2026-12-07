@@ -3204,14 +3204,26 @@ PS1;
             $collectScopeLines = 2;
         };
 
+        $isTargetValue = static fn (string $val): bool => (bool) preg_match('/^(?:100%|80%|\d{1,3}%?)$/', trim($val));
+
         $pushCurrent = function () use (&$sections, &$activeSecIdx, &$current, &$lastAppended): void {
             if ($current === null) {
                 return;
             }
             $title = trim(preg_replace('/\s+/', ' ', $current['title']) ?? $current['title']);
-            // Clean inline target artifacts only when trailing/isolated (e.g., "100% participants..." vs valid numbers)
-            $title = trim(preg_replace('/\s+\b100%\b/', '', $title) ?? $title);
+            // Clean inline target artifacts only when isolated inside wrapped lines (preserve as fallback target if empty)
+            if (preg_match('/\s+\b(100%|80%)\b/', $title, $inlineTargetMatch)) {
+                if (empty($current['target'])) {
+                    $current['target'] = $inlineTargetMatch[1];
+                }
+                $title = trim(preg_replace('/\s+\b(?:100%|80%)\b/', '', $title) ?? $title);
+            }
             if ($title !== '' && strlen($title) >= 4 && ! preg_match('/^(?:INDICATORS|TARGET|100%|\d+)$/i', $title)) {
+                $targetPrefix = trim((string) ($current['target'] ?? ''));
+                if ($targetPrefix !== '' && ! preg_match('/^' . preg_quote($targetPrefix, '/') . '\b/i', $title)) {
+                    $title = "{$targetPrefix} {$title}";
+                }
+                unset($current['target']);
                 $current['title'] = $title;
                 if ($activeSecIdx === null) {
                     $sections[] = ['scope' => '', 'is_shared' => false, 'is_generic' => true, 'items' => []];
@@ -3235,7 +3247,7 @@ PS1;
                 || preg_match('/^(?:(?:[IVXLCDM]+|Ill|\d+)\.\s*)?DELIVERABLES(?:\s*:|\s*$)/', $line)) {
                 $pushCurrent();
                 $inBlock = true;
-                if (str_contains($line, '|') || stripos($line, 'COMMITTEE DELIVERABLES') !== false || stripos($line, 'DESIGNATION DELIVERABLES') !== false) {
+                if (str_contains($line, '|') || stripos($line, 'COMMITTEE DELIVERABLES') !== false) {
                     $inIndicatorTable = true;
                 }
                 $leftHeader = trim((string) preg_replace('/\s*\|\s*(?:COMMITTEE|DESIGNATION|EXPECTED)\s+DELIVERABLES.*$/i', '', $line));
@@ -3287,16 +3299,22 @@ PS1;
                 continue;
             }
 
-            // Never close an open multi-line indicator just because its vertically-centered Target value sits on its own row!
-            if (preg_match('/^(?:100%|80%|\d{1,3}%?)$/i', $line)) {
-                if (! $inIndicatorTable) {
+            // Never close an open multi-line indicator just because its vertically-centered Target value sits on its own row;
+            // capture that standalone Target value for the active indicator instead.
+            if ($isTargetValue($line)) {
+                if ($inIndicatorTable) {
+                    if ($current !== null && empty($current['target'])) {
+                        $current['target'] = trim($line);
+                    }
+                } else {
                     $pushCurrent();
                 }
                 continue;
             }
 
-            // In 2-column "Duties | INDICATORS | TARGET" tables, isolate ONLY the indicator column
+            // In 2-column "Duties | INDICATORS | TARGET" tables, isolate the indicator column and capture any TARGET cell
             $candidateText = $line;
+            $rowTarget = null;
             if ($inIndicatorTable) {
                 if (preg_match('/\bINDICATORS\s*\|\s*TARGET\b/i', $line)) {
                     $pushCurrent();
@@ -3304,20 +3322,37 @@ PS1;
                 }
                 if ($lineObj['right_col'] ?? false) {
                     $parts = array_values(array_filter(array_map('trim', explode('|', $line)), fn ($c) => $c !== ''));
-                    $parts = array_values(array_filter($parts, fn ($c) => ! preg_match('/^(?:100%|80%|\d{1,3}%?)$/', $c)));
-                    $candidateText = implode(' ', $parts);
+                    $filteredParts = [];
+                    foreach ($parts as $c) {
+                        if ($isTargetValue($c)) {
+                            $rowTarget = $c;
+                        } else {
+                            $filteredParts[] = $c;
+                        }
+                    }
+                    $candidateText = implode(' ', $filteredParts);
                 } elseif (str_contains($line, '|')) {
                     $parts = array_map('trim', explode('|', $line));
                     $rightParts = array_slice($parts, 1);
-                    $rightParts = array_values(array_filter($rightParts, fn ($c) => $c !== '' && ! preg_match('/^(?:100%|80%|\d{1,3}%?)$/', $c)));
+                    $filteredRight = [];
+                    foreach ($rightParts as $c) {
+                        if ($c === '') {
+                            continue;
+                        }
+                        if ($isTargetValue($c)) {
+                            $rowTarget = $c;
+                        } else {
+                            $filteredRight[] = $c;
+                        }
+                    }
                     // If justified left-column text produced extra pipes, jump directly to any numbered indicator segment
-                    foreach ($rightParts as $rpIdx => $rp) {
+                    foreach ($filteredRight as $rpIdx => $rp) {
                         if (preg_match('/^\d+[.)]\s+[A-Za-z]/', $rp)) {
-                            $rightParts = array_slice($rightParts, $rpIdx);
+                            $filteredRight = array_slice($filteredRight, $rpIdx);
                             break;
                         }
                     }
-                    $candidateText = implode(' ', $rightParts);
+                    $candidateText = implode(' ', $filteredRight);
                 } else {
                     // Left-column duty/function prose -> ignore in indicator-table mode
                     continue;
@@ -3325,6 +3360,9 @@ PS1;
 
                 $candidateText = trim($candidateText);
                 if ($candidateText === '') {
+                    if ($rowTarget !== null && $current !== null && empty($current['target'])) {
+                        $current['target'] = $rowTarget;
+                    }
                     continue;
                 }
 
@@ -3340,6 +3378,7 @@ PS1;
                         $pushCurrent();
                         $current = [
                             'title' => trim($seed),
+                            'target' => $rowTarget,
                             'description' => 'Deliverable extracted from Special Order.',
                             'selected' => true,
                             'source_trace' => $this->makeTrace($lineObj),
@@ -3353,13 +3392,28 @@ PS1;
                 continue;
             }
 
+            $stripTrailingTarget = static function (string $text) use (&$rowTarget, $inIndicatorTable): string {
+                if (preg_match('/\s+(?:\|\s*)?(\d{1,3}%)\s*$/', $text, $tm)) {
+                    $rowTarget ??= $tm[1];
+
+                    return trim((string) preg_replace('/\s+(?:\|\s*)?\d{1,3}%\s*$/', '', $text));
+                }
+                if ($inIndicatorTable && preg_match('/(?:[.!?])\s+(?:\|\s*)?(\d{1,3})\s*$/', $text, $tm)) {
+                    $rowTarget ??= $tm[1];
+
+                    return trim((string) preg_replace('/\s+(?:\|\s*)?\d{1,3}\s*$/', '', $text));
+                }
+
+                return trim($text);
+            };
+
             // Numbered/bulleted deliverable start (supports OCR "." or "," after numeral, e.g. "2, Percentage...")
             if (preg_match('/^(?:(\d+)[.,)\s]|[\x{2022}\-\*])\s*(.+)$/u', $candidateText, $m)) {
                 $pushCurrent();
-                $title = preg_replace('/\s*(?:\|\s*)?(?:100%|80%|\d{1,3}%?)\s*$/', '', trim($m[2])) ?? $m[2];
-                $cleanTitle = trim($title);
+                $cleanTitle = $stripTrailingTarget(trim($m[2]));
                 $current = [
                     'title' => $cleanTitle,
+                    'target' => $rowTarget,
                     'description' => 'Deliverable extracted from Special Order.',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
@@ -3367,17 +3421,20 @@ PS1;
                 $lastAppended = $cleanTitle;
             } elseif ($current === null && $inIndicatorTable
                 && preg_match('/^(?:Number\s+of|Percentage\s+of|Completion\s+(?:rate|status)|Progress\s+reports?|Submission\s+of|Draft\s+of|Count\s+of)/i', $candidateText)) {
-                $cleanTitle = trim(preg_replace('/\s*(?:\|\s*)?(?:100%|80%|\d{1,3}%?)\s*$/', '', $candidateText) ?? $candidateText);
+                $cleanTitle = $stripTrailingTarget($candidateText);
                 $current = [
                     'title' => $cleanTitle,
+                    'target' => $rowTarget,
                     'description' => 'Deliverable extracted from Special Order.',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
                 ];
                 $lastAppended = $cleanTitle;
             } elseif ($current !== null) {
-                $extra = preg_replace('/\s*(?:\|\s*)?(?:100%|80%|\d{1,3}%?)\s*$/', '', $candidateText) ?? $candidateText;
-                $extra = trim($extra);
+                $extra = $stripTrailingTarget($candidateText);
+                if ($rowTarget !== null && empty($current['target'])) {
+                    $current['target'] = $rowTarget;
+                }
                 if ($extra !== '') {
                     $current['title'] = trim($current['title'] . ' ' . $extra);
                     $lastAppended = $extra;

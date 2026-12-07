@@ -522,17 +522,21 @@ TXT;
         // Global deliverables union = 7 Compliance + 2 Narrative + 3 Task Force Member/s = 12
         $this->assertCount(12, $parsed['suggested_deliverables']);
 
-        // Compliance committees get 7 Compliance + 3 shared Member deliverables = 10 complete items
+        // Compliance committees get 7 Compliance + 3 shared Member deliverables = 10 complete items with targets
         $this->assertCount(10, $parsed['committees'][0]['suggested_deliverables']);
         $this->assertSame(
-            'Percentage of survey instrument sections reviewed for clarity and alignment.',
+            '100% Percentage of survey instrument sections reviewed for clarity and alignment.',
             $parsed['committees'][0]['suggested_deliverables'][0]['title']
         );
+        $this->assertSame(
+            '3 Number of strengths and areas requiring improvement',
+            $parsed['committees'][0]['suggested_deliverables'][6]['title']
+        );
 
-        // Narrative committees get 2 Narrative + 3 shared Member deliverables = 5 complete items
+        // Narrative committees get 2 Narrative + 3 shared Member deliverables = 5 complete items with targets
         $this->assertCount(5, $parsed['committees'][5]['suggested_deliverables']);
         $this->assertSame(
-            'Completion status of all mandatory sections within Narrative Report.',
+            '100% Completion status of all mandatory sections within Narrative Report.',
             $parsed['committees'][5]['suggested_deliverables'][0]['title']
         );
     }
@@ -652,9 +656,10 @@ TXT;
         $this->assertSame(['Ms. Regina B. Castro', 'Ms. Clarissa J. Halili'], array_column($bsgdFin['members'], 'name'));
 
         $this->assertCount(4, $parsed['suggested_deliverables']);
-        $this->assertSame('Progress reports or updates submitted to the Dean', $bsdaAdmin['suggested_deliverables'][1]['title']);
-        $this->assertSame('Percentage of scheduled meetings conducted/attended', $bsdaAdmin['suggested_deliverables'][2]['title']);
-        $this->assertSame('Percentage of assigned tasks completed on or before deadline', $bsdaAdmin['suggested_deliverables'][3]['title']);
+        $this->assertSame('2 Number of preparatory documents submitted', $bsdaAdmin['suggested_deliverables'][0]['title']);
+        $this->assertSame('2 Progress reports or updates submitted to the Dean', $bsdaAdmin['suggested_deliverables'][1]['title']);
+        $this->assertSame('80% Percentage of scheduled meetings conducted/attended', $bsdaAdmin['suggested_deliverables'][2]['title']);
+        $this->assertSame('100% Percentage of assigned tasks completed on or before deadline', $bsdaAdmin['suggested_deliverables'][3]['title']);
     }
 
     public function test_retains_empty_multi_program_area_with_review_warning(): void
@@ -732,6 +737,7 @@ TXT;
         $this->assertSame('Committee on Evaluation', $parsed['committees'][0]['name']);
         $this->assertSame('Dr. Elena M. Navarro', $parsed['committees'][0]['chairperson']['name']);
         $this->assertSame(['Mr. Eduardo V. Pascual'], array_column($parsed['committees'][0]['members'], 'name'));
+        $this->assertSame('100% Completion status of all mandatory sections.', $parsed['suggested_deliverables'][0]['title']);
     }
 
     public function test_parse_endpoint_does_not_fall_back_to_sample_preset_when_file_missing(): void
