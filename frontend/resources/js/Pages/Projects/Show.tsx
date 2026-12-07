@@ -32,7 +32,6 @@ import {
     MoreHorizontal,
     CheckSquare,
     FileText,
-    ChevronRight,
     ArrowRight,
     MessageSquare,
     AlertCircle,
@@ -900,13 +899,17 @@ export default function ProjectShow({
                 role: initialProject.role || undefined,
                 status: initialProject.status,
             }}
+            breadcrumbs={[
+                { label: 'Events', href: '/projects' },
+                { label: initialProject.title },
+            ]}
         >
             <Head title={initialProject.title} />
 
             <div className="-mx-4 sm:-mx-6 -mt-6">
                 {/* ── Edge-to-Edge Compact Workspace Header ── */}
                 <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-3">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-3">
                         {/* Pending Overall Chair Transfer Banners (FR15) */}
                         {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
                             <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
@@ -974,35 +977,19 @@ export default function ProjectShow({
                             </div>
                         )}
 
-                        {/* Tier 1: Exit Navigation Breadcrumb + S.O. Reference */}
-                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <nav aria-label="Workspace navigation" className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 font-medium flex-wrap">
-                                <Link
-                                    href="/projects"
-                                    className="inline-flex items-center gap-1.5 hover:text-[color:var(--primary)] transition-colors"
-                                >
-                                    <ArrowLeft className="w-4 h-4 shrink-0" />
-                                    <span>Events</span>
-                                </Link>
-                                <ChevronRight className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" />
-                                <span className="font-semibold text-[color:var(--text)] truncate max-w-[240px] sm:max-w-lg">
-                                    {initialProject.title}
-                                </span>
-                            </nav>
-
-                            {initialProject.so_number && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                    {initialProject.so_number}
-                                </span>
-                            )}
-                        </div>
-
                         {/* Tier 2: Compact Title + Inline Metadata + Right Actions */}
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                             <div className="space-y-1.5 min-w-0 flex-1">
-                                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
-                                    {initialProject.title}
-                                </h1>
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                                        {initialProject.title}
+                                    </h1>
+                                    {initialProject.so_number && (
+                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
+                                            {initialProject.so_number}
+                                        </span>
+                                    )}
+                                </div>
 
                                 {initialProject.description && (
                                     <p className="text-[15px] text-[color:var(--muted)] leading-relaxed max-w-3xl">

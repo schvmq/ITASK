@@ -30,7 +30,6 @@ import {
     UserPlus,
     UserX,
     ArrowLeft,
-    ChevronRight,
     Edit3,
     Trash2,
     Shield,
@@ -1082,34 +1081,18 @@ export default function CommitteeShow({
                 role: project.role ?? committeeRole,
                 status: project.status,
             }}
+            breadcrumbs={[
+                { label: 'Events', href: '/projects' },
+                { label: project.title, href: `/projects/${project.id}` },
+                { label: committee.name },
+            ]}
         >
             <Head title={`${committee.name} — ${project.title} — ITASK`} />
 
             <div className="-mx-4 sm:-mx-6 -mt-6">
                 {/* ── Tier 1 & Tier 2 ClickUp-Style Top Workspace Header ── */}
                 <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-3">
-                        {/* Tier 1: Breadcrumb */}
-                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <nav aria-label="Workspace navigation" className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 font-medium flex-wrap">
-                                <Link href="/projects" className="inline-flex items-center gap-1.5 hover:text-[color:var(--primary)] transition-colors">
-                                    <ArrowLeft className="w-4 h-4 shrink-0" />
-                                    <span>Events</span>
-                                </Link>
-                                <ChevronRight className="w-4 h-4 shrink-0" />
-                                <Link
-                                    href={`/projects/${project.id}`}
-                                    className="hover:text-[color:var(--primary)] transition-colors truncate max-w-[180px] sm:max-w-xs"
-                                >
-                                    {project.title}
-                                </Link>
-                                <ChevronRight className="w-4 h-4 shrink-0" />
-                                <span className="font-semibold text-slate-800 dark:text-slate-100 truncate max-w-[180px] sm:max-w-xs">
-                                    {committee.name}
-                                </span>
-                            </nav>
-                        </div>
-
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                             <div className="space-y-1.5 min-w-0">
                                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">

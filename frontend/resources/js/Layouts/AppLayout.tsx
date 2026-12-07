@@ -801,7 +801,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         };
     }, [isAdmin]);
 
-    // Collapsed sidebar state (Tablets & manual toggle)
+    // Collapsed sidebar state (Tablets & manual toggle; auto-compressed inside workspaces)
     const [isCollapsed, setIsCollapsed] = useState(() => {
         if (typeof window !== 'undefined') {
             try {
@@ -812,8 +812,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         }
         return false;
     });
+    const [workspaceSidebarOverride, setWorkspaceSidebarOverride] = useState<boolean | null>(null);
+    const effectiveCollapsed = isWorkspaceFocus ? (workspaceSidebarOverride ?? true) : isCollapsed;
 
     const toggleCollapse = () => {
+        if (isWorkspaceFocus) {
+            setWorkspaceSidebarOverride((prev) => !(prev ?? true));
+            return;
+        }
         setIsCollapsed((prev) => {
             const next = !prev;
             if (typeof window !== 'undefined') {
@@ -869,36 +875,34 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 Skip to main content
             </a>
 
-            {/* ══ Desktop / Tablet Dark Ink Sidebar (Hidden in workspace focus mode & < 768px) ════════ */}
-            {!isWorkspaceFocus && (
-                <aside
-                    aria-label="Primary sidebar"
-                    className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${isCollapsed ? 'w-[72px]' : 'w-60'
-                        }`}
-                >
-                    <SidebarContent
-                        currentPage={currentPath}
-                        projectsCount={activeProjectsCount}
-                        tasksCount={tasksCount}
-                        tasksNeedingAction={tasksNeedingAction}
-                        unreadMessagesCount={unreadMessagesCount}
-                        unreadNotificationsCount={unreadNotificationsCount}
-                        pendingReviewsCount={pendingReviewsCount}
-                        userRole={userRole}
-                        isAdmin={isAdmin}
-                        isCollapsed={isCollapsed}
-                        chairedEvents={chairedEvents}
-                        committeeChairedEvents={committeeChairedEvents}
-                        onOpenEventPopup={(projectId) => setEventPopupProjectId(projectId)}
-                        onToggleCollapse={toggleCollapse}
-                    />
-                </aside>
-            )}
+            {/* ══ Desktop / Tablet Dark Ink Sidebar (Auto-compressed inside workspaces, hidden on < 768px) ════════ */}
+            <aside
+                aria-label="Primary sidebar"
+                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[72px]' : 'w-60'
+                    }`}
+            >
+                <SidebarContent
+                    currentPage={currentPath}
+                    projectsCount={activeProjectsCount}
+                    tasksCount={tasksCount}
+                    tasksNeedingAction={tasksNeedingAction}
+                    unreadMessagesCount={unreadMessagesCount}
+                    unreadNotificationsCount={unreadNotificationsCount}
+                    pendingReviewsCount={pendingReviewsCount}
+                    userRole={userRole}
+                    isAdmin={isAdmin}
+                    isCollapsed={effectiveCollapsed}
+                    chairedEvents={chairedEvents}
+                    committeeChairedEvents={committeeChairedEvents}
+                    onOpenEventPopup={(projectId) => setEventPopupProjectId(projectId)}
+                    onToggleCollapse={toggleCollapse}
+                />
+            </aside>
 
-            {/* ══ Main Shell Area (Full-width in workspace focus mode; offset for sidebar otherwise) ═════════ */}
+            {/* ══ Main Shell Area (Offset for sidebar on >= 768px) ═════════ */}
             <div
                 className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${
-                    isWorkspaceFocus ? '' : isCollapsed ? 'md:pl-[72px]' : 'md:pl-60'
+                    effectiveCollapsed ? 'md:pl-[72px]' : 'md:pl-60'
                 }`}
             >
                 {/* ── Sticky Top Bar ── */}
@@ -1052,12 +1056,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 )}
 
                 {/* ── Optional Breadcrumbs Bar on Deep Pages (Section 4 requirement) ── */}
-                {!isWorkspaceFocus && breadcrumbs && breadcrumbs.length > 0 && (
+                {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav
                         aria-label="Breadcrumb"
-                        className="px-4 sm:px-6 py-2 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)]"
+                        className="px-4 sm:px-6 py-2.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)]"
                     >
-                        <ol className="flex items-center gap-1.5 flex-wrap text-[12px] text-[color:var(--text)]/75">
+                        <ol className="flex items-center gap-1.5 flex-wrap text-[13px] text-[color:var(--text)]/75">
                             <li>
                                 <Link
                                     href={isAdmin ? '/admin/dashboard' : '/dashboard'}
@@ -1114,7 +1118,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 )}
 
                 {/* ── Main Content Container Wrapped in ErrorBoundary ── */}
-                <main id="main-content" tabIndex={-1} className={`flex-1 p-4 sm:p-6 w-full ${isWorkspaceFocus ? '' : 'pb-24 md:pb-6 max-w-7xl mx-auto'}`}>
+                <main id="main-content" tabIndex={-1} className={`flex-1 p-4 sm:p-6 pb-24 md:pb-6 w-full ${isWorkspaceFocus ? '' : 'max-w-7xl mx-auto'}`}>
                     {/* Global Flash Alerts with Spring Motion */}
                     <AnimatePresence>
                         {(flash?.success || flash?.status) && dismissedFlash !== (flash.success || flash.status) && (
@@ -1163,11 +1167,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </div>
 
             {/* ══ Mobile Fixed 64px Bottom Navigation (< 768px) ══════════════ */}
-            {!isWorkspaceFocus && (
-                <nav
-                    aria-label="Mobile Navigation"
-                    className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-[color:var(--ink)] border-t border-white/10 flex items-stretch justify-around px-1"
-                >
+            <nav
+                aria-label="Mobile Navigation"
+                className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-[color:var(--ink)] border-t border-white/10 flex items-stretch justify-around px-1"
+            >
                 {mobileNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = isNavItemActive(item, currentPath);
@@ -1204,8 +1207,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         </Link>
                     );
                 })}
-                </nav>
-            )}
+            </nav>
 
             {/* ══ Global App Modals & Centered Pop-ups ════════════════════════ */}
             <CommandPalette
