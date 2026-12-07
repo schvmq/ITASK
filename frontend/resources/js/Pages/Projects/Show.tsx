@@ -1381,7 +1381,7 @@ export default function ProjectShow({
                                                                 {comm.name}
                                                             </Link>
                                                         )}
-                                                        {comm.generalStatus && (
+                                                        {comm.generalStatus && comm.generalStatus !== 'To Do' && (
                                                             <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
                                                                 {comm.generalStatus}
                                                             </Badge>
@@ -1896,7 +1896,7 @@ export default function ProjectShow({
                                                     ) : (
                                                         <div className="flex items-center justify-between gap-2 pt-1">
                                                             <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
-                                                                {comm.generalStatus || 'In Progress'}
+                                                                {comm.generalStatus === 'To Do' ? 'Not Started' : comm.generalStatus || 'In Progress'}
                                                             </Badge>
                                                             <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                                                                 <Lock className="w-3.5 h-3.5 shrink-0" />
