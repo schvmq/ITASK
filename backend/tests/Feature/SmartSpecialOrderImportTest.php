@@ -607,6 +607,7 @@ TXT;
 
         $this->assertSame('S.O. No. 942, s. 2026', $parsed['so_number']);
         $this->assertSame('2026-12-31', $parsed['submission_deadline']);
+        $this->assertSame('multi_program_areas', $parsed['extraction_meta']['detected_format']);
         $this->assertSame('Dr. Elena M. Navarro', $parsed['overall_chair']['name']);
         $this->assertCount(1, $parsed['event_co_chairs']);
         $this->assertSame('Assoc. Prof. Gabriel R. Bautista', $parsed['event_co_chairs'][0]['name']);
@@ -624,7 +625,9 @@ TXT;
         $bsdaAdmin = $parsed['committees'][0];
         $this->assertSame('Ms. Camille S. Mercado', $bsdaAdmin['chairperson']['name']);
         $this->assertSame('Program Chairperson', $bsdaAdmin['chairperson']['source_role_label']);
+        $this->assertSame('Committee Chairperson', $bsdaAdmin['chairperson']['system_role']);
         $this->assertSame('Dr. Samuel P. Alvarez', $bsdaAdmin['co_chairs'][0]['name']);
+        $this->assertSame('Committee Co-Chair', $bsdaAdmin['co_chairs'][0]['system_role']);
         $this->assertCount(2, $bsdaAdmin['members']);
         $this->assertSame('Committee Member (Administration)', $bsdaAdmin['members'][0]['source_role_label']);
 
@@ -632,12 +635,14 @@ TXT;
         $bsdaFaculty = $parsed['committees'][1];
         $this->assertSame('Dr. Samuel P. Alvarez', $bsdaFaculty['co_chairs'][0]['name']);
         $this->assertSame('Co-Chair (also Area Member)', $bsdaFaculty['co_chairs'][0]['source_role_label']);
+        $this->assertSame('Committee Co-Chair', $bsdaFaculty['co_chairs'][0]['system_role']);
         $this->assertSame(['Prof. Lorenzo D. Pangilinan', 'Dr. Rafael K. Ocampo'], array_column($bsdaFaculty['members'], 'name'));
 
         // Overlap: Ms. Camille S. Mercado (Program Chairperson) listed in Laboratory Equipment -> kept in chairperson, tagged
         $bsdaLab = $parsed['committees'][2];
         $this->assertSame('Ms. Camille S. Mercado', $bsdaLab['chairperson']['name']);
         $this->assertSame('Program Chairperson (also Area Member)', $bsdaLab['chairperson']['source_role_label']);
+        $this->assertSame('Committee Chairperson', $bsdaLab['chairperson']['system_role']);
         $this->assertSame(['Mr. Eduardo V. Pascual', 'Engr. Dennis G. Salgado'], array_column($bsdaLab['members'], 'name'));
 
         // BSEMC / BSGD areas inherit BSGD's own Program Chair & Co-Chair (never BSDA's or Event Overall Co-Chair)
@@ -672,6 +677,7 @@ TXT;
 
         $parsed = $service->parseText($rawText, 'so_351_empty_area.txt', ['disable_sample_preset' => true]);
 
+        $this->assertSame('multi_program_areas', $parsed['extraction_meta']['detected_format']);
         $this->assertSame('Dr. Elena M. Navarro', $parsed['overall_chair']['name']);
         $this->assertCount(1, $parsed['event_co_chairs']);
         $this->assertCount(2, $parsed['committees']);
@@ -775,7 +781,25 @@ TXT;
                                 'members' => [],
                             ],
                             [
+                                'name' => 'BSDS Laboratory Equipment',
+                                'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
+                                'co_chairs' => [['name' => 'Dr. Roland P. Abao', 'source_role_label' => 'Co-Chair']],
+                                'members' => [],
+                            ],
+                            [
                                 'name' => 'BSDS Invented Hallucination',
+                                'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
+                                'co_chairs' => [],
+                                'members' => [],
+                            ],
+                            [
+                                'name' => 'XYZ Laboratory Equipment',
+                                'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
+                                'co_chairs' => [],
+                                'members' => [],
+                            ],
+                            [
+                                'name' => 'IT Administration',
                                 'chairperson' => ['name' => 'Ms. Angel Lorraine Morales', 'source_role_label' => 'Program Chairperson'],
                                 'co_chairs' => [],
                                 'members' => [],
@@ -796,6 +820,7 @@ TXT;
             'Co-Chair Dr. Roland P. Abao',
             'Administration Ms. Joanna Victoria S. Pitao',
             'Faculty',
+            'Laboratory Equipment',
             'Ms. Angel Lorraine Morales',
         ]);
 
@@ -810,11 +835,13 @@ TXT;
         $this->assertCount(1, $parsed['event_co_chairs']);
         $this->assertSame('Assoc. Prof. Jesterlyn Q. Timosan', $parsed['event_co_chairs'][0]['name']);
 
-        // Grounded "BSDS Administration" & "BSDS Faculty" kept; hallucinated "BSDS Invented Hallucination" rejected
-        $this->assertCount(2, $parsed['committees']);
+        // Grounded "BSDS Administration", "BSDS Faculty", "BSDS Laboratory Equipment" kept;
+        // hallucinated "BSDS Invented Hallucination", "XYZ Laboratory Equipment", and "IT Administration" rejected
+        $this->assertCount(3, $parsed['committees']);
         $bsdaAdmin = $parsed['committees'][0];
         $this->assertSame('BSDS Administration', $bsdaAdmin['name']);
         $this->assertSame('Program Chairperson (also Area Member)', $bsdaAdmin['chairperson']['source_role_label']);
+        $this->assertSame('Committee Chairperson', $bsdaAdmin['chairperson']['system_role']);
         $this->assertCount(1, $bsdaAdmin['co_chairs']);
         $this->assertSame('Dr. Roland P. Abao', $bsdaAdmin['co_chairs'][0]['name']);
         $this->assertSame(['Ms. Joanna Victoria S. Pitao'], array_column($bsdaAdmin['members'], 'name'));
@@ -830,6 +857,252 @@ TXT;
             $parsed['extraction_meta']['warnings'] ?? [],
             fn (string $w) => str_contains($w, 'BSDS Faculty')
         ));
+
+        // Multi-word composite area "BSDS Laboratory Equipment" passes prefix grounding and emits empty-area warning
+        $bsdsLab = $parsed['committees'][2];
+        $this->assertSame('BSDS Laboratory Equipment', $bsdsLab['name']);
+        $this->assertCount(0, $bsdsLab['members']);
+        $this->assertNotEmpty(array_filter(
+            $parsed['extraction_meta']['warnings'] ?? [],
+            fn (string $w) => str_contains($w, 'BSDS Laboratory Equipment')
+        ));
+    }
+
+    public function test_multi_program_wrapped_title_unpiped_fs_area_and_zero_area_fallback(): void
+    {
+        $service = new SpecialOrderParserService();
+        $rawText = implode("\n", [
+            'Special Order No. 388, s. 2026',
+            'SUBJECT: OFFERING OF COMPUTING PROGRAMS',
+            'Team Members: Bachelor of Science in',
+            'Entertainment and Multimedia Computing (BSEMC)',
+            'Program Chairperson: Ms. Camille S. Mercado',
+            'Area | Committee Members:',
+            'FS - Financial Management',
+            'Dr. Samuel P. Alvarez',
+            'Team Members: Bachelor of Science in Information Systems',
+            'Program Chairperson: Mr. Paolo S. Alcantara',
+            'Co-Chair: Mr. Victor T. Manalo',
+            'Team Members: Bachelor of Science in Computer Science',
+            'Program Chairperson: Prof. Lorenzo D. Pangilinan',
+            'Area | Committee Members:',
+            'Administration | Ms. Regina B. Castro',
+        ]);
+
+        $parsed = $service->parseText($rawText, 'so_388_edge_cases.txt', ['disable_sample_preset' => true]);
+
+        $this->assertSame('multi_program_areas', $parsed['extraction_meta']['detected_format']);
+        $this->assertSame([
+            'BSEMC FS - Financial Management',
+            'Bachelor of Science in Information Systems',
+            'Bachelor of Science in Computer Science Administration',
+        ], array_column($parsed['committees'], 'name'));
+        $this->assertSame(['Dr. Samuel P. Alvarez'], array_column($parsed['committees'][0]['members'], 'name'));
+        $this->assertSame('Mr. Paolo S. Alcantara', $parsed['committees'][1]['chairperson']['name']);
+        $this->assertSame('Mr. Victor T. Manalo', $parsed['committees'][1]['co_chairs'][0]['name']);
+        $this->assertSame(['Ms. Regina B. Castro'], array_column($parsed['committees'][2]['members'], 'name'));
+    }
+
+    public function test_ollama_grounding_rejects_cross_program_and_noise_matches_and_keeps_non_exec_project_leader(): void
+    {
+        config()->set('services.ollama.allow_in_tests', true);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'http://127.0.0.1:11434/api/tags' => \Illuminate\Support\Facades\Http::response([
+                'models' => [['name' => 'llama3.2:latest']],
+            ], 200),
+            'http://127.0.0.1:11434/api/chat' => \Illuminate\Support\Facades\Http::response([
+                'message' => [
+                    'content' => json_encode([
+                        'so_number' => 'S.O. No. 390, s. 2026',
+                        'event_title' => 'Program Review Committees',
+                        'submission_deadline' => '',
+                        'overall_chair' => null,
+                        'event_co_chairs' => [],
+                        'committees' => [
+                            [
+                                'name' => 'BSDA Faculty',
+                                'chairperson' => ['name' => 'Mr. Eduardo V. Pascual', 'source_role_label' => 'Project Leader'],
+                                'co_chairs' => [],
+                                'members' => [],
+                            ],
+                            [
+                                // Cross-program collision: "Faculty" only appears under BSDA, not BSGD
+                                'name' => 'BSGD Faculty',
+                                'chairperson' => ['name' => 'Ms. Regina B. Castro', 'source_role_label' => 'Program Chairperson'],
+                                'co_chairs' => [],
+                                'members' => [],
+                            ],
+                            [
+                                // Noise-only letterhead line must not ground a committee
+                                'name' => 'CARAGA STATE UNIVERSITY',
+                                'chairperson' => ['name' => 'Mr. Eduardo V. Pascual', 'source_role_label' => 'Chair'],
+                                'co_chairs' => [],
+                                'members' => [],
+                            ],
+                        ],
+                    ]),
+                ],
+            ], 200),
+        ]);
+
+        // No "Area | Committee Members:" header so heuristic falls into General Committee and triggers Ollama refinement
+        $text = implode("\n", [
+            'Republic of the Philippines',
+            'CARAGA STATE UNIVERSITY',
+            'Special Order No. 390, s. 2026',
+            'Team Members: Bachelor of Science in Data Analytics (BSDA)',
+            'Faculty Mr. Eduardo V. Pascual',
+            'Team Members: Bachelor of Science in Game Development (BSGD)',
+            'Administration Ms. Regina B. Castro',
+        ]);
+
+        try {
+            $service = new SpecialOrderParserService();
+            $parsed = $service->parseText($text, '390_cross_program.txt', ['disable_sample_preset' => true]);
+        } finally {
+            config()->set('services.ollama.allow_in_tests', false);
+        }
+
+        $this->assertSame('hybrid_ollama', $parsed['extraction_meta']['parser_mode']);
+        $this->assertCount(1, $parsed['committees']);
+        $this->assertSame('BSDA Faculty', $parsed['committees'][0]['name']);
+        // Non-executive "Project Leader" must NOT be stripped when no executive header exists
+        $this->assertSame('Mr. Eduardo V. Pascual', $parsed['committees'][0]['chairperson']['name']);
+        $this->assertSame('Project Leader', $parsed['committees'][0]['chairperson']['source_role_label']);
+    }
+
+    public function test_ollama_multichunk_preserves_midchunk_leadership_carryover_and_merges_split_committees(): void
+    {
+        config()->set('services.ollama.allow_in_tests', true);
+
+        $chatPayloads = [];
+        \Illuminate\Support\Facades\Http::fake(function (\Illuminate\Http\Client\Request $request) use (&$chatPayloads) {
+            if (str_ends_with($request->url(), '/api/tags')) {
+                return \Illuminate\Support\Facades\Http::response([
+                    'models' => [['name' => 'llama3.2:latest']],
+                ], 200);
+            }
+
+            if (str_ends_with($request->url(), '/api/chat')) {
+                $body = $request->data();
+                $userPrompt = (string) ($body['messages'][1]['content'] ?? '');
+                $chunkIndex = count($chatPayloads);
+                $chatPayloads[] = $userPrompt;
+
+                if ($chunkIndex === 0) {
+                    return \Illuminate\Support\Facades\Http::response([
+                        'message' => [
+                            'content' => json_encode([
+                                'so_number' => 'S.O. No. 412, s. 2026',
+                                'event_title' => 'Multi-Chunk Program Accreditation',
+                                'submission_deadline' => '',
+                                'overall_chair' => null,
+                                'event_co_chairs' => [],
+                                'committees' => [
+                                    [
+                                        'name' => 'BSDA Administration',
+                                        'chairperson' => ['name' => 'Ms. Camille S. Mercado', 'source_role_label' => 'Program Chairperson'],
+                                        'co_chairs' => [['name' => 'Dr. Samuel P. Alvarez', 'source_role_label' => 'Co-Chair']],
+                                        'members' => [['name' => 'Prof. Lorenzo D. Pangilinan', 'source_role_label' => 'Committee Member (Administration)']],
+                                    ],
+                                ],
+                            ]),
+                        ],
+                    ], 200);
+                }
+
+                return \Illuminate\Support\Facades\Http::response([
+                    'message' => [
+                        'content' => json_encode([
+                            'so_number' => 'S.O. No. 412, s. 2026',
+                            'event_title' => 'Multi-Chunk Program Accreditation',
+                            'submission_deadline' => '',
+                            'overall_chair' => null,
+                            'event_co_chairs' => [],
+                            'committees' => [
+                                [
+                                    'name' => 'BSDA Administration',
+                                    'chairperson' => ['name' => 'Ms. Camille S. Mercado', 'source_role_label' => 'Program Chairperson'],
+                                    'co_chairs' => [],
+                                    'members' => [
+                                        ['name' => 'Ms. Camille S. Mercado', 'source_role_label' => 'Committee Member (Administration)'],
+                                        ['name' => 'Dr. Rafael K. Ocampo', 'source_role_label' => 'Committee Member (Administration)'],
+                                    ],
+                                ],
+                                [
+                                    'name' => 'BSDA Laboratory Equipment',
+                                    'chairperson' => ['name' => 'Ms. Camille S. Mercado', 'source_role_label' => 'Program Chairperson'],
+                                    'co_chairs' => [['name' => 'Dr. Samuel P. Alvarez', 'source_role_label' => 'Co-Chair']],
+                                    'members' => [['name' => 'Mr. Eduardo V. Pascual', 'source_role_label' => 'Committee Member (Laboratory Equipment)']],
+                                ],
+                                [
+                                    'name' => 'BSGD Administration',
+                                    'chairperson' => ['name' => 'Mr. Paolo S. Alcantara', 'source_role_label' => 'Program Chairperson'],
+                                    'co_chairs' => [],
+                                    'members' => [['name' => 'Ms. Regina B. Castro', 'source_role_label' => 'Committee Member (Administration)']],
+                                ],
+                            ],
+                        ]),
+                    ],
+                ], 200);
+            }
+
+            return \Illuminate\Support\Facades\Http::response([], 404);
+        });
+
+        // Build >2000-char garbled multi-program text so Chunk 1 starts inside BSDA before BSGD's Team Members header
+        $paddingLines = array_fill(
+            0,
+            24,
+            'Accreditation compliance documentation and supporting records preparation for BSDA review cycle.'
+        );
+        $longText = implode("\n", array_merge([
+            'Special Order No. 412, s. 2026',
+            'Team Members: Bachelor of Science in Data Analytics (BSDA)',
+            'Program Chairperson Ms. Camille S. Mercado',
+            'Co-Chair Dr. Samuel P. Alvarez',
+            'Administration',
+            'Prof. Lorenzo D. Pangilinan',
+            'Dr. Rafael K. Ocampo',
+        ], $paddingLines, [
+            'Laboratory Equipment',
+            'Mr. Eduardo V. Pascual',
+            'Team Members: Bachelor of Science in Game Development (BSGD)',
+            'Program Chairperson Mr. Paolo S. Alcantara',
+            'Administration',
+            'Ms. Regina B. Castro',
+        ]));
+
+        $this->assertGreaterThan(2000, strlen($longText));
+
+        try {
+            $service = new SpecialOrderParserService();
+            $parsed = $service->parseText($longText, '412_multichunk.txt', ['disable_sample_preset' => true]);
+        } finally {
+            config()->set('services.ollama.allow_in_tests', false);
+        }
+
+        $this->assertSame('hybrid_ollama', $parsed['extraction_meta']['parser_mode']);
+        $this->assertCount(2, $chatPayloads);
+        $this->assertStringContainsString('[Continued Program Leadership Context]', $chatPayloads[1]);
+        $this->assertStringContainsString('Team Members: Bachelor of Science in Data Analytics (BSDA)', $chatPayloads[1]);
+        $this->assertStringContainsString('Program Chairperson Ms. Camille S. Mercado', $chatPayloads[1]);
+        $this->assertStringContainsString('Team Members: Bachelor of Science in Game Development (BSGD)', $chatPayloads[1]);
+
+        // Duplicate BSDA Administration entries across chunks are merged cleanly
+        $this->assertCount(3, $parsed['committees']);
+        $this->assertSame([
+            'BSDA Administration',
+            'BSDA Laboratory Equipment',
+            'BSGD Administration',
+        ], array_column($parsed['committees'], 'name'));
+
+        $bsdaAdmin = $parsed['committees'][0];
+        $this->assertSame('Program Chairperson (also Area Member)', $bsdaAdmin['chairperson']['source_role_label']);
+        $this->assertSame('Committee Chairperson', $bsdaAdmin['chairperson']['system_role']);
+        $this->assertSame(['Dr. Samuel P. Alvarez'], array_column($bsdaAdmin['co_chairs'], 'name'));
+        $this->assertSame(['Prof. Lorenzo D. Pangilinan', 'Dr. Rafael K. Ocampo'], array_column($bsdaAdmin['members'], 'name'));
     }
 }
 
