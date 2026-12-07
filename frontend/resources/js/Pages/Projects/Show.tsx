@@ -331,11 +331,13 @@ export default function ProjectShow({
         return validTabs.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'overview';
     });
 
-    // Pagination for Files tab
+    // Pagination for Files tab (Event documents + Shared committee MOVs)
     const [filesPage, setFilesPage] = useState(1);
-    const [filesPageSize, setFilesPageSize] = useState(10);
+    const [filesPageSize, setFilesPageSize] = useState(5);
+    const [sharedFilesPage, setSharedFilesPage] = useState(1);
+    const [sharedFilesPageSize, setSharedFilesPageSize] = useState(5);
 
-    // Modals
+    // Modals & Inline Flows
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -343,7 +345,7 @@ export default function ProjectShow({
     const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
-    const [isUploadDocumentModalOpen, setIsUploadDocumentModalOpen] = useState(false);
+    const [isInlineAttachingFile, setIsInlineAttachingFile] = useState(false);
     const [archiveProcessing, setArchiveProcessing] = useState(false);
     const [isCreateDeliverableModalOpen, setIsCreateDeliverableModalOpen] = useState(false);
     const [isCoChairModalOpen, setIsCoChairModalOpen] = useState(false);
@@ -623,7 +625,7 @@ export default function ProjectShow({
         });
     }, [allCommittees, committeeProgressFilter]);
 
-    // Paginated documents
+    // Paginated documents & shared committee files
     const totalFiles = allDocuments.length;
     const totalFilesPages = Math.max(1, Math.ceil(totalFiles / filesPageSize));
     const safeFilesPage = Math.min(filesPage, Math.max(1, totalFilesPages));
@@ -631,6 +633,14 @@ export default function ProjectShow({
         const start = (safeFilesPage - 1) * filesPageSize;
         return allDocuments.slice(start, start + filesPageSize);
     }, [allDocuments, safeFilesPage, filesPageSize]);
+
+    const totalSharedFiles = sharedFiles.length;
+    const totalSharedFilesPages = Math.max(1, Math.ceil(totalSharedFiles / sharedFilesPageSize));
+    const safeSharedFilesPage = Math.min(sharedFilesPage, Math.max(1, totalSharedFilesPages));
+    const paginatedSharedFiles = useMemo(() => {
+        const start = (safeSharedFilesPage - 1) * sharedFilesPageSize;
+        return sharedFiles.slice(start, start + sharedFilesPageSize);
+    }, [sharedFiles, safeSharedFilesPage, sharedFilesPageSize]);
 
     // Handlers
     const handleEditSubmit = (e: React.FormEvent) => {
@@ -743,13 +753,22 @@ export default function ProjectShow({
         });
     };
 
+    const handleTriggerAttachFile = () => {
+        setActiveTab('files');
+        resetDocForm();
+        clearDocErrors();
+        setIsInlineAttachingFile(true);
+        docFileInputRef.current?.click();
+    };
+
     const handleUploadDocumentSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!docData.document || docProcessing) return;
         submitDocument(`/projects/${initialProject.id}/documents`, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
-                setIsUploadDocumentModalOpen(false);
+                setIsInlineAttachingFile(false);
                 resetDocForm();
                 if (docFileInputRef.current) docFileInputRef.current.value = '';
             },
@@ -1081,11 +1100,7 @@ export default function ProjectShow({
                                     <Button
                                         variant="primary"
                                         size="md"
-                                        onClick={() => {
-                                            resetDocForm();
-                                            clearDocErrors();
-                                            setIsUploadDocumentModalOpen(true);
-                                        }}
+                                        onClick={handleTriggerAttachFile}
                                         className="cursor-pointer"
                                     >
                                         <Upload className="w-4 h-4 mr-1.5" />
@@ -1128,11 +1143,7 @@ export default function ProjectShow({
                                             )}
                                             {canCreateCommittee && initialProject.can?.uploadDocument && (
                                                 <DropdownMenuItem
-                                                    onClick={() => {
-                                                        resetDocForm();
-                                                        clearDocErrors();
-                                                        setIsUploadDocumentModalOpen(true);
-                                                    }}
+                                                    onClick={handleTriggerAttachFile}
                                                     className="text-sm cursor-pointer"
                                                 >
                                                     <Upload className="w-3.5 h-3.5 mr-2" />
@@ -1410,9 +1421,27 @@ export default function ProjectShow({
                     </Card>
                 )}
 
+                {initialProject.can?.uploadDocument && (
+                    <input
+                        type="file"
+                        ref={docFileInputRef}
+                        className="hidden"
+                        onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            if (!f) return;
+                            setDocData('document', f);
+                            if (!docData.original_name) {
+                                setDocData('original_name', f.name.replace(/\.[^/.]+$/, ''));
+                            }
+                            setIsInlineAttachingFile(true);
+                        }}
+                    />
+                )}
+
                 {/* ── TAB: FILES (Compact 2-Column Layout: Event Files + Shared Committee MOVs) ── */}
                 {activeTab === 'files' && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div className="min-w-0">
@@ -1425,11 +1454,7 @@ export default function ProjectShow({
                                     <Button
                                         variant="primary"
                                         size="sm"
-                                        onClick={() => {
-                                            resetDocForm();
-                                            clearDocErrors();
-                                            setIsUploadDocumentModalOpen(true);
-                                        }}
+                                        onClick={handleTriggerAttachFile}
                                         className="shrink-0 cursor-pointer"
                                     >
                                         <Upload className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
@@ -1438,7 +1463,67 @@ export default function ProjectShow({
                                 )}
                             </div>
 
-                            {allDocuments.length === 0 ? (
+                            {isInlineAttachingFile && initialProject.can?.uploadDocument && (
+                                <form
+                                    onSubmit={handleUploadDocumentSubmit}
+                                    className="rounded-[10px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--soft-surface)]/40 p-3 space-y-2"
+                                >
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={docData.original_name}
+                                            onChange={(e) => setDocData('original_name', e.target.value)}
+                                            placeholder="Document title..."
+                                            required
+                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-slate-400"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={docProcessing || !docData.document || !docData.original_name.trim()}
+                                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+                                                docData.document && docData.original_name.trim() && !docProcessing
+                                                    ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
+                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            {docProcessing ? 'Uploading...' : 'Upload ↵'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={docProcessing}
+                                            onClick={() => {
+                                                setIsInlineAttachingFile(false);
+                                                resetDocForm();
+                                                clearDocErrors();
+                                                if (docFileInputRef.current) docFileInputRef.current.value = '';
+                                            }}
+                                            aria-label="Cancel file attachment"
+                                            className="p-1 rounded text-slate-400 hover:text-[color:var(--text)] cursor-pointer shrink-0"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                    <InputError message={docErrors.original_name} />
+
+                                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                        <button
+                                            type="button"
+                                            onClick={() => docFileInputRef.current?.click()}
+                                            className="inline-flex items-center gap-1.5 font-medium text-[color:var(--primary)] hover:underline cursor-pointer truncate"
+                                        >
+                                            <Upload className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="truncate">
+                                                {docData.document
+                                                    ? `${docData.document.name} (${formatFileSize(docData.document.size)})`
+                                                    : 'Choose file (PDF, DOCX, or Image, max 10MB)...'}
+                                            </span>
+                                        </button>
+                                    </div>
+                                    <InputError message={docErrors.document} />
+                                </form>
+                            )}
+
+                            {allDocuments.length === 0 && !isInlineAttachingFile ? (
                                 <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-2">
                                     <FileText className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
                                     <p className="text-sm font-semibold text-[color:var(--text)]">No documents attached</p>
@@ -1449,18 +1534,14 @@ export default function ProjectShow({
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => {
-                                                resetDocForm();
-                                                clearDocErrors();
-                                                setIsUploadDocumentModalOpen(true);
-                                            }}
+                                            onClick={handleTriggerAttachFile}
                                             className="mt-1 cursor-pointer"
                                         >
                                             Attach first document
                                         </Button>
                                     )}
                                 </div>
-                            ) : (
+                            ) : allDocuments.length > 0 ? (
                                 <div className="divide-y divide-[color:var(--border)]">
                                     {paginatedDocuments.map((doc) => (
                                         <div key={doc.id} className="py-2.5 flex items-center justify-between gap-3">
@@ -1492,17 +1573,21 @@ export default function ProjectShow({
                                         </div>
                                     ))}
                                 </div>
-                            )}
+                            ) : null}
 
                             {totalFiles > 0 && (
-                                <div className="pt-2 border-t border-[color:var(--border)] flex justify-center w-full">
+                                <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
                                     <Pagination
+                                        compact
                                         currentPage={safeFilesPage}
                                         totalPages={totalFilesPages}
                                         totalItems={totalFiles}
                                         pageSize={filesPageSize}
                                         onPageChange={setFilesPage}
-                                        onPageSizeChange={setFilesPageSize}
+                                        onPageSizeChange={(newSize) => {
+                                            setFilesPageSize(newSize);
+                                            setFilesPage(1);
+                                        }}
                                         pageSizeOptions={[5, 10, 25]}
                                     />
                                 </div>
@@ -1527,7 +1612,7 @@ export default function ProjectShow({
                                 </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
-                                    {sharedFiles.map((file) => (
+                                    {paginatedSharedFiles.map((file) => (
                                         <div key={file.id} className="py-2.5 flex items-center justify-between gap-3">
                                             <div className="flex items-center gap-2.5 min-w-0">
                                                 <div className="w-8 h-8 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-emerald-600 shrink-0">
@@ -1566,6 +1651,24 @@ export default function ProjectShow({
                                             </a>
                                         </div>
                                     ))}
+                                </div>
+                            )}
+
+                            {totalSharedFiles > 0 && (
+                                <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
+                                    <Pagination
+                                        compact
+                                        currentPage={safeSharedFilesPage}
+                                        totalPages={totalSharedFilesPages}
+                                        totalItems={totalSharedFiles}
+                                        pageSize={sharedFilesPageSize}
+                                        onPageChange={setSharedFilesPage}
+                                        onPageSizeChange={(newSize) => {
+                                            setSharedFilesPageSize(newSize);
+                                            setSharedFilesPage(1);
+                                        }}
+                                        pageSizeOptions={[5, 10, 25]}
+                                    />
                                 </div>
                             )}
                         </Card>
@@ -1987,61 +2090,6 @@ export default function ProjectShow({
                             className="bg-blue-600 hover:bg-blue-700 text-white"
                         >
                             Send Transfer Invitation
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            {/* Upload Document Modal */}
-            <Modal
-                isOpen={isUploadDocumentModalOpen}
-                onClose={() => !docProcessing && setIsUploadDocumentModalOpen(false)}
-                title="Attach Special Order / event document"
-                maxWidth="md"
-            >
-                <form onSubmit={handleUploadDocumentSubmit} className="space-y-4">
-                    <FormField
-                        label="Document title"
-                        name="original_name"
-                        value={docData.original_name}
-                        onChange={(e) => setDocData('original_name', e.target.value)}
-                        error={docErrors.original_name}
-                        placeholder="e.g. Dean Approval Letter"
-                        required
-                    />
-
-                    <div>
-                        <Label>File (PDF, Docx, or Image, max 10MB)</Label>
-                        <input
-                            type="file"
-                            ref={docFileInputRef}
-                            onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setDocData('document', f);
-                                if (f && !docData.original_name) {
-                                    setDocData('original_name', f.name.replace(/\.[^/.]+$/, ''));
-                                }
-                            }}
-                            className="w-full mt-1 p-2 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
-                            required
-                        />
-                        <InputError message={docErrors.document} />
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsUploadDocumentModalOpen(false)}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={docProcessing}
-                        >
-                            Upload file
                         </Button>
                     </div>
                 </form>
