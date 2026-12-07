@@ -53,7 +53,7 @@ interface StatusTheme {
     textColor: string;
 }
 
-const STATUS_THEMES: Record<string, StatusTheme> = {
+const CORE_STATUS_THEMES: Record<string, StatusTheme> = {
     Completed: {
         label: 'Completed',
         dotColor: 'bg-[color:var(--status-success)]',
@@ -72,36 +72,66 @@ const STATUS_THEMES: Record<string, StatusTheme> = {
         barFill: 'bg-blue-500',
         textColor: 'text-blue-600 dark:text-blue-400',
     },
-    Returned: {
-        label: 'Returned',
-        dotColor: 'bg-[color:var(--status-danger)]',
-        barFill: 'bg-[color:var(--status-danger)]',
-        textColor: 'text-[color:var(--status-danger-text)]',
-    },
     'To Do': {
         label: 'To Do',
         dotColor: 'bg-[color:var(--muted)]',
         barFill: 'bg-[color:var(--muted)]',
         textColor: 'text-[color:var(--muted)]',
     },
+};
+
+const EXTRA_STATUS_THEMES: Record<string, StatusTheme> = {
+    Returned: {
+        label: 'Returned',
+        dotColor: 'bg-[color:var(--status-danger)]',
+        barFill: 'bg-[color:var(--status-danger)]',
+        textColor: 'text-[color:var(--status-danger-text)]',
+    },
     Submitted: {
-        label: 'Submitted',
-        dotColor: 'bg-purple-500',
-        barFill: 'bg-purple-500',
-        textColor: 'text-purple-600 dark:text-purple-400',
+        label: 'Under Review',
+        dotColor: 'bg-amber-500',
+        barFill: 'bg-amber-500',
+        textColor: 'text-amber-600 dark:text-amber-400',
     },
 };
 
 function getStatusTheme(status: string): StatusTheme {
-    if (STATUS_THEMES[status]) return STATUS_THEMES[status];
-    if (status === 'Active') return STATUS_THEMES['Completed'];
-    if (status === 'Planning') return STATUS_THEMES['To Do'];
+    if (CORE_STATUS_THEMES[status]) return CORE_STATUS_THEMES[status];
+    if (EXTRA_STATUS_THEMES[status]) return EXTRA_STATUS_THEMES[status];
+    if (status === 'Active') return CORE_STATUS_THEMES['Completed'];
+    if (status === 'Planning') return CORE_STATUS_THEMES['To Do'];
     return {
         label: status || 'To Do',
         dotColor: 'bg-[color:var(--muted)]',
         barFill: 'bg-[color:var(--muted)]',
         textColor: 'text-[color:var(--muted)]',
     };
+}
+
+function matchesGanttStatus(itemStatus: string | undefined, filter: string): boolean {
+    if (filter === 'all') return true;
+    const normalized = itemStatus || 'To Do';
+    if (filter === 'Under Review') {
+        return normalized === 'Under Review' || normalized === 'Submitted';
+    }
+    if (filter === 'To Do') {
+        return normalized === 'To Do' || normalized === 'Planning';
+    }
+    if (filter === 'Completed') {
+        return normalized === 'Completed' || normalized === 'Active';
+    }
+    return normalized === filter;
+}
+
+function matchesProgressFilter(progress: number | undefined, filter: string): boolean {
+    if (filter === 'all') return true;
+    const pct = Math.round(progress ?? 0);
+    if (filter === '0') return pct <= 0;
+    if (filter === '25') return pct >= 25;
+    if (filter === '50') return pct >= 50;
+    if (filter === '75') return pct >= 75;
+    if (filter === '100') return pct >= 100;
+    return true;
 }
 
 // ─── Main Component ──────────────────────────────────────────────────────────
@@ -127,6 +157,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     const showEventRow = isGlobal || allProjects.length > 1;
     const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
     const [selectedStatus, setSelectedStatus] = useState<string>('all');
+    const [selectedProgress, setSelectedProgress] = useState<string>('all');
     const [scale, setScale] = useState<TimelineScale>('week');
 
     // 3. Expand / Collapse State by Hierarchy Level (Committees | Deliverables | Tasks)
@@ -190,8 +221,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
               { key: 'tasks', label: 'Tasks' },
           ];
 
-    // 4. Filtered dataset based on dropdowns (prune empty filtered committees)
+    // 4. Filtered dataset based on status & progress filters (prune non-matching committees/activities)
     const filteredProjects = useMemo(() => {
+        const hasItemFilters = selectedStatus !== 'all' || selectedProgress !== 'all';
         return allProjects
             .filter((p) => {
                 if (selectedProjectId !== 'all' && String(p.id) !== selectedProjectId) {
@@ -200,19 +232,30 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 return true;
             })
             .map((p) => {
-                if (selectedStatus === 'all') return p;
+                if (!hasItemFilters) return p;
 
                 const filteredCommittees = (p.committees || [])
                     .map((c) => {
-                        const filteredActivities = (c.activities || [])
+                        const activities = c.activities || [];
+                        if (activities.length === 0) {
+                            // Empty committee only passes when filtering by 0% with no status filter
+                            return selectedStatus === 'all' && matchesProgressFilter(c.progress, selectedProgress)
+                                ? c
+                                : null;
+                        }
+
+                        const filteredActivities = activities
                             .map((a) => {
-                                const matchingTasks = (a.tasks || []).filter(
-                                    (t) => t.status === selectedStatus
-                                );
-                                if (a.status === selectedStatus) {
+                                if (!matchesProgressFilter(a.progress, selectedProgress)) {
+                                    return null;
+                                }
+                                if (selectedStatus === 'all') {
                                     return a;
                                 }
-                                if (matchingTasks.length > 0) {
+                                const matchingTasks = (a.tasks || []).filter((t) =>
+                                    matchesGanttStatus(t.status, selectedStatus)
+                                );
+                                if (matchesGanttStatus(a.status, selectedStatus) || matchingTasks.length > 0) {
                                     return { ...a, tasks: matchingTasks };
                                 }
                                 return null;
@@ -228,7 +271,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                 return { ...p, committees: filteredCommittees };
             });
-    }, [allProjects, selectedProjectId, selectedStatus]);
+    }, [allProjects, selectedProjectId, selectedStatus, selectedProgress]);
 
     // 5. Timeline Date Range & Column Calculations adapting to Day / Week / Month
     const { gridStart, gridEnd, totalMs, timeColumns, timelineTotalWidthPx } = useMemo(() => {
@@ -429,6 +472,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             onReset={() => {
                                 setSelectedProjectId('all');
                                 setSelectedStatus('all');
+                                setSelectedProgress('all');
                             }}
                             groups={[
                                 ...(isGlobal || allProjects.length > 1
@@ -456,11 +500,25 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     onChange: setSelectedStatus,
                                     options: [
                                         { value: 'all', label: 'All Status' },
-                                        ...Object.entries(STATUS_THEMES).map(([statusKey, theme]) => ({
+                                        ...Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => ({
                                             value: statusKey,
                                             label: theme.label,
                                             dotClassName: theme.dotColor,
                                         })),
+                                    ],
+                                },
+                                {
+                                    key: 'progress',
+                                    label: 'Progress',
+                                    value: selectedProgress,
+                                    onChange: setSelectedProgress,
+                                    options: [
+                                        { value: 'all', label: 'All Progress' },
+                                        { value: '0', label: '0% (Not Started)' },
+                                        { value: '25', label: '25%+ Progress' },
+                                        { value: '50', label: '50%+ Progress' },
+                                        { value: '75', label: '75%+ Progress' },
+                                        { value: '100', label: '100% (Completed)' },
                                     ],
                                 },
                             ]}
@@ -488,7 +546,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     {/* Inline Compact Legend & Hierarchy Depth Toggle (Committees | Deliverables | Tasks) */}
                     <div className="flex items-center gap-3 flex-wrap">
                         <div className="hidden xl:flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                            {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
+                            {Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => (
                                 <span key={statusKey} className="inline-flex items-center gap-1.5">
                                     <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
                                     <span>{theme.label}</span>
@@ -521,7 +579,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                 {/* Compact Legend strip on smaller screens */}
                 <div className="xl:hidden px-4 py-2 bg-[color:var(--soft-surface)]/40 border-b border-[color:var(--border)] flex items-center gap-x-4 gap-y-1.5 flex-wrap text-xs text-slate-500 dark:text-slate-400">
-                    {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
+                    {Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => (
                         <span key={statusKey} className="inline-flex items-center gap-1.5">
                             <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
                             <span>{theme.label}</span>
