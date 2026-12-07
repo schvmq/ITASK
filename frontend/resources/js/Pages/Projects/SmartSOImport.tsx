@@ -1435,7 +1435,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     return (
         <AppLayout
             title="Smart Special Order Import"
-            subtitle="Parse institutional Special Orders, Office Orders, and Memoranda into verified ITASK roles, committees, and deliverables."
+            hidePageHeadingBanner
             breadcrumbs={[
                 { label: 'Events', href: '/projects' },
                 { label: 'Smart S.O. Import' },
@@ -1444,34 +1444,48 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             <Head title="Smart S.O. Import" />
 
             <div className="max-w-6xl mx-auto space-y-6 pb-12">
-                {/* ── Upload Workflow Stepper (Phase 1 only; Phase 2 merges it into the unified summary header) ── */}
+                {/* ── Phase 1 Heading & Workflow Stepper Card ── */}
                 {!parsedData && (
-                    <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-5 py-3.5 flex items-center gap-4 flex-wrap">
-                        {[
-                            { step: '01', label: 'Upload Special Order', active: true, done: false },
-                            { step: '02', label: 'Verify Roles & Trace', active: false, done: false },
-                            { step: '03', label: 'Create Event', active: false, done: false },
-                        ].map((item, idx) => (
-                            <div key={item.step} className="flex items-center gap-2.5">
-                                <span
-                                    className={`w-7 h-7 rounded-full font-mono text-xs font-semibold flex items-center justify-center border ${
-                                        item.active
-                                            ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
-                                            : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border-[color:var(--border)]'
-                                    }`}
-                                >
-                                    {item.step}
-                                </span>
-                                <span
-                                    className={`text-[13px] font-semibold ${
-                                        item.active ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
-                                    }`}
-                                >
-                                    {item.label}
-                                </span>
-                                {idx < 2 && <ChevronRight className="w-4 h-4 text-[color:var(--muted)] hidden md:inline" />}
-                            </div>
-                        ))}
+                    <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] overflow-hidden">
+                        <div className="px-5 py-4 text-center space-y-1 border-b border-[color:var(--border)]">
+                            <h1
+                                className="text-2xl sm:text-[26px] font-bold tracking-tight text-[color:var(--text)]"
+                                style={{ fontFamily: 'Archivo, sans-serif' }}
+                            >
+                                Smart Special Order Import
+                            </h1>
+                            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl mx-auto">
+                                Parse institutional Special Orders, Office Orders, and Memoranda into verified ITASK roles, committees, and deliverables.
+                            </p>
+                        </div>
+
+                        <div className="px-5 py-3.5 bg-[color:var(--soft-surface)]/45 flex items-center justify-center gap-4 sm:gap-6 flex-wrap">
+                            {[
+                                { step: '01', label: 'Upload Special Order', active: true, done: false },
+                                { step: '02', label: 'Verify Roles & Trace', active: false, done: false },
+                                { step: '03', label: 'Create Event', active: false, done: false },
+                            ].map((item, idx) => (
+                                <div key={item.step} className="flex items-center gap-2.5">
+                                    <span
+                                        className={`w-7 h-7 rounded-full font-mono text-xs font-semibold flex items-center justify-center border ${
+                                            item.active
+                                                ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
+                                                : 'bg-[color:var(--card)] text-slate-500 dark:text-slate-400 border-[color:var(--border)]'
+                                        }`}
+                                    >
+                                        {item.step}
+                                    </span>
+                                    <span
+                                        className={`text-[13px] font-semibold ${
+                                            item.active ? 'text-[color:var(--text)]' : 'text-slate-500 dark:text-slate-400'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </span>
+                                    {idx < 2 && <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 hidden md:inline" />}
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
 
@@ -1657,6 +1671,19 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         {/* ── Consolidated Top Summary Header & Source Trace Bar ── */}
                         <div ref={traceInspectorRef}>
                             <Card padding="none" className="overflow-hidden border-[color:var(--border)] bg-[color:var(--card)]">
+                                {/* Page Heading Inside Unified Header */}
+                                <div className="px-5 py-4 text-center space-y-1 border-b border-[color:var(--border)]">
+                                    <h1
+                                        className="text-2xl sm:text-[26px] font-bold tracking-tight text-[color:var(--text)]"
+                                        style={{ fontFamily: 'Archivo, sans-serif' }}
+                                    >
+                                        Smart Special Order Import
+                                    </h1>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl mx-auto">
+                                        Parse institutional Special Orders, Office Orders, and Memoranda into verified ITASK roles, committees, and deliverables.
+                                    </p>
+                                </div>
+
                                 {/* Top Band: Workflow Stepper & Upload Action */}
                                 <div className="px-5 py-3 bg-[color:var(--soft-surface)]/55 border-b border-[color:var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
@@ -1669,22 +1696,22 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 <span
                                                     className={`w-6 h-6 rounded-full font-mono text-xs font-semibold flex items-center justify-center border ${
                                                         item.done
-                                                            ? 'bg-[#126B46] text-white border-[#126B46]'
+                                                            ? 'bg-emerald-500 text-white border-emerald-500'
                                                             : item.active
                                                             ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
-                                                            : 'bg-[color:var(--card)] text-[color:var(--muted)] border-[color:var(--border)]'
+                                                            : 'bg-[color:var(--card)] text-slate-500 dark:text-slate-400 border-[color:var(--border)]'
                                                     }`}
                                                 >
                                                     {item.done ? <Check className="w-3.5 h-3.5" /> : item.step}
                                                 </span>
                                                 <span
                                                     className={`text-[13px] font-semibold ${
-                                                        item.active || item.done ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
+                                                        item.active || item.done ? 'text-[color:var(--text)]' : 'text-slate-500 dark:text-slate-400'
                                                     }`}
                                                 >
                                                     {item.label}
                                                 </span>
-                                                {idx < 2 && <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] hidden md:inline" />}
+                                                {idx < 2 && <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 hidden md:inline" />}
                                             </div>
                                         ))}
                                     </div>
