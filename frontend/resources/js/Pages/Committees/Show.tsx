@@ -40,6 +40,8 @@ import {
     Plus,
     X,
     ListTodo,
+    LayoutList,
+    LayoutGrid,
     Calendar,
     Clock,
     MoreHorizontal,
@@ -293,6 +295,8 @@ export default function CommitteeShow({
     const { auth } = pageProps;
     const duplicateConflict = pageProps.flash?.duplicate_conflict ?? null;
     const currentUserId = auth?.user?.id;
+    const isCommitteeChairUser = Boolean(currentUserId && committee?.head?.id === currentUserId);
+    const canManageCommitteeMembers = Boolean(committee?.can?.manageMembers && isCommitteeChairUser);
 
     if (!committee) {
         return (
@@ -339,6 +343,7 @@ export default function CommitteeShow({
     const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
+    const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
 
     // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
     const [isInlineAddingTask, setIsInlineAddingTask] = useState(false);
@@ -1098,17 +1103,17 @@ export default function CommitteeShow({
 
             <div className="-mx-4 sm:-mx-6 -mt-6">
                 {/* ── Tier 1 & Tier 2 ClickUp-Style Top Workspace Header ── */}
-                <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                            <div className="space-y-1.5 min-w-0">
-                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+                <div className="bg-[color:var(--card)] border-b border-[color:var(--border)]">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="space-y-1 min-w-0">
+                                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                                     {committee.name}
                                 </h1>
                                 <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
                                         <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                                            <span className="w-6 h-6 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-xs flex items-center justify-center shrink-0">
+                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
                                             <span>{committee.head.name}</span>
@@ -1136,30 +1141,30 @@ export default function CommitteeShow({
                                             clearActivityErrors();
                                             setIsCreateActivityModalOpen(true);
                                         }}
-                                        className="shadow-2xs font-semibold cursor-pointer"
+                                        className="font-semibold cursor-pointer"
                                     >
                                         <Plus className="w-4 h-4 mr-1" />
                                         Add Deliverable
                                     </Button>
-                                ) : !hasDeliverables && committee.can.manageMembers ? (
+                                ) : !hasDeliverables && canManageCommitteeMembers ? (
                                     <Button
                                         type="button"
                                         variant="primary"
                                         size="sm"
                                         onClick={handleOpenAssignModal}
-                                        className="shadow-2xs font-semibold cursor-pointer"
+                                        className="font-semibold cursor-pointer"
                                     >
                                         <UserPlus className="w-4 h-4 mr-1" />
                                         Manage Members
                                     </Button>
                                 ) : null}
 
-                                {(committee.can.update || committee.can.delete || committee.can.manageMembers || committee.can.createActivity || committee.can.designateCoChair) && (
+                                {(committee.can.update || committee.can.delete || canManageCommitteeMembers || committee.can.createActivity || committee.can.designateCoChair) && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <button
                                                 type="button"
-                                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs cursor-pointer"
+                                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-[color:var(--card)] text-slate-600 dark:text-slate-300 hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                                 aria-label="Committee actions"
                                             >
                                                 <MoreHorizontal className="w-4 h-4" />
@@ -1179,7 +1184,7 @@ export default function CommitteeShow({
                                                     <span>Add Deliverable</span>
                                                 </DropdownMenuItem>
                                             )}
-                                            {committee.can.manageMembers && (
+                                            {canManageCommitteeMembers && (
                                                 <DropdownMenuItem
                                                     onClick={handleOpenAssignModal}
                                                     className="cursor-pointer text-xs font-medium rounded-lg px-2.5 py-2 flex items-center gap-2"
@@ -1243,23 +1248,23 @@ export default function CommitteeShow({
                             const isDone = cVal >= 100;
                             const cStyles = getProgressBarGradient(cVal, isDone);
                             return (
-                                <div className="flex items-center gap-3 pt-0.5">
-                                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 shrink-0">Deliverable Progress</span>
-                                    <div className="flex-1 max-w-md h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">Deliverable Progress</span>
+                                    <div className="flex-1 max-w-sm h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-0">
                                         <div
-                                            className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient} ${cStyles.shadow}`}
+                                            className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient}`}
                                             style={{ width: `${cVal > 0 ? Math.max(3, cVal) : 0}%` }}
                                         />
                                     </div>
-                                    <span className={`px-2.5 py-0.5 rounded-full font-bold tabular-nums text-xs border shadow-2xs shrink-0 ${cStyles.badgeBg} ${cStyles.badgeText} ${cStyles.badgeBorder}`}>
-                                        {isDone ? 'Complete (100%)' : `${cVal}%`}
+                                    <span className="text-xs font-bold tabular-nums text-[color:var(--text)] shrink-0">
+                                        {isDone ? '100%' : `${cVal}%`}
                                     </span>
                                 </div>
                             );
                         })()}
 
                         {/* Tier 2: Horizontal Single-Row View Switcher Tab Bar */}
-                        <div className="flex items-center space-x-2 overflow-x-auto pt-1">
+                        <div className="flex items-center space-x-1 overflow-x-auto pt-0.5">
                             {committeeTabs.map((tab) => {
                                 const isActive = activeTab === tab.key;
                                 return (
@@ -1267,7 +1272,7 @@ export default function CommitteeShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-3 px-3 text-[15px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`pb-2.5 px-3 text-[14px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
                                                 ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
                                                 : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -1275,7 +1280,7 @@ export default function CommitteeShow({
                                     >
                                         <span>{tab.label}</span>
                                         {tab.count !== undefined && (
-                                            <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                            <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
                                                 {tab.count}
                                             </span>
                                         )}
@@ -1287,7 +1292,7 @@ export default function CommitteeShow({
                 </div>
 
                 {/* ── Workspace Body Tabs ── */}
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-10 space-y-4">
                     {/* ══ TAB 1: TASKS (with Committee Chair Task-Status Filter Bar — Comment #2) ══ */}
                     {activeTab === 'tasks' && (
                         <div className="space-y-4">
@@ -1403,7 +1408,7 @@ export default function CommitteeShow({
                                     </Button>
                                 </Card>
                             ) : (
-                                <Card className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
                                     {filteredTasks.map((task) => {
                                         const assigneeLabel =
                                             task.assignees && task.assignees.length > 0
@@ -1414,7 +1419,7 @@ export default function CommitteeShow({
                                         return (
                                             <div
                                                 key={task.id}
-                                                className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/60 transition-colors"
+                                                className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/60 transition-colors"
                                             >
                                                 <div className="min-w-0 space-y-1.5 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
@@ -1719,13 +1724,47 @@ export default function CommitteeShow({
                         </div>
                     )}
 
-                    {/* ══ TAB 2: DELIVERABLES ══ */}
+                    {/* ══ TAB 2: DELIVERABLES (Compact List or Cards View) ══ */}
                     {activeTab === 'deliverables' && (
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between gap-2">
-                                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                                    Committee Deliverables ({(committee.activities || []).length})
-                                </h2>
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                        Deliverables ({(committee.activities || []).length})
+                                    </h2>
+                                    {(committee.activities || []).length > 0 && (
+                                        <div
+                                            role="group"
+                                            aria-label="Deliverables layout view"
+                                            className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5"
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => setDeliverablesViewMode('list')}
+                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                                    deliverablesViewMode === 'list'
+                                                        ? 'bg-[color:var(--primary)] text-white'
+                                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                }`}
+                                            >
+                                                <LayoutList className="w-3.5 h-3.5" />
+                                                <span>List</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setDeliverablesViewMode('cards')}
+                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                                    deliverablesViewMode === 'cards'
+                                                        ? 'bg-[color:var(--primary)] text-white'
+                                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                }`}
+                                            >
+                                                <LayoutGrid className="w-3.5 h-3.5" />
+                                                <span>Cards</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                                 {committee.can?.createActivity && (
                                     <Button
                                         type="button"
@@ -1745,87 +1784,133 @@ export default function CommitteeShow({
                             </div>
 
                             {committee.activities && committee.activities.length > 0 ? (
-                                <div className="space-y-3.5">
-                                    {committee.activities.map((act) => {
-                                        const assignedName =
-                                            act.assignee_names && act.assignee_names.length > 0
-                                                ? act.assignee_names.join(', ')
-                                                : 'Unassigned';
+                                deliverablesViewMode === 'list' ? (
+                                    <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                        {committee.activities.map((act) => {
+                                            const assignedName =
+                                                act.assignee_names && act.assignee_names.length > 0
+                                                    ? act.assignee_names.join(', ')
+                                                    : 'Unassigned';
+                                            const actVal = Math.round(act.progress ?? 0);
+                                            const isDone = act.status === 'Completed' || actVal >= 100;
+                                            const actStyles = getProgressBarGradient(actVal, isDone);
 
-                                        return (
-                                            <div
-                                                key={act.id}
-                                                className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)] hover:border-slate-400 dark:hover:border-slate-600 transition-colors"
-                                            >
-                                                <div className="flex items-start justify-between gap-4">
-                                                    <Link
-                                                        href={`/projects/${project.id}/committees/${committee.id}/activities/${act.id}`}
-                                                        className="font-bold text-slate-900 dark:text-slate-100 text-sm hover:text-[color:var(--primary)] hover:underline transition-colors leading-snug"
-                                                    >
-                                                        {act.title}
-                                                    </Link>
-                                                    <span
-                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 border ${getActivityStatusBadge(
-                                                            act.status
-                                                        )}`}
-                                                    >
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
-                                                        <span>{act.status}</span>
-                                                    </span>
-                                                </div>
+                                            return (
+                                                <Link
+                                                    key={act.id}
+                                                    href={`/projects/${project.id}/committees/${committee.id}/activities/${act.id}`}
+                                                    className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/50 transition-colors"
+                                                >
+                                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className="text-sm font-semibold text-[color:var(--text)] group-hover:text-[color:var(--primary)] truncate transition-colors">
+                                                                {act.title}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                                            <span>{assignedName}</span>
+                                                            <span>·</span>
+                                                            <span>{act.completed_tasks_count}/{act.tasks_count} tasks</span>
+                                                            <span>·</span>
+                                                            <span>{act.due_date ? `Due ${act.due_date}` : 'No deadline'}</span>
+                                                        </div>
+                                                    </div>
 
-                                                {act.description && (
-                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-                                                        {act.description}
-                                                    </p>
-                                                )}
-
-                                                {/* Progress bar and percentage */}
-                                                {(() => {
-                                                    const actVal = Math.round(act.progress ?? 0);
-                                                    const isDone = act.status === 'Completed' || actVal >= 100;
-                                                    const actStyles = getProgressBarGradient(actVal, isDone);
-                                                    return (
-                                                        <div className="mt-4 flex items-center gap-3">
-                                                            <div className="flex-1 h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
+                                                    <div className="flex items-center gap-3 shrink-0">
+                                                        <div className="hidden sm:flex items-center gap-2 w-28">
+                                                            <div className="flex-1 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
                                                                 <div
-                                                                    className={`h-full rounded-full transition-all duration-300 ${actStyles.barGradient}`}
+                                                                    className={`h-full rounded-full ${actStyles.barGradient}`}
                                                                     style={{ width: `${actVal > 0 ? Math.max(3, actVal) : 0}%` }}
                                                                 />
                                                             </div>
-                                                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border tabular-nums shrink-0 ${actStyles.badgeBg} ${actStyles.badgeText} ${actStyles.badgeBorder}`}>
+                                                            <span className="text-xs font-bold tabular-nums text-[color:var(--text)] w-8 text-right">
                                                                 {actVal}%
                                                             </span>
                                                         </div>
-                                                    );
-                                                })()}
+                                                        <span
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                act.status
+                                                            )}`}
+                                                        >
+                                                            <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
+                                                            <span>{act.status}</span>
+                                                        </span>
+                                                    </div>
+                                                </Link>
+                                            );
+                                        })}
+                                    </Card>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                                        {committee.activities.map((act) => {
+                                            const assignedName =
+                                                act.assignee_names && act.assignee_names.length > 0
+                                                    ? act.assignee_names.join(', ')
+                                                    : 'Unassigned';
+                                            const actVal = Math.round(act.progress ?? 0);
+                                            const isDone = act.status === 'Completed' || actVal >= 100;
+                                            const actStyles = getProgressBarGradient(actVal, isDone);
 
-                                                {/* Footer info: Assigned, Tasks count, Due date */}
-                                                <div className="mt-3 pt-2.5 border-t border-[color:var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                                                    <div className="flex items-center gap-2.5 flex-wrap">
-                                                        <span>
-                                                            <strong className="font-semibold text-slate-700 dark:text-slate-200">Assigned:</strong>{' '}
-                                                            <span className="font-medium text-slate-900 dark:text-slate-100">{assignedName}</span>
-                                                        </span>
-                                                        <span className="text-slate-300 dark:text-slate-600">•</span>
-                                                        <span>
-                                                            {act.completed_tasks_count}/{act.tasks_count} tasks done
-                                                        </span>
-                                                    </div>
-                                                    <div className="text-slate-700 dark:text-slate-200 font-medium shrink-0">
-                                                        {act.due_date ? `Due ${act.due_date}` : <span className="text-slate-400 dark:text-slate-500 italic font-normal">No deadline</span>}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                                            return (
+                                                <Link
+                                                    key={act.id}
+                                                    href={`/projects/${project.id}/committees/${committee.id}/activities/${act.id}`}
+                                                    className="group block rounded-[12px] h-full"
+                                                >
+                                                    <Card
+                                                        padding="none"
+                                                        className="p-4 h-full flex flex-col justify-between gap-2.5 hover:border-[color:var(--primary)] transition-colors cursor-pointer"
+                                                    >
+                                                        <div className="space-y-2">
+                                                            <div className="flex items-start justify-between gap-2">
+                                                                <h3 className="text-sm font-bold text-[color:var(--text)] group-hover:text-[color:var(--primary)] line-clamp-2 leading-snug transition-colors">
+                                                                    {act.title}
+                                                                </h3>
+                                                                <span className="text-xs font-bold text-[color:var(--text)] tabular-nums shrink-0">
+                                                                    {actVal}%
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
+                                                                <div
+                                                                    className={`h-full rounded-full ${actStyles.barGradient}`}
+                                                                    style={{ width: `${actVal > 0 ? Math.max(3, actVal) : 0}%` }}
+                                                                />
+                                                            </div>
+
+                                                            {act.description && (
+                                                                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                                                                    {act.description}
+                                                                </p>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="flex items-center justify-between gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+                                                            <span className="truncate">
+                                                                {assignedName} · {act.completed_tasks_count}/{act.tasks_count} tasks
+                                                            </span>
+                                                            <span
+                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                    act.status
+                                                                )}`}
+                                                            >
+                                                                <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
+                                                                <span>{act.status}</span>
+                                                            </span>
+                                                        </div>
+                                                    </Card>
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
+                                )
                             ) : (
-                                <div className="py-12 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]">
-                                    <ListTodo className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto mb-2" />
-                                    <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">No Deliverables Established Yet</h4>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1 leading-relaxed">
-                                        Form functional deliverables under this committee to begin structuring tasks and work assignments.
+                                <div className="py-8 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40">
+                                    <ListTodo className="w-7 h-7 text-slate-400 dark:text-slate-500 mx-auto mb-2" />
+                                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">No deliverables established yet</h4>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
+                                        Form deliverables under this committee to organize tasks and assignments.
                                     </p>
                                     {committee.can?.createActivity && (
                                         <button
@@ -1835,10 +1920,10 @@ export default function CommitteeShow({
                                                 clearActivityErrors();
                                                 setIsCreateActivityModalOpen(true);
                                             }}
-                                            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[color:var(--primary)] hover:opacity-95 transition-opacity cursor-pointer shadow-xs"
+                                            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[color:var(--primary)] hover:opacity-95 transition-opacity cursor-pointer"
                                         >
                                             <Plus className="w-3.5 h-3.5" />
-                                            <span>+ Add Deliverable</span>
+                                            <span>Add Deliverable</span>
                                         </button>
                                     )}
                                 </div>
@@ -1948,7 +2033,7 @@ export default function CommitteeShow({
 
                     {/* ══ TAB 6: CHAT ══ */}
                     {activeTab === 'chat' && (
-                        <Card className="p-6 space-y-4">
+                        <Card padding="none" className="p-4 space-y-3">
                             {committeeChat?.can_access && committeeChat.url ? (
                                 <>
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
@@ -1999,11 +2084,11 @@ export default function CommitteeShow({
                         </Card>
                     )}
 
-                    {/* ══ TAB 7: MEMBERS (Accessible ••• Actions) ══ */}
+                    {/* ══ TAB 7: MEMBERS (Clean Flat Roster; Member Management scoped to Committee Chair) ══ */}
                     {activeTab === 'members' && (
-                        <div className="space-y-4">
+                        <div className="space-y-3">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                                <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
                                     Committee Members ({committee.members.length})
                                 </h2>
                                 <div className="flex items-center gap-2">
@@ -2023,7 +2108,7 @@ export default function CommitteeShow({
                                             <span>Co-Chairs ({committee.coChairs?.length || 0})</span>
                                         </Button>
                                     )}
-                                    {committee.can.manageMembers && (
+                                    {canManageCommitteeMembers && (
                                         <Button
                                             type="button"
                                             variant="primary"
@@ -2038,136 +2123,132 @@ export default function CommitteeShow({
                                 </div>
                             </div>
 
-                            <div className="space-y-3">
-                                {committee.head && (
-                                    <div className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-3.5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)]">
-                                        <div className="flex items-center justify-between gap-3">
+                            {committee.members.length === 0 && !committee.head ? (
+                                <div className="py-8 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40">
+                                    <Users className="w-7 h-7 text-slate-400 dark:text-slate-500 mx-auto mb-2" />
+                                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">No members assigned</h4>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto mt-1">
+                                        No personnel have been assigned to this committee yet.
+                                    </p>
+                                </div>
+                            ) : (
+                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                    {committee.head && (
+                                        <div className="px-4 py-3 flex items-center justify-between gap-3">
                                             <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-xs flex items-center justify-center shrink-0">
+                                                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-xs flex items-center justify-center shrink-0">
                                                     {getInitials(committee.head.name)}
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-1.5">
-                                                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                                                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                                                             {committee.head.name}
                                                         </p>
                                                         {currentUserId && committee.head.id === currentUserId && (
-                                                            <span className="text-[9px] px-1 py-0.2 rounded font-semibold bg-orange-100 dark:bg-orange-950/40 text-[color:var(--primary)] border border-orange-200 dark:border-orange-800/50">
+                                                            <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-orange-100 dark:bg-orange-950/40 text-[color:var(--primary)] border border-orange-200 dark:border-orange-800/50">
                                                                 You
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                    <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                                                         Committee Chair
                                                     </p>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                )}
+                                    )}
 
-                                {committee.members.map((member) => (
-                                    <div
-                                        key={member.id}
-                                        className="bg-[color:var(--card)] rounded-xl border border-[color:var(--border)] p-3.5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)]"
-                                    >
-                                        <div className="flex items-center justify-between gap-3">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${getAvatarColor(member.name)}`}>
-                                                    {getInitials(member.name)}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <Link
-                                                            href={`/users/${member.id}`}
-                                                            className="text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-[color:var(--primary)] hover:underline truncate"
-                                                        >
-                                                            {member.name}
-                                                        </Link>
-                                                        {member.is_co_chair && (
-                                                            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
-                                                                <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
-                                                                Co-Chair
-                                                            </span>
-                                                        )}
-                                                        {currentUserId && member.id === currentUserId && (
-                                                            <span className="text-[9px] px-1 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
-                                                                You
-                                                            </span>
-                                                        )}
+                                    {committee.members.map((member) => (
+                                        <div key={member.id} className="px-4 py-3 space-y-2">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className={`w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${getAvatarColor(member.name)}`}>
+                                                        {getInitials(member.name)}
                                                     </div>
-                                                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                                        {member.is_co_chair ? 'Member · Committee Co-Chair' : 'Member'}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="shrink-0 flex items-center gap-3">
-                                                <div className="text-right">
-                                                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                                                        {member.progress ?? 0}%
-                                                    </span>
-                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                                        {member.tasks_count ?? 0} task{(member.tasks_count ?? 0) === 1 ? '' : 's'}
-                                                    </p>
-                                                </div>
-
-                                                {(committee.can?.designateCoChair || committee.can.manageMembers) && (
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <button
-                                                                type="button"
-                                                                className="p-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                                aria-label={`Actions for ${member.name}`}
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <Link
+                                                                href={`/users/${member.id}`}
+                                                                className="text-sm font-semibold text-slate-900 dark:text-slate-100 hover:text-[color:var(--primary)] hover:underline truncate"
                                                             >
-                                                                <MoreHorizontal className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-48 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
-                                                            {committee.can?.designateCoChair && (
-                                                                <DropdownMenuItem
-                                                                    onClick={() => member.is_co_chair ? handleRemoveCoChair(member.id) : handleDesignateCoChair(member.id)}
-                                                                    disabled={coChairProcessing}
-                                                                    className="text-xs cursor-pointer"
-                                                                >
-                                                                    <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600" />
-                                                                    {member.is_co_chair ? 'Remove Co-Chair role' : 'Designate as Co-Chair'}
-                                                                </DropdownMenuItem>
+                                                                {member.name}
+                                                            </Link>
+                                                            {member.is_co_chair && (
+                                                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
+                                                                    <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
+                                                                    Co-Chair
+                                                                </span>
                                                             )}
-                                                            {committee.can.manageMembers && (
-                                                                <DropdownMenuItem
-                                                                    onClick={() => handleOpenRemoveMemberModal(member)}
-                                                                    className="text-xs text-rose-600 cursor-pointer"
-                                                                >
-                                                                    <UserMinus className="w-3.5 h-3.5 mr-2" />
-                                                                    Remove from committee
-                                                                </DropdownMenuItem>
+                                                            {currentUserId && member.id === currentUserId && (
+                                                                <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
+                                                                    You
+                                                                </span>
                                                             )}
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                )}
+                                                        </div>
+                                                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                                                            {member.is_co_chair ? 'Member · Committee Co-Chair' : 'Member'}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="shrink-0 flex items-center gap-3">
+                                                    <div className="hidden sm:flex items-center gap-2 w-24">
+                                                        <div className="flex-1 h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
+                                                            <div
+                                                                className={`h-full rounded-full ${getProgressBarGradient(member.progress ?? 0).barGradient}`}
+                                                                style={{ width: `${member.progress ?? 0}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                                                            {member.progress ?? 0}%
+                                                        </span>
+                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                            {member.tasks_count ?? 0} task{(member.tasks_count ?? 0) === 1 ? '' : 's'}
+                                                        </p>
+                                                    </div>
+
+                                                    {(committee.can?.designateCoChair || canManageCommitteeMembers) && (
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <button
+                                                                    type="button"
+                                                                    className="p-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                                    aria-label={`Actions for ${member.name}`}
+                                                                >
+                                                                    <MoreHorizontal className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent align="end" className="w-48 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                                                {committee.can?.designateCoChair && (
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => member.is_co_chair ? handleRemoveCoChair(member.id) : handleDesignateCoChair(member.id)}
+                                                                        disabled={coChairProcessing}
+                                                                        className="text-xs cursor-pointer"
+                                                                    >
+                                                                        <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600" />
+                                                                        {member.is_co_chair ? 'Remove Co-Chair role' : 'Designate as Co-Chair'}
+                                                                    </DropdownMenuItem>
+                                                                )}
+                                                                {canManageCommitteeMembers && (
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => handleOpenRemoveMemberModal(member)}
+                                                                        className="text-xs text-rose-600 cursor-pointer"
+                                                                    >
+                                                                        <UserMinus className="w-3.5 h-3.5 mr-2" />
+                                                                        Remove from committee
+                                                                    </DropdownMenuItem>
+                                                                )}
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
-
-                                        <div className="mt-2.5 w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
-                                            <div
-                                                className={`h-full rounded-full ${getProgressBarGradient(member.progress ?? 0).barGradient}`}
-                                                style={{ width: `${member.progress ?? 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
-
-                                {committee.members.length === 0 && !committee.head && (
-                                    <div className="py-8 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]">
-                                        <Users className="w-7 h-7 text-slate-400 dark:text-slate-500 mx-auto mb-2" />
-                                        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">No Members Assigned</h4>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto mt-1 leading-relaxed">
-                                            No personnel have been assigned to this committee yet.
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
+                                    ))}
+                                </Card>
+                            )}
                         </div>
                     )}
                 </div>
