@@ -1,22 +1,16 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { Head, router } from '@inertiajs/react';
-import { AppLayout, openCreateTaskModal, openTaskPopup } from '@/Layouts/AppLayout';
-import {
-    Search,
-    X,
-    ChevronLeft,
-    ChevronRight,
-} from 'lucide-react';
-import { Button } from '@/Components/Button';
+import { AppLayout, openCreateTaskModal } from '@/Layouts/AppLayout';
+import { Search, X, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
-import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { calculateProgressPercentage } from '@/lib/progress';
 import { MyTask, MyTasksIndexProps } from '@/Components/MyTasks/types';
 import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
 import { MyTasksBoardView } from '@/Components/MyTasks/MyTasksBoardView';
+import { InlineTaskPanel } from '@/Components/MyTasks/InlineTaskPanel';
 
 type ViewMode = 'board' | 'list' | 'calendar';
 type ScopeMode = 'all' | 'mine';
@@ -56,6 +50,13 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         return d;
     });
 
+    // Calendar inline hover/pin state (zero popup modals)
+    const [hoveredCalTaskId, setHoveredCalTaskId] = useState<string | null>(null);
+    const [pinnedCalTaskId, setPinnedCalTaskId] = useState<string | null>(null);
+    const [focusedCalTaskId, setFocusedCalTaskId] = useState<string | null>(null);
+    const [lockedCalTaskId, setLockedCalTaskId] = useState<string | null>(null);
+    const calHoverTimerRef = useRef<number | null>(null);
+
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
     const [locallyCompletedTaskIds, setLocallyCompletedTaskIds] = useState<Set<string>>(new Set());
     const [locallyUncompletedTaskIds, setLocallyUncompletedTaskIds] = useState<Set<string>>(
@@ -64,7 +65,47 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const [listGateError, setListGateError] = useState<{ task: MyTask; message: string } | null>(
         null
     );
-    const [taskPendingUncomplete, setTaskPendingUncomplete] = useState<MyTask | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (calHoverTimerRef.current) window.clearTimeout(calHoverTimerRef.current);
+        };
+    }, []);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                if (calHoverTimerRef.current) window.clearTimeout(calHoverTimerRef.current);
+                if (document.activeElement instanceof HTMLElement) {
+                    document.activeElement.blur();
+                }
+                setPinnedCalTaskId(null);
+                setHoveredCalTaskId(null);
+                setFocusedCalTaskId(null);
+                setLockedCalTaskId(null);
+            }
+        };
+        const onDocMouseDown = (e: MouseEvent) => {
+            const clickedCalId =
+                (e.target as HTMLElement | null)
+                    ?.closest('[data-cal-task]')
+                    ?.getAttribute('data-cal-task') ?? null;
+            if (clickedCalId !== pinnedCalTaskId) {
+                setPinnedCalTaskId(null);
+                setLockedCalTaskId(null);
+            }
+            if (!clickedCalId) {
+                setFocusedCalTaskId(null);
+                setHoveredCalTaskId(null);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        document.addEventListener('mousedown', onDocMouseDown);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('mousedown', onDocMouseDown);
+        };
+    }, [pinnedCalTaskId]);
 
     const isTaskCompleted = useCallback(
         (taskId: string, initialStatusStr: string) => {
@@ -75,30 +116,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         },
         [locallyCompletedTaskIds, locallyUncompletedTaskIds]
     );
-
-    const openInCenteredPopup = useCallback((task: MyTask) => {
-        openTaskPopup({
-            id: task.id,
-            title: task.title,
-            description: task.description,
-            status: task.status,
-            priority: task.priority,
-            due_date: task.due_date,
-            due_date_formatted: task.due_date_formatted,
-            requires_review: task.requires_review,
-            project: task.project,
-            committee: task.committee,
-            activity: task.activity,
-            assignee: task.assignee,
-            checklist_items: task.checklist_items,
-            evidences: task.evidences?.map((e) => ({
-                id: e.id,
-                original_name: e.original_name,
-                remarks: e.remarks,
-            })),
-            can: task.can,
-        });
-    }, []);
 
     const updateUrlParams = useCallback(
         (
@@ -176,11 +193,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
     }, [tasks]);
 
-    const handleToggleTaskCompletion = (task: MyTask, confirmedUncomplete = false) => {
-        if (!task.is_mine) {
-            openInCenteredPopup(task);
-            return;
-        }
+    const handleToggleTaskCompletion = (task: MyTask) => {
+        if (!task.is_mine) return;
 
         const isDone = isTaskCompleted(task.id, task.status);
         setListGateError(null);
@@ -197,10 +211,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 task,
                 message: `"${task.title}" is currently under Committee Chair review.`,
             });
-            return;
-        }
-        if (isDone && !confirmedUncomplete) {
-            setTaskPendingUncomplete(task);
             return;
         }
 
@@ -297,29 +307,30 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             if (searchTerm.trim() !== '') {
                 const query = searchTerm.toLowerCase();
                 const matchesTask = task.title.toLowerCase().includes(query);
-                const matchesCommittee = task.committee.name.toLowerCase().includes(query);
-                const matchesProject = task.project.title.toLowerCase().includes(query);
                 const matchesAssignee = (task.assignee?.name || '').toLowerCase().includes(query);
-                if (!matchesTask && !matchesCommittee && !matchesProject && !matchesAssignee) {
-                    return false;
-                }
+                const matchesProject = task.project.title.toLowerCase().includes(query);
+                if (!matchesTask && !matchesAssignee && !matchesProject) return false;
             }
 
             return true;
         });
     }, [tasks, scopeMode, projectFilter, statusFilter, searchTerm, isTaskCompleted]);
 
+    const scopedStats = useMemo(() => {
+        const scoped = scopeMode === 'mine' ? tasks.filter((t) => t.is_mine) : tasks;
+        const done = scoped.filter((t) => isTaskCompleted(t.id, t.status)).length;
+        return {
+            done,
+            total: scoped.length,
+            pct: calculateProgressPercentage(done, scoped.length),
+        };
+    }, [tasks, scopeMode, isTaskCompleted]);
+
     const totalItems = filteredTasks.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-    const safePage = Math.min(currentPage, Math.max(1, totalPages));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedTasks = filteredTasks.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-    const paginatedTasks = useMemo(() => {
-        if (viewMode === 'board') return filteredTasks;
-        const start = (safePage - 1) * pageSize;
-        return filteredTasks.slice(start, start + pageSize);
-    }, [filteredTasks, safePage, pageSize, viewMode]);
-
-    // Month grid cells for Calendar view
     const calendarCells = useMemo(() => {
         const year = calendarMonth.getFullYear();
         const month = calendarMonth.getMonth();
@@ -339,11 +350,11 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             cells.push({ key: `pad-${i}`, dateNum: null, iso: null, isToday: false, tasks: [] });
         }
 
-        for (let day = 1; day <= daysInMonth; day++) {
-            const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        for (let d = 1; d <= daysInMonth; d++) {
+            const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             cells.push({
                 key: iso,
-                dateNum: day,
+                dateNum: d,
                 iso,
                 isToday: iso === todayIso,
                 tasks: filteredTasks.filter((t) => t.due_date === iso),
@@ -353,19 +364,21 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         return cells;
     }, [calendarMonth, filteredTasks]);
 
+    const activeCalTaskId = pinnedCalTaskId ?? focusedCalTaskId ?? lockedCalTaskId ?? hoveredCalTaskId;
+
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="my-tasks">
             <Head title="My Tasks" />
 
-            <div className="space-y-5">
-                {/* ══ 1. Clean Header + Board | List | Calendar Segmented Pill ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-4">
+                {/* ══ 1. Slim ClickUp Header + View Mode Switcher ══ */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-[24px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             My Tasks
                         </h1>
-                        <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
-                            Assign and track tasks across committee members and deliverables.
+                        <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
+                            Hover any card or row to update progress, subtasks, and MOV attachments inline.
                         </p>
                     </div>
 
@@ -386,9 +399,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     aria-selected={active}
                                     onClick={() => handleViewToggle(mode)}
                                     data-testid={`tasks-${mode}-view-btn`}
-                                    className={`px-3.5 min-h-[34px] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                                    className={`px-3.5 min-h-[32px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
                                         active
-                                            ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
+                                            ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)] shadow-[var(--shadow-2xs)]'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
                                     }`}
                                 >
@@ -399,133 +412,81 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     </div>
                 </div>
 
-                {/* ══ Task Progress & Status Summary Strip ══ */}
-                {(() => {
-                    const scoped = scopeMode === 'mine' ? tasks.filter((t) => t.is_mine) : tasks;
-                    const todoCount = scoped.filter((t) => t.status === 'To Do' && !isTaskCompleted(t.id, t.status)).length;
-                    const inProgCount = scoped.filter((t) => (t.status === 'In Progress' || t.status === 'Returned') && !isTaskCompleted(t.id, t.status)).length;
-                    const reviewCount = scoped.filter((t) => t.status === 'Under Review' && !isTaskCompleted(t.id, t.status)).length;
-                    const doneCount = scoped.filter((t) => isTaskCompleted(t.id, t.status)).length;
-                    const pct = calculateProgressPercentage(doneCount, scoped.length);
-
-                    return (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                            {[
-                                { label: 'To Do', count: todoCount, dot: 'bg-[#64748B]', filter: 'To Do' },
-                                { label: 'In Progress', count: inProgCount, dot: 'bg-[#C94A0C]', filter: 'In Progress' },
-                                { label: 'Under Review', count: reviewCount, dot: 'bg-[#1D4ED8]', filter: 'Under Review' },
-                                { label: 'Completed', count: doneCount, dot: 'bg-[#126B46]', filter: 'Completed' },
-                            ].map((stat) => (
-                                <button
-                                    key={stat.label}
-                                    type="button"
-                                    onClick={() => handleStatusFilterChange(statusFilter === stat.filter ? 'ALL' : stat.filter)}
-                                    className={`p-3 rounded-[10px] border text-left transition-[border-color,background-color] cursor-pointer flex items-center justify-between gap-2 ${
-                                        statusFilter === stat.filter
-                                            ? 'border-[color:var(--accent)] bg-[#FFF8F4]'
-                                            : 'border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)]'
-                                    }`}
-                                >
-                                    <div>
-                                        <p className="text-[11.5px] font-medium text-[color:var(--muted)]">{stat.label}</p>
-                                        <p className="font-heading text-[20px] font-semibold text-[color:var(--text)] tabular-nums leading-tight mt-0.5">
-                                            {stat.count}
-                                        </p>
-                                    </div>
-                                    <span className={`w-2.5 h-2.5 rounded-full ${stat.dot} shrink-0`} aria-hidden="true" />
-                                </button>
-                            ))}
-
-                            <div className="col-span-2 sm:col-span-3 lg:col-span-1 p-3 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-col justify-between gap-1.5">
-                                <StatusProgressBar
-                                    progress={pct}
-                                    isCompleted={scoped.length > 0 && doneCount >= scoped.length}
-                                    size="sm"
-                                    showLabel
-                                    showBadge
-                                    labelText={`${doneCount}/${scoped.length} done`}
-                                    ariaLabel="Task completion percentage"
-                                />
-                            </div>
-                        </div>
-                    );
-                })()}
-
-                {/* ══ 2. Single Clean Filter Row ══ */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                    <div
-                        className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0"
-                        role="tablist"
-                        aria-label="Task scope"
-                    >
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={scopeMode === 'mine'}
-                            onClick={() => handleScopeToggle('mine')}
-                            className={`px-3 min-h-[34px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
-                                scopeMode === 'mine'
-                                    ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
-                            }`}
+                {/* ══ 2. Compact ClickUp Filter & Progress Toolbar ══ */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                        <div
+                            className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0"
+                            role="tablist"
+                            aria-label="Task scope"
                         >
-                            Assigned to me
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={scopeMode === 'all'}
-                            onClick={() => handleScopeToggle('all')}
-                            className={`px-3 min-h-[34px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
-                                scopeMode === 'all'
-                                    ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
-                            }`}
-                        >
-                            All team tasks
-                        </button>
-                    </div>
-
-                    <div className="relative flex-1 min-w-[200px] max-w-xs">
-                        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
-                        <input
-                            type="text"
-                            placeholder="Search task or assignee..."
-                            value={searchTerm}
-                            onChange={(e) => handleSearchChange(e.target.value)}
-                            className="w-full min-h-[40px] pl-8 pr-8 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
-                        />
-                        {searchTerm && (
                             <button
                                 type="button"
-                                onClick={() => handleSearchChange('')}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                aria-label="Clear search"
+                                role="tab"
+                                aria-selected={scopeMode === 'mine'}
+                                onClick={() => handleScopeToggle('mine')}
+                                className={`px-3 min-h-[30px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                                    scopeMode === 'mine'
+                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
+                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                }`}
                             >
-                                <X className="w-3.5 h-3.5" />
+                                Assigned to me
                             </button>
-                        )}
-                    </div>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={scopeMode === 'all'}
+                                onClick={() => handleScopeToggle('all')}
+                                className={`px-3 min-h-[30px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                                    scopeMode === 'all'
+                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
+                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                }`}
+                            >
+                                All team tasks
+                            </button>
+                        </div>
 
-                    <select
-                        value={projectFilter}
-                        onChange={(e) => handleProjectFilterChange(e.target.value)}
-                        className="min-h-[40px] py-1.5 px-3 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
-                        aria-label="Filter by event"
-                    >
-                        <option value="ALL">All events</option>
-                        {projectOptions.map((proj) => (
-                            <option key={proj.id} value={proj.id}>
-                                {proj.title}
-                            </option>
-                        ))}
-                    </select>
+                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
+                            <input
+                                type="text"
+                                placeholder="Search task or assignee..."
+                                value={searchTerm}
+                                onChange={(e) => handleSearchChange(e.target.value)}
+                                className="w-full min-h-[38px] pl-8 pr-7 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                            />
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleSearchChange('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                    aria-label="Clear search"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
 
-                    {viewMode !== 'board' && (
+                        <select
+                            value={projectFilter}
+                            onChange={(e) => handleProjectFilterChange(e.target.value)}
+                            className="min-h-[38px] py-1 px-2.5 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            aria-label="Filter by event"
+                        >
+                            <option value="ALL">All events</option>
+                            {projectOptions.map((proj) => (
+                                <option key={proj.id} value={proj.id}>
+                                    {proj.title}
+                                </option>
+                            ))}
+                        </select>
+
                         <select
                             value={statusFilter}
                             onChange={(e) => handleStatusFilterChange(e.target.value)}
-                            className="min-h-[40px] py-1.5 px-3 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
                             aria-label="Filter by status"
                         >
                             <option value="ALL">All statuses</option>
@@ -536,39 +497,27 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             <option value="Returned">Returned</option>
                             <option value="Completed">Completed</option>
                         </select>
-                    )}
-                </div>
-
-                {/* ══ Inline Reopen Confirmation Strip ══ */}
-                {taskPendingUncomplete && (
-                    <div className="p-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-[13px] text-[color:var(--text)]">
-                            Reopen completed task <span className="font-semibold">"{taskPendingUncomplete.title}"</span> and mark it as <span className="font-semibold">In Progress</span>?
-                        </p>
-                        <div className="flex items-center gap-2">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => setTaskPendingUncomplete(null)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                onClick={() => {
-                                    const targetTask = taskPendingUncomplete;
-                                    setTaskPendingUncomplete(null);
-                                    handleToggleTaskCompletion(targetTask, true);
-                                }}
-                            >
-                                Confirm Reopen
-                            </Button>
-                        </div>
                     </div>
-                )}
+
+                    {/* Compact ClickUp Completion Pill */}
+                    <div
+                        className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] shrink-0"
+                        title={`${scopedStats.done} of ${scopedStats.total} tasks completed`}
+                    >
+                        <span className="font-mono text-[11.5px] font-medium text-[color:var(--muted)] tabular-nums">
+                            {scopedStats.done}/{scopedStats.total} done
+                        </span>
+                        <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-[color:var(--status-success)] transition-all duration-300"
+                                style={{ width: `${scopedStats.pct}%` }}
+                            />
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold text-[color:var(--text)] tabular-nums">
+                            {scopedStats.pct}%
+                        </span>
+                    </div>
+                </div>
 
                 {/* ══ 3. Active Mode Content ══ */}
                 {totalItems === 0 ? (
@@ -600,7 +549,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     <MyTasksBoardView
                         tasks={filteredTasks}
                         isTaskCompleted={isTaskCompleted}
-                        onSelectTask={openInCenteredPopup}
                         onAddTask={roleContext !== 'member' ? () => openCreateTaskModal() : undefined}
                     />
                 ) : viewMode === 'calendar' ? (
@@ -624,7 +572,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                             )
                                         )
                                     }
-                                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
                                     aria-label="Previous month"
                                 >
                                     <ChevronLeft className="w-4 h-4" />
@@ -636,7 +584,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                         d.setDate(1);
                                         setCalendarMonth(d);
                                     }}
-                                    className="px-3 min-h-[38px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-[12px] font-semibold cursor-pointer"
+                                    className="px-3 min-h-[36px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-[12px] font-semibold cursor-pointer"
                                 >
                                     Today
                                 </button>
@@ -651,7 +599,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                             )
                                         )
                                     }
-                                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
                                     aria-label="Next month"
                                 >
                                     <ChevronRight className="w-4 h-4" />
@@ -695,8 +643,45 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                     <button
                                                         key={`cal-${t.id}`}
                                                         type="button"
-                                                        onClick={() => openInCenteredPopup(t)}
-                                                        className="w-full text-left px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] text-[11px] font-medium text-[color:var(--text)] truncate cursor-pointer"
+                                                        data-cal-task={t.id}
+                                                        onMouseEnter={() => {
+                                                            if (calHoverTimerRef.current)
+                                                                window.clearTimeout(calHoverTimerRef.current);
+                                                            calHoverTimerRef.current = window.setTimeout(
+                                                                () => setHoveredCalTaskId(t.id),
+                                                                75
+                                                            );
+                                                        }}
+                                                        onMouseLeave={() => {
+                                                            if (calHoverTimerRef.current)
+                                                                window.clearTimeout(calHoverTimerRef.current);
+                                                            calHoverTimerRef.current = window.setTimeout(
+                                                                () =>
+                                                                    setHoveredCalTaskId((curr) =>
+                                                                        curr === t.id ? null : curr
+                                                                    ),
+                                                                180
+                                                            );
+                                                        }}
+                                                        onClick={() => {
+                                                            const next = pinnedCalTaskId === t.id ? null : t.id;
+                                                            setPinnedCalTaskId(next);
+                                                            if (next) {
+                                                                setTimeout(() => {
+                                                                    document
+                                                                        .getElementById(`cal-agenda-${t.id}`)
+                                                                        ?.scrollIntoView({
+                                                                            behavior: 'smooth',
+                                                                            block: 'nearest',
+                                                                        });
+                                                                }, 60);
+                                                            }
+                                                        }}
+                                                        className={`w-full text-left px-1.5 py-0.5 rounded border text-[11px] font-medium truncate cursor-pointer transition-colors ${
+                                                            activeCalTaskId === t.id
+                                                                ? 'border-[color:var(--accent)] bg-[color:var(--status-primary-bg)] text-[color:var(--text)]'
+                                                                : 'bg-[color:var(--soft-surface)] border-[color:var(--border)] hover:border-[color:var(--accent)] text-[color:var(--text)]'
+                                                        }`}
                                                     >
                                                         {t.title}
                                                     </button>
@@ -713,33 +698,104 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             ))}
                         </div>
 
+                        {/* Inline Expandable Calendar Task Agenda (Zero Modal) */}
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-2">
                             <div className="divide-y divide-[color:var(--border)]">
-                                {paginatedTasks.map((t) => (
-                                    <button
-                                        key={`cal-row-${t.id}`}
-                                        type="button"
-                                        onClick={() => openInCenteredPopup(t)}
-                                        className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[color:var(--soft-surface)]/50 px-2 rounded-[6px] cursor-pointer"
-                                    >
-                                        <div className="min-w-0">
-                                            <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
-                                                {t.title}
-                                            </p>
-                                            <p className="text-[11.5px] text-[color:var(--muted)] truncate">
-                                                {t.project.title} · {t.committee.name}
-                                            </p>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            {t.status === 'Returned' && (
-                                                <Badge variant="danger">Returned</Badge>
+                                {paginatedTasks.map((t) => {
+                                    const isExpanded = activeCalTaskId === t.id;
+                                    const isPinned = pinnedCalTaskId === t.id;
+                                    return (
+                                        <div
+                                            key={`cal-row-${t.id}`}
+                                            id={`cal-agenda-${t.id}`}
+                                            data-cal-task={t.id}
+                                            onMouseEnter={() => {
+                                                if (calHoverTimerRef.current)
+                                                    window.clearTimeout(calHoverTimerRef.current);
+                                                calHoverTimerRef.current = window.setTimeout(
+                                                    () => setHoveredCalTaskId(t.id),
+                                                    75
+                                                );
+                                            }}
+                                            onMouseLeave={() => {
+                                                if (calHoverTimerRef.current)
+                                                    window.clearTimeout(calHoverTimerRef.current);
+                                                calHoverTimerRef.current = window.setTimeout(
+                                                    () =>
+                                                        setHoveredCalTaskId((curr) =>
+                                                            curr === t.id ? null : curr
+                                                        ),
+                                                    180
+                                                );
+                                            }}
+                                            onFocusCapture={() => setFocusedCalTaskId(t.id)}
+                                            onBlurCapture={(e) => {
+                                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                                    setFocusedCalTaskId((curr) =>
+                                                        curr === t.id ? null : curr
+                                                    );
+                                                }
+                                            }}
+                                            className={`py-2.5 px-2.5 rounded-[8px] transition-colors ${
+                                                isExpanded ? 'bg-[color:var(--soft-surface)]/50' : ''
+                                            }`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setPinnedCalTaskId((curr) =>
+                                                        curr === t.id ? null : t.id
+                                                    )
+                                                }
+                                                className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+                                            >
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    {isExpanded ? (
+                                                        <ChevronDown className="w-3.5 h-3.5 text-[color:var(--accent)] shrink-0" />
+                                                    ) : (
+                                                        <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                    )}
+                                                    <div className="min-w-0">
+                                                        <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                                            {t.title}
+                                                        </p>
+                                                        <p className="text-[11.5px] text-[color:var(--muted)] truncate">
+                                                            {t.project.title} · {t.committee.name}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    {t.status === 'Returned' && (
+                                                        <Badge variant="danger">Returned</Badge>
+                                                    )}
+                                                    <span className="font-mono text-[11px] text-[color:var(--muted)]">
+                                                        {t.due_date_formatted || t.due_date || 'No date'}
+                                                    </span>
+                                                    {isPinned && (
+                                                        <X className="w-3.5 h-3.5 text-[color:var(--muted)]" />
+                                                    )}
+                                                </div>
+                                            </button>
+
+                                            {isExpanded && (
+                                                <div className="mt-2">
+                                                    <InlineTaskPanel
+                                                        task={t}
+                                                        onInteractionLockChange={(locked) => {
+                                                            setLockedCalTaskId((curr) =>
+                                                                locked
+                                                                    ? t.id
+                                                                    : curr === t.id
+                                                                        ? null
+                                                                        : curr
+                                                            );
+                                                        }}
+                                                    />
+                                                </div>
                                             )}
-                                            <span className="font-mono text-[11px] text-[color:var(--muted)]">
-                                                {t.due_date_formatted || t.due_date || 'No date'}
-                                            </span>
                                         </div>
-                                    </button>
-                                ))}
+                                    );
+                                })}
                             </div>
 
                             <div className="pt-2 flex justify-center">
@@ -761,7 +817,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         completingTaskIds={completingTaskIds}
                         isTaskCompleted={isTaskCompleted}
                         onToggleTaskCompletion={handleToggleTaskCompletion}
-                        onSelectTask={openInCenteredPopup}
                         listGateError={listGateError}
                         onDismissGateError={() => setListGateError(null)}
                         safePage={safePage}

@@ -612,15 +612,20 @@ class ProjectController extends Controller
                                         ],
                                     ];
                                 })->values()->all(),
-                                'can' => [
-                                    'update'          => $user ? $this->authService->canUpdateTask($user, $task) : false,
-                                    'delete'          => $user ? $this->authService->canDeleteTask($user, $task) : false,
-                                    'updateStatus'    => $user ? $this->authService->canUpdateTaskStatus($user, $task) : false,
-                                    'manageChecklist' => $user ? $this->authService->canManageChecklist($user, $task) : false,
-                                    'uploadEvidence'  => $user ? $this->authService->canUploadEvidence($user, $task) : false,
-                                    'submitReview'    => $user ? $this->authService->canSubmitTaskReview($user, $task) : false,
-                                    'review'          => $user ? $this->authService->canReviewTask($user, $task) : false,
-                                    'resubmit'        => $user ? $this->authService->canResubmitTask($user, $task) : false,
+                                'can' => $user ? $this->authService->getTaskCapabilities($user, $task) : [
+                                    'update' => false,
+                                    'updateStatus' => false,
+                                    'manageConfig' => false,
+                                    'editDetails' => false,
+                                    'assign' => false,
+                                    'assistAssignment' => false,
+                                    'delete' => false,
+                                    'manageChecklist' => false,
+                                    'uploadEvidence' => false,
+                                    'submit' => false,
+                                    'submitReview' => false,
+                                    'review' => false,
+                                    'resubmit' => false,
                                 ],
                             ];
                         });

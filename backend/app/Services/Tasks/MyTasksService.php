@@ -150,9 +150,7 @@ class MyTasksService
                         'delete' => Gate::forUser($user)->allows('deleteEvidence', [$task, $ev]),
                     ],
                 ])->values(),
-                'can' => [
-                    'uploadEvidence' => Gate::forUser($user)->allows('uploadEvidence', $task),
-                ],
+                'can' => $this->authService->getTaskCapabilities($user, $task),
                 'action_url' => route('projects.committees.activities.show', [
                     'project' => $projectId,
                     'committee' => $committeeId,

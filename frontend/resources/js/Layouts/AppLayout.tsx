@@ -27,6 +27,7 @@ import {
 import { Alert } from '@/Components/Alert';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 import { CommandPalette } from '@/Components/CommandPalette';
+import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
 import { CreateCommitteeModal } from '@/Components/CreateCommitteeModal';
 import { JoinProjectModal } from '@/Components/JoinProjectModal';
@@ -580,8 +581,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         };
     }, []);
 
+    useEffect(() => {
+        clearEventPopupCache();
+        setEventPopupProjectId(null);
+        setTaskPopupItem(null);
+    }, [currentUserId]);
+
     // Global Drawers & Quick Jump
     const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+    const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
     const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
     const [isCreateCommitteeOpen, setIsCreateCommitteeOpen] = useState(false);
     const [isJoinProjectOpen, setIsJoinProjectOpen] = useState(false);
@@ -742,7 +750,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             setIsCreateCommitteeOpen(true);
         };
         const handleOpenCreateTask = () => {
-            router.visit(currentProject?.id ? `/projects/${currentProject.id}?tab=tasks` : '/my-tasks');
+            setIsNewTaskOpen(true);
         };
         const handleOpenCommandPalette = () => {
             setIsCommandPaletteOpen(true);
@@ -824,6 +832,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const transitionKey = pageKey ?? currentPathname;
 
     const handleLogout = () => {
+        sidebarDashboardCache = null;
+        clearEventPopupCache();
         router.post('/logout');
     };
 
@@ -1192,12 +1202,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
-                onOpenNewTask={() =>
-                    router.visit(currentProject?.id ? `/projects/${currentProject.id}?tab=tasks` : '/my-tasks')
-                }
+                onOpenNewTask={() => setIsNewTaskOpen(true)}
                 onOpenCreateProject={() => setIsCreateProjectOpen(true)}
                 events={sidebarDashboardData.projects}
                 onOpenEventPopup={(projectId) => setEventPopupProjectId(String(projectId))}
+            />
+
+            <QuickNewTaskModal
+                isOpen={isNewTaskOpen}
+                onClose={() => setIsNewTaskOpen(false)}
+                onOpenCreateProject={() => setIsCreateProjectOpen(true)}
             />
 
             <CreateProjectModal

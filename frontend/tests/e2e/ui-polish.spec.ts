@@ -103,9 +103,9 @@ test.describe('ITASK Enterprise UI & Smart S.O. Import Suite', () => {
         await expect(page.locator('[role="progressbar"]').first()).toBeVisible();
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-dashboard-desktop.png'), fullPage: false });
 
-        // 2. My Tasks summary strip + board animated progress bars
+        // 2. My Tasks ClickUp-style board & inline hover-expand summary strip
         await page.goto('/my-tasks', { waitUntil: 'networkidle' });
-        await expect(page.locator('[role="progressbar"]').first()).toBeVisible();
+        await expect(page.getByText(/\d+\/\d+\s+done/i).first()).toBeVisible();
         await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-mytasks-board.png'), fullPage: false });
 
         // 3. Events directory with promoted Smart S.O. Import CTA + progress bars

@@ -215,18 +215,7 @@ class ActivityController extends Controller
                         'toggleShare' => $user ? Gate::forUser($user)->allows('toggleEventWideShare', [$task, $ev]) : false,
                     ],
                 ])->values()->all(),
-                'can' => [
-                    'update'           => $user ? Gate::forUser($user)->allows('update', $task) : false,
-                    'editDetails'      => $user ? Gate::forUser($user)->allows('manageConfiguration', $task) : false,
-                    'assistAssignment' => $user ? Gate::forUser($user)->allows('assistAssignment', $task) : false,
-                    'delete'           => $user ? Gate::forUser($user)->allows('delete', $task) : false,
-                    'updateStatus'    => $user ? Gate::forUser($user)->allows('updateStatus', $task) : false,
-                    'manageChecklist' => $user ? Gate::forUser($user)->allows('create', [ChecklistItem::class, $task]) : false,
-                    'uploadEvidence'  => $user ? Gate::forUser($user)->allows('uploadEvidence', $task) : false,
-                    'submitReview'    => $user ? Gate::forUser($user)->allows('submitReview', $task) && $task->requires_review && in_array($task->status, [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS], true) : false,
-                    'review'          => $user ? Gate::forUser($user)->allows('review', $task) && $task->status === Task::STATUS_UNDER_REVIEW : false,
-                    'resubmit'        => $user ? Gate::forUser($user)->allows('resubmit', $task) && $task->requires_review && $task->status === Task::STATUS_RETURNED : false,
-                ],
+                'can' => app(\App\Services\Authorization\AuthorizationService::class)->getTaskCapabilities($user, $task),
             ])->values()->all(),
         ];
 

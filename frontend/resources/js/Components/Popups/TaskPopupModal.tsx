@@ -60,7 +60,14 @@ export interface TaskPopupInput {
     evidences?: TaskPopupEvidenceItem[];
     can?: {
         update?: boolean;
+        updateStatus?: boolean;
+        manageConfig?: boolean;
+        editDetails?: boolean;
+        assign?: boolean;
+        assistAssignment?: boolean;
+        delete?: boolean;
         submit?: boolean;
+        submitReview?: boolean;
         review?: boolean;
         resubmit?: boolean;
         manageChecklist?: boolean;
@@ -86,7 +93,6 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [detail, setDetail] = useState<TaskPopupInput | null>(null);
     const [teamOptions, setTeamOptions] = useState<Array<{ id: number; name: string }>>([]);
-    const [canManageProjectTasks, setCanManageProjectTasks] = useState(false);
 
     const [status, setStatus] = useState('To Do');
     const [priority, setPriority] = useState('Medium');
@@ -137,17 +143,21 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         setShowReturnBox(false);
 
         const pId = task.project?.id ?? task.project_id;
-        if (pId) {
+        const cId = task.committee?.id ?? task.committee_id;
+        const canAssignTask = Boolean(task.can?.assign ?? task.can?.assistAssignment ?? false);
+        if (pId && canAssignTask) {
             const applyProjectPersonnel = (proj: any) => {
                 if (!proj) return;
-                const roleStr = String(proj.role || '').toLowerCase();
-                setCanManageProjectTasks(
-                    roleStr === 'committee chair' || roleStr.includes('staff') || roleStr.includes('co-chair')
-                );
                 const seen = new Set<number>();
                 const members: Array<{ id: number; name: string }> = [];
                 (proj.personnel || []).forEach((p: any) => {
-                    if (p.user_id && !seen.has(p.user_id)) {
+                    if (
+                        p.user_id &&
+                        (!cId || String(p.committee_id) === String(cId)) &&
+                        p.role !== 'Chairperson' &&
+                        p.role !== 'Committee Chair' &&
+                        !seen.has(p.user_id)
+                    ) {
                         seen.add(p.user_id);
                         members.push({ id: p.user_id, name: p.user_name });
                     }
@@ -164,6 +174,8 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                     .then((res) => applyProjectPersonnel(res.data?.project))
                     .catch(() => {});
             }
+        } else {
+            setTeamOptions([]);
         }
     }, [isOpen, task, syncFromTask]);
 
@@ -313,13 +325,37 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         }
     };
 
+    const handleResubmitTask = async () => {
+        if (!baseTaskUrl || isSaving) return;
+        setIsSaving(true);
+        setErrorMsg(null);
+        try {
+            await axios.post(`${baseTaskUrl}/resubmit`, {});
+            setStatus('In Progress');
+            setSuccessMsg('Task resubmitted to In Progress.');
+            clearEventPopupCache(projectId);
+            onMutated?.();
+            router.reload();
+        } catch (err: any) {
+            setErrorMsg(err?.response?.data?.message || 'Unable to resubmit task.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     const isCompleted = status === 'Completed';
     const isUnderReview = status === 'Under Review';
     const isReturned = status === 'Returned';
     const displayDueDate =
         activeTask.due_date_formatted || activeTask.due_date || activeTask.due_date_raw || 'No deadline';
-    const canEditStatus = !isUnderReview && (activeTask.can?.update ?? true);
-    const canReview = Boolean(activeTask.can?.review || (canManageProjectTasks && isUnderReview));
+    const canManageConfig = Boolean(activeTask.can?.manageConfig ?? activeTask.can?.editDetails ?? false) && !isUnderReview;
+    const canAssign = Boolean(activeTask.can?.assign ?? activeTask.can?.assistAssignment ?? false) && !isUnderReview;
+    const canEditStatus = Boolean(activeTask.can?.update === true && (activeTask.can?.updateStatus ?? true) && !isUnderReview && !isCompleted);
+    const canManageChecklist = Boolean(activeTask.can?.manageChecklist ?? false) && !isUnderReview;
+    const canUploadEvidence = Boolean(activeTask.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
+    const canSubmit = Boolean(activeTask.can?.submit ?? activeTask.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
+    const canResubmit = Boolean(activeTask.can?.resubmit ?? false) && isReturned;
+    const canReview = Boolean(activeTask.can?.review ?? false) && isUnderReview;
 
     return (
         <Modal
@@ -349,25 +385,20 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
-                        {canEditStatus && !activeTask.requires_review && (
+                        {canEditStatus && !activeTask.requires_review && !isCompleted && (
                             <Button
                                 type="button"
                                 variant="secondary"
                                 size="sm"
                                 disabled={isSaving}
-                                leftIcon={isCompleted ? <RotateCcw className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
-                                onClick={() =>
-                                    handlePatchTask(
-                                        { status: isCompleted ? 'In Progress' : 'Completed' },
-                                        isCompleted ? 'Task reopened.' : 'Task completed.'
-                                    )
-                                }
+                                leftIcon={<Check className="w-3.5 h-3.5" />}
+                                onClick={() => handlePatchTask({ status: 'Completed' }, 'Task completed.')}
                             >
-                                {isCompleted ? 'Reopen' : 'Mark as done'}
+                                Mark as done
                             </Button>
                         )}
 
-                        {!isUnderReview && !isCompleted && (activeTask.can?.submit ?? true) && (
+                        {!isUnderReview && !isCompleted && canSubmit && (
                             <Button
                                 type="button"
                                 variant="primary"
@@ -380,7 +411,20 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                             </Button>
                         )}
 
-                        {isUnderReview && canReview && (
+                        {canResubmit && (
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                isLoading={isSaving}
+                                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                                onClick={handleResubmitTask}
+                            >
+                                Resubmit
+                            </Button>
+                        )}
+
+                        {canReview && (
                             <>
                                 <Button
                                     type="button"
@@ -486,7 +530,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                         <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
                             Assignee
                         </label>
-                        {canManageProjectTasks && teamOptions.length > 0 ? (
+                        {canAssign && teamOptions.length > 0 ? (
                             <select
                                 value={assigneeId}
                                 onChange={(e) =>
@@ -506,7 +550,10 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                                 ))}
                             </select>
                         ) : (
-                            <div className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center">
+                            <div
+                                data-testid="popup-readonly-assignee"
+                                className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center"
+                            >
                                 {(activeTask.assignee || activeTask.assigned_user)?.name || 'Unassigned'}
                             </div>
                         )}
@@ -516,36 +563,54 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                         <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
                             Status
                         </label>
-                        <select
-                            value={status}
-                            disabled={!canEditStatus || isSaving}
-                            onChange={(e) => handlePatchTask({ status: e.target.value }, `Status set to ${e.target.value}.`)}
-                            className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer disabled:opacity-60"
-                        >
-                            <option value="To Do">To Do</option>
-                            <option value="In Progress">In Progress</option>
-                            {isUnderReview && <option value="Under Review">Under Review</option>}
-                            {isReturned && <option value="Returned">Returned</option>}
-                            {!activeTask.requires_review && <option value="Completed">Completed</option>}
-                            {isCompleted && <option value="Completed">Completed</option>}
-                        </select>
+                        {canEditStatus ? (
+                            <select
+                                value={status}
+                                disabled={isSaving}
+                                onChange={(e) => handlePatchTask({ status: e.target.value }, `Status set to ${e.target.value}.`)}
+                                className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer disabled:opacity-60"
+                            >
+                                <option value="To Do">To Do</option>
+                                <option value="In Progress">In Progress</option>
+                                {isUnderReview && <option value="Under Review">Under Review</option>}
+                                {isReturned && <option value="Returned">Returned</option>}
+                                {!activeTask.requires_review && <option value="Completed">Completed</option>}
+                                {isCompleted && <option value="Completed">Completed</option>}
+                            </select>
+                        ) : (
+                            <div
+                                data-testid="popup-readonly-status"
+                                className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center text-[color:var(--text)]"
+                            >
+                                {status}
+                            </div>
+                        )}
                     </div>
 
                     <div>
                         <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
                             Priority
                         </label>
-                        <select
-                            value={priority}
-                            disabled={isSaving || isUnderReview}
-                            onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority set to ${e.target.value}.`)}
-                            className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer disabled:opacity-60"
-                        >
-                            <option value="Urgent">Urgent</option>
-                            <option value="High">High</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Low">Low</option>
-                        </select>
+                        {canManageConfig ? (
+                            <select
+                                value={priority}
+                                disabled={isSaving}
+                                onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority set to ${e.target.value}.`)}
+                                className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer disabled:opacity-60"
+                            >
+                                <option value="Urgent">Urgent</option>
+                                <option value="High">High</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                        ) : (
+                            <div
+                                data-testid="popup-readonly-priority"
+                                className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center text-[color:var(--text)]"
+                            >
+                                {priority}
+                            </div>
+                        )}
                     </div>
 
                     <div>
@@ -605,37 +670,63 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
 
                     {checklist.length > 0 && (
                         <div className="divide-y divide-[color:var(--border)] rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]">
-                            {checklist.map((item) => (
-                                <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => handleToggleChecklist(item)}
-                                    className="w-full min-h-[44px] px-3.5 py-2 flex items-center gap-3 text-left hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
-                                >
-                                    <span
-                                        className={`w-5 h-5 rounded-[5px] border flex items-center justify-center shrink-0 ${
-                                            item.is_completed
-                                                ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
-                                                : 'border-[color:var(--border-strong)] bg-[color:var(--card)]'
-                                        }`}
+                            {checklist.map((item) =>
+                                canManageChecklist ? (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => handleToggleChecklist(item)}
+                                        className="w-full min-h-[44px] px-3.5 py-2 flex items-center gap-3 text-left hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                     >
-                                        {item.is_completed && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-                                    </span>
-                                    <span
-                                        className={`text-[13px] flex-1 ${
-                                            item.is_completed
-                                                ? 'line-through text-[color:var(--muted)]'
-                                                : 'text-[color:var(--text)]'
-                                        }`}
+                                        <span
+                                            className={`w-5 h-5 rounded-[5px] border flex items-center justify-center shrink-0 ${
+                                                item.is_completed
+                                                    ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
+                                                    : 'border-[color:var(--border-strong)] bg-[color:var(--card)]'
+                                            }`}
+                                        >
+                                            {item.is_completed && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                                        </span>
+                                        <span
+                                            className={`text-[13px] flex-1 ${
+                                                item.is_completed
+                                                    ? 'line-through text-[color:var(--muted)]'
+                                                    : 'text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            {item.content}
+                                        </span>
+                                    </button>
+                                ) : (
+                                    <div
+                                        key={item.id}
+                                        className="w-full min-h-[44px] px-3.5 py-2 flex items-center gap-3 text-left"
                                     >
-                                        {item.content}
-                                    </span>
-                                </button>
-                            ))}
+                                        <span
+                                            className={`w-5 h-5 rounded-[5px] border flex items-center justify-center shrink-0 ${
+                                                item.is_completed
+                                                    ? 'bg-[color:var(--primary)]/80 border-[color:var(--primary)]/80 text-white'
+                                                    : 'border-[color:var(--border)] bg-[color:var(--card)]'
+                                            }`}
+                                        >
+                                            {item.is_completed && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                                        </span>
+                                        <span
+                                            className={`text-[13px] flex-1 ${
+                                                item.is_completed
+                                                    ? 'line-through text-[color:var(--muted)]'
+                                                    : 'text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            {item.content}
+                                        </span>
+                                    </div>
+                                )
+                            )}
                         </div>
                     )}
 
-                    {canEditStatus && baseTaskUrl && (
+                    {canManageChecklist && baseTaskUrl && (
                         <form onSubmit={handleAddChecklist} className="flex items-center gap-2">
                             <input
                                 type="text"
@@ -664,7 +755,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                             <h4 className="text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] font-semibold">
                                 Evidence / MOV Files ({evidences.length})
                             </h4>
-                            {!isUnderReview && !isCompleted && (
+                            {canUploadEvidence && (
                                 <>
                                     <input
                                         ref={fileInputRef}

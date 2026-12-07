@@ -49,9 +49,11 @@ class ApiActivityController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
-        if ($request->has('required_skill_ids')) {
-            app(\App\Services\Skills\SkillProfileService::class)
-                ->syncDeliverableSkillRequirements($activity, $request->validated('required_skill_ids', []) ?? []);
+        if ($request->filled('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
         }
 
         ProjectProgressService::clearProjectProgressCache($project->id);
@@ -79,10 +81,14 @@ class ApiActivityController extends Controller
 
         $activity->load([
             'tasks.assignee:id,name,email',
+            'tasks.assignees:id,name,email',
+            'tasks.activity.committee.project',
             'tasks.checklistItems',
             'tasks.evidences.uploader:id,name',
             'creator:id,name',
         ]);
+
+        $viewer = request()->user();
 
         return response()->json([
             'activity' => [
@@ -97,7 +103,9 @@ class ApiActivityController extends Controller
                     'title' => $t->title,
                     'description' => $t->description,
                     'status' => $t->status,
+                    'priority' => $t->priority ?? 'Medium',
                     'due_date' => $t->due_date?->format('Y-m-d'),
+                    'due_date_raw' => $t->due_date?->format('Y-m-d'),
                     'requires_review' => (bool) $t->requires_review,
                     'assignee' => $t->assignee ? [
                         'id' => $t->assignee->id,
@@ -106,6 +114,7 @@ class ApiActivityController extends Controller
                     ] : null,
                     'checklist_count' => $t->checklistItems->count(),
                     'evidences_count' => $t->evidences->count(),
+                    'can' => $this->authService->getTaskCapabilities($viewer, $t),
                 ]),
             ],
         ]);
@@ -122,14 +131,13 @@ class ApiActivityController extends Controller
 
         Gate::authorize('update', $activity);
 
-        $validated = $request->validated();
-        $requiredSkillIds = $validated['required_skill_ids'] ?? null;
-        unset($validated['required_skill_ids']);
+        $activity->update($request->validated());
 
-        $activity->update($validated);
         if ($request->has('required_skill_ids')) {
-            app(\App\Services\Skills\SkillProfileService::class)
-                ->syncDeliverableSkillRequirements($activity, $requiredSkillIds ?? []);
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
         }
         ProjectProgressService::clearProjectProgressCache($project->id);
 

@@ -132,12 +132,23 @@ class SharedPropsService
             ->whereDoesntHave('roleAssignments')
             ->pluck('id');
 
-        $eventEligibleProjectIds = $eventEligibleProjectIds->merge($legacyCreatorProjectIds)->unique()->values();
-
-        $coChairCommitteeIds = \App\Models\CoChairDesignation::query()
+        $coChairDesignations = \App\Models\CoChairDesignation::query()
             ->where('user_id', $user->id)
-            ->whereNotNull('committee_id')
             ->whereHas('project', fn ($q) => $q->whereNull('deleted_at'))
+            ->get(['project_id', 'committee_id']);
+
+        $eventCoChairProjectIds = $coChairDesignations
+            ->whereNull('committee_id')
+            ->pluck('project_id');
+
+        $eventEligibleProjectIds = $eventEligibleProjectIds
+            ->merge($legacyCreatorProjectIds)
+            ->merge($eventCoChairProjectIds)
+            ->unique()
+            ->values();
+
+        $coChairCommitteeIds = $coChairDesignations
+            ->whereNotNull('committee_id')
             ->pluck('committee_id');
 
         $eligibleCommitteeIds = $assignments
