@@ -1752,6 +1752,8 @@ export default function ProjectShow({
                                 </Card>
                             ) : (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {inlineAddCommitteeCard}
+
                                     {visibleCommittees.map((comm) => {
                                         const canViewComm = comm.can?.view !== false;
                                         const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
@@ -1817,8 +1819,6 @@ export default function ProjectShow({
                                             </Card>
                                         );
                                     })}
-
-                                    {inlineAddCommitteeCard}
                                 </div>
                             )}
                         </div>
