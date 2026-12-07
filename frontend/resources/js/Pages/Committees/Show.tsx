@@ -3,7 +3,6 @@ import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { PageProps, type ProjectTimelineData } from '@/types';
 import { AppLayout } from '@/Layouts/AppLayout';
-import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
@@ -1076,6 +1075,7 @@ export default function CommitteeShow({
     return (
         <AppLayout
             hidePageHeadingBanner={true}
+            hideNavigationChrome={true}
             currentProject={{
                 id: project.id,
                 title: project.title,
@@ -1088,27 +1088,26 @@ export default function CommitteeShow({
             <div className="-mx-4 sm:-mx-6 -mt-6">
                 {/* ── Tier 1 & Tier 2 ClickUp-Style Top Workspace Header ── */}
                 <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-4">
-                        {/* Tier 1: Breadcrumb + Role Badge + 1 Primary CTA + Overflow Menu (•••) */}
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-3">
+                        {/* Tier 1: Breadcrumb */}
                         <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium flex-wrap">
-                                <Link href="/projects" className="hover:text-[color:var(--primary)] transition-colors">
-                                    Events
+                            <nav aria-label="Workspace navigation" className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 font-medium flex-wrap">
+                                <Link href="/projects" className="inline-flex items-center gap-1.5 hover:text-[color:var(--primary)] transition-colors">
+                                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                                    <span>Events</span>
                                 </Link>
-                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                <ChevronRight className="w-4 h-4 shrink-0" />
                                 <Link
                                     href={`/projects/${project.id}`}
                                     className="hover:text-[color:var(--primary)] transition-colors truncate max-w-[180px] sm:max-w-xs"
                                 >
                                     {project.title}
                                 </Link>
-                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                <ChevronRight className="w-4 h-4 shrink-0" />
                                 <span className="font-semibold text-slate-800 dark:text-slate-100 truncate max-w-[180px] sm:max-w-xs">
                                     {committee.name}
                                 </span>
-                            </div>
-
-                            <ProjectRoleBadge role={committeeRole} />
+                            </nav>
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1116,10 +1115,10 @@ export default function CommitteeShow({
                                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                                     {committee.name}
                                 </h1>
-                                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+                                <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
                                         <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                            <span className="w-6 h-6 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-xs flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
                                             <span>{committee.head.name}</span>
@@ -1265,25 +1264,23 @@ export default function CommitteeShow({
                             const isDone = cVal >= 100;
                             const cStyles = getProgressBarGradient(cVal, isDone);
                             return (
-                                <div className="space-y-1.5">
-                                    <div className="flex items-center justify-between text-xs">
-                                        <span className="font-semibold text-slate-500 dark:text-slate-400">Deliverable Progress</span>
-                                        <span className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[10px] border shadow-2xs ${cStyles.badgeBg} ${cStyles.badgeText} ${cStyles.badgeBorder}`}>
-                                            {isDone ? 'Complete (100%)' : `${cVal}%`}
-                                        </span>
-                                    </div>
-                                    <div className="w-full h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
+                                <div className="flex items-center gap-3 pt-0.5">
+                                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 shrink-0">Deliverable Progress</span>
+                                    <div className="flex-1 max-w-md h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
                                         <div
                                             className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient} ${cStyles.shadow}`}
                                             style={{ width: `${cVal > 0 ? Math.max(3, cVal) : 0}%` }}
                                         />
                                     </div>
+                                    <span className={`px-2.5 py-0.5 rounded-full font-bold tabular-nums text-xs border shadow-2xs shrink-0 ${cStyles.badgeBg} ${cStyles.badgeText} ${cStyles.badgeBorder}`}>
+                                        {isDone ? 'Complete (100%)' : `${cVal}%`}
+                                    </span>
                                 </div>
                             );
                         })()}
 
                         {/* Tier 2: Horizontal Single-Row View Switcher Tab Bar */}
-                        <div className="flex items-center space-x-2 overflow-x-auto pt-2">
+                        <div className="flex items-center space-x-2 overflow-x-auto pt-1">
                             {committeeTabs.map((tab) => {
                                 const isActive = activeTab === tab.key;
                                 return (
@@ -1291,7 +1288,7 @@ export default function CommitteeShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-3 px-3 text-[14px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`pb-3 px-3 text-[15px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
                                                 ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
                                                 : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -1299,7 +1296,7 @@ export default function CommitteeShow({
                                     >
                                         <span>{tab.label}</span>
                                         {tab.count !== undefined && (
-                                            <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                            <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
                                                 {tab.count}
                                             </span>
                                         )}

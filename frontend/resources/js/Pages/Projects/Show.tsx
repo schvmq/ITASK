@@ -15,7 +15,6 @@ import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
-import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -894,430 +893,438 @@ export default function ProjectShow({
     return (
         <AppLayout
             hidePageHeadingBanner={true}
+            hideNavigationChrome={true}
             currentProject={{
                 id: String(initialProject.id),
                 title: initialProject.title,
                 role: initialProject.role || undefined,
                 status: initialProject.status,
             }}
-            breadcrumbs={[
-                { label: 'Events', href: '/projects' },
-                { label: initialProject.title },
-            ]}
         >
             <Head title={initialProject.title} />
 
-            <div className="space-y-6">
-                {/* ══ Pending Overall Chair Transfer Banners (FR15) ══ */}
-                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
-                    <motion.div variants={cardVariant} className="p-4 sm:p-5 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                        <div className="flex items-start gap-3.5">
-                            <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
-                                <ArrowRightLeft className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
-                                        Event Chairperson Leadership Invitation
-                                    </span>
-                                    <Badge variant="accent">Action Required</Badge>
+            <div className="-mx-4 sm:-mx-6 -mt-6">
+                {/* ── Edge-to-Edge Compact Workspace Header ── */}
+                <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-3">
+                        {/* Pending Overall Chair Transfer Banners (FR15) */}
+                        {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
+                            <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                                <div className="flex items-start gap-3.5">
+                                    <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
+                                        <ArrowRightLeft className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                                Event Chairperson Leadership Invitation
+                                            </span>
+                                            <Badge variant="accent">Action Required</Badge>
+                                        </div>
+                                        <p className="text-sm text-blue-900/80 dark:text-blue-200 mt-1">
+                                            <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for this event.
+                                        </p>
+                                        {initialProject.pendingTransfer.reason && (
+                                            <p className="text-[13px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                                Note: "{initialProject.pendingTransfer.reason}"
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
-                                <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
-                                    <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for this event.
-                                </p>
-                                {initialProject.pendingTransfer.reason && (
-                                    <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
-                                        Note: "{initialProject.pendingTransfer.reason}"
-                                    </p>
-                                )}
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <Button
+                                        size="sm"
+                                        variant="primary"
+                                        className="bg-blue-600 hover:bg-blue-700 text-white text-sm"
+                                        disabled={isTransferResponding}
+                                        onClick={handleAcceptTransfer}
+                                    >
+                                        Accept Leadership
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        className="text-sm"
+                                        disabled={isTransferResponding}
+                                        onClick={handleDeclineTransfer}
+                                    >
+                                        Decline
+                                    </Button>
+                                </div>
                             </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
-                                disabled={isTransferResponding}
-                                onClick={handleAcceptTransfer}
-                            >
-                                Accept Leadership
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                className="text-[13px]"
-                                disabled={isTransferResponding}
-                                onClick={handleDeclineTransfer}
-                            >
-                                Decline
-                            </Button>
-                        </div>
-                    </motion.div>
-                )}
+                        )}
 
-                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_cancel && (
-                    <motion.div variants={cardVariant} className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 text-[13px] text-amber-900 dark:text-amber-200">
-                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span>
-                                Pending Leadership Transfer invitation to <strong>{initialProject.pendingTransfer.recipient_name}</strong> ({initialProject.pendingTransfer.recipient_email}). Awaiting acceptance.
-                            </span>
-                        </div>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-[12px] h-8 shrink-0"
-                            disabled={isTransferResponding}
-                            onClick={handleCancelTransfer}
-                        >
-                            Cancel Invitation
-                        </Button>
-                    </motion.div>
-                )}
+                        {initialProject.pendingTransfer && initialProject.pendingTransfer.can_cancel && (
+                            <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 text-sm text-amber-900 dark:text-amber-200">
+                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                    <span>
+                                        Pending Leadership Transfer invitation to <strong>{initialProject.pendingTransfer.recipient_name}</strong> ({initialProject.pendingTransfer.recipient_email}). Awaiting acceptance.
+                                    </span>
+                                </div>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-xs h-8 shrink-0"
+                                    disabled={isTransferResponding}
+                                    onClick={handleCancelTransfer}
+                                >
+                                    Cancel Invitation
+                                </Button>
+                            </div>
+                        )}
 
-                {/* ══ Project Header (with progress and members) ══ */}
-                <motion.div variants={cardVariant}>
-                    <Card className="p-5 sm:p-6 space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="space-y-1.5 min-w-0 flex-1">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                                <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                        {/* Tier 1: Exit Navigation Breadcrumb + S.O. Reference */}
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <nav aria-label="Workspace navigation" className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 font-medium flex-wrap">
+                                <Link
+                                    href="/projects"
+                                    className="inline-flex items-center gap-1.5 hover:text-[color:var(--primary)] transition-colors"
+                                >
+                                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                                    <span>Events</span>
+                                </Link>
+                                <ChevronRight className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" />
+                                <span className="font-semibold text-[color:var(--text)] truncate max-w-[240px] sm:max-w-lg">
+                                    {initialProject.title}
+                                </span>
+                            </nav>
+
+                            {initialProject.so_number && (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
+                                    {initialProject.so_number}
+                                </span>
+                            )}
+                        </div>
+
+                        {/* Tier 2: Compact Title + Inline Metadata + Right Actions */}
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
                                     {initialProject.title}
                                 </h1>
-                                {initialProject.so_number && (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                        {initialProject.so_number}
-                                    </span>
+
+                                {initialProject.description && (
+                                    <p className="text-[15px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
+                                        {initialProject.description}
+                                    </p>
                                 )}
-                                {initialProject.role && <ProjectRoleBadge role={initialProject.role} />}
-                            </div>
 
-                            {initialProject.description && (
-                                <p className="text-[13px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
-                                    {initialProject.description}
-                                </p>
-                            )}
-
-                            <div className="text-[13px] text-[color:var(--muted)]">
-                                <span>Chairperson: </span>
-                                <span className="font-semibold text-[color:var(--text)]">
-                                    {initialProject.leader?.name || 'Unassigned'}
-                                </span>
-                            </div>
-
-                            {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
-                                <div className="text-[13px] text-[color:var(--muted)]">
-                                    <span>Co-Chair(s): </span>
-                                    <span className="font-semibold text-[color:var(--text)]">
-                                        {initialProject.eventCoChairs.map((cc) => cc.name).join(', ')}
-                                    </span>
-                                </div>
-                            )}
-
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[color:var(--muted)] pb-2">
-                                {initialProject.end_date && (
-                                    <div className="flex items-center gap-1.5">
-                                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                                        <span>Deadline: </span>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400 pt-0.5">
+                                    <div>
+                                        <span>Chairperson: </span>
                                         <span className="font-semibold text-[color:var(--text)]">
-                                            {initialProject.end_date}
+                                            {initialProject.leader?.name || 'Unassigned'}
                                         </span>
                                     </div>
-                                )}
-                                <div>
-                                    <span>Committees: </span>
-                                    <span className="font-semibold text-[color:var(--text)]">
-                                        {allCommittees.length}
-                                    </span>
+
+                                    {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
+                                        <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <div>
+                                                <span>Co-Chair(s): </span>
+                                                <span className="font-semibold text-[color:var(--text)]">
+                                                    {initialProject.eventCoChairs.map((cc) => cc.name).join(', ')}
+                                                </span>
+                                            </div>
+                                        </>
+                                    )}
+
+                                    <span className="text-slate-300 dark:text-slate-600">•</span>
+                                    <div>
+                                        <span>Committees: </span>
+                                        <span className="font-semibold text-[color:var(--text)]">
+                                            {allCommittees.length}
+                                        </span>
+                                    </div>
+
+                                    {initialProject.end_date && (
+                                        <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <div className="inline-flex items-center gap-1.5">
+                                                <Clock className="w-4 h-4 shrink-0" />
+                                                <span>Deadline: </span>
+                                                <span className="font-semibold text-[color:var(--text)]">
+                                                    {initialProject.end_date}
+                                                </span>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
+                            </div>
+
+                            {/* Tier 1 Right Actions: At most 1 Primary CTA + 1 Overflow Menu (•••) */}
+                            <div className="flex items-center gap-2 shrink-0 self-start">
+                                {canCreateCommittee ? (
+                                    <Button
+                                        variant="primary"
+                                        size="md"
+                                        onClick={() => {
+                                            resetCommitteeForm();
+                                            clearCommitteeErrors();
+                                            setIsCreateCommitteeModalOpen(true);
+                                        }}
+                                        className="cursor-pointer"
+                                    >
+                                        <Plus className="w-4 h-4 mr-1.5" />
+                                        <span>Add committee</span>
+                                    </Button>
+                                ) : initialProject.can?.uploadDocument ? (
+                                    <Button
+                                        variant="primary"
+                                        size="md"
+                                        onClick={() => {
+                                            resetDocForm();
+                                            clearDocErrors();
+                                            setIsUploadDocumentModalOpen(true);
+                                        }}
+                                        className="cursor-pointer"
+                                    >
+                                        <Upload className="w-4 h-4 mr-1.5" />
+                                        <span>Attach file</span>
+                                    </Button>
+                                ) : null}
+
+                                {/* Three Dots Menu for Secondary Event Options */}
+                                {(isLeader || canCreateCommittee || initialProject.can?.uploadDocument || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More event options">
+                                                <MoreHorizontal className="w-4 h-4" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                            {initialProject.join_code && (
+                                                <>
+                                                    <DropdownMenuItem
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            navigator.clipboard?.writeText(initialProject.join_code!);
+                                                            setCopiedJoinCode(true);
+                                                            setTimeout(() => setCopiedJoinCode(false), 1800);
+                                                        }}
+                                                        className="text-sm cursor-pointer flex items-center justify-between gap-2"
+                                                    >
+                                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                                            <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                                            <span className="font-mono font-semibold truncate">{initialProject.join_code}</span>
+                                                        </span>
+                                                        {copiedJoinCode ? (
+                                                            <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                                        ) : (
+                                                            <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                        )}
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                </>
+                                            )}
+                                            {canCreateCommittee && initialProject.can?.uploadDocument && (
+                                                <DropdownMenuItem
+                                                    onClick={() => {
+                                                        resetDocForm();
+                                                        clearDocErrors();
+                                                        setIsUploadDocumentModalOpen(true);
+                                                    }}
+                                                    className="text-sm cursor-pointer"
+                                                >
+                                                    <Upload className="w-3.5 h-3.5 mr-2" />
+                                                    Attach Special Order / file
+                                                </DropdownMenuItem>
+                                            )}
+                                            <DropdownMenuItem
+                                                onClick={() => {
+                                                    setMemberError(null);
+                                                    setNewMemberUserId('');
+                                                    setIsMembersModalOpen(true);
+                                                }}
+                                                className="text-sm cursor-pointer"
+                                            >
+                                                <Users className="w-3.5 h-3.5 mr-2" />
+                                                Event Members ({allEventParticipants.length})
+                                            </DropdownMenuItem>
+                                            {initialProject.can?.designateCoChair && (
+                                                <DropdownMenuItem
+                                                    onClick={() => {
+                                                        setCoChairError(null);
+                                                        setSelectedCoChairUserId('');
+                                                        setIsCoChairModalOpen(true);
+                                                    }}
+                                                    className="text-sm cursor-pointer text-amber-700 dark:text-amber-400"
+                                                >
+                                                    <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600 dark:text-amber-400" />
+                                                    Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
+                                                </DropdownMenuItem>
+                                            )}
+                                            {isLeader && (
+                                                <>
+                                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                    <DropdownMenuItem
+                                                        onClick={() => {
+                                                            setTransferRecipientId('');
+                                                            setTransferReason('');
+                                                            setTransferError(null);
+                                                            setIsTransferModalOpen(true);
+                                                        }}
+                                                        className="text-sm text-blue-600 dark:text-blue-400 cursor-pointer"
+                                                    >
+                                                        <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
+                                                        Transfer Chairperson
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        onClick={() => {
+                                                            setEditData({
+                                                                title: initialProject.title,
+                                                                description: initialProject.description ?? '',
+                                                                start_date: initialProject.start_date_raw ?? '',
+                                                                end_date: initialProject.end_date_raw ?? '',
+                                                                status: initialProject.status,
+                                                            });
+                                                            setIsEditModalOpen(true);
+                                                        }}
+                                                        className="text-sm cursor-pointer"
+                                                    >
+                                                        <Edit3 className="w-3.5 h-3.5 mr-2" />
+                                                        Edit event
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        onClick={() => setIsArchiveModalOpen(true)}
+                                                        className="text-sm text-rose-600 dark:text-rose-400 cursor-pointer"
+                                                    >
+                                                        <Archive className="w-3.5 h-3.5 mr-2" />
+                                                        Archive event
+                                                    </DropdownMenuItem>
+                                                    {initialProject.can?.delete && (
+                                                        <DropdownMenuItem
+                                                            onClick={() => setIsDeleteModalOpen(true)}
+                                                            className="text-sm text-rose-600 dark:text-rose-400 cursor-pointer"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5 mr-2" />
+                                                            Delete event
+                                                        </DropdownMenuItem>
+                                                    )}
+                                                </>
+                                            )}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
                             </div>
                         </div>
 
-                        {/* Tier 1 Right Actions: At most 1 Primary CTA + 1 Overflow Menu (•••) */}
-                        <div className="flex items-center gap-2 shrink-0 self-start pt-0.5">
-                            {canCreateCommittee ? (
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    onClick={() => {
-                                        resetCommitteeForm();
-                                        clearCommitteeErrors();
-                                        setIsCreateCommitteeModalOpen(true);
-                                    }}
-                                    className="cursor-pointer"
-                                >
-                                    <Plus className="w-4 h-4 mr-1.5" />
-                                    <span>Add committee</span>
-                                </Button>
-                            ) : initialProject.can?.uploadDocument ? (
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    onClick={() => {
-                                        resetDocForm();
-                                        clearDocErrors();
-                                        setIsUploadDocumentModalOpen(true);
-                                    }}
-                                    className="cursor-pointer"
-                                >
-                                    <Upload className="w-4 h-4 mr-1.5" />
-                                    <span>Attach file</span>
-                                </Button>
-                            ) : null}
-
-                            {/* Three Dots Menu for Secondary Event Options */}
-                            {(isLeader || canCreateCommittee || initialProject.can?.uploadDocument || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More event options">
-                                            <MoreHorizontal className="w-4 h-4" />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
-                                        {initialProject.join_code && (
-                                            <>
-                                                <DropdownMenuItem
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        navigator.clipboard?.writeText(initialProject.join_code!);
-                                                        setCopiedJoinCode(true);
-                                                        setTimeout(() => setCopiedJoinCode(false), 1800);
-                                                    }}
-                                                    className="text-[13px] cursor-pointer flex items-center justify-between gap-2"
-                                                >
-                                                    <span className="inline-flex items-center gap-2 min-w-0">
-                                                        <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
-                                                        <span className="font-mono font-semibold truncate">{initialProject.join_code}</span>
-                                                    </span>
-                                                    {copiedJoinCode ? (
-                                                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                                    ) : (
-                                                        <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                                    )}
-                                                </DropdownMenuItem>
-                                                <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                            </>
-                                        )}
-                                        {canCreateCommittee && initialProject.can?.uploadDocument && (
-                                            <DropdownMenuItem
-                                                onClick={() => {
-                                                    resetDocForm();
-                                                    clearDocErrors();
-                                                    setIsUploadDocumentModalOpen(true);
-                                                }}
-                                                className="text-[13px] cursor-pointer"
-                                            >
-                                                <Upload className="w-3.5 h-3.5 mr-2" />
-                                                Attach Special Order / file
-                                            </DropdownMenuItem>
-                                        )}
-                                        <DropdownMenuItem
-                                            onClick={() => {
-                                                setMemberError(null);
-                                                setNewMemberUserId('');
-                                                setIsMembersModalOpen(true);
-                                            }}
-                                            className="text-[13px] cursor-pointer"
-                                        >
-                                            <Users className="w-3.5 h-3.5 mr-2" />
-                                            Event Members ({allEventParticipants.length})
-                                        </DropdownMenuItem>
-                                        {initialProject.can?.designateCoChair && (
-                                            <DropdownMenuItem
-                                                onClick={() => {
-                                                    setCoChairError(null);
-                                                    setSelectedCoChairUserId('');
-                                                    setIsCoChairModalOpen(true);
-                                                }}
-                                                className="text-[13px] cursor-pointer text-amber-700 dark:text-amber-400"
-                                            >
-                                                <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600 dark:text-amber-400" />
-                                                Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
-                                            </DropdownMenuItem>
-                                        )}
-                                        {isLeader && (
-                                            <>
-                                                <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                                <DropdownMenuItem
-                                                    onClick={() => {
-                                                        setTransferRecipientId('');
-                                                        setTransferReason('');
-                                                        setTransferError(null);
-                                                        setIsTransferModalOpen(true);
-                                                    }}
-                                                    className="text-[13px] text-blue-600 dark:text-blue-400 cursor-pointer"
-                                                >
-                                                    <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
-                                                    Transfer Chairperson
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    onClick={() => {
-                                                        setEditData({
-                                                            title: initialProject.title,
-                                                            description: initialProject.description ?? '',
-                                                            start_date: initialProject.start_date_raw ?? '',
-                                                            end_date: initialProject.end_date_raw ?? '',
-                                                            status: initialProject.status,
-                                                        });
-                                                        setIsEditModalOpen(true);
-                                                    }}
-                                                    className="text-[13px] cursor-pointer"
-                                                >
-                                                    <Edit3 className="w-3.5 h-3.5 mr-2" />
-                                                    Edit event
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    onClick={() => setIsArchiveModalOpen(true)}
-                                                    className="text-[13px] text-rose-600 dark:text-rose-400 cursor-pointer"
-                                                >
-                                                    <Archive className="w-3.5 h-3.5 mr-2" />
-                                                    Archive event
-                                                </DropdownMenuItem>
-                                                {initialProject.can?.delete && (
-                                                    <DropdownMenuItem
-                                                        onClick={() => setIsDeleteModalOpen(true)}
-                                                        className="text-[13px] text-rose-600 dark:text-rose-400 cursor-pointer"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5 mr-2" />
-                                                        Delete event
-                                                    </DropdownMenuItem>
-                                                )}
-                                            </>
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Highlighted Overall Progress Bar */}
-                    <div className="pt-2 border-t border-[color:var(--border)] space-y-2">
-                        <div className="flex items-center justify-between text-[13px]">
-                            <span className="font-semibold text-[color:var(--muted)]">Overall Deliverable Progress</span>
-                            {(() => {
-                                const progVal = Math.round(initialProject.progress ?? 0);
-                                const isComplete = initialProject.status === 'Completed' || progVal >= 100;
-                                const pStyles = getProgressBarGradient(progVal, isComplete);
-                                return (
-                                    <motion.span
-                                        key={progVal}
-                                        initial={{ scale: 1.15 }}
-                                        animate={{ scale: 1 }}
-                                        transition={{ type: 'spring', damping: 15 }}
-                                        className={`px-2.5 py-0.5 rounded-full font-bold text-[12px] border tabular-nums shadow-2xs inline-block ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}
-                                    >
-                                        {isComplete ? 'Complete' : `${progVal}%`}
-                                    </motion.span>
-                                );
-                            })()}
-                        </div>
+                        {/* Slim Inline Overall Deliverable Progress */}
                         {(() => {
                             const progVal = Math.round(initialProject.progress ?? 0);
                             const isComplete = initialProject.status === 'Completed' || progVal >= 100;
                             const pStyles = getProgressBarGradient(progVal, isComplete);
                             return (
-                                <div className="w-full h-3 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner p-[1px]">
-                                    <motion.div
-                                        className={`h-full rounded-full transition-all ${pStyles.barGradient} ${pStyles.shadow}`}
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${progVal > 0 ? Math.max(2, progVal) : 0}%` }}
-                                        transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-                                        role="progressbar"
-                                        aria-valuenow={progVal}
-                                        aria-valuemin={0}
-                                        aria-valuemax={100}
-                                    />
+                                <div className="flex items-center gap-3 pt-0.5">
+                                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                                        Overall Deliverable Progress
+                                    </span>
+                                    <div className="flex-1 max-w-md h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
+                                        <motion.div
+                                            className={`h-full rounded-full transition-all ${pStyles.barGradient} ${pStyles.shadow}`}
+                                            initial={{ width: 0 }}
+                                            animate={{ width: `${progVal > 0 ? Math.max(2, progVal) : 0}%` }}
+                                            transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+                                            role="progressbar"
+                                            aria-valuenow={progVal}
+                                            aria-valuemin={0}
+                                            aria-valuemax={100}
+                                        />
+                                    </div>
+                                    <span className={`px-2.5 py-0.5 rounded-full font-bold text-xs border tabular-nums shadow-2xs shrink-0 ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}>
+                                        {isComplete ? 'Complete' : `${progVal}%`}
+                                    </span>
                                 </div>
                             );
                         })()}
-                    </div>
-                </Card>
-            </motion.div>
 
-                {/* ══ Navigation Tabs (Tasks, Chat, Files, Timeline, Overview, Committees) ══ */}
-                <div className="border-b border-[color:var(--border)] flex space-x-2 overflow-x-auto">
-                    {tabs.map((tab) => {
-                        const isActive = activeTab === tab.key;
-                        return (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                onClick={() => setActiveTab(tab.key)}
-                                className={`pb-3 px-3 text-[14px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                                    isActive
-                                        ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
-                                        : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                <span>{tab.label}</span>
-                                {tab.count !== undefined && (
-                                    <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                        {tab.count}
-                                    </span>
-                                )}
-                            </button>
-                        );
-                    })}
+                        {/* Tier 3: Attached Navigation Tabs */}
+                        <div className="flex items-center space-x-2 overflow-x-auto pt-1">
+                            {tabs.map((tab) => {
+                                const isActive = activeTab === tab.key;
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.key)}
+                                        className={`pb-3 px-3 text-[15px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                            isActive
+                                                ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
+                                                : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                        }`}
+                                    >
+                                        <span>{tab.label}</span>
+                                        {tab.count !== undefined && (
+                                            <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                                {tab.count}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
                 </div>
 
                 {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
-                <div>
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
                     {/* ── TAB: OVERVIEW ── */}
                     {activeTab === 'overview' && (
                         <Card padding="none" className="overflow-hidden border-[color:var(--border)]">
                             {/* Scannable Event Breakdown Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 border-b border-[color:var(--border)]">
-                                <div className="px-5 py-3.5">
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <div className="px-5 py-4">
+                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Deliverables Completed
                                     </span>
-                                    <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                    <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
                                         {allDeliverables.filter((d) => d.status === 'Completed').length}
-                                        <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                        <span className="text-base font-medium text-slate-500 dark:text-slate-400">
                                             {' '}/ {allDeliverables.length}
                                         </span>
                                     </p>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                                         Visible deliverables across teams
                                     </p>
                                 </div>
 
-                                <div className="px-5 py-3.5">
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <div className="px-5 py-4">
+                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Documents &amp; Shared MOVs
                                     </span>
-                                    <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                    <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
                                         {allDocuments.length + sharedFiles.length}
                                     </p>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                                         {allDocuments.length} official · {sharedFiles.length} shared event-wide
                                     </p>
                                 </div>
 
-                                <div className="px-5 py-3.5">
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <div className="px-5 py-4">
+                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Functional Committees
                                     </span>
-                                    <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                    <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
                                         {allCommittees.length}
                                     </p>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                                         {allCommittees.filter((c) => c.progress >= 100).length} completed
                                     </p>
                                 </div>
                             </div>
 
                             {/* Committees Summary List inside the same card */}
-                            <div className="px-5 py-4 space-y-2.5">
+                            <div className="px-5 py-4 space-y-3">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">
+                                    <h2 className="text-base font-bold text-[color:var(--text)]">
                                         Committees summary
                                     </h2>
                                     {allCommittees.length > 0 && (
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('committees')}
-                                            className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                            className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >
                                             View all committees
                                         </button>
@@ -1325,14 +1332,14 @@ export default function ProjectShow({
                                 </div>
 
                                 {allCommittees.length === 0 ? (
-                                    <p className="text-[13px] text-slate-500 dark:text-slate-400 py-2">
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
                                         No committees have been added to this event yet.
                                     </p>
                                 ) : (
                                     <div className="divide-y divide-[color:var(--border)]">
                                         {allCommittees.map((comm) => (
-                                            <div key={comm.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
-                                                <div className="min-w-0 flex items-center gap-2">
+                                            <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
+                                                <div className="min-w-0 flex items-center gap-2.5">
                                                     {comm.can?.view === false ? (
                                                         <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
                                                     ) : (
@@ -1349,7 +1356,7 @@ export default function ProjectShow({
                                                         </Badge>
                                                     )}
                                                 </div>
-                                                <span className="text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                                                <span className="text-sm font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                                                     {comm.progress}%
                                                 </span>
                                             </div>
@@ -1563,10 +1570,10 @@ export default function ProjectShow({
                                         <Card key={comm.id} className="p-5 space-y-3 flex flex-col justify-between hover:border-[color:var(--primary)] transition-colors">
                                             <div className="space-y-2.5">
                                                 <div className="flex items-start justify-between gap-2">
-                                                    <h3 className="text-[16px] font-bold text-[color:var(--text)] truncate">
+                                                    <h3 className="text-[17px] font-bold text-[color:var(--text)] truncate">
                                                         {comm.name}
                                                     </h3>
-                                                    <span className="text-[12px] font-bold text-[color:var(--text)] tabular-nums shrink-0">
+                                                    <span className="text-sm font-bold text-[color:var(--text)] tabular-nums shrink-0">
                                                         {comm.progress}%
                                                     </span>
                                                 </div>
@@ -1581,12 +1588,12 @@ export default function ProjectShow({
                                                 {canViewComm ? (
                                                     <>
                                                         {comm.description && (
-                                                            <p className="text-[13px] text-[color:var(--muted)] line-clamp-2">
+                                                            <p className="text-sm text-[color:var(--muted)] line-clamp-2">
                                                                 {comm.description}
                                                             </p>
                                                         )}
 
-                                                        <div className="text-[12px] text-[color:var(--muted)] space-y-1 pt-1">
+                                                        <div className="text-sm text-[color:var(--muted)] space-y-1 pt-1">
                                                             <p>Committee Chair: <span className="font-medium text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
                                                             <p>{comm.membersCount} members · {comm.activitiesCount} deliverables</p>
                                                         </div>
@@ -1596,8 +1603,8 @@ export default function ProjectShow({
                                                         <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
                                                             {comm.generalStatus || 'In Progress'}
                                                         </Badge>
-                                                        <span className="inline-flex items-center gap-1 text-[11px] text-[color:var(--muted)]">
-                                                            <Lock className="w-3 h-3 shrink-0" />
+                                                        <span className="inline-flex items-center gap-1 text-xs text-[color:var(--muted)]">
+                                                            <Lock className="w-3.5 h-3.5 shrink-0" />
                                                             Summary only
                                                         </span>
                                                     </div>
@@ -1612,7 +1619,7 @@ export default function ProjectShow({
                                                         </Button>
                                                     </Link>
                                                 ) : (
-                                                    <span className="text-[11px] text-[color:var(--muted)] italic">
+                                                    <span className="text-xs text-[color:var(--muted)] italic">
                                                         Restricted to assigned committee members
                                                     </span>
                                                 )}
