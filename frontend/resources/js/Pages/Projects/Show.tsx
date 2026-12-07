@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { staggerContainer, cardVariant, rowVariant } from '@/animations';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { type ProjectRole } from '@/Config/navigation';
@@ -1193,16 +1193,7 @@ export default function ProjectShow({
                     {/* Highlighted Overall Progress Bar */}
                     <div className="pt-2 border-t border-[color:var(--border)] space-y-2">
                         <div className="flex items-center justify-between text-[13px]">
-                            <div className="flex items-center gap-2">
-                                <span
-                                    className={`w-2 h-2 rounded-full ${
-                                        (initialProject.progress ?? 0) >= 100
-                                            ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
-                                            : 'bg-[color:var(--primary)] animate-pulse ring-2 ring-[color:var(--primary)]/20'
-                                    }`}
-                                />
-                                <span className="font-semibold text-[color:var(--muted)]">Overall Deliverable Progress</span>
-                            </div>
+                            <span className="font-semibold text-[color:var(--muted)]">Overall Deliverable Progress</span>
                             {(() => {
                                 const progVal = Math.round(initialProject.progress ?? 0);
                                 const isComplete = initialProject.status === 'Completed' || progVal >= 100;
@@ -1269,100 +1260,105 @@ export default function ProjectShow({
                     })}
                 </div>
 
-                {/* ══ TAB CONTENTS ══ */}
-                <AnimatePresence mode="wait">
-                    <motion.div
-                        key={activeTab}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ type: 'spring', damping: 24, stiffness: 360 }}
-                    >
-                        {/* ── TAB: OVERVIEW ── */}
-                        {activeTab === 'overview' && (
-                            <div className="space-y-5">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                                    <Card className="p-5 space-y-2">
-                                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
-                                            Committees
+                {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
+                <div>
+                    {/* ── TAB: OVERVIEW ── */}
+                    {activeTab === 'overview' && (
+                        <Card padding="none" className="overflow-hidden border-[color:var(--border)]">
+                            {/* Scannable Event Breakdown Strip */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 border-b border-[color:var(--border)]">
+                                <div className="px-5 py-3.5">
+                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Deliverables Completed
+                                    </span>
+                                    <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                        {allDeliverables.filter((d) => d.status === 'Completed').length}
+                                        <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                            {' '}/ {allDeliverables.length}
                                         </span>
-                                        <p className="text-[28px] font-bold text-[color:var(--text)] tabular-nums">
-                                            {allCommittees.length}
-                                        </p>
-                                        <p className="text-[12px] text-[color:var(--muted)]">
-                                            Functional teams inside this event
-                                        </p>
-                                    </Card>
-
-                                    <Card className="p-5 space-y-2">
-                                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
-                                            Overall deliverable progress
-                                        </span>
-                                        <p className="text-[28px] font-bold text-[color:var(--text)] tabular-nums">
-                                            {Math.round(initialProject.progress ?? 0)}%
-                                        </p>
-                                        <p className="text-[12px] text-[color:var(--muted)]">
-                                            {allDeliverables.filter((d) => d.status === 'Completed').length} of {allDeliverables.length} visible deliverables completed
-                                        </p>
-                                    </Card>
-
-                                    <Card className="p-5 space-y-2">
-                                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
-                                            Documents & shared MOVs
-                                        </span>
-                                        <p className="text-[28px] font-bold text-[color:var(--text)] tabular-nums">
-                                            {allDocuments.length + sharedFiles.length}
-                                        </p>
-                                        <p className="text-[12px] text-[color:var(--muted)]">
-                                            {allDocuments.length} official · {sharedFiles.length} shared event-wide
-                                        </p>
-                                    </Card>
+                                    </p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                        Visible deliverables across teams
+                                    </p>
                                 </div>
 
-                                {allCommittees.length > 0 && (
-                                    <Card className="p-5 space-y-3">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <h2 className="text-[15px] font-bold text-[color:var(--text)]">
-                                                Committees summary
-                                            </h2>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActiveTab('committees')}
-                                                className="text-[12px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
-                                            >
-                                                View all committees
-                                            </button>
-                                        </div>
-                                        <div className="divide-y divide-[color:var(--border)]">
-                                            {allCommittees.map((comm) => (
-                                                <div key={comm.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
-                                                    <div className="min-w-0 flex items-center gap-2">
-                                                        {comm.can?.view === false ? (
-                                                            <span className="font-medium text-[color:var(--muted)] truncate">{comm.name}</span>
-                                                        ) : (
-                                                            <Link
-                                                                href={`/projects/${initialProject.id}/committees/${comm.id}`}
-                                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] truncate"
-                                                            >
-                                                                {comm.name}
-                                                            </Link>
-                                                        )}
-                                                        {comm.generalStatus && (
-                                                            <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
-                                                                {comm.generalStatus}
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                    <span className="text-[12px] font-bold tabular-nums text-[color:var(--muted)] shrink-0">
-                                                        {comm.progress}%
-                                                    </span>
+                                <div className="px-5 py-3.5">
+                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Documents &amp; Shared MOVs
+                                    </span>
+                                    <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                        {allDocuments.length + sharedFiles.length}
+                                    </p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {allDocuments.length} official · {sharedFiles.length} shared event-wide
+                                    </p>
+                                </div>
+
+                                <div className="px-5 py-3.5">
+                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Functional Committees
+                                    </span>
+                                    <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                        {allCommittees.length}
+                                    </p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {allCommittees.filter((c) => c.progress >= 100).length} completed
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Committees Summary List inside the same card */}
+                            <div className="px-5 py-4 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">
+                                        Committees summary
+                                    </h2>
+                                    {allCommittees.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('committees')}
+                                            className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        >
+                                            View all committees
+                                        </button>
+                                    )}
+                                </div>
+
+                                {allCommittees.length === 0 ? (
+                                    <p className="text-[13px] text-slate-500 dark:text-slate-400 py-2">
+                                        No committees have been added to this event yet.
+                                    </p>
+                                ) : (
+                                    <div className="divide-y divide-[color:var(--border)]">
+                                        {allCommittees.map((comm) => (
+                                            <div key={comm.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
+                                                <div className="min-w-0 flex items-center gap-2">
+                                                    {comm.can?.view === false ? (
+                                                        <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
+                                                    ) : (
+                                                        <Link
+                                                            href={`/projects/${initialProject.id}/committees/${comm.id}`}
+                                                            className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] truncate"
+                                                        >
+                                                            {comm.name}
+                                                        </Link>
+                                                    )}
+                                                    {comm.generalStatus && (
+                                                        <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
+                                                            {comm.generalStatus}
+                                                        </Badge>
+                                                    )}
                                                 </div>
-                                            ))}
-                                        </div>
-                                    </Card>
+                                                <span className="text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                                                    {comm.progress}%
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
                                 )}
                             </div>
-                        )}
+                        </Card>
+                    )}
 
                 {/* ── TAB: CHAT ── */}
                 {activeTab === 'chat' && (
@@ -1628,8 +1624,7 @@ export default function ProjectShow({
                         )}
                     </div>
                 )}
-                    </motion.div>
-                </AnimatePresence>
+                </div>
             </div>
 
             {/* ══ MODALS (Edit Project, Archive, Create Committee, Upload Document) ══ */}
