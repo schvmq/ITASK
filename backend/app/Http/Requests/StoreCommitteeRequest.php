@@ -137,6 +137,17 @@ class StoreCommitteeRequest extends FormRequest
                             ->exists();
                         if ($isLeader) {
                             $fail('The Event Chairperson cannot be designated as a Committee Co-Chair.');
+                            return;
+                        }
+
+                        $isEventParticipant = ProjectRoleAssignment::where('project_id', $projectId)
+                            ->where('user_id', $value)
+                            ->exists()
+                            || \App\Models\CoChairDesignation::where('project_id', $projectId)
+                                ->where('user_id', $value)
+                                ->exists();
+                        if (! $isEventParticipant) {
+                            $fail('The selected Co-Chair must be an involved participant in this event.');
                         }
                     }
                 },

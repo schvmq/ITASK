@@ -509,51 +509,62 @@ export default function ProjectShow({
         );
     };
 
-    const pageProps = usePage().props as any;
-    const globalAvailableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
-
-    // Eligible candidates for Committee Chairperson and Co-Chair (Overall Chair is excluded)
-    const committeeCandidates = useMemo(() => {
+    // Eligible candidates involved in this event for Committee Chairperson & Co-Chair (Overall Chair is excluded)
+    const { committeeChairCandidates, committeeCoChairCandidates } = useMemo(() => {
         const leaderId = initialProject?.leader?.id || initialProject?.creator?.id;
-        const seen = new Set<number>();
-        if (leaderId) seen.add(Number(leaderId));
 
-        const list: Array<{ id: number; name: string; email: string; label: string }> = [];
+        const chairSeen = new Set<number>();
+        if (leaderId) chairSeen.add(Number(leaderId));
+        const chairs: Array<{ id: number; name: string; email: string; label: string }> = [];
 
-        // 0. Existing Event Co-Chairs
+        const coChairSeen = new Set<number>();
+        if (leaderId) coChairSeen.add(Number(leaderId));
+        const coChairs: Array<{ id: number; name: string; email: string; label: string }> = [];
+
+        // 0. Event Co-Chairs (eligible for both Committee Chairperson and Committee Co-Chair)
         (initialProject?.eventCoChairs || []).forEach((u) => {
             const uid = Number(u.id);
-            if (!seen.has(uid)) {
-                seen.add(uid);
-                list.push({
-                    id: uid,
-                    name: u.name,
-                    email: u.email,
-                    label: `${u.name} (${u.email}) — Event Co-Chair`,
-                });
+            const item = {
+                id: uid,
+                name: u.name,
+                email: u.email,
+                label: `${u.name} (${u.email}) — Event Co-Chair`,
+            };
+            if (!chairSeen.has(uid)) {
+                chairSeen.add(uid);
+                chairs.push(item);
+            }
+            if (!coChairSeen.has(uid)) {
+                coChairSeen.add(uid);
+                coChairs.push(item);
             }
         });
 
-        // 1. Existing Committee Chairs
+        // 1. Event Committee Chairs (eligible for both Committee Chairperson and Committee Co-Chair)
         (initialProject?.projectStaff || []).forEach((u) => {
             const uid = Number(u.id);
-            if (!seen.has(uid)) {
-                seen.add(uid);
-                list.push({
-                    id: uid,
-                    name: u.name,
-                    email: u.email,
-                    label: `${u.name} (${u.email}) — Committee Chair`,
-                });
+            const item = {
+                id: uid,
+                name: u.name,
+                email: u.email,
+                label: `${u.name} (${u.email}) — Committee Chair`,
+            };
+            if (!chairSeen.has(uid)) {
+                chairSeen.add(uid);
+                chairs.push(item);
+            }
+            if (!coChairSeen.has(uid)) {
+                coChairSeen.add(uid);
+                coChairs.push(item);
             }
         });
 
-        // 2. Existing Project Members
+        // 2. Event Members (eligible for Committee Co-Chair within this event)
         (initialProject?.projectMembers || []).forEach((u) => {
             const uid = Number(u.id);
-            if (!seen.has(uid)) {
-                seen.add(uid);
-                list.push({
+            if (!coChairSeen.has(uid)) {
+                coChairSeen.add(uid);
+                coChairs.push({
                     id: uid,
                     name: u.name,
                     email: u.email,
@@ -562,35 +573,11 @@ export default function ProjectShow({
             }
         });
 
-        // 3. Available Personnel / Institutional Users
-        (initialProject?.availablePersonnel || []).forEach((u) => {
-            const uid = Number(u.id);
-            if (!seen.has(uid)) {
-                seen.add(uid);
-                list.push({
-                    id: uid,
-                    name: u.name,
-                    email: u.email,
-                    label: `${u.name} (${u.email})`,
-                });
-            }
-        });
-
-        (globalAvailableUsers || []).forEach((u) => {
-            const uid = Number(u.id);
-            if (!seen.has(uid)) {
-                seen.add(uid);
-                list.push({
-                    id: uid,
-                    name: u.name,
-                    email: u.email,
-                    label: `${u.name} (${u.email})`,
-                });
-            }
-        });
-
-        return list.sort((a, b) => a.name.localeCompare(b.name));
-    }, [initialProject, globalAvailableUsers]);
+        return {
+            committeeChairCandidates: chairs.sort((a, b) => a.name.localeCompare(b.name)),
+            committeeCoChairCandidates: coChairs.sort((a, b) => a.name.localeCompare(b.name)),
+        };
+    }, [initialProject]);
 
     // Paginated documents
     const totalFiles = allDocuments.length;
@@ -1710,12 +1697,17 @@ export default function ProjectShow({
                                     className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
                                 >
                                     <option value="">-- None (Assign later) --</option>
-                                    {committeeCandidates.map((c) => (
+                                    {committeeChairCandidates.map((c) => (
                                         <option key={c.id} value={c.id} disabled={String(c.id) === String(committeeData.co_chair_id)}>
                                             {c.label} {String(c.id) === String(committeeData.co_chair_id) ? '(Selected as Co-Chair)' : ''}
                                         </option>
                                     ))}
                                 </select>
+                                {committeeChairCandidates.length === 0 && (
+                                    <p className="text-[11px] text-[color:var(--muted)] mt-1">
+                                        No Committee Chairs or Event Co-Chairs added to this event yet. Add personnel under Event Members or assign later.
+                                    </p>
+                                )}
                                 <InputError message={committeeErrors.user_id} />
                             </div>
                             <div>
@@ -1727,12 +1719,17 @@ export default function ProjectShow({
                                     className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
                                 >
                                     <option value="">-- None (Assign later) --</option>
-                                    {committeeCandidates.map((c) => (
+                                    {committeeCoChairCandidates.map((c) => (
                                         <option key={c.id} value={c.id} disabled={String(c.id) === String(committeeData.user_id)}>
                                             {c.label} {String(c.id) === String(committeeData.user_id) ? '(Selected as Chairperson)' : ''}
                                         </option>
                                     ))}
                                 </select>
+                                {committeeCoChairCandidates.length === 0 && (
+                                    <p className="text-[11px] text-[color:var(--muted)] mt-1">
+                                        No event members added yet. Add personnel under Event Members or assign later.
+                                    </p>
+                                )}
                                 <InputError message={committeeErrors.co_chair_id} />
                             </div>
                         </div>

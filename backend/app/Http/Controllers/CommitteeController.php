@@ -203,7 +203,12 @@ class CommitteeController extends Controller
         $availableStaff = $canManage
             ? (function () use ($project, $eventCoChairUserIds) {
                 $assignments = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
+                    ->where(function ($query) use ($eventCoChairUserIds) {
+                        $query->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff']);
+                        if (! empty($eventCoChairUserIds)) {
+                            $query->orWhereIn('user_id', $eventCoChairUserIds);
+                        }
+                    })
                     ->where('user_id', '!=', $project->created_by)
                     ->whereHas('user', function ($q) {
                         $q->whereNotNull('email_verified_at')->where('is_admin', false);
