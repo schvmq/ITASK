@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { PageProps, type ProjectTimelineData } from '@/types';
+import { PageProps } from '@/types';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
 import { Badge } from '@/Components/Badge';
@@ -12,8 +12,6 @@ import { FormField } from '@/Components/FormField';
 import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
-import { GanttTimeline } from '@/Components/GanttTimeline';
-import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
 import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
 import { SkillCatalogItem } from '@/types/skills';
@@ -42,7 +40,6 @@ import {
     Plus,
     X,
     ListTodo,
-    Calendar,
     Clock,
     MoreHorizontal,
     Sparkles,
@@ -55,8 +52,6 @@ import {
     Paperclip,
     Download,
     Share2,
-    Lock,
-    MessageSquare,
     Send,
     RotateCcw,
 } from 'lucide-react';
@@ -237,7 +232,7 @@ export interface CommitteeChatInfo {
     }>;
 }
 
-type CommitteeTabKey = 'tasks' | 'deliverables' | 'gantt' | 'calendar' | 'files' | 'chat' | 'members';
+type CommitteeTabKey = 'tasks' | 'deliverables' | 'files' | 'members';
 
 export interface CommitteeShowProps {
     project: {
@@ -250,10 +245,7 @@ export interface CommitteeShowProps {
     committeeRole?: string;
     tasks?: CommitteeTaskItem[];
     eligibleAssignees?: Array<{ id: number; name: string; email: string; is_co_chair?: boolean }>;
-    timeline?: ProjectTimelineData | null;
-    calendarEvents?: WorkspaceCalendarEvent[];
     committeeFiles?: CommitteeTaskEvidenceItem[];
-    committeeChat?: CommitteeChatInfo;
     initialTab?: CommitteeTabKey | string;
     availableMembers: MemberItem[];
     availableStaff: StaffItem[];
@@ -274,10 +266,7 @@ export default function CommitteeShow({
     committeeRole = 'Member',
     tasks = [],
     eligibleAssignees = [],
-    timeline = null,
-    calendarEvents = [],
     committeeFiles = [],
-    committeeChat,
     initialTab = 'tasks',
     availableMembers = [],
     availableStaff = [],
@@ -325,9 +314,9 @@ export default function CommitteeShow({
     const [coChairProcessing, setCoChairProcessing] = useState(false);
     const [coChairError, setCoChairError] = useState<string | null>(null);
 
-    // ClickUp-style Tabs & Task Status Filtering (Comment #2)
+    // Committee Tabs & Task Filtering
     const [activeTab, setActiveTab] = useState<CommitteeTabKey>(() => {
-        const valid: CommitteeTabKey[] = ['tasks', 'deliverables', 'gantt', 'calendar', 'files', 'chat', 'members'];
+        const valid: CommitteeTabKey[] = ['tasks', 'deliverables', 'files', 'members'];
         return valid.includes(initialTab as CommitteeTabKey) ? (initialTab as CommitteeTabKey) : 'tasks';
     });
     const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
@@ -1084,10 +1073,7 @@ export default function CommitteeShow({
     const committeeTabs: { key: CommitteeTabKey; label: string; count?: number }[] = [
         { key: 'tasks', label: 'Tasks', count: tasks.length },
         { key: 'deliverables', label: 'Deliverables', count: (committee.activities || []).length },
-        { key: 'gantt', label: 'Gantt' },
-        { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: committeeFiles.length },
-        { key: 'chat', label: 'Chat' },
         { key: 'members', label: 'Members', count: committee.members.length },
     ];
 
@@ -1342,63 +1328,49 @@ export default function CommitteeShow({
                     {/* ══ TAB 1: TASKS (with Committee Chair Task-Status Filter Bar — Comment #2) ══ */}
                     {activeTab === 'tasks' && (
                         <div className="space-y-4">
-                            {/* Tier 3: Lightweight Filter & Action Bar */}
-                            <Card className="p-4 space-y-3">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                    {committeeTaskFilterOptions.map((opt) => {
-                                        const isActive = taskStatusFilter === opt.key;
-                                        return (
+                            {/* Tier 3: Lightweight Single-Row Filter Bar */}
+                            <Card className="p-3.5">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                    <div className="relative flex-1 min-w-[200px]">
+                                        <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        <input
+                                            type="text"
+                                            value={taskSearchQuery}
+                                            onChange={(e) => setTaskSearchQuery(e.target.value)}
+                                            placeholder="Search tasks or deliverables..."
+                                            className="w-full h-9 pl-8 pr-8 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)]"
+                                        />
+                                        {taskSearchQuery && (
                                             <button
-                                                key={opt.key}
                                                 type="button"
-                                                onClick={() => setTaskStatusFilter(opt.key)}
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                                                    isActive
-                                                        ? 'bg-[color:var(--primary)] text-white shadow-xs'
-                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--primary)]/50'
-                                                }`}
+                                                onClick={() => setTaskSearchQuery('')}
+                                                aria-label="Clear task search"
+                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                             >
-                                                <span>{opt.label}</span>
-                                                <span
-                                                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                                                        isActive
-                                                            ? 'bg-white/20 text-white'
-                                                            : 'bg-[color:var(--card)] text-[color:var(--muted)] border border-[color:var(--border)]'
-                                                    }`}
-                                                >
-                                                    {opt.count}
-                                                </span>
+                                                <X className="w-3.5 h-3.5" />
                                             </button>
-                                        );
-                                    })}
-                                </div>
+                                        )}
+                                    </div>
 
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-                                        <div className="relative flex-1 max-w-sm">
-                                            <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                                            <input
-                                                type="text"
-                                                value={taskSearchQuery}
-                                                onChange={(e) => setTaskSearchQuery(e.target.value)}
-                                                placeholder="Search tasks or deliverables..."
-                                                className="w-full pl-8 pr-8 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)]"
-                                            />
-                                            {taskSearchQuery && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setTaskSearchQuery('')}
-                                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                >
-                                                    <X className="w-3.5 h-3.5" />
-                                                </button>
-                                            )}
-                                        </div>
+                                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                                        <select
+                                            aria-label="Filter by task status"
+                                            value={taskStatusFilter}
+                                            onChange={(e) => setTaskStatusFilter(e.target.value)}
+                                            className="h-9 px-3 text-xs font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                                        >
+                                            {committeeTaskFilterOptions.map((opt) => (
+                                                <option key={opt.key} value={opt.key}>
+                                                    {opt.key === 'all' ? `All Statuses (${opt.count})` : `${opt.label} (${opt.count})`}
+                                                </option>
+                                            ))}
+                                        </select>
 
                                         <select
+                                            aria-label="Filter by assignee"
                                             value={taskAssigneeFilter}
                                             onChange={(e) => setTaskAssigneeFilter(e.target.value)}
-                                            className="px-3 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                                            className="h-9 px-3 text-xs font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                                         >
                                             <option value="all">All Assignees</option>
                                             <option value="unassigned">Unassigned Only</option>
@@ -1409,19 +1381,6 @@ export default function CommitteeShow({
                                             ))}
                                         </select>
                                     </div>
-
-                                    {committee.can.createTask && hasDeliverables && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleOpenCreateTaskModal}
-                                            className="cursor-pointer shrink-0"
-                                        >
-                                            <Plus className="w-3.5 h-3.5 mr-1" />
-                                            Add Task
-                                        </Button>
-                                    )}
                                 </div>
                             </Card>
 
@@ -1706,23 +1665,7 @@ export default function CommitteeShow({
                         </div>
                     )}
 
-                    {/* ══ TAB 3: GANTT ══ */}
-                    {activeTab === 'gantt' && (
-                        <div className="space-y-4">
-                            <GanttTimeline timeline={timeline} />
-                        </div>
-                    )}
-
-                    {/* ══ TAB 4: CALENDAR ══ */}
-                    {activeTab === 'calendar' && (
-                        <WorkspaceCalendarPanel
-                            events={calendarEvents}
-                            showProjectDeadlineFilter={false}
-                            emptyTitle="No committee deadlines scheduled for this day."
-                        />
-                    )}
-
-                    {/* ══ TAB 5: FILES (Committee Files + Exclusive Event-Wide Share Toggle) ══ */}
+                    {/* ══ TAB 3: FILES (Committee Files + Exclusive Event-Wide Share Toggle) ══ */}
                     {activeTab === 'files' && (
                         <Card className="p-5 space-y-4">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[color:var(--border)]">
@@ -1803,60 +1746,7 @@ export default function CommitteeShow({
                         </Card>
                     )}
 
-                    {/* ══ TAB 6: CHAT ══ */}
-                    {activeTab === 'chat' && (
-                        <Card className="p-6 space-y-4">
-                            {committeeChat?.can_access && committeeChat.url ? (
-                                <>
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
-                                        <div>
-                                            <h2 className="text-[16px] font-bold text-[color:var(--text)]">{committeeChat.name}</h2>
-                                            <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                                Private committee workspace channel for assigned Chair, Co-Chairs, and Members.
-                                            </p>
-                                        </div>
-                                        <Link href={committeeChat.url}>
-                                            <Button variant="primary" size="sm" className="cursor-pointer">
-                                                <MessageSquare className="w-4 h-4 mr-1.5" />
-                                                <span>Open Full Chat</span>
-                                            </Button>
-                                        </Link>
-                                    </div>
-
-                                    {committeeChat.recent_messages.length === 0 ? (
-                                        <p className="text-xs text-[color:var(--muted)] italic py-4 text-center">
-                                            No messages yet in this committee chat. Open the chat to start collaborating.
-                                        </p>
-                                    ) : (
-                                        <div className="space-y-2.5">
-                                            {committeeChat.recent_messages.map((msg) => (
-                                                <div
-                                                    key={msg.id}
-                                                    className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs space-y-1"
-                                                >
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className="font-semibold text-[color:var(--text)]">{msg.sender_name}</span>
-                                                        <span className="text-[11px] text-[color:var(--muted)]">{msg.created_at_human}</span>
-                                                    </div>
-                                                    <p className="text-[color:var(--text)]">{msg.body}</p>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </>
-                            ) : (
-                                <div className="py-8 text-center space-y-2">
-                                    <Lock className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
-                                    <h3 className="text-sm font-bold text-[color:var(--text)]">Committee Chat Restricted</h3>
-                                    <p className="text-xs text-[color:var(--muted)] max-w-md mx-auto">
-                                        Committee chat is restricted to this committee’s assigned Committee Chair, Committee Co-Chairs, and Members.
-                                    </p>
-                                </div>
-                            )}
-                        </Card>
-                    )}
-
-                    {/* ══ TAB 7: MEMBERS (Accessible ••• Actions) ══ */}
+                    {/* ══ TAB 4: MEMBERS (Accessible ••• Actions) ══ */}
                     {activeTab === 'members' && (
                         <div className="space-y-4">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
