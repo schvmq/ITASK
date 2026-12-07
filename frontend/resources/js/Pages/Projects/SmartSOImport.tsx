@@ -2221,6 +2221,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         <div className="flex items-center justify-between gap-1.5 text-[11px]">
                                                             <span className="text-[color:var(--muted)] truncate">
                                                                 {entry.totalPeople} {entry.totalPeople === 1 ? 'person' : 'people'}
+                                                                {` · ${entry.selectedDelivsCount} ${entry.selectedDelivsCount === 1 ? 'deliverable' : 'deliverables'}`}
                                                                 {entry.committee.source_trace?.page ? ` · P${entry.committee.source_trace.page}` : ''}
                                                             </span>
                                                             {entry.isReady ? (
