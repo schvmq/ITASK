@@ -196,9 +196,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 }}
                 title={titleText}
                 aria-label={`${labelPrefix ? labelPrefix + ' ' : ''}Source trace ${badgeText}`}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500/60 hover:text-emerald-600 dark:hover:text-emerald-400 text-[10px] font-mono text-[color:var(--muted)] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)]"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200/75 dark:border-slate-700/65 bg-transparent hover:bg-emerald-500/10 hover:border-emerald-500/40 text-xs font-mono font-normal text-slate-400 dark:text-slate-500 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)]"
             >
-                <MapPin className="w-2.5 h-2.5 shrink-0" />
+                <MapPin className="w-3 h-3 shrink-0 opacity-75" />
                 <span>{badgeText}</span>
             </button>
         );
@@ -306,24 +306,43 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         const srcLabel = person.source_role_label?.trim();
         const isTranslated = Boolean(srcLabel && srcLabel.toLowerCase() !== sysRole.toLowerCase());
 
+        if (!isTranslated) {
+            return null;
+        }
+
         return (
             <span
                 title={person.translation_reason || `Mapped to ${sysRole}`}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border shrink-0 ${
-                    isTranslated
-                        ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#DBEAFE]'
-                        : 'bg-[#F0F2F5] text-[#4B5866] border-[#DFE4EA]'
-                }`}
+                className="inline-flex flex-wrap items-center gap-1 max-w-full px-2.5 py-0.5 rounded-full text-xs font-medium border leading-snug bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border-[color:var(--status-info-border)]"
             >
-                {isTranslated ? (
-                    <>
-                        <span className="max-w-[110px] truncate">{srcLabel}</span>
-                        <ArrowRight className="w-2.5 h-2.5 shrink-0" />
-                        <span className="font-semibold">{sysRole}</span>
-                    </>
-                ) : (
-                    <span>{sysRole}</span>
-                )}
+                <span className="break-words">{srcLabel}</span>
+                <ArrowRight className="w-3 h-3 shrink-0" />
+                <span className="font-semibold">{sysRole}</span>
+            </span>
+        );
+    };
+
+    const renderMatchStatusIcon = (person: MatchedPersonnel) => {
+        if (person.matched) {
+            const label = person.matched_name ? `Matched: ${person.matched_name}` : 'Matched account';
+            return (
+                <span
+                    title={label}
+                    aria-label={label}
+                    className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500 text-white shrink-0"
+                >
+                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+            );
+        }
+
+        return (
+            <span
+                title="Unlinked account — select a registered account below"
+                aria-label="Unlinked account"
+                className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-medium shrink-0"
+            >
+                Unlinked
             </span>
         );
     };
@@ -986,7 +1005,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         const selectedDelivsCount = delivs.filter(d => d.selected).length;
 
         return (
-            <Card key={cIndex} className="overflow-hidden border-[color:var(--border)] transition-all">
+            <Card key={cIndex} padding="none" className="overflow-hidden border-[color:var(--border)] transition-all">
                 {/* Committee Header */}
                 <div
                     role={alwaysExpanded ? undefined : 'button'}
@@ -1000,10 +1019,10 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                     }}
                     aria-expanded={alwaysExpanded ? undefined : isExpanded}
                     aria-controls={alwaysExpanded ? undefined : `committee-body-${cIndex}`}
-                    className={`w-full text-left p-4 bg-[color:var(--soft-surface)]/60 ${alwaysExpanded ? '' : 'hover:bg-[color:var(--soft-surface)] cursor-pointer'} transition-colors flex items-center justify-between gap-3 border-b border-[color:var(--border)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-[-2px]`}
+                    className={`w-full text-left px-5 py-4 bg-[color:var(--soft-surface)]/55 ${alwaysExpanded ? '' : 'hover:bg-[color:var(--soft-surface)] cursor-pointer'} transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[color:var(--border)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-[-2px]`}
                 >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="w-7 h-7 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                        <div className="w-7 h-7 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 sm:mt-0">
                             {displayOrderNumber ?? cIndex + 1}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -1026,7 +1045,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         onBlur={() => setEditingCommitteeIndex(null)}
                                         placeholder="Committee name..."
                                         autoFocus
-                                        className="w-full max-w-md px-2.5 py-1 rounded-md border border-[color:var(--primary)] bg-[color:var(--card)] text-[color:var(--text)] text-sm font-bold focus:outline-none"
+                                        className="w-full max-w-md px-2.5 py-1.5 rounded-md border border-[color:var(--primary)] bg-[color:var(--card)] text-[color:var(--text)] text-[15px] font-bold focus:outline-none"
                                     />
                                     <button
                                         type="button"
@@ -1035,14 +1054,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             setEditingCommitteeIndex(null);
                                         }}
                                         title="Save committee name"
-                                        className="p-1 rounded bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 cursor-pointer shrink-0"
+                                        className="p-1.5 rounded bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 cursor-pointer shrink-0"
                                     >
-                                        <Check className="w-3.5 h-3.5" />
+                                        <Check className="w-4 h-4" />
                                     </button>
                                 </div>
                             ) : (
-                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                                    <h3 className="text-sm font-bold text-[color:var(--text)] truncate">
+                                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                    <h3 className="text-[15px] font-bold text-[color:var(--text)] break-words">
                                         {committee.name || 'Untitled Committee'}
                                     </h3>
                                     {renderTracePill(committee.source_trace, committee.name)}
@@ -1056,18 +1075,18 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         aria-label={`Edit ${committee.name}`}
                                         className="p-1 rounded text-[color:var(--muted)] hover:text-[color:var(--primary)] hover:bg-[color:var(--card)] transition-colors cursor-pointer shrink-0"
                                     >
-                                        <Pencil className="w-3 h-3" />
+                                        <Pencil className="w-3.5 h-3.5" />
                                     </button>
                                 </div>
                             )}
-                            <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
-                                Chair: {committee.chairperson.name || 'Unassigned'} &bull; {committee.co_chairs.length} Co-Chairs &bull; {committee.members.length} Members
+                            <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                                Chair: <span className="font-semibold text-[color:var(--text)]">{committee.chairperson.name || 'Unassigned'}</span> &bull; {committee.co_chairs.length} Co-Chairs &bull; {committee.members.length} Members
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                        <Badge variant="secondary" className="text-xs">
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <Badge variant="secondary" className="text-xs font-semibold">
                             {selectedDelivsCount} Deliverables
                         </Badge>
                         <button
@@ -1085,7 +1104,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             aria-label={`Delete committee ${committee.name || 'Untitled Committee'}`}
                             className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-red-500 hover:bg-red-500/10 disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:text-[color:var(--muted)] disabled:hover:bg-transparent transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)]"
                         >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                         </button>
                         {!alwaysExpanded && (
                             isExpanded ? (
@@ -1097,12 +1116,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                     </div>
                 </div>
 
-                {/* Committee Body */}
+                {/* Committee Body — Clean Unified Surface with Hairline Dividers */}
                 {isExpanded && (
-                    <div id={`committee-body-${cIndex}`} className="p-5 space-y-5 bg-[color:var(--card)]">
+                    <div id={`committee-body-${cIndex}`} className="bg-[color:var(--card)] divide-y divide-[color:var(--border)]">
                         {/* Description */}
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                        <div className="px-5 py-4 space-y-1.5">
+                            <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                 Committee Description (Optional)
                             </label>
                             <input
@@ -1110,236 +1129,250 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 value={committee.description || ''}
                                 onChange={e => handleUpdateCommitteeField(cIndex, { description: e.target.value })}
                                 placeholder="Add or edit committee description..."
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 text-[color:var(--text)] text-xs focus:outline-none focus:border-[color:var(--primary)]"
+                                className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[13px] font-medium focus:outline-none focus:border-[color:var(--primary)]"
                             />
                         </div>
 
                         {/* Roles Layout: Chair & Co-Chairs */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-2 gap-6">
                             {/* Chairperson */}
-                            <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                        {renderRoleTranslationBadge(committee.chairperson, 'Committee Chairperson')}
+                            <div className="space-y-3 md:pr-6 md:border-r md:border-[color:var(--border)]">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                        Committee Chairperson
+                                    </span>
+                                    {committee.chairperson.name.trim() !== '' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleMoveCommitteeRole(cIndex, 'chairperson', 0, 'co_chair')}
+                                            className="text-xs font-semibold text-[color:var(--status-info-text)] hover:underline cursor-pointer shrink-0"
+                                            title="Move this person to Committee Co-Chair"
+                                        >
+                                            Set as Co-Chair
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <div className="flex items-center flex-wrap gap-1.5">
+                                        <span className="text-sm font-semibold text-[color:var(--text)] break-words">
+                                            {committee.chairperson.name || 'No Chairperson Listed'}
+                                        </span>
+                                        {committee.chairperson.name.trim() !== '' && renderMatchStatusIcon(committee.chairperson)}
                                         {renderTracePill(committee.chairperson.source_trace, 'Chairperson')}
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        {committee.chairperson.matched ? (
-                                            <span className="text-[11px] text-[#126B46] font-medium">✓ Matched</span>
-                                        ) : (
-                                            <span className="text-[11px] text-[#8F4F00] font-medium">Review needed</span>
-                                        )}
-                                        {committee.chairperson.name.trim() !== '' && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleMoveCommitteeRole(cIndex, 'chairperson', 0, 'co_chair')}
-                                                className="text-[10.5px] font-medium text-[color:var(--muted)] hover:text-[#1D4ED8] underline cursor-pointer"
-                                                title="Move this person to Committee Co-Chair"
-                                            >
-                                                Set as Co-Chair
-                                            </button>
-                                        )}
-                                    </div>
+                                    {renderRoleTranslationBadge(committee.chairperson, 'Committee Chairperson') && (
+                                        <div className="flex items-center flex-wrap gap-1.5">
+                                            {renderRoleTranslationBadge(committee.chairperson, 'Committee Chairperson')}
+                                        </div>
+                                    )}
+                                    <SearchableUserSelect
+                                        users={candidateList}
+                                        value={committee.chairperson.user_id}
+                                        onChange={userId => handleCommitteeChairChange(cIndex, userId)}
+                                        placeholder="-- Assign Chairperson Account --"
+                                    />
                                 </div>
-                                <div className="text-sm font-semibold text-[color:var(--text)]">
-                                    {committee.chairperson.name || 'No Chairperson Listed'}
-                                </div>
-                                <SearchableUserSelect
-                                    users={candidateList}
-                                    value={committee.chairperson.user_id}
-                                    onChange={userId => handleCommitteeChairChange(cIndex, userId)}
-                                    placeholder="-- Assign Chairperson Account --"
-                                    showEmail
-                                />
                             </div>
 
                             {/* Co-Chairs */}
-                            <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
+                            <div className="space-y-3">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[11px] font-bold text-[color:var(--text)] uppercase tracking-wider">
+                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                         Committee Co-Chairs ({committee.co_chairs.length})
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => handleAddCommitteeCoChair(cIndex)}
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-[11px] font-semibold cursor-pointer transition-colors"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-xs font-semibold cursor-pointer transition-colors"
                                     >
-                                        <Plus className="w-3 h-3" />
+                                        <Plus className="w-3.5 h-3.5" />
                                         <span>Add Co-Chair</span>
                                     </button>
                                 </div>
 
-                                <div className="space-y-2">
+                                <div className="space-y-2.5">
                                     {committee.co_chairs.length === 0 ? (
-                                        <p className="text-[11px] text-[color:var(--muted)] italic">
+                                        <p className="text-[13px] text-[color:var(--muted)] italic">
                                             No committee co-chairs assigned.
                                         </p>
                                     ) : (
-                                        committee.co_chairs.map((coChair, coIdx) => (
-                                            <div key={coIdx} className="p-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
-                                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                    <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
-                                                        <span className="font-semibold text-[color:var(--text)] truncate">
-                                                            {coChair.name}
-                                                        </span>
-                                                        {renderRoleTranslationBadge(coChair, 'Committee Co-Chair')}
-                                                        {renderTracePill(coChair.source_trace, coChair.name)}
+                                        committee.co_chairs.map((coChair, coIdx) => {
+                                            const translatedRole = renderRoleTranslationBadge(coChair, 'Committee Co-Chair');
+                                            return (
+                                                <div key={coIdx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 space-y-2">
+                                                    {/* Header Row: Name + check + trace on left, actions right */}
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                                                            <span className="text-sm font-semibold text-[color:var(--text)] break-words">
+                                                                {coChair.name}
+                                                            </span>
+                                                            {renderMatchStatusIcon(coChair)}
+                                                            {renderTracePill(coChair.source_trace, coChair.name)}
+                                                        </div>
+                                                        <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleMoveCommitteeRole(cIndex, 'co_chair', coIdx, 'chairperson')}
+                                                                className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[color:var(--primary)] underline cursor-pointer"
+                                                                title="Promote to Committee Chair"
+                                                            >
+                                                                Promote
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleMoveCommitteeRole(cIndex, 'co_chair', coIdx, 'member')}
+                                                                className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[color:var(--text)] underline cursor-pointer"
+                                                                title="Move to Committee Member"
+                                                            >
+                                                                Member
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveCommitteeCoChair(cIndex, coIdx)}
+                                                                title="Remove committee co-chair"
+                                                                aria-label={`Remove ${coChair.name}`}
+                                                                className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
                                                     </div>
-                                                    <div className="flex items-center gap-1.5 shrink-0">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleMoveCommitteeRole(cIndex, 'co_chair', coIdx, 'chairperson')}
-                                                            className="text-[10.5px] font-medium text-[color:var(--muted)] hover:text-[#C94A0C] underline cursor-pointer"
-                                                            title="Promote to Committee Chair"
-                                                        >
-                                                            Promote
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleMoveCommitteeRole(cIndex, 'co_chair', coIdx, 'member')}
-                                                            className="text-[10.5px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] underline cursor-pointer"
-                                                            title="Move to Committee Member"
-                                                        >
-                                                            Member
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleRemoveCommitteeCoChair(cIndex, coIdx)}
-                                                            title="Remove committee co-chair"
-                                                            aria-label={`Remove ${coChair.name}`}
-                                                            className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
+
+                                                    {translatedRole && (
+                                                        <div className="flex items-center flex-wrap gap-1.5">
+                                                            {translatedRole}
+                                                        </div>
+                                                    )}
+
+                                                    <SearchableUserSelect
+                                                        users={candidateList}
+                                                        value={coChair.user_id}
+                                                        onChange={userId => handleCommitteeCoChairChange(cIndex, coIdx, userId)}
+                                                        placeholder="-- Select User --"
+                                                        className="w-full"
+                                                    />
                                                 </div>
-                                                <SearchableUserSelect
-                                                    users={candidateList}
-                                                    value={coChair.user_id}
-                                                    onChange={userId => handleCommitteeCoChairChange(cIndex, coIdx, userId)}
-                                                    placeholder="-- Select User --"
-                                                    className="w-full"
-                                                    buttonClassName="py-1 text-[11px]"
-                                                />
-                                            </div>
-                                        ))
+                                            );
+                                        })
                                     )}
                                 </div>
                             </div>
                         </div>
 
                         {/* Committee Members */}
-                        <div className="p-3.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
-                                    Committee Members ({committee.members.length})
-                                </span>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
-                                        Assign registered accounts or override role
+                        <div className="px-5 py-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                        Committee Members ({committee.members.length})
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleAddCommitteeMember(cIndex)}
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-[11px] font-semibold cursor-pointer transition-colors"
-                                    >
-                                        <Plus className="w-3 h-3" />
-                                        <span>Add Member</span>
-                                    </button>
+                                    <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">
+                                        &bull; Assign registered accounts or override role
+                                    </span>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAddCommitteeMember(cIndex)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-xs font-semibold cursor-pointer transition-colors"
+                                >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>Add Member</span>
+                                </button>
                             </div>
 
                             {committee.members.length === 0 ? (
-                                <p className="text-[11px] text-[color:var(--muted)] italic pt-1">
+                                <p className="text-[13px] text-[color:var(--muted)] italic">
                                     No committee members assigned. Click &ldquo;Add Member&rdquo; to add one.
                                 </p>
                             ) : (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
-                                    {committee.members.map((member, mIdx) => (
-                                        <div key={mIdx} className="p-2.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] space-y-1.5 text-xs">
-                                            <div className="flex items-center justify-between gap-1">
-                                                <div className="flex items-center gap-1 min-w-0 flex-1">
-                                                    <span className="font-semibold text-[color:var(--text)] truncate" title={member.name}>
-                                                        {member.name}
-                                                    </span>
-                                                    {renderTracePill(member.source_trace, member.name)}
-                                                </div>
-                                                <div className="flex items-center gap-1 shrink-0">
-                                                    {member.matched ? (
-                                                        <span className="text-[#126B46] text-[10px] font-semibold">✓</span>
-                                                    ) : (
-                                                        <span className="text-[#8F4F00] text-[10px] font-semibold">?</span>
-                                                    )}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                                    {committee.members.map((member, mIdx) => {
+                                        const translatedRole = renderRoleTranslationBadge(member, 'Committee Member');
+                                        return (
+                                            <div key={mIdx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 space-y-2">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                                                        <span className="text-[13px] font-semibold text-[color:var(--text)] break-words" title={member.name}>
+                                                            {member.name}
+                                                        </span>
+                                                        {renderMatchStatusIcon(member)}
+                                                        {renderTracePill(member.source_trace, member.name)}
+                                                    </div>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleRemoveCommitteeMember(cIndex, mIdx)}
                                                         title="Remove member"
                                                         aria-label={`Remove ${member.name}`}
-                                                        className="p-0.5 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                                        className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                                                     >
-                                                        <Trash2 className="w-3 h-3" />
+                                                        <Trash2 className="w-3.5 h-3.5" />
                                                     </button>
                                                 </div>
+
+                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                    <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                                                        {translatedRole}
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleMoveCommitteeRole(cIndex, 'member', mIdx, 'co_chair')}
+                                                        className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[color:var(--status-info-text)] underline cursor-pointer shrink-0"
+                                                    >
+                                                        Set Co-Chair
+                                                    </button>
+                                                </div>
+
+                                                <SearchableUserSelect
+                                                    users={candidateList.map(u => {
+                                                        const otherName = getOtherAssignedName(u.id, member.name);
+                                                        return {
+                                                            ...u,
+                                                            note: otherName ? `assigned to ${otherName}` : null,
+                                                        };
+                                                    })}
+                                                    value={member.user_id}
+                                                    onChange={userId => handleCommitteeMemberChange(cIndex, mIdx, userId)}
+                                                    placeholder="-- Assign Member --"
+                                                    buttonClassName="bg-[color:var(--card)]"
+                                                />
                                             </div>
-                                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                                                {renderRoleTranslationBadge(member, 'Committee Member')}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleMoveCommitteeRole(cIndex, 'member', mIdx, 'co_chair')}
-                                                    className="text-[10px] font-medium text-[color:var(--muted)] hover:text-[#1D4ED8] underline cursor-pointer"
-                                                >
-                                                    Set Co-Chair
-                                                </button>
-                                            </div>
-                                            <SearchableUserSelect
-                                                users={candidateList.map(u => {
-                                                    const otherName = getOtherAssignedName(u.id, member.name);
-                                                    return {
-                                                        ...u,
-                                                        note: otherName ? `assigned to ${otherName}` : null,
-                                                    };
-                                                })}
-                                                value={member.user_id}
-                                                onChange={userId => handleCommitteeMemberChange(cIndex, mIdx, userId)}
-                                                placeholder="-- Assign Member --"
-                                                buttonClassName="py-1 text-[11px] bg-[color:var(--soft-surface)]"
-                                            />
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
 
                         {/* Proposed Deliverables for this Committee */}
-                        <div className="p-3.5 rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 space-y-2.5">
+                        <div className="px-5 py-4 space-y-3">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                                    <FileCheck className="w-3.5 h-3.5" />
-                                    Suggested Deliverables
-                                </span>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[11px] text-[color:var(--muted)] hidden sm:inline">
-                                        Checked items become committee activities
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <span className="text-xs font-bold text-[color:var(--status-success-text)] uppercase tracking-wider flex items-center gap-1.5">
+                                        <FileCheck className="w-4 h-4" />
+                                        Suggested Deliverables ({selectedDelivsCount}/{delivs.length})
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleAddDeliverable(cIndex)}
-                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold cursor-pointer transition-colors"
-                                    >
-                                        <Plus className="w-3 h-3" />
-                                        <span>Add Deliverable</span>
-                                    </button>
+                                    <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">
+                                        &bull; Checked items become committee activities
+                                    </span>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAddDeliverable(cIndex)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-semibold cursor-pointer transition-colors"
+                                >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>Add Deliverable</span>
+                                </button>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 {delivs.map((deliv, dIdx) => (
                                     <div
                                         key={dIdx}
-                                        className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 transition-all ${
+                                        className={`p-3.5 rounded-lg border flex items-start gap-2.5 transition-all ${
                                             deliv.selected
                                                 ? 'border-emerald-500/40 bg-emerald-500/5 text-[color:var(--text)]'
-                                                : 'border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] opacity-75'
+                                                : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 text-slate-500 dark:text-slate-400 opacity-80'
                                         }`}
                                     >
                                         <input
@@ -1348,21 +1381,21 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             onChange={() => handleToggleDeliverable(cIndex, dIdx)}
                                             className="mt-1.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
                                         />
-                                        <div className="flex-1 min-w-0 space-y-1.5">
+                                        <div className="flex-1 min-w-0 space-y-2">
                                             <div className="flex items-center gap-1.5">
                                                 <input
                                                     type="text"
                                                     value={deliv.title}
                                                     onChange={e => handleUpdateDeliverable(cIndex, dIdx, { title: e.target.value })}
                                                     placeholder="Deliverable title..."
-                                                    className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                                                    className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[13px] font-semibold focus:outline-none focus:border-emerald-500"
                                                 />
                                                 <button
                                                     type="button"
                                                     onClick={() => handleRemoveDeliverable(cIndex, dIdx)}
                                                     title="Remove deliverable"
                                                     aria-label={`Remove deliverable ${deliv.title || dIdx + 1}`}
-                                                    className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                    className="p-1.5 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
@@ -1372,18 +1405,18 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 value={deliv.description}
                                                 onChange={e => handleUpdateDeliverable(cIndex, dIdx, { description: e.target.value })}
                                                 placeholder="Description (optional)..."
-                                                className="w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] text-[11px] focus:outline-none focus:border-emerald-500"
+                                                className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs focus:outline-none focus:border-emerald-500"
                                             />
                                             <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
                                                 <div className="flex items-center gap-2">
-                                                    <label className="text-[10px] font-medium text-[color:var(--muted)] shrink-0">
+                                                    <label className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
                                                         Deadline (optional):
                                                     </label>
                                                     <input
                                                         type="date"
                                                         value={deliv.due_date || ''}
                                                         onChange={e => handleUpdateDeliverable(cIndex, dIdx, { due_date: e.target.value })}
-                                                        className="px-2 py-0.5 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[11px] focus:outline-none focus:border-emerald-500"
+                                                        className="px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-xs focus:outline-none focus:border-emerald-500"
                                                     />
                                                 </div>
                                                 {renderTracePill(deliv.source_trace, deliv.title)}
@@ -1411,52 +1444,36 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             <Head title="Smart S.O. Import" />
 
             <div className="max-w-6xl mx-auto space-y-6 pb-12">
-                {/* ── 3-Step Workflow Stepper ── */}
-                <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 flex-wrap">
+                {/* ── Upload Workflow Stepper (Phase 1 only; Phase 2 merges it into the unified summary header) ── */}
+                {!parsedData && (
+                    <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-5 py-3.5 flex items-center gap-4 flex-wrap">
                         {[
-                            { step: '01', label: 'Upload Special Order', active: !parsedData, done: Boolean(parsedData) },
-                            { step: '02', label: 'Verify Roles & Trace', active: Boolean(parsedData) && !isSubmitting, done: false },
-                            { step: '03', label: 'Create Event', active: isSubmitting, done: false },
+                            { step: '01', label: 'Upload Special Order', active: true, done: false },
+                            { step: '02', label: 'Verify Roles & Trace', active: false, done: false },
+                            { step: '03', label: 'Create Event', active: false, done: false },
                         ].map((item, idx) => (
                             <div key={item.step} className="flex items-center gap-2.5">
                                 <span
-                                    className={`w-7 h-7 rounded-full font-mono text-[11px] font-semibold flex items-center justify-center border ${
-                                        item.done
-                                            ? 'bg-[#126B46] text-white border-[#126B46]'
-                                            : item.active
-                                            ? 'bg-[#C94A0C] text-white border-[#C94A0C]'
-                                            : 'bg-[#F0F2F5] text-[#4B5866] border-[#DFE4EA]'
+                                    className={`w-7 h-7 rounded-full font-mono text-xs font-semibold flex items-center justify-center border ${
+                                        item.active
+                                            ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
+                                            : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border-[color:var(--border)]'
                                     }`}
                                 >
-                                    {item.done ? <Check className="w-3.5 h-3.5" /> : item.step}
+                                    {item.step}
                                 </span>
                                 <span
-                                    className={`text-xs font-semibold ${
-                                        item.active || item.done ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
+                                    className={`text-[13px] font-semibold ${
+                                        item.active ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
                                     }`}
                                 >
                                     {item.label}
                                 </span>
-                                {idx < 2 && <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] hidden md:inline" />}
+                                {idx < 2 && <ChevronRight className="w-4 h-4 text-[color:var(--muted)] hidden md:inline" />}
                             </div>
                         ))}
                     </div>
-
-                    {parsedData && (
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                                setParsedData(null);
-                                setTempFilePath(null);
-                            }}
-                            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                        >
-                            Upload Another S.O.
-                        </Button>
-                    )}
-                </div>
+                )}
 
                 {(errorMsg || duplicateConflict) && (
                     <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm flex items-start gap-3">
@@ -1512,7 +1529,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         >
                                             Drop any University Special Order or Memo
                                         </h3>
-                                        <p className="text-xs text-[color:var(--muted)] leading-relaxed">
+                                        <p className="text-[13px] text-[color:var(--text)]/75 leading-relaxed">
                                             Supports digital PDFs, scanned images via OCR, Word files (DOCX), and plain text up to 20MB. Every extracted committee, person, and role label traces back to its exact page and line.
                                         </p>
                                     </div>
@@ -1521,7 +1538,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         {['PDF', 'Scanned OCR', 'DOCX', 'PNG / JPG', 'TXT'].map((fmt) => (
                                             <span
                                                 key={fmt}
-                                                className="px-2 py-0.5 rounded bg-[#F0F2F5] border border-[#DFE4EA] font-mono text-[10.5px] font-medium text-[#4B5866]"
+                                                className="px-2.5 py-0.5 rounded bg-[color:var(--soft-surface)] border border-[color:var(--border)] font-mono text-xs font-medium text-[color:var(--text)]/80"
                                             >
                                                 {fmt}
                                             </span>
@@ -1576,21 +1593,21 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             </div>
 
                             {/* Right: Format & AI Role Translation Reference */}
-                            <Card className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col justify-between space-y-4">
+                            <Card padding="lg" className="border-[color:var(--border)] bg-[color:var(--card)] flex flex-col justify-between space-y-4">
                                 <div className="space-y-3">
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C94A0C]">
+                                        <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[color:var(--primary)]">
                                             Semantic Role Translation
                                         </span>
-                                        <Badge variant="secondary" className="text-[10.5px]">Multi-Format Parser</Badge>
+                                        <Badge variant="secondary" className="text-xs">Multi-Format Parser</Badge>
                                     </div>
                                     <h4
-                                        className="text-sm font-bold text-[color:var(--text)]"
+                                        className="text-[15px] font-bold text-[color:var(--text)]"
                                         style={{ fontFamily: 'Archivo, sans-serif' }}
                                     >
                                         Custom S.O. titles map automatically to ITASK roles
                                     </h4>
-                                    <p className="text-xs text-[color:var(--muted)] leading-relaxed">
+                                    <p className="text-[13px] text-[color:var(--text)]/75 leading-relaxed">
                                         Whether an order uses tables, numbered clusters, or narrative paragraphs, ITASK traces the original heading and translates custom titles into canonical roles:
                                     </p>
 
@@ -1603,27 +1620,27 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         ].map((row) => (
                                             <div
                                                 key={row.source}
-                                                className="px-3 py-2 rounded-lg bg-[#F6F7F9] border border-[#DFE4EA] flex items-center justify-between gap-2 text-[11.5px]"
+                                                className="px-3 py-2 rounded-lg bg-[color:var(--soft-surface)]/70 border border-[color:var(--border)] flex items-center justify-between gap-2 text-xs"
                                             >
-                                                <span className="text-[#4B5866] truncate">{row.source}</span>
-                                                <ArrowRight className="w-3 h-3 text-[#C94A0C] shrink-0" />
-                                                <span className="font-semibold text-[#111820] shrink-0">{row.target}</span>
+                                                <span className="text-[color:var(--text)]/80 truncate">{row.source}</span>
+                                                <ArrowRight className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                                <span className="font-semibold text-[color:var(--text)] shrink-0">{row.target}</span>
                                             </div>
                                         ))}
                                     </div>
                                 </div>
 
-                                <div className="pt-3 border-t border-[color:var(--border)] grid grid-cols-3 gap-2 text-[11px] text-[color:var(--muted)]">
+                                <div className="pt-3 border-t border-[color:var(--border)] grid grid-cols-3 gap-2 text-xs font-medium text-[color:var(--text)]/75">
                                     <div className="flex items-center gap-1.5">
-                                        <ShieldCheck className="w-3.5 h-3.5 text-[#126B46] shrink-0" />
+                                        <ShieldCheck className="w-4 h-4 text-[color:var(--status-success-text)] shrink-0" />
                                         <span>Human review</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
-                                        <Users className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                                        <Users className="w-4 h-4 text-[color:var(--status-info-text)] shrink-0" />
                                         <span>Dual roles kept</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
-                                        <FileCheck className="w-3.5 h-3.5 text-[#C94A0C] shrink-0" />
+                                        <FileCheck className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
                                         <span>P#·L# traces</span>
                                     </div>
                                 </div>
@@ -1637,386 +1654,424 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                 ═══════════════════════════════════════════════════ */}
                 {parsedData && (
                     <div className="space-y-6">
-                        {/* ── Top Metric Stats Bar + Live Account Readiness Bar ── */}
-                        <div className="space-y-3">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                            Document Reference
-                                        </span>
-                                        <span className="w-2 h-2 rounded-full bg-[#C94A0C]" aria-hidden="true" />
-                                    </div>
-                                    <div className="text-base font-bold text-[#111820] mt-1 truncate" title={parsedData.so_number}>
-                                        {parsedData.so_number}
-                                    </div>
-                                    <div className="text-[11px] text-[color:var(--muted)] mt-0.5 font-mono">
-                                        {parsedData.extraction_meta?.detected_format?.replace(/_/g, ' ') || 'structured sections'}
-                                    </div>
-                                </Card>
-
-                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
-                                    <div className="text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                        Committees / Groups
-                                    </div>
-                                    <div className="text-2xl font-bold font-mono tabular-nums text-[color:var(--text)] mt-1">
-                                        {parsedData.committees.length}
-                                    </div>
-                                    <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                        {parsedData.event_co_chairs.length} executive co-chair{parsedData.event_co_chairs.length === 1 ? '' : 's'}
-                                    </div>
-                                </Card>
-
-                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
-                                    <div className="text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                        Role Translations
-                                    </div>
-                                    <div className="text-2xl font-bold font-mono tabular-nums text-[#1D4ED8] mt-1">
-                                        {parsedData.extraction_meta?.role_translations_count ?? 0}
-                                    </div>
-                                    <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
-                                        Mapped from S.O. titles
-                                    </div>
-                                </Card>
-
-                                <Card className="p-4 bg-[color:var(--card)] border-[color:var(--border)]">
-                                    <div className="flex items-center justify-between text-[11px] text-[color:var(--muted)] uppercase font-semibold tracking-wider">
-                                        <span>Account Match</span>
-                                        <span className="font-mono text-[#126B46]">{stats.matched}/{stats.total}</span>
-                                    </div>
-                                    <div className="mt-2.5">
-                                        <StatusProgressBar
-                                            progress={stats.total > 0 ? Math.round((stats.matched / stats.total) * 100) : 0}
-                                            isCompleted={stats.unmatched === 0 && stats.total > 0}
-                                            size="sm"
-                                            ariaLabel="Mapped S.O. personnel percentage"
-                                        />
-                                    </div>
-                                    <div className="text-[11px] text-[color:var(--muted)] mt-1.5">
-                                        {stats.unmatched > 0 ? (
-                                            <span className="text-[#8F4F00] font-medium">{stats.unmatched} need account link</span>
-                                        ) : (
-                                            <span className="text-[#126B46] font-medium">All personnel verified</span>
-                                        )}
-                                    </div>
-                                </Card>
-                            </div>
-                        </div>
-
-                        {/* ── Extraction Provenance & Document Trace Inspector ── */}
-                        {parsedData.extraction_meta && (
-                            <div ref={traceInspectorRef}>
-                                <Card className="p-4 border-[color:var(--border)] bg-[color:var(--card)] space-y-3">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="flex items-start sm:items-center gap-3">
-                                        <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                                            <ScanLine className="w-5 h-5" />
-                                        </div>
-                                        <div>
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="text-sm font-bold text-[color:var(--text)]">
-                                                    Document Extraction &amp; Source Trace
+                        {/* ── Consolidated Top Summary Header & Source Trace Bar ── */}
+                        <div ref={traceInspectorRef}>
+                            <Card padding="none" className="overflow-hidden border-[color:var(--border)] bg-[color:var(--card)]">
+                                {/* Top Band: Workflow Stepper & Upload Action */}
+                                <div className="px-5 py-3 bg-[color:var(--soft-surface)]/55 border-b border-[color:var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
+                                        {[
+                                            { step: '01', label: 'Upload Special Order', active: false, done: true },
+                                            { step: '02', label: 'Verify Roles & Trace', active: !isSubmitting, done: false },
+                                            { step: '03', label: 'Create Event', active: isSubmitting, done: false },
+                                        ].map((item, idx) => (
+                                            <div key={item.step} className="flex items-center gap-2">
+                                                <span
+                                                    className={`w-6 h-6 rounded-full font-mono text-xs font-semibold flex items-center justify-center border ${
+                                                        item.done
+                                                            ? 'bg-[#126B46] text-white border-[#126B46]'
+                                                            : item.active
+                                                            ? 'bg-[color:var(--primary)] text-white border-[color:var(--primary)]'
+                                                            : 'bg-[color:var(--card)] text-[color:var(--muted)] border-[color:var(--border)]'
+                                                    }`}
+                                                >
+                                                    {item.done ? <Check className="w-3.5 h-3.5" /> : item.step}
                                                 </span>
-                                                <Badge variant="secondary" className="text-[11px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                                                    {parsedData.extraction_meta.method_label}
-                                                </Badge>
-                                                <Badge variant="secondary" className="text-[11px]">
-                                                    {parsedData.extraction_meta.page_count} {parsedData.extraction_meta.page_count === 1 ? 'Page' : 'Pages'}
-                                                </Badge>
-                                            </div>
-                                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
-                                                Click any <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">P#·L#</span> badge below to highlight its exact source line in the Special Order.
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        aria-expanded={showTraceInspector}
-                                        aria-controls="so-trace-inspector"
-                                        onClick={() => setShowTraceInspector(prev => !prev)}
-                                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-emerald-500/60 text-xs font-semibold text-[color:var(--text)] transition-colors cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)]"
-                                    >
-                                        <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                                        <span>{showTraceInspector ? 'Hide Document Trace' : 'Inspect Document Trace'}</span>
-                                        {showTraceInspector ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                                    </button>
-                                </div>
-
-                                {parsedData.extraction_meta.warnings && parsedData.extraction_meta.warnings.length > 0 && (
-                                    <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                                        {parsedData.extraction_meta.warnings.map((warn, wIdx) => (
-                                            <div key={wIdx} className="flex items-start gap-2">
-                                                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                                <span>{warn}</span>
+                                                <span
+                                                    className={`text-[13px] font-semibold ${
+                                                        item.active || item.done ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
+                                                    }`}
+                                                >
+                                                    {item.label}
+                                                </span>
+                                                {idx < 2 && <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] hidden md:inline" />}
                                             </div>
                                         ))}
                                     </div>
-                                )}
 
-                                {showTraceInspector && (
-                                    <div id="so-trace-inspector" className="pt-2 border-t border-[color:var(--border)] space-y-3">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Document Pages">
-                                                {(parsedData.extraction_meta.pages || []).map((p) => {
-                                                    const isSelected = activeTracePage === p.page && traceSearchQuery.trim() === '';
-                                                    return (
-                                                        <button
-                                                            key={p.page}
-                                                            type="button"
-                                                            role="tab"
-                                                            aria-selected={isSelected}
-                                                            onClick={() => {
-                                                                setActiveTracePage(p.page);
-                                                                setTraceSearchQuery('');
-                                                            }}
-                                                            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                                                                isSelected
-                                                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                                                    : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)] hover:border-emerald-500/50'
-                                                            }`}
-                                                        >
-                                                            Page {p.page} ({p.line_count})
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => {
+                                            setParsedData(null);
+                                            setTempFilePath(null);
+                                        }}
+                                        leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                                    >
+                                        Upload Another S.O.
+                                    </Button>
+                                </div>
 
-                                            <div className="relative w-full sm:w-64">
-                                                <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                                <input
-                                                    type="search"
-                                                    value={traceSearchQuery}
-                                                    onChange={(e) => setTraceSearchQuery(e.target.value)}
-                                                    placeholder="Search extracted S.O. lines..."
-                                                    aria-label="Search extracted document lines"
-                                                    className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
-                                                />
-                                            </div>
+                                {/* Middle Band: Scannable Summary Metrics */}
+                                <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-[color:var(--border)]">
+                                    <div className="px-5 py-3.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold tracking-wider">
+                                                S.O. Number
+                                            </span>
+                                            <span className="w-2 h-2 rounded-full bg-[color:var(--primary)]" aria-hidden="true" />
                                         </div>
-
-                                        <div className="max-h-72 overflow-y-auto rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/60 p-2 font-mono text-xs space-y-0.5">
-                                            {(() => {
-                                                const q = traceSearchQuery.trim().toLowerCase();
-                                                const allPages = parsedData.extraction_meta?.pages || [];
-                                                const rowsToRender = q !== ''
-                                                    ? allPages.flatMap(p =>
-                                                        p.lines
-                                                            .filter(l => l.text.toLowerCase().includes(q))
-                                                            .map(l => ({ page: p.page, line: l.line, text: l.text }))
-                                                    )
-                                                    : (allPages.find(p => p.page === activeTracePage)?.lines || []).map(l => ({
-                                                        page: activeTracePage,
-                                                        line: l.line,
-                                                        text: l.text,
-                                                    }));
-
-                                                if (rowsToRender.length === 0) {
-                                                    return (
-                                                        <div className="p-4 text-center text-[color:var(--muted)] font-sans text-xs">
-                                                            {q !== '' ? `No extracted lines match "${traceSearchQuery}".` : 'No readable lines recorded for this page.'}
-                                                        </div>
-                                                    );
-                                                }
-
-                                                return rowsToRender.map((row) => {
-                                                    const rowKey = `${row.page}:${row.line}`;
-                                                    const isHighlighted =
-                                                        highlightedTrace?.page === row.page && highlightedTrace?.line === row.line;
-
-                                                    return (
-                                                        <div
-                                                            key={rowKey}
-                                                            ref={(el) => {
-                                                                traceLineRefs.current[rowKey] = el;
-                                                            }}
-                                                            className={`flex items-start gap-2.5 px-2.5 py-1 rounded transition-colors ${
-                                                                isHighlighted
-                                                                    ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50 text-[color:var(--text)] font-semibold'
-                                                                    : 'hover:bg-[color:var(--card)] text-[color:var(--text)]'
-                                                            }`}
-                                                        >
-                                                            <span className="text-[10px] text-[color:var(--muted)] select-none shrink-0 w-16 pt-0.5">
-                                                                P{row.page}·L{row.line}
-                                                            </span>
-                                                            <span className="break-words whitespace-pre-wrap flex-1">
-                                                                {row.text}
-                                                            </span>
-                                                        </div>
-                                                    );
-                                                });
-                                            })()}
+                                        <div className="text-base font-bold text-[color:var(--text)] mt-1 truncate" title={parsedData.so_number}>
+                                            {parsedData.so_number}
+                                        </div>
+                                        <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5 font-mono">
+                                            {parsedData.extraction_meta?.detected_format?.replace(/_/g, ' ') || 'structured sections'}
                                         </div>
                                     </div>
+
+                                    <div className="px-5 py-3.5">
+                                        <div className="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold tracking-wider">
+                                            Committees
+                                        </div>
+                                        <div className="text-2xl font-bold font-mono tabular-nums text-[color:var(--text)] mt-0.5">
+                                            {parsedData.committees.length}
+                                        </div>
+                                        <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
+                                            {parsedData.event_co_chairs.length} executive co-chair{parsedData.event_co_chairs.length === 1 ? '' : 's'}
+                                        </div>
+                                    </div>
+
+                                    <div className="px-5 py-3.5">
+                                        <div className="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold tracking-wider">
+                                            Role Translations
+                                        </div>
+                                        <div className="text-2xl font-bold font-mono tabular-nums text-[color:var(--status-info-text)] mt-0.5">
+                                            {parsedData.extraction_meta?.role_translations_count ?? 0}
+                                        </div>
+                                        <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
+                                            Mapped from S.O. titles
+                                        </div>
+                                    </div>
+
+                                    <div className="px-5 py-3.5">
+                                        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold tracking-wider">
+                                            <span>Account Match</span>
+                                            <span className="font-mono text-[color:var(--status-success-text)] font-bold">{stats.matched}/{stats.total}</span>
+                                        </div>
+                                        <div className="mt-2">
+                                            <StatusProgressBar
+                                                progress={stats.total > 0 ? Math.round((stats.matched / stats.total) * 100) : 0}
+                                                isCompleted={stats.unmatched === 0 && stats.total > 0}
+                                                size="sm"
+                                                ariaLabel="Mapped S.O. personnel percentage"
+                                            />
+                                        </div>
+                                        <div className="text-xs mt-1.5">
+                                            {stats.unmatched > 0 ? (
+                                                <span className="text-[color:var(--status-neutral-text)] font-semibold">{stats.unmatched} need account link</span>
+                                            ) : (
+                                                <span className="text-[color:var(--status-success-text)] font-semibold">All personnel verified</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Bottom Band: Extraction Method & Trace Inspector Trigger */}
+                                {parsedData.extraction_meta && (
+                                    <div className="px-5 py-3 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/30 space-y-3">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div className="flex items-start sm:items-center gap-3 min-w-0">
+                                                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                                    <ScanLine className="w-4 h-4" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="text-[13px] font-bold text-[color:var(--text)]">
+                                                            Document Extraction &amp; Source Trace
+                                                        </span>
+                                                        <Badge variant="success" className="text-xs">
+                                                            {parsedData.extraction_meta.method_label}
+                                                        </Badge>
+                                                        <Badge variant="neutral" className="text-xs">
+                                                            {parsedData.extraction_meta.page_count} {parsedData.extraction_meta.page_count === 1 ? 'Page' : 'Pages'}
+                                                        </Badge>
+                                                    </div>
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                                        Click any <span className="font-mono font-medium text-slate-600 dark:text-slate-300">P#·L#</span> badge below to highlight its exact source line.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                aria-expanded={showTraceInspector}
+                                                aria-controls="so-trace-inspector"
+                                                onClick={() => setShowTraceInspector(prev => !prev)}
+                                                className="min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500/60 text-[13px] font-semibold text-[color:var(--text)] transition-colors cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)]"
+                                            >
+                                                <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                                <span>{showTraceInspector ? 'Hide Document Trace' : 'Inspect Document Trace'}</span>
+                                                {showTraceInspector ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                            </button>
+                                        </div>
+
+                                        {parsedData.extraction_meta.warnings && parsedData.extraction_meta.warnings.length > 0 && (
+                                            <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[13px] text-amber-900 dark:text-amber-200 space-y-1">
+                                                {parsedData.extraction_meta.warnings.map((warn, wIdx) => (
+                                                    <div key={wIdx} className="flex items-start gap-2">
+                                                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                                                        <span>{warn}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {showTraceInspector && (
+                                            <div id="so-trace-inspector" className="pt-3 border-t border-[color:var(--border)] space-y-3">
+                                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Document Pages">
+                                                        {(parsedData.extraction_meta.pages || []).map((p) => {
+                                                            const isSelected = activeTracePage === p.page && traceSearchQuery.trim() === '';
+                                                            return (
+                                                                <button
+                                                                    key={p.page}
+                                                                    type="button"
+                                                                    role="tab"
+                                                                    aria-selected={isSelected}
+                                                                    onClick={() => {
+                                                                        setActiveTracePage(p.page);
+                                                                        setTraceSearchQuery('');
+                                                                    }}
+                                                                    className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                                                        isSelected
+                                                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                                                            : 'bg-[color:var(--card)] text-[color:var(--text)] border-[color:var(--border)] hover:border-emerald-500/50'
+                                                                    }`}
+                                                                >
+                                                                    Page {p.page} ({p.line_count})
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+
+                                                    <div className="relative w-full sm:w-64">
+                                                        <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                        <input
+                                                            type="search"
+                                                            value={traceSearchQuery}
+                                                            onChange={(e) => setTraceSearchQuery(e.target.value)}
+                                                            placeholder="Search extracted S.O. lines..."
+                                                            aria-label="Search extracted document lines"
+                                                            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="max-h-72 overflow-y-auto rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-2 font-mono text-[13px] space-y-0.5">
+                                                    {(() => {
+                                                        const q = traceSearchQuery.trim().toLowerCase();
+                                                        const allPages = parsedData.extraction_meta?.pages || [];
+                                                        const rowsToRender = q !== ''
+                                                            ? allPages.flatMap(p =>
+                                                                p.lines
+                                                                    .filter(l => l.text.toLowerCase().includes(q))
+                                                                    .map(l => ({ page: p.page, line: l.line, text: l.text }))
+                                                            )
+                                                            : (allPages.find(p => p.page === activeTracePage)?.lines || []).map(l => ({
+                                                                page: activeTracePage,
+                                                                line: l.line,
+                                                                text: l.text,
+                                                            }));
+
+                                                        if (rowsToRender.length === 0) {
+                                                            return (
+                                                                <div className="p-4 text-center text-[color:var(--muted)] font-sans text-[13px]">
+                                                                    {q !== '' ? `No extracted lines match "${traceSearchQuery}".` : 'No readable lines recorded for this page.'}
+                                                                </div>
+                                                            );
+                                                        }
+
+                                                        return rowsToRender.map((row) => {
+                                                            const rowKey = `${row.page}:${row.line}`;
+                                                            const isHighlighted =
+                                                                highlightedTrace?.page === row.page && highlightedTrace?.line === row.line;
+
+                                                            return (
+                                                                <div
+                                                                    key={rowKey}
+                                                                    ref={(el) => {
+                                                                        traceLineRefs.current[rowKey] = el;
+                                                                    }}
+                                                                    className={`flex items-start gap-2.5 px-2.5 py-1 rounded transition-colors ${
+                                                                        isHighlighted
+                                                                            ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50 text-[color:var(--text)] font-semibold'
+                                                                            : 'hover:bg-[color:var(--soft-surface)] text-[color:var(--text)]'
+                                                                    }`}
+                                                                >
+                                                                    <span className="text-xs text-slate-400 dark:text-slate-500 select-none shrink-0 w-20 pt-0.5">
+                                                                        P{row.page}·L{row.line}
+                                                                    </span>
+                                                                    <span className="break-words whitespace-pre-wrap flex-1">
+                                                                        {row.text}
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        });
+                                                    })()}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
-                                </Card>
-                            </div>
-                        )}
+                            </Card>
+                        </div>
 
                         {/* ── Event Details & Executive Leadership Card ── */}
-                        <Card className="p-6 space-y-6 border-[color:var(--border)]">
-                            <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
-                                <div className="flex items-center gap-2">
-                                    <Briefcase className="w-5 h-5 text-emerald-500" />
+                        <Card padding="none" className="overflow-hidden border-[color:var(--border)] bg-[color:var(--card)]">
+                            <div className="px-5 sm:px-6 py-4 bg-[color:var(--soft-surface)]/55 border-b border-[color:var(--border)] flex items-center justify-between gap-2 flex-wrap">
+                                <div className="flex items-center gap-2.5">
+                                    <Briefcase className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                                     <h2 className="text-lg font-bold text-[color:var(--text)]">
-                                        Event & Executive Leadership
+                                        Event &amp; Executive Leadership
                                     </h2>
                                 </div>
-                                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                <Badge variant="success" className="text-xs">
                                     S.O. Extracted
                                 </Badge>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                            Event Title
-                                        </label>
-                                        {renderTracePill(parsedData.field_traces?.event_title, 'Event Title')}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={parsedData.event_title}
-                                        onChange={e => setParsedData({ ...parsedData, event_title: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-3">
+                            <div className="divide-y divide-[color:var(--border)]">
+                                <div className="px-5 sm:px-6 py-5 grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-1.5">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                                S.O. Number
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                                Event Title
                                             </label>
-                                            {renderTracePill(parsedData.field_traces?.so_number, 'S.O. Number')}
+                                            {renderTracePill(parsedData.field_traces?.event_title, 'Event Title')}
                                         </div>
                                         <input
                                             type="text"
-                                            value={parsedData.so_number}
-                                            onChange={e => setParsedData({ ...parsedData, so_number: e.target.value })}
-                                            className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                            value={parsedData.event_title}
+                                            onChange={e => setParsedData({ ...parsedData, event_title: e.target.value })}
+                                            placeholder="Enter event title..."
+                                            className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                                         />
                                     </div>
 
-                                    <div className="space-y-1.5">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <label className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                                Target Deadline
-                                            </label>
-                                            {renderTracePill(parsedData.field_traces?.submission_deadline, 'Target Deadline')}
-                                        </div>
-                                        <input
-                                            type="date"
-                                            value={parsedData.submission_deadline}
-                                            onChange={e => setParsedData({ ...parsedData, submission_deadline: e.target.value })}
-                                            className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text)] text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Overall Chair & Event Co-Chairs */}
-                            <div className="pt-2 space-y-4">
-                                {/* Overall Chair */}
-                                <div className="p-4 rounded-xl bg-[color:var(--bg)] border border-[color:var(--border)] space-y-2">
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                        <div>
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                {renderRoleTranslationBadge(parsedData.overall_chair, 'Event Chairperson')}
-                                                {renderTracePill(parsedData.overall_chair.source_trace, 'Event Chairperson')}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center justify-between gap-1">
+                                                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                                    S.O. Number
+                                                </label>
+                                                {renderTracePill(parsedData.field_traces?.so_number, 'S.O. Number')}
                                             </div>
-                                            <div className="text-sm font-semibold text-[color:var(--text)] mt-0.5">
-                                                {parsedData.overall_chair.name}
-                                            </div>
+                                            <input
+                                                type="text"
+                                                value={parsedData.so_number}
+                                                onChange={e => setParsedData({ ...parsedData, so_number: e.target.value })}
+                                                placeholder="S.O. No. ..."
+                                                className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                            />
                                         </div>
 
-                                        <div className="flex items-center gap-2">
-                                            {parsedData.overall_chair.matched ? (
-                                                <Badge variant="success" className="flex items-center gap-1">
-                                                    <UserCheck className="w-3 h-3" />
-                                                    <span>Matched: {parsedData.overall_chair.matched_name}</span>
-                                                </Badge>
-                                            ) : (
-                                                <Badge variant="warning" className="flex items-center gap-1 bg-amber-500/10 text-amber-600 border border-amber-500/30">
-                                                    <AlertTriangle className="w-3 h-3" />
-                                                    <span>Requires Verification</span>
-                                                </Badge>
-                                            )}
-
-                                            <SearchableUserSelect
-                                                users={candidateList}
-                                                value={parsedData.overall_chair.user_id}
-                                                onChange={handleOverallChairChange}
-                                                placeholder="-- Assign iTasks Account --"
-                                                showEmail
-                                                className="w-64"
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center justify-between gap-1">
+                                                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                                    Target Deadline
+                                                </label>
+                                                {renderTracePill(parsedData.field_traces?.submission_deadline, 'Target Deadline')}
+                                            </div>
+                                            <input
+                                                type="date"
+                                                value={parsedData.submission_deadline}
+                                                onChange={e => setParsedData({ ...parsedData, submission_deadline: e.target.value })}
+                                                className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 text-[color:var(--text)] text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                                             />
                                         </div>
                                     </div>
                                 </div>
 
+                                {/* Overall Chair */}
+                                <div className="px-5 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                                    <div className="space-y-1.5 min-w-0">
+                                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                            Event Chairperson
+                                        </div>
+                                        <div className="flex items-center flex-wrap gap-2">
+                                            <span className="text-sm font-semibold text-[color:var(--text)] break-words">
+                                                {parsedData.overall_chair.name || 'No Overall Chairperson Assigned'}
+                                            </span>
+                                            {parsedData.overall_chair.name.trim() !== '' && renderMatchStatusIcon(parsedData.overall_chair)}
+                                            {renderTracePill(parsedData.overall_chair.source_trace, 'Event Chairperson')}
+                                        </div>
+                                        {renderRoleTranslationBadge(parsedData.overall_chair, 'Event Chairperson') && (
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                {renderRoleTranslationBadge(parsedData.overall_chair, 'Event Chairperson')}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="shrink-0">
+                                        <SearchableUserSelect
+                                            users={candidateList}
+                                            value={parsedData.overall_chair.user_id}
+                                            onChange={handleOverallChairChange}
+                                            placeholder="-- Assign iTasks Account --"
+                                            className="w-full sm:w-72"
+                                        />
+                                    </div>
+                                </div>
+
                                 {/* Event Co-Chairs */}
-                                <div className="space-y-2">
-                                    <div className="text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider flex items-center justify-between gap-2">
+                                <div className="px-5 sm:px-6 py-4 space-y-3">
+                                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between gap-2">
                                         <span>Event Co-Chairs ({parsedData.event_co_chairs.length})</span>
                                         <button
                                             type="button"
                                             onClick={handleAddEventCoChair}
-                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-[11px] font-semibold normal-case tracking-normal cursor-pointer transition-colors"
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-[color:var(--primary)] text-xs font-semibold normal-case tracking-normal cursor-pointer transition-colors"
                                         >
-                                            <Plus className="w-3 h-3" />
+                                            <Plus className="w-3.5 h-3.5" />
                                             <span>Add Co-Chair</span>
                                         </button>
                                     </div>
 
                                     {parsedData.event_co_chairs.length === 0 ? (
-                                        <p className="text-xs text-[color:var(--muted)] italic py-1">
+                                        <p className="text-[13px] text-[color:var(--muted)] italic py-1">
                                             No event co-chairs listed. Click &ldquo;Add Co-Chair&rdquo; to designate one.
                                         </p>
                                     ) : (
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                            {parsedData.event_co_chairs.map((coChair, idx) => (
-                                                <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] space-y-2 text-xs">
-                                                    <div className="flex items-start justify-between gap-2">
-                                                        <div className="min-w-0 flex-1 space-y-1">
-                                                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                                                                <div className="font-semibold text-[color:var(--text)] truncate">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                            {parsedData.event_co_chairs.map((coChair, idx) => {
+                                                const translatedRole = renderRoleTranslationBadge(coChair, 'Event Co-Chair');
+                                                return (
+                                                    <div key={idx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 space-y-2">
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                                                                <span className="text-sm font-semibold text-[color:var(--text)] break-words">
                                                                     {coChair.name}
-                                                                </div>
-                                                                {renderRoleTranslationBadge(coChair, 'Event Co-Chair')}
+                                                                </span>
+                                                                {renderMatchStatusIcon(coChair)}
                                                                 {renderTracePill(coChair.source_trace, coChair.name)}
                                                             </div>
-                                                            <div className="text-[11px] text-[color:var(--muted)] flex items-center gap-1">
-                                                                {coChair.matched ? (
-                                                                    <span className="text-[#126B46] font-medium">✓ {coChair.matched_name}</span>
-                                                                ) : (
-                                                                    <span className="text-[#8F4F00]">Unlinked account</span>
-                                                                )}
-                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveEventCoChair(idx)}
+                                                                title="Remove event co-chair"
+                                                                aria-label={`Remove ${coChair.name}`}
+                                                                className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
                                                         </div>
 
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleRemoveEventCoChair(idx)}
-                                                            title="Remove event co-chair"
-                                                            aria-label={`Remove ${coChair.name}`}
-                                                            className="p-1 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
+                                                        {translatedRole && (
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                {translatedRole}
+                                                            </div>
+                                                        )}
 
-                                                    <SearchableUserSelect
-                                                        users={candidateList}
-                                                        value={coChair.user_id}
-                                                        onChange={userId => handleEventCoChairChange(idx, userId)}
-                                                        placeholder="-- Assign User --"
-                                                        className="w-full"
-                                                        buttonClassName="py-1 text-[11px]"
-                                                    />
-                                                </div>
-                                            ))}
+                                                        <SearchableUserSelect
+                                                            users={candidateList}
+                                                            value={coChair.user_id}
+                                                            onChange={userId => handleEventCoChairChange(idx, userId)}
+                                                            placeholder="-- Assign User --"
+                                                            className="w-full"
+                                                        />
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </div>
@@ -2031,7 +2086,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         <Users className="w-5 h-5 text-indigo-500" />
                                         Sorted Committee Workspace ({parsedData.committees.length})
                                     </h2>
-                                    <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
                                         Committees are sorted into an organized directory so you can verify one group at a time without endless scrolling.
                                     </p>
                                 </div>
@@ -2042,33 +2097,33 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         type="button"
                                         aria-pressed={committeeViewMode === 'focused'}
                                         onClick={() => setCommitteeViewMode('focused')}
-                                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
                                             committeeViewMode === 'focused'
                                                 ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-sm border border-[color:var(--border)]'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                : 'text-[color:var(--text)]/70 hover:text-[color:var(--text)]'
                                         }`}
                                     >
-                                        <Columns2 className="w-3.5 h-3.5" />
+                                        <Columns2 className="w-4 h-4" />
                                         <span>Focused Panel</span>
                                     </button>
                                     <button
                                         type="button"
                                         aria-pressed={committeeViewMode === 'list'}
                                         onClick={() => setCommitteeViewMode('list')}
-                                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
                                             committeeViewMode === 'list'
                                                 ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-sm border border-[color:var(--border)]'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                : 'text-[color:var(--text)]/70 hover:text-[color:var(--text)]'
                                         }`}
                                     >
-                                        <LayoutList className="w-3.5 h-3.5" />
+                                        <LayoutList className="w-4 h-4" />
                                         <span>All List</span>
                                     </button>
                                 </div>
                             </div>
 
                             {/* Sort, Status Filter & Search Bar */}
-                            <Card className="p-3.5 border-[color:var(--border)] bg-[color:var(--card)]">
+                            <Card padding="none" className="p-3.5 border-[color:var(--border)] bg-[color:var(--card)]">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                                     {/* Filter Tabs */}
                                     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter committees by status">
@@ -2084,7 +2139,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                     type="button"
                                                     aria-pressed={active}
                                                     onClick={() => setCommitteeStatusFilter(tab.id as 'all' | 'needs_review' | 'ready')}
-                                                    className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                                    className={`min-h-[38px] px-3 py-1 rounded-lg text-[13px] font-semibold border transition-colors cursor-pointer ${
                                                         active
                                                             ? 'bg-emerald-600 text-white border-emerald-600'
                                                             : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)] hover:border-emerald-500/50'
@@ -2099,24 +2154,24 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     {/* Search + Sort Select */}
                                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                                         <div className="relative">
-                                            <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                            <Search className="w-4 h-4 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                                             <input
                                                 type="search"
                                                 value={committeeSearch}
                                                 onChange={(e) => setCommitteeSearch(e.target.value)}
                                                 placeholder="Search committee or member..."
                                                 aria-label="Search committees or personnel"
-                                                className="w-full sm:w-56 pl-8 pr-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
+                                                className="w-full sm:w-60 pl-9 pr-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[13px] text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
                                             />
                                         </div>
 
                                         <div className="flex items-center gap-1.5">
-                                            <ArrowUpDown className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                            <ArrowUpDown className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
                                             <select
                                                 aria-label="Sort committees by"
                                                 value={committeeSortMode}
                                                 onChange={(e) => setCommitteeSortMode(e.target.value as 'natural' | 'review_first' | 'name_asc' | 'size_desc' | 'document')}
-                                                className="px-2.5 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs font-semibold text-[color:var(--text)] focus:outline-none focus:border-emerald-500 cursor-pointer"
+                                                className="px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[13px] font-semibold text-[color:var(--text)] focus:outline-none focus:border-emerald-500 cursor-pointer"
                                             >
                                                 <option value="natural">Sort: Smart Natural Order</option>
                                                 <option value="review_first">Sort: Needs Review First</option>
@@ -2134,7 +2189,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 return (
                                     <div
                                         role="status"
-                                        className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs"
+                                        className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[13px]"
                                     >
                                         <span className="text-[color:var(--text)] truncate">
                                             Removed committee{' '}
@@ -2165,7 +2220,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             })()}
 
                             {sortedCommitteeMeta.entries.length === 0 ? (
-                                <Card className="p-8 text-center border-[color:var(--border)] space-y-2">
+                                <Card padding="lg" className="text-center border-[color:var(--border)] space-y-2">
                                     <p className="text-sm font-semibold text-[color:var(--text)]">
                                         No committees match the current filter.
                                     </p>
@@ -2175,7 +2230,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             setCommitteeStatusFilter('all');
                                             setCommitteeSearch('');
                                         }}
-                                        className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                     >
                                         Reset filter &amp; show all committees
                                     </button>
@@ -2184,66 +2239,68 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 /* ── Master-Detail Focused View (Zero Long Scroll!) ── */
                                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                                     {/* Left Sorted Committee Directory Rail */}
-                                    <Card className="lg:col-span-4 p-2.5 border-[color:var(--border)] bg-[color:var(--card)] lg:sticky lg:top-4 space-y-1.5 max-h-[640px] overflow-y-auto">
-                                        <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[color:var(--muted)] flex items-center justify-between">
+                                    <div className="lg:col-span-4 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] lg:sticky lg:top-[4.5rem] overflow-hidden flex flex-col lg:max-h-[calc(100vh-5.5rem)]">
+                                        <div className="px-3.5 py-2.5 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between shrink-0">
                                             <span>Committees ({sortedCommitteeMeta.entries.length})</span>
                                             <span>Click to open</span>
                                         </div>
 
-                                        {sortedCommitteeMeta.entries.map((entry, idx) => {
-                                            const isSelected = entry.originalIndex === activeCommitteeEntry.originalIndex;
-                                            return (
-                                                <button
-                                                    key={entry.originalIndex}
-                                                    type="button"
-                                                    aria-current={isSelected ? 'true' : undefined}
-                                                    onClick={() => setSelectedCommitteeIndex(entry.originalIndex)}
-                                                    className={`w-full min-h-[44px] text-left p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] ${
-                                                        isSelected
-                                                            ? 'border-emerald-500/60 bg-emerald-500/10 shadow-sm'
-                                                            : 'border-transparent hover:border-[color:var(--border)] hover:bg-[color:var(--soft-surface)]'
-                                                    }`}
-                                                >
-                                                    <span
-                                                        className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                                        <div className="p-2.5 space-y-1.5 overflow-y-auto flex-1">
+                                            {sortedCommitteeMeta.entries.map((entry, idx) => {
+                                                const isSelected = entry.originalIndex === activeCommitteeEntry.originalIndex;
+                                                return (
+                                                    <button
+                                                        key={entry.originalIndex}
+                                                        type="button"
+                                                        aria-current={isSelected ? 'true' : undefined}
+                                                        onClick={() => setSelectedCommitteeIndex(entry.originalIndex)}
+                                                        className={`w-full min-h-[44px] text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 focus-visible:outline-2 focus-visible:outline-[color:var(--primary)] ${
                                                             isSelected
-                                                                ? 'bg-emerald-600 text-white'
-                                                                : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
+                                                                ? 'border-emerald-500/60 bg-emerald-500/10 shadow-sm'
+                                                                : 'border-transparent hover:border-[color:var(--border)] hover:bg-[color:var(--soft-surface)]'
                                                         }`}
                                                     >
-                                                        {idx + 1}
-                                                    </span>
+                                                        <span
+                                                            className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                                                                isSelected
+                                                                    ? 'bg-emerald-600 text-white'
+                                                                    : 'bg-[color:var(--soft-surface)] text-slate-500 dark:text-slate-400 border border-[color:var(--border)]'
+                                                            }`}
+                                                        >
+                                                            {idx + 1}
+                                                        </span>
 
-                                                    <div className="min-w-0 flex-1 space-y-1">
-                                                        <div className="text-xs font-bold text-[color:var(--text)] line-clamp-2 leading-snug">
-                                                            {entry.committee.name || 'Untitled Committee'}
-                                                        </div>
-                                                        <div className="flex items-center justify-between gap-1.5 text-[11px]">
-                                                            <span className="text-[color:var(--muted)] truncate">
-                                                                {entry.totalPeople} {entry.totalPeople === 1 ? 'person' : 'people'}
-                                                                {` · ${entry.selectedDelivsCount} ${entry.selectedDelivsCount === 1 ? 'deliverable' : 'deliverables'}`}
-                                                                {entry.committee.source_trace?.page ? ` · P${entry.committee.source_trace.page}` : ''}
-                                                            </span>
-                                                            {entry.isReady ? (
-                                                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold shrink-0">
-                                                                    ✓ Ready
+                                                        <div className="min-w-0 flex-1 space-y-1">
+                                                            <div className="text-[13px] font-bold text-[color:var(--text)] line-clamp-2 leading-snug">
+                                                                {entry.committee.name || 'Untitled Committee'}
+                                                            </div>
+                                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                                <span className="text-slate-500 dark:text-slate-400 truncate">
+                                                                    {entry.totalPeople} {entry.totalPeople === 1 ? 'person' : 'people'}
+                                                                    {` · ${entry.selectedDelivsCount} ${entry.selectedDelivsCount === 1 ? 'deliverable' : 'deliverables'}`}
+                                                                    {entry.committee.source_trace?.page ? ` · P${entry.committee.source_trace.page}` : ''}
                                                                 </span>
-                                                            ) : (
-                                                                <span className="text-amber-600 dark:text-amber-400 font-semibold shrink-0">
-                                                                    {entry.unmatchedCount > 0 ? `${entry.unmatchedCount} unlinked` : 'Needs Chair'}
-                                                                </span>
-                                                            )}
+                                                                {entry.isReady ? (
+                                                                    <span className="text-emerald-700 dark:text-emerald-300 font-semibold shrink-0">
+                                                                        ✓ Ready
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-amber-700 dark:text-amber-300 font-semibold shrink-0">
+                                                                        {entry.unmatchedCount > 0 ? `${entry.unmatchedCount} unlinked` : 'Needs Chair'}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </Card>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
 
                                     {/* Right Focused Active Committee Panel */}
                                     <div className="lg:col-span-8 space-y-3">
                                         <div className="flex items-center justify-between gap-2 px-1">
-                                            <span className="text-xs font-semibold text-[color:var(--muted)]">
+                                            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
                                                 Committee <strong className="text-[color:var(--text)]">{activeCommitteePos + 1}</strong> of{' '}
                                                 <strong className="text-[color:var(--text)]">{sortedCommitteeMeta.entries.length}</strong>
                                             </span>
@@ -2256,9 +2313,9 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         const prev = sortedCommitteeMeta.entries[activeCommitteePos - 1];
                                                         if (prev) setSelectedCommitteeIndex(prev.originalIndex);
                                                     }}
-                                                    className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                                    className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                                                 >
-                                                    <ChevronLeft className="w-3.5 h-3.5" />
+                                                    <ChevronLeft className="w-4 h-4" />
                                                     <span>Previous</span>
                                                 </button>
                                                 <button
@@ -2268,10 +2325,10 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         const next = sortedCommitteeMeta.entries[activeCommitteePos + 1];
                                                         if (next) setSelectedCommitteeIndex(next.originalIndex);
                                                     }}
-                                                    className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                                    className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                                                 >
                                                     <span>Next</span>
-                                                    <ChevronRight className="w-3.5 h-3.5" />
+                                                    <ChevronRight className="w-4 h-4" />
                                                 </button>
                                             </div>
                                         </div>
@@ -2295,7 +2352,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 parsedData.committees.forEach((_, i) => (allExpanded[i] = true));
                                                 setExpandedCommittees(allExpanded);
                                             }}
-                                            className="text-xs text-[color:var(--primary)] hover:underline cursor-pointer"
+                                            className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >
                                             Expand all
                                         </button>
@@ -2303,7 +2360,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         <button
                                             type="button"
                                             onClick={() => setExpandedCommittees({})}
-                                            className="text-xs text-[color:var(--muted)] hover:underline cursor-pointer"
+                                            className="text-[13px] font-semibold text-[color:var(--text)]/75 hover:underline cursor-pointer"
                                         >
                                             Collapse all
                                         </button>
@@ -2318,14 +2375,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                         {/* ── Duplicate Account Assignment Warning (Fallback Safeguard) ── */}
                         {duplicateConflicts.length > 0 && (
-                            <Card className="p-4 border-amber-500/40 bg-amber-500/5 space-y-2.5">
+                            <Card padding="none" className="p-4 border-amber-500/40 bg-amber-500/5 space-y-2.5">
                                 <div className="flex items-start gap-2.5">
                                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                                    <div className="space-y-1 text-xs">
+                                    <div className="space-y-1 text-[13px]">
                                         <p className="font-bold text-amber-800 dark:text-amber-300">
                                             Same User Account Assigned to Multiple Different Names
                                         </p>
-                                        <ul className="list-disc pl-4 space-y-0.5 text-amber-700 dark:text-amber-400">
+                                        <ul className="list-disc pl-4 space-y-0.5 text-amber-800 dark:text-amber-300/90">
                                             {duplicateConflicts.map((c) => (
                                                 <li key={c.userId}>
                                                     <strong>{c.userName}</strong> is assigned to: {c.personNames.join(', ')}
@@ -2350,13 +2407,13 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         )}
 
                         {/* ── Action & Confirmation Bar ── */}
-                        <Card className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <Card padding="none" className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="space-y-1">
-                                <div className="flex items-center gap-2 text-sm font-bold text-[color:var(--text)]">
+                                <div className="flex items-center gap-2 text-[15px] font-bold text-[color:var(--text)]">
                                     <ShieldCheck className="w-4 h-4 text-[#126B46]" />
                                     <span>Ready to Create Event &amp; Notify Teams</span>
                                 </div>
-                                <p className="text-xs text-[color:var(--muted)]">
+                                <p className="text-[13px] text-slate-500 dark:text-slate-400">
                                     Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
                                 </p>
                             </div>
