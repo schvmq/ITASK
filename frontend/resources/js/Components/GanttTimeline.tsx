@@ -124,11 +124,14 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     }, [timeline, timelines]);
 
     // 2. Filters & View State
+    const showEventRow = isGlobal || allProjects.length > 1;
     const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
     const [selectedStatus, setSelectedStatus] = useState<string>('all');
     const [scale, setScale] = useState<TimelineScale>('week');
 
-    // 3. Expand / Collapse State
+    // 3. Expand / Collapse State by Hierarchy Level (Committees | Deliverables | Tasks)
+    type ExpandDepth = 'events' | 'committees' | 'deliverables' | 'tasks';
+    const [activeExpandDepth, setActiveExpandDepth] = useState<ExpandDepth | null>('deliverables');
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
         const initial = new Set<string>();
         allProjects.forEach((proj) => {
@@ -141,6 +144,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     });
 
     const toggleExpand = (id: string) => {
+        setActiveExpandDepth(null);
         setExpandedIds((prev) => {
             const next = new Set(prev);
             if (next.has(id)) {
@@ -152,35 +156,39 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
         });
     };
 
-    const allCollapsibleIds = useMemo(() => {
-        const all = new Set<string>();
-        allProjects.forEach((proj) => {
-            all.add(`project-${proj.id}`);
-            (proj.committees || []).forEach((c) => {
-                all.add(`committee-${c.id}`);
-                (c.activities || []).forEach((a) => {
-                    all.add(`activity-${a.id}`);
-                });
+    const handleSetExpandDepth = (depth: ExpandDepth) => {
+        const next = new Set<string>();
+        if (depth !== 'events') {
+            allProjects.forEach((proj) => {
+                next.add(`project-${proj.id}`);
+                if (depth === 'deliverables' || depth === 'tasks') {
+                    (proj.committees || []).forEach((c) => {
+                        next.add(`committee-${c.id}`);
+                        if (depth === 'tasks') {
+                            (c.activities || []).forEach((a) => {
+                                next.add(`activity-${a.id}`);
+                            });
+                        }
+                    });
+                }
             });
-        });
-        return all;
-    }, [allProjects]);
-
-    const isAllExpanded = useMemo(() => {
-        if (allCollapsibleIds.size === 0) return false;
-        for (const id of allCollapsibleIds) {
-            if (!expandedIds.has(id)) return false;
         }
-        return true;
-    }, [allCollapsibleIds, expandedIds]);
-
-    const handleToggleAll = () => {
-        if (isAllExpanded) {
-            setExpandedIds(new Set());
-        } else {
-            setExpandedIds(new Set(allCollapsibleIds));
-        }
+        setExpandedIds(next);
+        setActiveExpandDepth(depth);
     };
+
+    const expandDepthOptions: { key: ExpandDepth; label: string }[] = showEventRow
+        ? [
+              { key: 'events', label: 'Events' },
+              { key: 'committees', label: 'Committees' },
+              { key: 'deliverables', label: 'Deliverables' },
+              { key: 'tasks', label: 'Tasks' },
+          ]
+        : [
+              { key: 'committees', label: 'Committees' },
+              { key: 'deliverables', label: 'Deliverables' },
+              { key: 'tasks', label: 'Tasks' },
+          ];
 
     // 4. Filtered dataset based on dropdowns (prune empty filtered committees)
     const filteredProjects = useMemo(() => {
@@ -477,7 +485,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         </div>
                     </div>
 
-                    {/* Inline Compact Legend & Single Expand/Collapse Toggle */}
+                    {/* Inline Compact Legend & Hierarchy Depth Toggle (Committees | Deliverables | Tasks) */}
                     <div className="flex items-center gap-3 flex-wrap">
                         <div className="hidden xl:flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                             {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
@@ -488,13 +496,26 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             ))}
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={handleToggleAll}
-                            className="px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--primary)] text-xs font-semibold text-[color:var(--text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        <div
+                            role="group"
+                            aria-label="Expand or collapse timeline level"
+                            className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0"
                         >
-                            {isAllExpanded ? 'Collapse all' : 'Expand all'}
-                        </button>
+                            {expandDepthOptions.map((opt) => (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => handleSetExpandDepth(opt.key)}
+                                    className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                        activeExpandDepth === opt.key
+                                            ? 'bg-[color:var(--primary)] text-white'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
@@ -513,7 +534,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         <div className="w-[280px] sm:w-[340px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
                             {/* Column Header */}
                             <div className="h-[48px] px-3.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
-                                <span>Events & Workflows</span>
+                                <span>{showEventRow ? 'Events & Workflows' : 'Committees & Workflows'}</span>
                             </div>
 
                             {/* Left Rows */}
@@ -524,39 +545,41 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     </div>
                                 ) : (
                                     filteredProjects.map((project) => {
-                                        const isProjectExpanded = expandedIds.has(`project-${project.id}`);
+                                        const isProjectExpanded = showEventRow ? expandedIds.has(`project-${project.id}`) : true;
                                         const hasCommittees = (project.committees || []).length > 0;
 
                                         return (
                                             <React.Fragment key={`left-proj-${project.id}`}>
-                                                {/* Project Left Row */}
-                                                <div className="h-[46px] px-3 bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-between gap-1.5 border-l-4 border-l-[color:var(--primary)]">
-                                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                                        {hasCommittees ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => toggleExpand(`project-${project.id}`)}
-                                                                className="w-5 h-5 rounded-[4px] hover:bg-[color:var(--border)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors shrink-0 cursor-pointer"
-                                                                aria-label={isProjectExpanded ? 'Collapse' : 'Expand'}
+                                                {/* Project Left Row (hidden in single-event workspace since event header already names it) */}
+                                                {showEventRow && (
+                                                    <div className="h-[46px] px-3 bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-between gap-1.5 border-l-4 border-l-[color:var(--primary)]">
+                                                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                                            {hasCommittees ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => toggleExpand(`project-${project.id}`)}
+                                                                    className="w-5 h-5 rounded-[4px] hover:bg-[color:var(--border)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors shrink-0 cursor-pointer"
+                                                                    aria-label={isProjectExpanded ? 'Collapse' : 'Expand'}
+                                                                >
+                                                                    {isProjectExpanded ? (
+                                                                        <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
+                                                                    ) : (
+                                                                        <ChevronRight className="w-3.5 h-3.5 stroke-[2]" />
+                                                                    )}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="w-5 shrink-0" />
+                                                            )}
+                                                            <Link
+                                                                href={`/projects/${project.id}`}
+                                                                className="font-bold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                title={project.title || project.name}
                                                             >
-                                                                {isProjectExpanded ? (
-                                                                    <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
-                                                                ) : (
-                                                                    <ChevronRight className="w-3.5 h-3.5 stroke-[2]" />
-                                                                )}
-                                                            </button>
-                                                        ) : (
-                                                            <span className="w-5 shrink-0" />
-                                                        )}
-                                                        <Link
-                                                            href={`/projects/${project.id}`}
-                                                            className="font-bold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
-                                                            title={project.title || project.name}
-                                                        >
-                                                            {project.title || project.name}
-                                                        </Link>
+                                                                {project.title || project.name}
+                                                            </Link>
+                                                        </div>
                                                     </div>
-                                                </div>
+                                                )}
 
                                                 {/* Committee Left Rows */}
                                                 {isProjectExpanded && (
@@ -567,7 +590,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                             return (
                                                                 <React.Fragment key={`left-comm-${committee.id}`}>
-                                                                    <div className="h-[44px] pl-6 pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors">
+                                                                    <div className={`h-[44px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
                                                                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                             {hasActivities ? (
                                                                                 <button
@@ -609,7 +632,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                                                 return (
                                                                                     <React.Fragment key={`left-act-${activity.id}`}>
-                                                                                        <div className="h-[42px] pl-11 pr-3 bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors">
+                                                                                        <div className={`h-[42px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
                                                                                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                                                 {hasTasks ? (
                                                                                                     <button
@@ -649,7 +672,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                 return (
                                                                                                     <div
                                                                                                         key={`left-task-${task.id}`}
-                                                                                                        className="h-[38px] pl-16 pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors"
+                                                                                                        className={`h-[38px] ${showEventRow ? 'pl-16' : 'pl-13'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}
                                                                                                     >
                                                                                                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                                                             <span
@@ -671,7 +694,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                 );
                                                                             })
                                                                         ) : (
-                                                                            <div className="h-[38px] pl-11 pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic">
+                                                                            <div className={`h-[38px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic`}>
                                                                                 No deliverables
                                                                             </div>
                                                                         )
@@ -680,7 +703,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                             );
                                                         })
                                                     ) : (
-                                                        <div className="h-[38px] pl-6 pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic">
+                                                        <div className={`h-[38px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic`}>
                                                             No committees
                                                         </div>
                                                     )
@@ -743,50 +766,52 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     </div>
                                 ) : (
                                     filteredProjects.map((project) => {
-                                        const isProjectExpanded = expandedIds.has(`project-${project.id}`);
+                                        const isProjectExpanded = showEventRow ? expandedIds.has(`project-${project.id}`) : true;
                                         const projectBarStyle = calculateBarStyle(project.start_date_raw, project.end_date_raw);
                                         const hasCommittees = (project.committees || []).length > 0;
 
                                         return (
                                             <React.Fragment key={`right-proj-${project.id}`}>
-                                                {/* ── PROJECT BAR ROW ── */}
-                                                <div className="h-[46px] bg-[color:var(--soft-surface)] relative flex items-center">
-                                                    {/* Background grid lines */}
-                                                    <div className="absolute inset-0 flex pointer-events-none">
-                                                        {timeColumns.map((col) => (
-                                                            <div
-                                                                key={`grid-proj-${col.id}`}
-                                                                className="border-r border-[color:var(--border)]/50 h-full shrink-0"
-                                                                style={{ width: `${col.widthPx}px` }}
-                                                            />
-                                                        ))}
-                                                    </div>
-
-                                                    {/* Today vertical line */}
-                                                    {todayPct !== null && (
-                                                        <div
-                                                            className="absolute top-0 bottom-0 pointer-events-none z-10 border-r-2 border-[color:var(--primary)]/60 border-dashed"
-                                                            style={{ left: `${todayPct}%` }}
-                                                        />
-                                                    )}
-
-                                                    {/* Project Parent Bar */}
-                                                    {projectBarStyle ? (
-                                                        <div
-                                                            className="absolute h-5.5 rounded-[6px] bg-[color:var(--primary)] text-white border border-[color:var(--primary)] flex items-center px-2 transition-all pointer-events-auto shadow-none"
-                                                            style={projectBarStyle}
-                                                            title={`${project.title || project.name}: ${project.start_date || ''} → ${project.end_date || ''}`}
-                                                        >
-                                                            <span className="text-[11px] font-bold truncate text-white">
-                                                                {project.title || project.name}
-                                                            </span>
+                                                {/* ── PROJECT BAR ROW (hidden in single-event workspace) ── */}
+                                                {showEventRow && (
+                                                    <div className="h-[46px] bg-[color:var(--soft-surface)] relative flex items-center">
+                                                        {/* Background grid lines */}
+                                                        <div className="absolute inset-0 flex pointer-events-none">
+                                                            {timeColumns.map((col) => (
+                                                                <div
+                                                                    key={`grid-proj-${col.id}`}
+                                                                    className="border-r border-[color:var(--border)]/50 h-full shrink-0"
+                                                                    style={{ width: `${col.widthPx}px` }}
+                                                                />
+                                                            ))}
                                                         </div>
-                                                    ) : (
-                                                        <span className="text-[11px] text-[color:var(--muted)] italic pl-3 select-none">
-                                                            No dates scheduled
-                                                        </span>
-                                                    )}
-                                                </div>
+
+                                                        {/* Today vertical line */}
+                                                        {todayPct !== null && (
+                                                            <div
+                                                                className="absolute top-0 bottom-0 pointer-events-none z-10 border-r-2 border-[color:var(--primary)]/60 border-dashed"
+                                                                style={{ left: `${todayPct}%` }}
+                                                            />
+                                                        )}
+
+                                                        {/* Project Parent Bar */}
+                                                        {projectBarStyle ? (
+                                                            <div
+                                                                className="absolute h-5.5 rounded-[6px] bg-[color:var(--primary)] text-white border border-[color:var(--primary)] flex items-center px-2 transition-all pointer-events-auto shadow-none"
+                                                                style={projectBarStyle}
+                                                                title={`${project.title || project.name}: ${project.start_date || ''} → ${project.end_date || ''}`}
+                                                            >
+                                                                <span className="text-[11px] font-bold truncate text-white">
+                                                                    {project.title || project.name}
+                                                                </span>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[11px] text-[color:var(--muted)] italic pl-3 select-none">
+                                                                No dates scheduled
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
 
                                                 {/* ── COMMITTEES BAR ROWS ── */}
                                                 {isProjectExpanded && (
