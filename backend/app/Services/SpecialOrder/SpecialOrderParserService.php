@@ -1045,6 +1045,15 @@ PS1;
             'overall_chair'
         );
 
+        foreach ($committees as &$committeeRef) {
+            $isMultiArea = ! empty($committeeRef['_is_multi_program_area']);
+            unset($committeeRef['_is_multi_program_area']);
+            if ($isMultiArea && empty($committeeRef['members'])) {
+                $warnings[] = "Area '{$committeeRef['name']}' had no extracted members; please verify or assign members manually.";
+            }
+        }
+        unset($committeeRef);
+
         $meta = $this->buildExtractionMeta($pages, $method, $methodLabel, $parserMode, $warnings);
         $meta['detected_format'] = $detectedFormat;
 
@@ -1355,8 +1364,32 @@ PS1;
         ];
     }
 
+    protected function hasMultiProgramAreaHeaders(array $cleanLines): bool
+    {
+        $hasTeamMembers = false;
+        $hasAreaMembers = false;
+        foreach ($cleanLines as $lineObj) {
+            $t = $lineObj['text'];
+            if (preg_match('/^Team\s+(?:I[‘\'\x{2018}\x{2019}]?\s*)?Members\s*:/iu', $t)) {
+                $hasTeamMembers = true;
+            }
+            if (preg_match('/^Area\s*(?:\|\s*Committee\s+Members|and\s+Committee\s+Members)/i', $t)) {
+                $hasAreaMembers = true;
+            }
+            if ($hasTeamMembers && $hasAreaMembers) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected function detectLayoutFormat(array $cleanLines): string
     {
+        if ($this->hasMultiProgramAreaHeaders($cleanLines)) {
+            return 'multi_program_areas';
+        }
+
         $pipeLines = 0;
         $rolePrefixLines = 0;
         $narrativeLines = 0;
@@ -2250,31 +2283,113 @@ PS1;
     }
 
     /**
-     * Parse multi-program S.O. layouts ("Team Members: <Program>" + "Area | Committee Members:").
+     * Extract concise program prefix from "Bachelor of Science in Data Science (BSDS)" -> "BSDS".
+     */
+    protected function extractProgramAcronymOrName(string $rawProgramName): string
+    {
+        $trimmed = trim(preg_replace('/\s+/', ' ', $rawProgramName) ?? $rawProgramName);
+        if (preg_match('/\(([A-Z0-9\-]{2,12})\)\s*$/', $trimmed, $m)) {
+            return trim($m[1]);
+        }
+
+        $noParens = trim((string) (preg_replace('/\s*\([^)]*\)\s*/', ' ', $trimmed) ?? $trimmed));
+
+        return $noParens !== '' ? $noParens : $trimmed;
+    }
+
+    /**
+     * Deduplicate Area members already serving as Chair or Co-Chair on the same expanded committee
+     * and tag their higher-role source label with "(also Area Member)".
+     *
+     * @param  array<string, mixed>  $chairperson
+     * @param  array<int, array<string, mixed>>  $coChairs
+     * @param  array<int, array<string, mixed>>  $members
+     * @return array{chairperson: array<string, mixed>, co_chairs: array<int, array<string, mixed>>, members: array<int, array<string, mixed>>}
+     */
+    protected function resolveAreaMemberOverlaps(array $chairperson, array $coChairs, array $members): array
+    {
+        $normKey = fn (string $name): string => strtolower($this->normalizeName($this->cleanPersonName($name) ?: $name));
+        $appendOverlapTag = function (array &$entry): void {
+            $label = trim((string) ($entry['source_role_label'] ?? ''));
+            if ($label !== '' && ! str_contains($label, '(also Area Member)')) {
+                $entry['source_role_label'] = "{$label} (also Area Member)";
+            }
+        };
+
+        $chairKey = ! empty($chairperson['name']) ? $normKey((string) $chairperson['name']) : '';
+        $coKeys = [];
+        foreach ($coChairs as $idx => $cc) {
+            if (! empty($cc['name'])) {
+                $coKeys[$normKey((string) $cc['name'])] = $idx;
+            }
+        }
+
+        $filteredMembers = [];
+        $seenMemberKeys = [];
+        foreach ($members as $m) {
+            $mName = (string) ($m['name'] ?? '');
+            if ($mName === '') {
+                continue;
+            }
+            $mKey = $normKey($mName);
+            if ($chairKey !== '' && $mKey === $chairKey) {
+                $appendOverlapTag($chairperson);
+                continue;
+            }
+            if (isset($coKeys[$mKey])) {
+                $appendOverlapTag($coChairs[$coKeys[$mKey]]);
+                continue;
+            }
+            if (isset($seenMemberKeys[$mKey])) {
+                continue;
+            }
+            $seenMemberKeys[$mKey] = true;
+            $filteredMembers[] = $m;
+        }
+
+        return [
+            'chairperson' => $chairperson,
+            'co_chairs' => $coChairs,
+            'members' => $filteredMembers,
+        ];
+    }
+
+    /**
+     * Parse multi-program S.O. layouts ("Team Members: <Program>" + "Area | Committee Members:")
+     * into dedicated "<ProgramPrefix> <Area>" committees inheriting each program's Chair and Co-Chair
+     * while keeping event-level Overall Chair / Overall Co-chairperson out of area inheritance.
      */
     protected function parseMultiProgramCommittees(array $cleanLines, string $soNumber, array $deliverables): ?array
     {
-        $hasTeamMembers = false;
-        $hasAreaMembers = false;
-        foreach ($cleanLines as $lineObj) {
-            $t = $lineObj['text'];
-            if (preg_match('/^Team\s+(?:I[‘\'\x{2018}\x{2019}]?\s*)?Members\s*:/iu', $t)) {
-                $hasTeamMembers = true;
-            }
-            if (preg_match('/^Area\s*(?:\|\s*Committee\s+Members|and\s+Committee\s+Members)/i', $t)) {
-                $hasAreaMembers = true;
-            }
-        }
-
-        if (! $hasTeamMembers || ! $hasAreaMembers) {
+        if (! $this->hasMultiProgramAreaHeaders($cleanLines)) {
             return null;
         }
 
-        $committees = [];
-        $current = null;
+        $programs = [];
+        $currentProg = null;
         $inAreaTable = false;
-        $activeArea = 'Area Member';
+        $activeAreaIdx = null;
         $justOpenedTeam = false;
+
+        $flushProgram = function () use (&$programs, &$currentProg): void {
+            if ($currentProg !== null) {
+                $programs[] = $currentProg;
+                $currentProg = null;
+            }
+        };
+
+        $openArea = function (string $areaName, array $lineObj) use (&$currentProg, &$activeAreaIdx): void {
+            $cleanArea = trim($areaName, " \t:-");
+            if ($cleanArea === '') {
+                return;
+            }
+            $currentProg['areas'][] = [
+                'area' => $cleanArea,
+                'trace' => $this->makeTrace($lineObj),
+                'members' => [],
+            ];
+            $activeAreaIdx = count($currentProg['areas']) - 1;
+        };
 
         foreach ($cleanLines as $lineObj) {
             $line = $lineObj['text'];
@@ -2286,31 +2401,27 @@ PS1;
             }
 
             if (preg_match('/^Team\s+(?:I[‘\'\x{2018}\x{2019}]?\s*)?Members\s*:\s*(.+)$/iu', $line, $tm)) {
-                if ($current !== null) {
-                    $committees[] = $current;
-                }
-                $current = [
-                    'name' => trim($tm[1]),
-                    'description' => "Program committee formed under {$soNumber}",
-                    'source_trace' => $this->makeTrace($lineObj),
+                $flushProgram();
+                $currentProg = [
+                    'program_name' => trim($tm[1]),
+                    'trace' => $this->makeTrace($lineObj),
                     'chairperson' => $this->buildRoleEntry('', null, 'Program Chairperson', 'committee_chair'),
                     'co_chairs' => [],
-                    'members' => [],
-                    'suggested_deliverables' => $deliverables,
+                    'areas' => [],
                 ];
                 $inAreaTable = false;
-                $activeArea = 'Area Member';
+                $activeAreaIdx = null;
                 $justOpenedTeam = true;
                 continue;
             }
 
-            if ($current === null) {
+            if ($currentProg === null) {
                 continue;
             }
 
             // Append parenthesized program acronym wrapping onto next line (e.g. "(BSEMC)")
             if ($justOpenedTeam && preg_match('/^\([A-Z0-9\-]{2,12}\)$/', $line)) {
-                $current['name'] = trim($current['name'] . ' ' . $line);
+                $currentProg['program_name'] = trim($currentProg['program_name'] . ' ' . $line);
                 $justOpenedTeam = false;
                 continue;
             }
@@ -2326,10 +2437,10 @@ PS1;
             // Program Chair / Co-Chair rows (works with "|", ":", or whitespace separator)
             if (preg_match('/^(Program\s+Chair(?:person)?|Chair(?:person)?)\s*(?:[:\|]\s*|\s+)(.+)$/i', $line, $cm)) {
                 foreach ($this->splitPersonnelSegment($cm[2]) as $idx => $person) {
-                    if ($idx === 0 && $current['chairperson']['name'] === '') {
-                        $current['chairperson'] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), trim($cm[1]), 'committee_chair');
+                    if ($idx === 0 && $currentProg['chairperson']['name'] === '') {
+                        $currentProg['chairperson'] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), trim($cm[1]), 'committee_chair');
                     } else {
-                        $current['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), trim($cm[1]), 'committee_co_chair');
+                        $currentProg['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), trim($cm[1]), 'committee_co_chair');
                     }
                 }
                 continue;
@@ -2337,7 +2448,7 @@ PS1;
 
             if (preg_match('/^(Co-?Chair(?:person)?)\s*(?:[:\|]\s*|\s+)(.+)$/i', $line, $ccm)) {
                 foreach ($this->splitPersonnelSegment($ccm[2]) as $person) {
-                    $current['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), trim($ccm[1]), 'committee_co_chair');
+                    $currentProg['co_chairs'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), trim($ccm[1]), 'committee_co_chair');
                 }
                 continue;
             }
@@ -2350,28 +2461,76 @@ PS1;
             if (str_contains($line, '|')) {
                 $parts = array_map('trim', explode('|', $line));
                 if (count($parts) >= 2 && $parts[0] !== '') {
-                    $activeArea = trim($parts[0], " \t:-");
+                    $openArea($parts[0], $lineObj);
                     $personSeg = implode(' | ', array_slice($parts, 1));
                 } else {
                     $personSeg = implode(' | ', array_filter($parts));
                 }
-            } elseif (! $lineObj['right_col']
-                && preg_match('/^([A-Za-z][A-Za-z\s\-\/&]{2,35}?)\s+((?:Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.|Atty\.|Hon\.|Dean|Assoc\.|Asst\.)\s+.+)$/i', $line, $areaSplit)) {
+            } elseif (! ($lineObj['right_col'] ?? false)
+                && preg_match('/^([A-Za-z][A-Za-z\s\-\/&]{1,35}?)\s+((?:Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.|Atty\.|Hon\.|Dean|Assoc\.|Asst\.)\s+.+)$/i', $line, $areaSplit)) {
                 // Handle rows where OCR missed the column gap (e.g. "Laboratory Equipment Mr. Ronnel O. Cacho")
-                $activeArea = trim($areaSplit[1], " \t:-");
+                $openArea($areaSplit[1], $lineObj);
                 $personSeg = $areaSplit[2];
+            } elseif (! ($lineObj['right_col'] ?? false)
+                && ! $this->looksLikePersonName($line)
+                && preg_match('/^(?:Administration|Faculty|Curriculum|Library|Laboratory\s+Equipment|FS\s*[\-–—]\s*[A-Za-z]+)$/i', $line)) {
+                $openArea($line, $lineObj);
+                continue;
             } else {
                 $personSeg = $line;
             }
 
-            $roleLabel = $activeArea !== '' ? "Committee Member ({$activeArea})" : 'Committee Member';
+            if ($activeAreaIdx === null) {
+                $openArea('General Area', $lineObj);
+            }
+
+            $areaLabel = $currentProg['areas'][$activeAreaIdx]['area'];
+            $roleLabel = "Committee Member ({$areaLabel})";
             foreach ($this->splitPersonnelSegment($personSeg) as $person) {
-                $current['members'][] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $roleLabel, 'committee_member');
+                $currentProg['areas'][$activeAreaIdx]['members'][] = $this->buildRoleEntry(
+                    $person,
+                    $this->makeTrace($lineObj),
+                    $roleLabel,
+                    'committee_member'
+                );
             }
         }
 
-        if ($current !== null) {
-            $committees[] = $current;
+        $flushProgram();
+
+        $committees = [];
+        foreach ($programs as $prog) {
+            $prefix = $this->extractProgramAcronymOrName($prog['program_name']);
+            if (empty($prog['areas'])) {
+                $committees[] = [
+                    'name' => $prog['program_name'],
+                    'description' => "Program committee formed under {$soNumber}",
+                    'source_trace' => $prog['trace'],
+                    'chairperson' => $prog['chairperson'],
+                    'co_chairs' => $prog['co_chairs'],
+                    'members' => [],
+                    'suggested_deliverables' => $deliverables,
+                ];
+                continue;
+            }
+
+            foreach ($prog['areas'] as $areaRow) {
+                $resolved = $this->resolveAreaMemberOverlaps(
+                    $prog['chairperson'],
+                    $prog['co_chairs'],
+                    $areaRow['members']
+                );
+                $committees[] = [
+                    'name' => trim("{$prefix} {$areaRow['area']}"),
+                    'description' => "{$prog['program_name']} — {$areaRow['area']} area formed under {$soNumber}",
+                    'source_trace' => $areaRow['trace'] ?? $prog['trace'],
+                    'chairperson' => $resolved['chairperson'],
+                    'co_chairs' => $resolved['co_chairs'],
+                    'members' => $resolved['members'],
+                    'suggested_deliverables' => $deliverables,
+                    '_is_multi_program_area' => true,
+                ];
+            }
         }
 
         return ! empty($committees) ? $committees : null;

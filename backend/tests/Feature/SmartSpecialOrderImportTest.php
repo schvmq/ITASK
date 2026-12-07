@@ -611,25 +611,78 @@ TXT;
         $this->assertCount(1, $parsed['event_co_chairs']);
         $this->assertSame('Assoc. Prof. Gabriel R. Bautista', $parsed['event_co_chairs'][0]['name']);
 
-        $this->assertCount(2, $parsed['committees']);
-        $bsda = $parsed['committees'][0];
-        $bsgd = $parsed['committees'][1];
+        $this->assertCount(5, $parsed['committees']);
+        $this->assertSame([
+            'BSDA Administration',
+            'BSDA Faculty',
+            'BSDA Laboratory Equipment',
+            'BSGD Administration',
+            'BSGD FS - Financial',
+        ], array_column($parsed['committees'], 'name'));
 
-        $this->assertSame('Bachelor of Science in Data Analytics (BSDA)', $bsda['name']);
-        $this->assertSame('Ms. Camille S. Mercado', $bsda['chairperson']['name']);
-        $this->assertSame('Dr. Samuel P. Alvarez', $bsda['co_chairs'][0]['name']);
-        $this->assertCount(6, $bsda['members']);
-        $this->assertSame('Committee Member (Laboratory Equipment)', $bsda['members'][4]['source_role_label']);
+        // BSDA Administration inherits Program Chair + Co-Chair without Event Overall Co-Chair
+        $bsdaAdmin = $parsed['committees'][0];
+        $this->assertSame('Ms. Camille S. Mercado', $bsdaAdmin['chairperson']['name']);
+        $this->assertSame('Program Chairperson', $bsdaAdmin['chairperson']['source_role_label']);
+        $this->assertSame('Dr. Samuel P. Alvarez', $bsdaAdmin['co_chairs'][0]['name']);
+        $this->assertCount(2, $bsdaAdmin['members']);
+        $this->assertSame('Committee Member (Administration)', $bsdaAdmin['members'][0]['source_role_label']);
 
-        $this->assertSame('Bachelor of Science in Game Development (BSGD)', $bsgd['name']);
-        $this->assertSame('Mr. Paolo S. Alcantara', $bsgd['chairperson']['name']);
-        $this->assertSame('Mr. Victor T. Manalo', $bsgd['co_chairs'][0]['name']);
-        $this->assertCount(4, $bsgd['members']);
-        $this->assertSame('Committee Member (FS - Financial)', $bsgd['members'][2]['source_role_label']);
+        // Overlap: Dr. Samuel P. Alvarez (Co-Chair) listed in Faculty -> kept in co_chairs, tagged "(also Area Member)"
+        $bsdaFaculty = $parsed['committees'][1];
+        $this->assertSame('Dr. Samuel P. Alvarez', $bsdaFaculty['co_chairs'][0]['name']);
+        $this->assertSame('Co-Chair (also Area Member)', $bsdaFaculty['co_chairs'][0]['source_role_label']);
+        $this->assertSame(['Prof. Lorenzo D. Pangilinan', 'Dr. Rafael K. Ocampo'], array_column($bsdaFaculty['members'], 'name'));
+
+        // Overlap: Ms. Camille S. Mercado (Program Chairperson) listed in Laboratory Equipment -> kept in chairperson, tagged
+        $bsdaLab = $parsed['committees'][2];
+        $this->assertSame('Ms. Camille S. Mercado', $bsdaLab['chairperson']['name']);
+        $this->assertSame('Program Chairperson (also Area Member)', $bsdaLab['chairperson']['source_role_label']);
+        $this->assertSame(['Mr. Eduardo V. Pascual', 'Engr. Dennis G. Salgado'], array_column($bsdaLab['members'], 'name'));
+
+        // BSEMC / BSGD areas inherit BSGD's own Program Chair & Co-Chair (never BSDA's or Event Overall Co-Chair)
+        $bsgdFin = $parsed['committees'][4];
+        $this->assertSame('Mr. Paolo S. Alcantara', $bsgdFin['chairperson']['name']);
+        $this->assertSame('Mr. Victor T. Manalo', $bsgdFin['co_chairs'][0]['name']);
+        $this->assertSame(['Ms. Regina B. Castro', 'Ms. Clarissa J. Halili'], array_column($bsgdFin['members'], 'name'));
+
         $this->assertCount(4, $parsed['suggested_deliverables']);
-        $this->assertSame('Progress reports or updates submitted to the Dean', $bsda['suggested_deliverables'][1]['title']);
-        $this->assertSame('Percentage of scheduled meetings conducted/attended', $bsda['suggested_deliverables'][2]['title']);
-        $this->assertSame('Percentage of assigned tasks completed on or before deadline', $bsda['suggested_deliverables'][3]['title']);
+        $this->assertSame('Progress reports or updates submitted to the Dean', $bsdaAdmin['suggested_deliverables'][1]['title']);
+        $this->assertSame('Percentage of scheduled meetings conducted/attended', $bsdaAdmin['suggested_deliverables'][2]['title']);
+        $this->assertSame('Percentage of assigned tasks completed on or before deadline', $bsdaAdmin['suggested_deliverables'][3]['title']);
+    }
+
+    public function test_retains_empty_multi_program_area_with_review_warning(): void
+    {
+        $service = new SpecialOrderParserService();
+        $rawText = <<<TXT
+Special Order No. 351, s. 2026
+SUBJECT: OFFERING OF BS DATA SCIENCE (BSDS)
+Overall Chairperson | Dr. Elena M. Navarro
+Overall Co-chairperson | Assoc. Prof. Gabriel R. Bautista
+Team Members: Bachelor of Science in Data Science (BSDS)
+Functions | Name
+Program Chairperson | Ms. Camille S. Mercado
+Co-Chair | Dr. Samuel P. Alvarez
+Area and Committee Members
+Area | Committee Members:
+Library |
+Curriculum | Prof. Lorenzo D. Pangilinan
+TXT;
+
+        $parsed = $service->parseText($rawText, 'so_351_empty_area.txt', ['disable_sample_preset' => true]);
+
+        $this->assertSame('Dr. Elena M. Navarro', $parsed['overall_chair']['name']);
+        $this->assertCount(1, $parsed['event_co_chairs']);
+        $this->assertCount(2, $parsed['committees']);
+        $this->assertSame('BSDS Library', $parsed['committees'][0]['name']);
+        $this->assertSame('Ms. Camille S. Mercado', $parsed['committees'][0]['chairperson']['name']);
+        $this->assertSame('Dr. Samuel P. Alvarez', $parsed['committees'][0]['co_chairs'][0]['name']);
+        $this->assertCount(0, $parsed['committees'][0]['members']);
+        $this->assertNotEmpty(array_filter(
+            $parsed['extraction_meta']['warnings'] ?? [],
+            fn (string $w) => str_contains($w, 'BSDS Library')
+        ));
     }
 
     public function test_ignores_ocr_letterhead_noise_and_sentence_fragments_across_multipage_so(): void
