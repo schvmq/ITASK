@@ -12,7 +12,7 @@ import {
     Save,
     Sparkles,
 } from 'lucide-react';
-import { CvProfileData, SkillProfileData } from '@/types/skills';
+import { CvProfileData, PROFICIENCY_SCALE, SkillProfileData } from '@/types/skills';
 import { SkillRatingCard } from '@/Components/Skills/SkillRatingCard';
 import { CvUploadCard } from '@/Components/Profile/CvUploadCard';
 import { Button } from '@/Components/Button';
@@ -245,8 +245,8 @@ export function UnifiedSkillsEligibilityPanel({
             {categories.length > 0 && activeCategory && (
                 <section className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] overflow-hidden">
                     {/* Category Page Stepper */}
-                    <div className="p-4 sm:px-6 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-3">
-                        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Skill categories">
+                    <div className="p-4 sm:px-5 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-3">
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Skill categories">
                             {categories.map((cat, idx) => {
                                 const catRated = cat.skills.filter(
                                     (s) => ratingsMap[s.id] !== null && ratingsMap[s.id] !== undefined
@@ -262,7 +262,7 @@ export function UnifiedSkillsEligibilityPanel({
                                         role="tab"
                                         aria-selected={isCurrent}
                                         onClick={() => setActiveCategoryIndex(idx)}
-                                        className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                                             isCurrent
                                                 ? 'bg-[color:var(--card)] text-[color:var(--text)] border-[color:var(--primary)] shadow-xs'
                                                 : 'bg-transparent text-[color:var(--muted)] border-transparent hover:bg-[color:var(--card)]/70 hover:text-[color:var(--text)]'
@@ -272,7 +272,7 @@ export function UnifiedSkillsEligibilityPanel({
                                             {letter}. {cat.name}
                                         </span>
                                         <span
-                                            className={`px-2 py-0.5 rounded-full text-xs ${
+                                            className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold ${
                                                 isCatDone
                                                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                                     : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
@@ -285,7 +285,7 @@ export function UnifiedSkillsEligibilityPanel({
                             })}
                         </div>
 
-                        <div className="flex items-center justify-between gap-3 pt-1">
+                        <div className="flex items-center justify-between gap-3 pt-0.5">
                             <div>
                                 <span className="text-xs font-bold uppercase tracking-wider text-[color:var(--primary)]">
                                     Category {String.fromCharCode(65 + safeCategoryIndex)} · Page {safeCategoryIndex + 1} of {categories.length}
@@ -297,6 +297,21 @@ export function UnifiedSkillsEligibilityPanel({
                             <span className="text-xs text-[color:var(--muted)] shrink-0">
                                 {activeCategory.skills.length} skills
                             </span>
+                        </div>
+
+                        {/* Single Shared Rating Scale Legend (avoids repeating under every skill row) */}
+                        <div className="pt-2.5 border-t border-[color:var(--border)] grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                            {(['0', '1', '2', '3', '4'] as const).map((key) => {
+                                const level = PROFICIENCY_SCALE[key];
+                                return (
+                                    <p key={key} className="leading-snug">
+                                        <span className="font-semibold text-[color:var(--text)]">
+                                            {key} {level.label}:
+                                        </span>{' '}
+                                        {level.description}
+                                    </p>
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -310,6 +325,7 @@ export function UnifiedSkillsEligibilityPanel({
                                 onChange={handleRatingChange}
                                 disabled={isSaving}
                                 flat
+                                showLevelDescription={false}
                             />
                         ))}
                     </div>

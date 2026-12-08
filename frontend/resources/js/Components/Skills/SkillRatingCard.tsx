@@ -8,6 +8,7 @@ interface SkillRatingCardProps {
     onChange: (skillId: number, rating: number | null) => void;
     disabled?: boolean;
     flat?: boolean;
+    showLevelDescription?: boolean;
 }
 
 export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
@@ -16,6 +17,7 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
     onChange,
     disabled = false,
     flat = false,
+    showLevelDescription = true,
 }) => {
     const isUnrated = currentRating === null || currentRating === undefined;
     const activeLevel = isUnrated ? PROFICIENCY_SCALE.unrated : PROFICIENCY_SCALE[String(currentRating)];
@@ -113,10 +115,12 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
                 </div>
 
                 {/* Behavioral Level Description */}
-                <p className="text-xs text-[color:var(--muted)]">
-                    <span className="font-medium text-[color:var(--text)]">{activeLevel.label}:</span>{' '}
-                    {activeLevel.description}
-                </p>
+                {showLevelDescription && (
+                    <p className="text-xs text-[color:var(--muted)]">
+                        <span className="font-medium text-[color:var(--text)]">{activeLevel.label}:</span>{' '}
+                        {activeLevel.description}
+                    </p>
+                )}
             </div>
         </div>
     );
