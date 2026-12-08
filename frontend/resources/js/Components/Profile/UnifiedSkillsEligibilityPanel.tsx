@@ -4,6 +4,9 @@ import axios from 'axios';
 import {
     AlertCircle,
     CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    Info,
     Loader2,
     RefreshCw,
     Save,
@@ -11,7 +14,6 @@ import {
 } from 'lucide-react';
 import { CvProfileData, SkillProfileData } from '@/types/skills';
 import { SkillRatingCard } from '@/Components/Skills/SkillRatingCard';
-import { SelfAssessmentNotice } from '@/Components/Skills/SelfAssessmentNotice';
 import { CvUploadCard } from '@/Components/Profile/CvUploadCard';
 import { Button } from '@/Components/Button';
 import { PageProps } from '@/types';
@@ -63,6 +65,11 @@ export function UnifiedSkillsEligibilityPanel({
     const [isSaving, setIsSaving] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
+
+    const safeCategoryIndex =
+        categories.length > 0 ? Math.min(activeCategoryIndex, categories.length - 1) : 0;
+    const activeCategory = categories[safeCategoryIndex];
 
     const currentRatedCount = Object.values(ratingsMap).filter(
         (val) => val !== null && val !== undefined
@@ -136,71 +143,88 @@ export function UnifiedSkillsEligibilityPanel({
     };
 
     return (
-        <div className="space-y-6 pb-10">
-            {/* Top Summary & Save Bar */}
-            <div className="p-4 sm:p-5 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-[color:var(--text)]">
-                            Skill Assessment Progress
-                        </span>
-                        <span className="text-xs text-[color:var(--muted)] tabular-nums">
-                            ({currentRatedCount} of {total_skills} rated)
-                        </span>
-                        {isSkillsComplete ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                                <CheckCircle2 className="w-3 h-3" />
-                                Complete
+        <div className="space-y-4 pb-10">
+            {/* 1. Unified Overview & Optional CV Card */}
+            <div className="p-4 sm:p-5 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] space-y-4">
+                <div className="space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-[color:var(--text)]">
+                                Skill Assessment Progress
                             </span>
-                        ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]">
-                                {total_skills - currentRatedCount} remaining
+                            <span className="text-xs text-slate-600 dark:text-slate-300">
+                                ({currentRatedCount} of {total_skills} rated)
                             </span>
-                        )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono font-bold text-[color:var(--primary)] mr-1">
-                            {progressPercentage}%
-                        </span>
-                        {hasUnsavedSkillChanges && (
-                            <button
-                                type="button"
-                                onClick={handleResetRatings}
-                                disabled={isSaving}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                                <span>Reset</span>
-                            </button>
-                        )}
-                        <Button
-                            type="button"
-                            onClick={handleSaveRatings}
-                            disabled={isSaving || !hasUnsavedSkillChanges}
-                            className="inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[44px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 rounded-lg cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {isSaving ? (
-                                <>
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    <span>Saving...</span>
-                                </>
+                            {isSkillsComplete ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    Complete
+                                </span>
                             ) : (
-                                <>
-                                    <Save className="w-3.5 h-3.5" />
-                                    <span>Save Skill Ratings</span>
-                                </>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]">
+                                    {total_skills - currentRatedCount} remaining
+                                </span>
                             )}
-                        </Button>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-[color:var(--primary)] mr-1">
+                                {progressPercentage}%
+                            </span>
+                            {hasUnsavedSkillChanges && (
+                                <button
+                                    type="button"
+                                    onClick={handleResetRatings}
+                                    disabled={isSaving}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    <span>Reset</span>
+                                </button>
+                            )}
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={handleSaveRatings}
+                                disabled={isSaving || !hasUnsavedSkillChanges}
+                                className="inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                                {isSaving ? (
+                                    <>
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        <span>Saving...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Save className="w-3.5 h-3.5" />
+                                        <span>Save Skill Ratings</span>
+                                    </>
+                                )}
+                            </Button>
+                        </div>
                     </div>
+
+                    <div className="w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
+                        <div
+                            className="h-full bg-[color:var(--primary)] transition-all duration-300 rounded-full"
+                            style={{ width: `${progressPercentage}%` }}
+                        />
+                    </div>
+
+                    <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 shrink-0 text-[color:var(--primary)]" />
+                        <span>
+                            Self-reported ratings support authorized task assignment decisions and can be updated at any time.
+                        </span>
+                    </p>
                 </div>
 
-                <div className="w-full h-2 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
-                    <div
-                        className="h-full bg-[color:var(--primary)] transition-all duration-300 rounded-full"
-                        style={{ width: `${progressPercentage}%` }}
-                    />
-                </div>
+                <CvUploadCard
+                    userId={currentUserId}
+                    initialProfile={profile}
+                    ollamaActive={ollamaActive}
+                    embedded
+                />
             </div>
 
             {statusMessage && (
@@ -217,46 +241,119 @@ export function UnifiedSkillsEligibilityPanel({
                 </div>
             )}
 
-            <CvUploadCard
-                userId={currentUserId}
-                initialProfile={profile}
-                ollamaActive={ollamaActive}
-            />
+            {/* 2. Category-Paginated 18-Skill Assessment Card */}
+            {categories.length > 0 && activeCategory && (
+                <section className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] overflow-hidden">
+                    {/* Category Page Stepper */}
+                    <div className="p-4 sm:px-6 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-3">
+                        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Skill categories">
+                            {categories.map((cat, idx) => {
+                                const catRated = cat.skills.filter(
+                                    (s) => ratingsMap[s.id] !== null && ratingsMap[s.id] !== undefined
+                                ).length;
+                                const catTotal = cat.skills.length;
+                                const isCurrent = idx === safeCategoryIndex;
+                                const isCatDone = catTotal > 0 && catRated >= catTotal;
+                                const letter = String.fromCharCode(65 + idx);
+                                return (
+                                    <button
+                                        key={cat.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={isCurrent}
+                                        onClick={() => setActiveCategoryIndex(idx)}
+                                        className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                                            isCurrent
+                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] border-[color:var(--primary)] shadow-xs'
+                                                : 'bg-transparent text-[color:var(--muted)] border-transparent hover:bg-[color:var(--card)]/70 hover:text-[color:var(--text)]'
+                                        }`}
+                                    >
+                                        <span>
+                                            {letter}. {cat.name}
+                                        </span>
+                                        <span
+                                            className={`px-2 py-0.5 rounded-full text-xs ${
+                                                isCatDone
+                                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                                    : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
+                                            }`}
+                                        >
+                                            {catRated}/{catTotal}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
 
-            <SelfAssessmentNotice />
-
-            {/* 18 Standardized Skill Ratings */}
-            <div className="space-y-8">
-                {categories.map((category, catIdx) => (
-                    <section key={category.id} className="space-y-3.5">
-                        <div className="flex items-center justify-between border-b border-[color:var(--border)] pb-2">
+                        <div className="flex items-center justify-between gap-3 pt-1">
                             <div>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--primary)]">
-                                    Category {String.fromCharCode(65 + catIdx)}
+                                <span className="text-xs font-bold uppercase tracking-wider text-[color:var(--primary)]">
+                                    Category {String.fromCharCode(65 + safeCategoryIndex)} · Page {safeCategoryIndex + 1} of {categories.length}
                                 </span>
                                 <h2 className="text-base font-bold text-[color:var(--text)]">
-                                    {category.name}
+                                    {activeCategory.name}
                                 </h2>
                             </div>
-                            <span className="text-xs text-[color:var(--muted)]">
-                                {category.skills.length} skills
+                            <span className="text-xs text-[color:var(--muted)] shrink-0">
+                                {activeCategory.skills.length} skills
                             </span>
                         </div>
+                    </div>
 
-                        <div className="space-y-3">
-                            {category.skills.map((skill) => (
-                                <SkillRatingCard
-                                    key={skill.id}
-                                    skill={skill}
-                                    currentRating={ratingsMap[skill.id]}
-                                    onChange={handleRatingChange}
+                    {/* Flat Divided Skill Rows for Active Category */}
+                    <div className="px-5 sm:px-6 divide-y divide-[color:var(--border)]">
+                        {activeCategory.skills.map((skill) => (
+                            <SkillRatingCard
+                                key={skill.id}
+                                skill={skill}
+                                currentRating={ratingsMap[skill.id]}
+                                onChange={handleRatingChange}
+                                disabled={isSaving}
+                                flat
+                            />
+                        ))}
+                    </div>
+
+                    {/* Category Pagination Footer */}
+                    <div className="px-5 sm:px-6 py-3.5 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/30 flex flex-wrap items-center justify-between gap-3">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setActiveCategoryIndex((i) => Math.max(0, i - 1))}
+                            disabled={safeCategoryIndex === 0}
+                        >
+                            <ChevronLeft className="w-4 h-4 mr-1" />
+                            Previous Category
+                        </Button>
+
+                        <div className="flex items-center gap-2">
+                            {hasUnsavedSkillChanges && (
+                                <Button
+                                    type="button"
+                                    onClick={handleSaveRatings}
                                     disabled={isSaving}
-                                />
-                            ))}
+                                >
+                                    <Save className="w-3.5 h-3.5 mr-1.5" />
+                                    {isSaving ? 'Saving...' : 'Save Ratings'}
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                variant={safeCategoryIndex === categories.length - 1 ? 'secondary' : 'primary'}
+                                onClick={() =>
+                                    setActiveCategoryIndex((i) =>
+                                        Math.min(categories.length - 1, i + 1)
+                                    )
+                                }
+                                disabled={safeCategoryIndex === categories.length - 1}
+                            >
+                                Next Category
+                                <ChevronRight className="w-4 h-4 ml-1" />
+                            </Button>
                         </div>
-                    </section>
-                ))}
-            </div>
+                    </div>
+                </section>
+            )}
 
             {hasUnsavedSkillChanges && (
                 <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-md w-full px-4">
@@ -269,7 +366,7 @@ export function UnifiedSkillsEligibilityPanel({
                             type="button"
                             onClick={handleSaveRatings}
                             disabled={isSaving}
-                            className="px-3.5 py-1.5 min-h-[44px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 rounded-lg cursor-pointer"
+                            className="px-3.5 py-1.5 min-h-[40px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 rounded-lg cursor-pointer"
                         >
                             {isSaving ? 'Saving...' : 'Save All'}
                         </Button>

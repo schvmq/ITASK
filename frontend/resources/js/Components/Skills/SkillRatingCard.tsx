@@ -7,6 +7,7 @@ interface SkillRatingCardProps {
     currentRating: number | null;
     onChange: (skillId: number, rating: number | null) => void;
     disabled?: boolean;
+    flat?: boolean;
 }
 
 export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
@@ -14,6 +15,7 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
     currentRating,
     onChange,
     disabled = false,
+    flat = false,
 }) => {
     const isUnrated = currentRating === null || currentRating === undefined;
     const activeLevel = isUnrated ? PROFICIENCY_SCALE.unrated : PROFICIENCY_SCALE[String(currentRating)];
@@ -27,11 +29,17 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
     ];
 
     return (
-        <div className="p-4 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] transition-shadow hover:shadow-xs space-y-3">
+        <div
+            className={
+                flat
+                    ? 'py-4 space-y-3'
+                    : 'p-4 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] transition-shadow hover:shadow-xs space-y-3'
+            }
+        >
             <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] shrink-0">
                             #{skill.display_order}
                         </span>
                         <h4 className="text-sm font-semibold text-[color:var(--text)]">{skill.name}</h4>
@@ -82,7 +90,7 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
                                     <Check className="w-3 h-3 mr-1 stroke-[2.5] shrink-0" aria-hidden="true" />
                                 )}
                                 <span className="mr-1">{opt.label}</span>
-                                <span className="text-[10px] font-normal opacity-90 hidden sm:inline">
+                                <span className="text-xs font-normal opacity-90 hidden sm:inline">
                                     {opt.title}
                                 </span>
                             </button>
@@ -105,7 +113,7 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
                 </div>
 
                 {/* Behavioral Level Description */}
-                <p className="text-[11px] text-[color:var(--muted)]">
+                <p className="text-xs text-[color:var(--muted)]">
                     <span className="font-medium text-[color:var(--text)]">{activeLevel.label}:</span>{' '}
                     {activeLevel.description}
                 </p>

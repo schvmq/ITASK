@@ -14,18 +14,20 @@ interface CvUploadCardProps {
     userId?: number;
     initialProfile: CvProfileData;
     ollamaActive: boolean;
+    embedded?: boolean;
 }
 
 const MAX_CV_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_CV_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.docx', '.txt'];
 
 /**
- * Standalone Resume / CV upload card for extracting CV skills and credentials.
+ * Standalone or embedded Resume / CV upload section for extracting CV skills and credentials.
  */
 export function CvUploadCard({
     userId,
     initialProfile,
     ollamaActive,
+    embedded = false,
 }: CvUploadCardProps) {
     const [profile, setProfile] = useState<CvProfileData>(initialProfile);
     const [isUploading, setIsUploading] = useState(false);
@@ -85,19 +87,23 @@ export function CvUploadCard({
     return (
         <section
             aria-label="Resume / CV Upload"
-            className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] p-5 space-y-4"
+            className={
+                embedded
+                    ? 'pt-4 border-t border-[color:var(--border)] space-y-3'
+                    : 'rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] p-4 sm:p-5 space-y-3.5'
+            }
         >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[color:var(--border)] pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                     <h2 className="text-sm font-bold text-[color:var(--text)]">
                         Resume / CV Attachment (Optional)
                     </h2>
-                    <p className="text-[11px] text-[color:var(--muted)]">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                         Upload your CV so committee chairs can review your credentials alongside your 18-skill ratings.
                     </p>
                 </div>
-                <span className="text-[11px] font-medium text-[color:var(--muted)]">
-                    {ollamaActive ? '● AI Screening Ready' : '● Heuristic Matching'}
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0">
+                    {ollamaActive ? 'AI Screening Ready' : 'Heuristic Matching'}
                 </span>
             </div>
 
@@ -115,20 +121,20 @@ export function CvUploadCard({
                 </div>
             )}
 
-            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="px-3.5 py-2.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                     {profile.has_resume ? (
-                        <FileCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     ) : (
                         <FileText className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
                     )}
                     <div className="min-w-0">
-                        <p className="text-xs font-medium text-[color:var(--text)] truncate">
+                        <p className="text-[13px] font-medium text-[color:var(--text)] truncate">
                             {profile.has_resume
                                 ? profile.original_name || 'CV attached'
                                 : 'No CV uploaded (18-skill ratings are sufficient)'}
                         </p>
-                        <p className="text-[11px] text-[color:var(--muted)]">
+                        <p className="text-xs text-[color:var(--muted)]">
                             PDF, DOCX, PNG, JPG, or TXT up to 10 MB
                         </p>
                     </div>
@@ -143,9 +149,10 @@ export function CvUploadCard({
                 <Button
                     type="button"
                     variant="secondary"
+                    size="sm"
                     onClick={() => inputRef.current?.click()}
                     disabled={isUploading || !userId}
-                    className="shrink-0 self-start sm:self-auto"
+                    className="shrink-0 self-start sm:self-auto cursor-pointer"
                 >
                     <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
                     {isUploading ? 'Scanning...' : profile.has_resume ? 'Replace CV' : 'Upload CV'}
@@ -153,19 +160,10 @@ export function CvUploadCard({
             </div>
 
             {profile.has_resume && profile.extracted_skills.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-medium text-[color:var(--muted)] mr-1">
-                        Extracted CV Skills:
-                    </span>
-                    {profile.extracted_skills.slice(0, 8).map((skill) => (
-                        <span
-                            key={skill}
-                            className="px-2 py-0.5 rounded-md text-[11px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)]"
-                        >
-                            {skill}
-                        </span>
-                    ))}
-                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <span className="font-semibold text-[color:var(--text)]">Extracted CV Skills: </span>
+                    {profile.extracted_skills.slice(0, 8).join(', ')}
+                </p>
             )}
         </section>
     );
