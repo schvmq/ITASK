@@ -58,20 +58,6 @@ function formatShortDate(dueDate?: string | null, formatted?: string | null): st
     return formatted || '—';
 }
 
-const EVENT_DOT_COLORS = [
-    'bg-[#3B82F6]',
-    'bg-[#10B981]',
-    'bg-[#EC4899]',
-    'bg-[#F59E0B]',
-    'bg-[#8B5CF6]',
-];
-
-function getDotForEvent(id: string): string {
-    let hash = 0;
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-    return EVENT_DOT_COLORS[Math.abs(hash) % EVENT_DOT_COLORS.length];
-}
-
 export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
     ({
         tasks,
@@ -257,13 +243,11 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
 
                                                 {/* EVENT */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <span className="inline-flex items-center gap-1.5 text-[0.78125rem] text-[color:var(--text)]">
-                                                        <span
-                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDotForEvent(task.project.id)}`}
-                                                        />
-                                                        <span className="truncate max-w-[170px]">
-                                                            {task.project.title}
-                                                        </span>
+                                                    <span
+                                                        title={task.project.title}
+                                                        className="text-[0.78125rem] text-[color:var(--text)] truncate max-w-[180px] block"
+                                                    >
+                                                        {task.project.title}
                                                     </span>
                                                 </td>
 

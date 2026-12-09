@@ -39,21 +39,6 @@ interface ConversationSidebarProps {
     isLoading?: boolean;
 }
 
-const EVENT_DOT_COLORS = [
-    'bg-[#3B82F6]',
-    'bg-[#10B981]',
-    'bg-[#EC4899]',
-    'bg-[#D97706]',
-    'bg-[#8B5CF6]',
-];
-
-function getEventDot(projectId: number | string): string {
-    const str = String(projectId);
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) hash = (hash * 31 + str.charCodeAt(i)) | 0;
-    return EVENT_DOT_COLORS[Math.abs(hash) % EVENT_DOT_COLORS.length];
-}
-
 export function ConversationSidebar({
     currentProject,
     eventConversations,
@@ -256,7 +241,6 @@ export function ConversationSidebar({
                                         groupUnread > 0;
                                     const isExpanded =
                                         expandedOverrides[key] !== undefined ? expandedOverrides[key] : defaultExpanded;
-                                    const dotColor = getEventDot(groupProject.id);
 
                                     const groupChannels: Array<{ chat: ChatItem; label: string }> = [
                                         ...(groupEventChat
@@ -286,7 +270,6 @@ export function ConversationSidebar({
                                                             ) : (
                                                                 <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                                             )}
-                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
                                                             <span className="text-xs font-bold text-[color:var(--muted)] group-hover:text-[color:var(--text)] truncate transition-colors">
                                                                 {groupProject.title}
                                                             </span>

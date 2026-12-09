@@ -257,14 +257,6 @@ function formatSidebarShortDate(raw?: string | null): string {
     return trimmed.slice(0, 6);
 }
 
-const SIDEBAR_DOT_COLORS = [
-    'bg-[#3B82F6]',
-    'bg-[#10B981]',
-    'bg-[#EC4899]',
-    'bg-[#F59E0B]',
-    'bg-[#8B5CF6]',
-];
-
 interface SidebarContentProps {
     currentPage: string;
     projectsCount?: number;
@@ -429,28 +421,30 @@ function SidebarContent({
                                 </p>
                             ) : (
                                 <div className="space-y-1">
-                                    {visibleChairing.map((ev, idx) => (
-                                        <button
-                                            key={`chair-${ev.id}`}
-                                            type="button"
-                                            onClick={() => {
-                                                onNavClick?.();
-                                                onOpenEventPopup?.(ev.id);
-                                            }}
-                                            className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
-                                        >
-                                            <span className="flex items-center gap-2.5 min-w-0">
-                                                <span
-                                                    className={`w-2 h-2 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[idx % SIDEBAR_DOT_COLORS.length]}`}
-                                                />
-                                                <span className="truncate">{ev.title}</span>
-                                            </span>
-                                            {ev.endDate && (
-                                                <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
-                                                    {ev.endDate}
-                                                </span>
-                                            )}
-                                        </button>
+                                    {visibleChairing.map((ev) => (
+                                        <Tooltip key={`chair-${ev.id}`}>
+                                            <TooltipTrigger asChild>
+                                                <button
+                                                    type="button"
+                                                    title={ev.title}
+                                                    onClick={() => {
+                                                        onNavClick?.();
+                                                        onOpenEventPopup?.(ev.id);
+                                                    }}
+                                                    className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                                >
+                                                    <span className="truncate min-w-0">{ev.title}</span>
+                                                    {ev.endDate && (
+                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
+                                                            {ev.endDate}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                                <p className="font-medium text-xs leading-snug">{ev.title}</p>
+                                            </TooltipContent>
+                                        </Tooltip>
                                     ))}
                                     {hiddenChairingCount > 0 && (
                                         <button
@@ -473,28 +467,30 @@ function SidebarContent({
                                 </p>
 
                                 <div className="space-y-1">
-                                    {committeeChairedEvents.slice(0, 4).map((ev, idx) => (
-                                        <button
-                                            key={`comm-${ev.id}`}
-                                            type="button"
-                                            onClick={() => {
-                                                onNavClick?.();
-                                                onOpenEventPopup?.(ev.id);
-                                            }}
-                                            className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
-                                        >
-                                            <span className="flex items-center gap-2.5 min-w-0">
-                                                <span
-                                                    className={`w-2 h-2 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[(idx + 1) % SIDEBAR_DOT_COLORS.length]}`}
-                                                />
-                                                <span className="truncate">{ev.title}</span>
-                                            </span>
-                                            {ev.endDate && (
-                                                <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
-                                                    {ev.endDate}
-                                                </span>
-                                            )}
-                                        </button>
+                                    {committeeChairedEvents.slice(0, 4).map((ev) => (
+                                        <Tooltip key={`comm-${ev.id}`}>
+                                            <TooltipTrigger asChild>
+                                                <button
+                                                    type="button"
+                                                    title={ev.title}
+                                                    onClick={() => {
+                                                        onNavClick?.();
+                                                        onOpenEventPopup?.(ev.id);
+                                                    }}
+                                                    className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                                >
+                                                    <span className="truncate min-w-0">{ev.title}</span>
+                                                    {ev.endDate && (
+                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
+                                                            {ev.endDate}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                                <p className="font-medium text-xs leading-snug">{ev.title}</p>
+                                            </TooltipContent>
+                                        </Tooltip>
                                     ))}
                                 </div>
                             </div>
