@@ -938,25 +938,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     <button
                                         type="button"
                                         data-testid="topbar-account-menu"
+                                        title={user.name}
                                         aria-label={`Account menu for ${user.name}`}
-                                        className="inline-flex items-center gap-2 pl-1.5 pr-1.5 sm:pr-2.5 py-1 min-h-[44px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] transition-colors text-left cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                                        className="inline-flex items-center justify-center p-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
                                     >
                                         {user.avatar_url && !avatarLoadError ? (
                                             <img
                                                 src={user.avatar_url}
                                                 alt={user.name}
                                                 onError={() => setAvatarLoadError(true)}
-                                                className="w-7 h-7 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
+                                                className="w-8 h-8 rounded-full object-cover shrink-0"
                                             />
                                         ) : (
-                                            <div className="w-7 h-7 rounded-full bg-[color:var(--accent)] text-white text-[0.6875rem] font-bold flex items-center justify-center shrink-0">
+                                            <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shrink-0">
                                                 {getInitials(user.name) || 'U'}
                                             </div>
                                         )}
-                                        <span className="hidden lg:inline text-[0.78125rem] font-semibold text-[color:var(--text)] max-w-[130px] truncate">
-                                            {user.name}
-                                        </span>
-                                        <ChevronDown className="hidden sm:inline w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                     </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
