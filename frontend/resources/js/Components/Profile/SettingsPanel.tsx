@@ -95,14 +95,9 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
         <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] divide-y divide-[color:var(--border)]">
             {/* 1. Appearance */}
             <section className="p-5 sm:p-6 space-y-4">
-                <div className="flex items-start gap-3">
-                    <Palette className="w-5 h-5 text-[color:var(--primary)] mt-0.5 shrink-0" />
-                    <div>
-                        <h3 className="text-sm font-bold text-[color:var(--text)]">Appearance</h3>
-                        <p className="text-xs text-[color:var(--muted)]">
-                            Choose how ITASK looks on this device. Changes apply immediately.
-                        </p>
-                    </div>
+                <div className="flex items-center gap-2.5">
+                    <Palette className="w-5 h-5 text-[color:var(--primary)] shrink-0" />
+                    <h3 className="text-sm font-bold text-[color:var(--text)]">Appearance</h3>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -150,14 +145,9 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
 
             {/* 2. Accessibility (Font Size) */}
             <section className="p-5 sm:p-6 space-y-4">
-                <div className="flex items-start gap-3">
-                    <Type className="w-5 h-5 text-[color:var(--primary)] mt-0.5 shrink-0" />
-                    <div>
-                        <h3 className="text-sm font-bold text-[color:var(--text)]">Accessibility</h3>
-                        <p className="text-xs text-[color:var(--muted)]">
-                            Adjust the text size across ITASK on this device. Changes apply immediately.
-                        </p>
-                    </div>
+                <div className="flex items-center gap-2.5">
+                    <Type className="w-5 h-5 text-[color:var(--primary)] shrink-0" />
+                    <h3 className="text-sm font-bold text-[color:var(--text)]">Accessibility</h3>
                 </div>
 
                 <div
@@ -208,16 +198,11 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
 
             {/* 3. Password & Account Security */}
             <form onSubmit={handlePasswordSubmit} className="p-5 sm:p-6 space-y-4">
-                <div className="flex items-start gap-3">
-                    <KeyRound className="w-5 h-5 text-[color:var(--primary)] mt-0.5 shrink-0" />
-                    <div>
-                        <h3 className="text-sm font-bold text-[color:var(--text)]">
-                            Password &amp; Security
-                        </h3>
-                        <p className="text-xs text-[color:var(--muted)]">
-                            Use a strong password to keep your institutional account secure.
-                        </p>
-                    </div>
+                <div className="flex items-center gap-2.5">
+                    <KeyRound className="w-5 h-5 text-[color:var(--primary)] shrink-0" />
+                    <h3 className="text-sm font-bold text-[color:var(--text)]">
+                        Password &amp; Security
+                    </h3>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
