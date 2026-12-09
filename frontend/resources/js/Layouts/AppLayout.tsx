@@ -323,9 +323,6 @@ function SidebarContent({
                                 <span className="font-heading font-bold text-base tracking-tight text-white block leading-none">
                                     ITASK
                                 </span>
-                                <span className="text-xs text-slate-400 block mt-1 leading-none truncate">
-                                    CCIS · Caraga State Univ.
-                                </span>
                             </div>
                         </Link>
                         {onToggleCollapse && (
