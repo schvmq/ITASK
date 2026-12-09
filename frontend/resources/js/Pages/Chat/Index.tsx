@@ -401,7 +401,9 @@ export default function ChatIndex({
     const [taskPrefillText, setTaskPrefillText] = useState<string>('');
     const [isPinned, setIsPinned] = useState(activeChat?.is_pinned ?? false);
     const [isMuted, setIsMuted] = useState(activeChat?.is_muted ?? false);
-    const [showChatDetails, setShowChatDetails] = useState(false);
+    const [showChatDetails, setShowChatDetails] = useState(() =>
+        typeof window === 'undefined' ? true : window.innerWidth >= 1024
+    );
 
     // Mentions (@ autocomplete)
     const [mentionFilter, setMentionFilter] = useState<string | null>(null);
@@ -2207,15 +2209,13 @@ export default function ChatIndex({
 
                                     {/* Action buttons: Open event + Chat info */}
                                     <div className="flex items-center gap-2 shrink-0">
-                                        {!showChatDetails && (
-                                            <Link
-                                                href={`/projects/${activeChat.project_id}`}
-                                                className="hidden sm:inline-flex items-center px-3 min-h-[34px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[0.78125rem] font-medium text-[color:var(--text)] transition-colors"
-                                                aria-label="Open event page"
-                                            >
-                                                Open event
-                                            </Link>
-                                        )}
+                                        <Link
+                                            href={`/projects/${activeChat.project_id}`}
+                                            className="hidden sm:inline-flex items-center px-3 min-h-[34px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[0.78125rem] font-medium text-[color:var(--text)] transition-colors"
+                                            aria-label="Open event page"
+                                        >
+                                            Open event
+                                        </Link>
 
                                         <button
                                             type="button"
