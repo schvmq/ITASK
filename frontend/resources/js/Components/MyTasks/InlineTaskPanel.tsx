@@ -139,7 +139,7 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
                 </button>
             )}
 
-            {!isUnderReview && !isDone && canUploadEvidence && (
+            {!isUnderReview && !(Boolean(task.requires_review) && isDone) && canUploadEvidence && (
                 <button
                     type="button"
                     disabled={busy}
@@ -517,7 +517,10 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         Boolean(task.can?.manageChecklist ?? false) &&
         !isUnderReview &&
         !(Boolean(task.requires_review) && isCompleted);
-    const canUploadEvidence = Boolean(task.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
+    const canUploadEvidence =
+        Boolean(task.can?.uploadEvidence ?? false) &&
+        !isUnderReview &&
+        !(Boolean(task.requires_review) && isCompleted);
     const canSubmit = Boolean(task.can?.submit ?? task.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
     const canResubmit = Boolean(task.can?.resubmit ?? false) && isReturned;
     const canReview = Boolean(task.can?.review ?? false) && isUnderReview;

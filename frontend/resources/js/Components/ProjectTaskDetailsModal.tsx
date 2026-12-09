@@ -560,7 +560,7 @@ export function ProjectTaskDetailsModal({
                         )}
 
                         {/* Upload Form (for assigned member or authorized user) */}
-                        {canUploadEvidence && task.status !== 'Completed' && (
+                        {canUploadEvidence && !(task.requires_review && task.status === 'Completed') && (
                             <form onSubmit={handleUploadEvidence} className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] space-y-2.5">
                                 <div className="text-[12px] font-semibold text-[color:var(--text)] flex items-center gap-1.5">
                                     <Upload className="w-3.5 h-3.5 text-[color:var(--primary)]" />

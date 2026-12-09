@@ -2485,21 +2485,19 @@ export default function ActivityShow({
                                         <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
                                             <Paperclip className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                                             <span>Evidence / MOV</span>
-                                            {viewingTask.requires_review ? (
+                                            {viewingTask.requires_review && (
                                                 <>
                                                     <span className="text-rose-500 font-bold">*</span>
                                                     <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-normal normal-case bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60">
                                                         Required
                                                     </span>
                                                 </>
-                                            ) : (
-                                                <span>(Optional)</span>
                                             )}
                                         </h4>
                                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                             {viewingTask.requires_review
                                                 ? 'Supporting evidence (MOV) is required before submitting this task for staff review.'
-                                                : 'Optional supporting evidence for this task.'}
+                                                : 'Attach supporting evidence or MOV files for this task.'}
                                         </p>
                                     </div>
                                     {viewingTask.evidences && viewingTask.evidences.length > 0 && (
@@ -2521,11 +2519,9 @@ export default function ActivityShow({
                                     >
                                         <div className="space-y-1.5">
                                             <label className="block text-xs font-semibold text-[color:var(--text)]">
-                                                Upload Supporting Evidence{' '}
-                                                {viewingTask.requires_review ? (
-                                                    <span className="text-rose-500 font-bold">*</span>
-                                                ) : (
-                                                    <span className="text-slate-500 dark:text-slate-400 font-medium">(Optional)</span>
+                                                Upload Supporting Evidence
+                                                {viewingTask.requires_review && (
+                                                    <span className="text-rose-500 font-bold ml-1">*</span>
                                                 )}
                                             </label>
                                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -2536,9 +2532,24 @@ export default function ActivityShow({
                                                         setEvidenceFile(e.target.files?.[0] ?? null);
                                                         setEvidenceError(null);
                                                     }}
-                                                    className="text-xs file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-orange-100 dark:file:bg-orange-950/50 file:text-[color:var(--primary)] hover:file:bg-orange-200/80 text-slate-600 dark:text-slate-300 cursor-pointer"
+                                                    className="sr-only"
                                                     accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt,.xls,.xlsx,.zip"
                                                 />
+                                                <label
+                                                    htmlFor="task-evidence-file-input"
+                                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-xs font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors cursor-pointer shrink-0"
+                                                >
+                                                    <Plus className="w-3.5 h-3.5" />
+                                                    <span>{evidenceFile ? 'Change File' : 'Add Evidence'}</span>
+                                                </label>
+                                                {evidenceFile && (
+                                                    <span
+                                                        className="text-xs font-medium text-[color:var(--text)] truncate max-w-[180px]"
+                                                        title={evidenceFile.name}
+                                                    >
+                                                        {evidenceFile.name}
+                                                    </span>
+                                                )}
                                                 <input
                                                     type="text"
                                                     value={evidenceRemarks}

@@ -366,7 +366,10 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
     const hasAssignee = Boolean(activeTask.assignee || activeTask.assigned_user);
     const isChecklistLocked = isUnderReview || (Boolean(activeTask.requires_review) && isCompleted);
     const canManageChecklist = Boolean(activeTask.can?.manageChecklist ?? false) && (Boolean(activeTask.can?.updateStatus) || !hasAssignee) && !isChecklistLocked;
-    const canUploadEvidence = Boolean(activeTask.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
+    const canUploadEvidence =
+        Boolean(activeTask.can?.uploadEvidence ?? false) &&
+        !isUnderReview &&
+        !(Boolean(activeTask.requires_review) && isCompleted);
     const canSubmit = Boolean(activeTask.can?.submit ?? activeTask.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
     const canResubmit = Boolean(activeTask.can?.resubmit ?? false) && isReturned;
     const canReview = Boolean(activeTask.can?.review ?? false) && isUnderReview;

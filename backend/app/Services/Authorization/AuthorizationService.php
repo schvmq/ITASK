@@ -687,11 +687,15 @@ class AuthorizationService
             return false;
         }
 
-        return in_array($task->status, [
+        if (in_array($task->status, [
             Task::STATUS_TO_DO,
             Task::STATUS_IN_PROGRESS,
             Task::STATUS_RETURNED,
-        ], true);
+        ], true)) {
+            return true;
+        }
+
+        return $task->status === Task::STATUS_COMPLETED && ! $task->requires_review;
     }
 
     /**

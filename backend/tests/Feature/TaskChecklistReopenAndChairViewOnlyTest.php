@@ -206,4 +206,49 @@ class TaskChecklistReopenAndChairViewOnlyTest extends TestCase
             ->assertJsonPath('task_status', Task::STATUS_COMPLETED);
         $this->assertSame(Task::STATUS_COMPLETED, $task->fresh()->status);
     }
+
+    public function test_assigned_member_can_upload_evidence_on_standard_completed_task_but_not_review_locked_tasks(): void
+    {
+        ['project' => $project, 'committee' => $committee, 'activity' => $activity, 'member' => $member] = $this->seedCommitteeContext();
+
+        $standardCompleted = Task::create([
+            'activity_id' => $activity->id,
+            'assigned_to' => $member->id,
+            'title' => 'Standard Completed Task',
+            'status' => Task::STATUS_COMPLETED,
+            'requires_review' => false,
+        ]);
+
+        $reviewCompleted = Task::create([
+            'activity_id' => $activity->id,
+            'assigned_to' => $member->id,
+            'title' => 'Approved Review Task',
+            'status' => Task::STATUS_COMPLETED,
+            'requires_review' => true,
+        ]);
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $standardFile = \Illuminate\Http\UploadedFile::fake()->create('standard_mov.pdf', 100, 'application/pdf');
+        $this->actingAs($member)->post(
+            route('projects.committees.activities.tasks.evidence.store', [$project, $committee, $activity, $standardCompleted]),
+            ['file' => $standardFile, 'remarks' => 'Post-completion MOV']
+        )->assertRedirect();
+
+        $this->assertDatabaseHas('task_evidences', [
+            'task_id' => $standardCompleted->id,
+            'original_name' => 'standard_mov.pdf',
+        ]);
+
+        $reviewFile = \Illuminate\Http\UploadedFile::fake()->create('blocked_mov.pdf', 100, 'application/pdf');
+        $this->actingAs($member)->post(
+            route('projects.committees.activities.tasks.evidence.store', [$project, $committee, $activity, $reviewCompleted]),
+            ['file' => $reviewFile]
+        )->assertForbidden();
+
+        $this->assertDatabaseMissing('task_evidences', [
+            'task_id' => $reviewCompleted->id,
+            'original_name' => 'blocked_mov.pdf',
+        ]);
+    }
 }
