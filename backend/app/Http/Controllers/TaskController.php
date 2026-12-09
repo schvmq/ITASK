@@ -876,11 +876,15 @@ class TaskController extends Controller
     }
 
     /**
-     * Helper to redirect either back to project tasks tab or to activity show depending on referer.
+     * Helper to redirect back to My Tasks, project tasks tab, or activity show depending on referer.
      */
     protected function redirectAfterTaskAction($request, Project $project, Committee $committee, Activity $activity, string $statusMessage): RedirectResponse
     {
         $referer = $request->header('referer');
+        if ($referer && str_contains($referer, '/my-tasks')) {
+            return redirect()->back()->with('status', $statusMessage);
+        }
+
         if ($referer && str_contains($referer, '/projects/' . $project->id) && ! str_contains($referer, '/activities/')) {
             return redirect()->route('projects.show', [
                 'project' => $project->id,

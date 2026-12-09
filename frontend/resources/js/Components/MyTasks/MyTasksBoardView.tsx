@@ -3,11 +3,9 @@ import { router } from '@inertiajs/react';
 import {
     AlertTriangle,
     Calendar,
-    ChevronDown,
     ChevronRight,
     Flag,
     GitBranch,
-    GripVertical,
     Paperclip,
     Plus,
     X,
@@ -103,8 +101,26 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
         const toggleTaskExpand = (taskId: string) => {
             setExpandedTaskIds((prev) => {
                 const next = new Set(prev);
-                if (next.has(taskId)) next.delete(taskId);
-                else next.add(taskId);
+                if (next.has(taskId)) {
+                    next.delete(taskId);
+                    setSubtaskFocusMap((m) => {
+                        const copy = { ...m };
+                        delete copy[taskId];
+                        return copy;
+                    });
+                    setAttachMap((m) => {
+                        const copy = { ...m };
+                        delete copy[taskId];
+                        return copy;
+                    });
+                    setQuickDoneMap((m) => {
+                        const copy = { ...m };
+                        delete copy[taskId];
+                        return copy;
+                    });
+                } else {
+                    next.add(taskId);
+                }
                 return next;
             });
         };
@@ -244,7 +260,6 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                 <div className="space-y-2 flex-1">
                                     {visibleTasks.map((task) => {
                                         const isDone = isTaskCompleted(task.id, task.status);
-                                        const isReturned = !isDone && task.status === 'Returned';
                                         const isExpanded = expandedTaskIds.has(task.id);
                                         const isDragging = draggingTaskId === task.id;
                                         const canDrag =
@@ -299,56 +314,60 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                                             : 'border-[color:var(--border)] shadow-[var(--shadow-2xs)] hover:border-[color:var(--border-strong)]'
                                                 } ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                             >
-                                                {/* Title Row */}
+                                                {/* ClickUp-style Floating Top-Right Action Overlay on Hover */}
+                                                <div
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="absolute top-2 right-2 z-20 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
+                                                >
+                                                    <TaskQuickActionsBar
+                                                        task={task}
+                                                        isDone={isDone}
+                                                        visible
+                                                        onQuickComplete={() => {
+                                                            ensureTaskExpanded(task.id);
+                                                            setQuickDoneMap((m) => ({
+                                                                ...m,
+                                                                [task.id]: (m[task.id] || 0) + 1,
+                                                            }));
+                                                        }}
+                                                        onQuickSubtask={() => {
+                                                            ensureTaskExpanded(task.id);
+                                                            setSubtaskFocusMap((m) => ({
+                                                                ...m,
+                                                                [task.id]: (m[task.id] || 0) + 1,
+                                                            }));
+                                                        }}
+                                                        onQuickAttach={() => {
+                                                            ensureTaskExpanded(task.id);
+                                                            setAttachMap((m) => ({
+                                                                ...m,
+                                                                [task.id]: (m[task.id] || 0) + 1,
+                                                            }));
+                                                        }}
+                                                        onOpenDeliverable={() =>
+                                                            router.visit(deliverableUrl)
+                                                        }
+                                                    />
+                                                </div>
+
+                                                {/* Hierarchical Card Body: 1. Task Name -> 2. Profile / Due / Priority */}
                                                 <div className="min-w-0 space-y-2">
-                                                    <div className="flex items-start justify-between gap-2">
-                                                        <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                                                            {canDrag && (
-                                                                <GripVertical
-                                                                    aria-hidden="true"
-                                                                    className="w-3.5 h-3.5 mt-0.5 text-[color:var(--muted)]/50 group-hover:text-[color:var(--muted)] shrink-0"
-                                                                />
-                                                            )}
-                                                            {(isReturned || (task.is_overdue && !isDone)) && (
-                                                                <span
-                                                                    title={
-                                                                        isReturned
-                                                                            ? 'Returned for revision'
-                                                                            : 'Overdue'
-                                                                    }
-                                                                    className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#B42318] shrink-0"
-                                                                />
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => toggleTaskExpand(task.id)}
-                                                                className="text-left min-w-0 flex-1 cursor-pointer"
-                                                            >
-                                                                <h4
-                                                                    className={`text-[0.84375rem] font-semibold text-[color:var(--text)] leading-snug ${
-                                                                        isExpanded ? '' : 'line-clamp-2'
-                                                                    } ${isDone ? 'line-through opacity-60' : ''}`}
-                                                                >
-                                                                    {task.title}
-                                                                </h4>
-                                                            </button>
-                                                        </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleTaskExpand(task.id)}
+                                                        className="w-full text-left block cursor-pointer"
+                                                    >
+                                                        <h4
+                                                            className={`text-[0.875rem] font-semibold text-[color:var(--text)] leading-snug ${
+                                                                isExpanded ? '' : 'line-clamp-2'
+                                                            } ${isDone ? 'line-through opacity-60' : ''}`}
+                                                        >
+                                                            {task.title}
+                                                        </h4>
+                                                    </button>
 
-                                                        {isExpanded && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => toggleTaskExpand(task.id)}
-                                                                title="Collapse details"
-                                                                aria-label="Collapse details"
-                                                                className="w-5 h-5 rounded-[5px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer shrink-0"
-                                                            >
-                                                                <X className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        )}
-                                                    </div>
-
-                                                    {/* ClickUp Attribute Chips Row (Assignee, Due Date, Priority, MOV count) */}
-                                                    <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
+                                                    {/* Icon Profile, Relative Due ("X days ago"), Priority, MOV Count */}
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-[0.71875rem]">
                                                         {task.assignee?.name && (
                                                             <span
                                                                 title={task.assignee.name}
@@ -362,11 +381,11 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                                             <span
                                                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] border ${
                                                                     dueMeta.urgent && !isDone
-                                                                        ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 font-semibold'
+                                                                        ? 'bg-[color:var(--card)] border-[color:var(--border)] text-[#B42318] dark:text-rose-400 font-medium'
                                                                         : 'bg-[color:var(--card)] border-[color:var(--border)] text-[color:var(--text)]'
                                                                 }`}
                                                             >
-                                                                <Calendar className="w-3 h-3 shrink-0" />
+                                                                <Calendar className="w-3 h-3 shrink-0 text-[color:var(--muted)]" />
                                                                 <span>{dueMeta.text}</span>
                                                             </span>
                                                         )}
@@ -389,80 +408,35 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                                         )}
                                                     </div>
 
-                                                    {/* ClickUp Subtask / Inline Details Dropdown Toggle */}
-                                                    <div className="pt-1 border-t border-[color:var(--border)]/60 flex items-center justify-between gap-2">
+                                                    {/* Collapsed Subtask Dropdown Trigger (ClickUp minimal style, no loud pill) */}
+                                                    {!isExpanded && (
                                                         <button
                                                             type="button"
                                                             onClick={() => toggleTaskExpand(task.id)}
-                                                            aria-expanded={isExpanded}
-                                                            className={`inline-flex items-center gap-1.5 px-1.5 py-1 -mx-1.5 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
-                                                                isExpanded
-                                                                    ? 'text-[color:var(--accent)] bg-[color:var(--primary)]/5'
-                                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
-                                                            }`}
+                                                            aria-expanded={false}
+                                                            className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
                                                         >
-                                                            {isExpanded ? (
-                                                                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                                                            ) : (
-                                                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                                                            )}
+                                                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                                                             <GitBranch className="w-3.5 h-3.5 shrink-0" />
                                                             <span>
                                                                 {checklistTotal > 0
                                                                     ? `${checklistCompleted}/${checklistTotal} subtask${checklistTotal === 1 ? '' : 's'}`
-                                                                    : 'Subtasks & MOV'}
+                                                                    : 'Subtasks'}
                                                             </span>
                                                         </button>
-
-                                                        <span
-                                                            className="text-[0.6875rem] text-[color:var(--muted)] truncate max-w-[110px]"
-                                                            title={task.project.title}
-                                                        >
-                                                            {task.project.title}
-                                                        </span>
-                                                    </div>
+                                                    )}
                                                 </div>
 
-                                                {/* Click-Expanded ClickUp Subtask & MOV Workspace */}
+                                                {/* Expanded Subtasks & MOV Workspace */}
                                                 {isExpanded && (
                                                     <div
-                                                        className="mt-2.5 pt-2.5 border-t border-[color:var(--border)] space-y-2"
+                                                        className="mt-1"
                                                         onClick={(e) => e.stopPropagation()}
                                                     >
-                                                        <div className="flex items-center justify-end">
-                                                            <TaskQuickActionsBar
-                                                                task={task}
-                                                                isDone={isDone}
-                                                                visible
-                                                                onQuickComplete={() => {
-                                                                    ensureTaskExpanded(task.id);
-                                                                    setQuickDoneMap((m) => ({
-                                                                        ...m,
-                                                                        [task.id]: (m[task.id] || 0) + 1,
-                                                                    }));
-                                                                }}
-                                                                onQuickSubtask={() => {
-                                                                    ensureTaskExpanded(task.id);
-                                                                    setSubtaskFocusMap((m) => ({
-                                                                        ...m,
-                                                                        [task.id]: (m[task.id] || 0) + 1,
-                                                                    }));
-                                                                }}
-                                                                onQuickAttach={() => {
-                                                                    ensureTaskExpanded(task.id);
-                                                                    setAttachMap((m) => ({
-                                                                        ...m,
-                                                                        [task.id]: (m[task.id] || 0) + 1,
-                                                                    }));
-                                                                }}
-                                                                onOpenDeliverable={() =>
-                                                                    router.visit(deliverableUrl)
-                                                                }
-                                                            />
-                                                        </div>
                                                         <InlineTaskPanel
                                                             task={task}
                                                             compact
+                                                            onCollapse={() => toggleTaskExpand(task.id)}
                                                             focusSubtaskNonce={subtaskFocusMap[task.id] || 0}
                                                             attachTriggerNonce={attachMap[task.id] || 0}
                                                             quickCompleteNonce={quickDoneMap[task.id] || 0}

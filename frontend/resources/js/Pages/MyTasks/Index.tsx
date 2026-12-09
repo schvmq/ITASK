@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import axios from 'axios';
 import { Head, router } from '@inertiajs/react';
 import { AppLayout, openCreateTaskModal } from '@/Layouts/AppLayout';
 import { Search, X, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
@@ -7,6 +8,7 @@ import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import { calculateProgressPercentage } from '@/lib/progress';
+import { clearEventPopupCache } from '@/lib/popupCache';
 import { MyTask, MyTasksIndexProps } from '@/Components/MyTasks/types';
 import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
 import { MyTasksBoardView } from '@/Components/MyTasks/MyTasksBoardView';
@@ -201,7 +203,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     };
 
     const handleMoveTaskStatus = useCallback(
-        (task: MyTask, targetStatus: string) => {
+        async (task: MyTask, targetStatus: string) => {
             const currentStatus = optimisticStatusMap[task.id] || task.status;
             if (currentStatus === targetStatus) return;
 
@@ -251,40 +253,30 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 });
             };
 
-            if (targetStatus === 'Under Review' && task.requires_review) {
-                router.post(
-                    `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/submit`,
-                    {},
-                    {
-                        preserveScroll: true,
-                        onSuccess: clearOptimistic,
-                        onError: (errs) => {
-                            clearOptimistic();
-                            setBoardMoveError(
-                                (Object.values(errs)[0] as string) ||
-                                    `Unable to move "${task.title}" to Under Review.`
-                            );
-                        },
-                    }
-                );
-                return;
-            }
+            const baseApiUrl = `/api/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}`;
 
-            router.patch(
-                `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}`,
-                { status: targetStatus },
-                {
-                    preserveScroll: true,
-                    onSuccess: clearOptimistic,
-                    onError: (errs) => {
-                        clearOptimistic();
-                        setBoardMoveError(
-                            (Object.values(errs)[0] as string) ||
-                                `Unable to move "${task.title}" to ${targetStatus}.`
-                        );
-                    },
+            try {
+                if (targetStatus === 'Under Review' && task.requires_review) {
+                    await axios.post(`${baseApiUrl}/submit`, {});
+                } else {
+                    await axios.patch(baseApiUrl, { status: targetStatus });
                 }
-            );
+                clearEventPopupCache(task.project.id);
+                router.reload({
+                    only: ['tasks', 'stats'],
+                    onFinish: clearOptimistic,
+                });
+            } catch (err: any) {
+                clearOptimistic();
+                const apiErr =
+                    err?.response?.data?.errors &&
+                    (Object.values(err.response.data.errors).flat()[0] as string | undefined);
+                setBoardMoveError(
+                    apiErr ||
+                        err?.response?.data?.message ||
+                        `Unable to move "${task.title}" to ${targetStatus}.`
+                );
+            }
         },
         [optimisticStatusMap]
     );

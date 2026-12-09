@@ -113,6 +113,39 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('update', $task);
 
+        $canManageConfig = $this->authService->canManageTaskConfiguration($request->user(), $task);
+        $canAssistAssign = $this->authService->canAssistTaskAssignment($request->user(), $task);
+
+        $validated = $request->validated();
+        if (! $canManageConfig) {
+            $configKeys = array_intersect(
+                array_keys($validated),
+                ['title', 'description', 'due_date', 'priority', 'requires_review']
+            );
+            if (! empty($configKeys)) {
+                abort(403, 'Only the Committee Chair may edit task requirements and schedule.');
+            }
+        }
+
+        if (! $canAssistAssign && (array_key_exists('assigned_to', $validated) || array_key_exists('assignee_ids', $validated))) {
+            abort(403, 'Members cannot assign tasks to others.');
+        }
+
+        if ($task->requires_review && isset($validated['status'])) {
+            if ($validated['status'] === Task::STATUS_COMPLETED) {
+                return response()->json([
+                    'message' => 'Tasks requiring review must be approved by the Committee Chair.',
+                    'errors' => ['status' => ['Tasks requiring review must be approved by the Committee Chair.']],
+                ], 422);
+            }
+            if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->doesntExist()) {
+                return response()->json([
+                    'message' => 'Please attach at least one Evidence / MOV file before submitting for review.',
+                    'errors' => ['status' => ['Please attach at least one Evidence / MOV file before submitting for review.']],
+                ], 422);
+            }
+        }
+
         $oldAssigneeIds = $task->assignees()->pluck('users.id')
             ->when($task->assigned_to, fn ($c) => $c->push($task->assigned_to))
             ->map(fn ($id) => (int) $id)
@@ -120,7 +153,6 @@ class ApiTaskWorkflowController extends Controller
             ->values()
             ->all();
 
-        $validated = $request->validated();
         $hasAssignmentChange = $request->has('assignee_ids') || array_key_exists('assigned_to', $validated);
         $newAssigneeIds = $hasAssignmentChange
             ? ($request->has('assignee_ids')
