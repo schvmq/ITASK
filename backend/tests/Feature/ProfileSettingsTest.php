@@ -115,4 +115,21 @@ class ProfileSettingsTest extends TestCase
         $response->assertRedirect(route('profile.edit'));
         $this->assertTrue(Hash::check('NewPassword456!', $user->fresh()->password));
     }
+
+    public function test_verified_user_can_view_settings_tab_via_profile_settings_route(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'settings@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('profile.settings'));
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Profile/Settings')
+            ->where('defaultTab', 'settings')
+            ->where('account.email', 'settings@carsu.edu.ph')
+        );
+    }
 }

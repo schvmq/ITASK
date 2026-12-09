@@ -11,9 +11,10 @@ export type ThemeOption = 'light' | 'dark' | 'system';
 
 export interface ThemeToggleProps {
     darkSurface?: boolean;
+    variant?: 'dropdown' | 'segmented';
 }
 
-export function ThemeToggle({ darkSurface = false }: ThemeToggleProps) {
+export function useThemePreference() {
     const [theme, setTheme] = useState<ThemeOption>(() => {
         if (typeof window === 'undefined') return 'system';
         try {
@@ -59,6 +60,7 @@ export function ThemeToggle({ darkSurface = false }: ThemeToggleProps) {
             setTheme(targetTheme);
             try {
                 localStorage.setItem('itask_theme', targetTheme);
+                window.dispatchEvent(new CustomEvent('itask-theme-change', { detail: targetTheme }));
             } catch {
                 // ignore
             }
@@ -82,14 +84,73 @@ export function ThemeToggle({ darkSurface = false }: ThemeToggleProps) {
             }
         };
 
+        const handleSync = (e: Event) => {
+            const custom = e as CustomEvent<ThemeOption>;
+            if (custom.detail && custom.detail !== theme) {
+                setTheme(custom.detail);
+            }
+        };
+        window.addEventListener('itask-theme-change', handleSync);
+
         if (mediaQuery.addEventListener) {
             mediaQuery.addEventListener('change', handleChange);
-            return () => mediaQuery.removeEventListener('change', handleChange);
+            return () => {
+                mediaQuery.removeEventListener('change', handleChange);
+                window.removeEventListener('itask-theme-change', handleSync);
+            };
         } else {
             mediaQuery.addListener(handleChange);
-            return () => mediaQuery.removeListener(handleChange);
+            return () => {
+                mediaQuery.removeListener(handleChange);
+                window.removeEventListener('itask-theme-change', handleSync);
+            };
         }
     }, [theme]);
+
+    return { theme, resolvedDark, applyTheme };
+}
+
+export function ThemeToggle({ darkSurface = false, variant = 'dropdown' }: ThemeToggleProps) {
+    const { theme, resolvedDark, applyTheme } = useThemePreference();
+
+    if (variant === 'segmented') {
+        const options: { value: ThemeOption; label: string; icon: React.ReactNode }[] = [
+            { value: 'light', label: 'Light', icon: <Sun className="w-3.5 h-3.5" /> },
+            { value: 'dark', label: 'Dark', icon: <Moon className="w-3.5 h-3.5" /> },
+            { value: 'system', label: 'System', icon: <Laptop className="w-3.5 h-3.5" /> },
+        ];
+        return (
+            <div
+                role="group"
+                aria-label="Theme appearance"
+                className="inline-flex items-center p-0.5 rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] gap-0.5"
+            >
+                {options.map((opt) => {
+                    const active = theme === opt.value;
+                    return (
+                        <button
+                            key={opt.value}
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                applyTheme(opt.value);
+                            }}
+                            title={`${opt.label} mode`}
+                            aria-label={`${opt.label} mode`}
+                            aria-pressed={active}
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${
+                                active
+                                    ? 'bg-[color:var(--card)] text-[color:var(--primary)] shadow-xs border border-[color:var(--border)]'
+                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                            }`}
+                        >
+                            {opt.icon}
+                        </button>
+                    );
+                })}
+            </div>
+        );
+    }
 
     const accessibleLabel = resolvedDark
         ? 'Theme settings. Dark mode active. Click to switch theme.'

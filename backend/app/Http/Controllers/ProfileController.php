@@ -22,9 +22,25 @@ class ProfileController extends Controller
     ) {}
 
     /**
-     * Render the unified User Profile & Settings page (Account + Skills & Eligibility).
+     * Render the unified User Profile page (Account + Skills & CV + Settings).
      */
     public function edit(Request $request): Response
+    {
+        return $this->renderProfilePage($request, 'account');
+    }
+
+    /**
+     * Render the Settings tab of the unified User Profile & Settings page.
+     */
+    public function settings(Request $request): Response
+    {
+        return $this->renderProfilePage($request, 'settings');
+    }
+
+    /**
+     * Shared Inertia renderer for Profile and Settings views.
+     */
+    protected function renderProfilePage(Request $request, string $defaultTab): Response
     {
         $user = $request->user();
         $skillProfileData = $this->skillProfileService->getProfileData($user);
@@ -34,6 +50,7 @@ class ProfileController extends Controller
             $skillProfileData,
             $cvData,
             [
+                'defaultTab' => $defaultTab,
                 'account' => [
                     'id' => $user->id,
                     'name' => $user->name,

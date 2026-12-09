@@ -10,7 +10,6 @@ import {
     ChevronLeft,
     ChevronRight,
     LogOut,
-    Plus,
     ChevronDown,
     Users,
     ShieldCheck,
@@ -21,7 +20,6 @@ import {
     Crown,
     Shield,
     Loader2,
-    FileText,
 } from 'lucide-react';
 
 import { Alert } from '@/Components/Alert';
@@ -938,7 +936,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         </button>
                     </div>
 
-                    {/* Right: Throbber (when slow) + Join event + Create Event + Top-Right Account Profile */}
+                    {/* Right: Throbber (when slow) + Top-Right Account Profile */}
                     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                         {isSlowNavigation && (
                             <span
@@ -949,37 +947,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--accent)] shrink-0" />
                                 <span className="hidden lg:inline">Loading...</span>
                             </span>
-                        )}
-
-                        {!isAdmin && (
-                            <>
-                                <Link
-                                    href="/projects/smart-import"
-                                    prefetch
-                                    data-testid="topbar-smart-so-import"
-                                    className="hidden md:inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] hover:bg-[color:var(--soft-surface)] text-[12.5px] font-semibold text-[color:var(--text)] transition-colors whitespace-nowrap"
-                                >
-                                    <FileText className="w-3.5 h-3.5 text-[color:var(--accent)] shrink-0" />
-                                    <span>Import S.O.</span>
-                                </Link>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setIsJoinProjectOpen(true)}
-                                    className="hidden sm:inline-flex items-center px-2.5 min-h-[40px] rounded-[8px] bg-transparent hover:bg-[color:var(--soft-surface)] text-[13px] font-medium text-[color:var(--text)] transition-colors cursor-pointer whitespace-nowrap"
-                                >
-                                    Join event
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setIsCreateProjectOpen(true)}
-                                    className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 min-h-[40px] rounded-[8px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                                >
-                                    <Plus className="w-4 h-4 stroke-[2.2]" />
-                                    <span>Create Event</span>
-                                </button>
-                            </>
                         )}
 
                         {user && (
@@ -1026,7 +993,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                             className="min-h-[38px] text-[13px] cursor-pointer rounded-[6px]"
                                         >
                                             <UserCheck className="w-3.5 h-3.5 mr-2" />
-                                            Profile &amp; 18-Skill Profile
+                                            Profile
                                         </DropdownMenuItem>
                                     )}
                                     <DropdownMenuItem
@@ -1036,9 +1003,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         <Settings className="w-3.5 h-3.5 mr-2" />
                                         Settings
                                     </DropdownMenuItem>
-                                    <div className="px-2.5 py-1.5 flex items-center justify-between text-[12px] text-[color:var(--muted)]">
-                                        <span>Appearance</span>
-                                        <ThemeToggle />
+                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[13px] text-[color:var(--text)]">
+                                        <span className="font-medium">Appearance</span>
+                                        <ThemeToggle variant="segmented" />
                                     </div>
                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                     <DropdownMenuItem
