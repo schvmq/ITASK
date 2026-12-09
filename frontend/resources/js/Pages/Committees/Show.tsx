@@ -1069,36 +1069,36 @@ export default function CommitteeShow({
         });
     };
 
-    const handleRemindIncompleteTasks = () => {
+    const handleRemindIncompleteTasks = async () => {
         if (bulkRemindProcessing) return;
         setBulkRemindProcessing(true);
         setBulkReminderFeedback(null);
 
-        router.post(
-            `/projects/${project.id}/committees/${committee.id}/remind-incomplete`,
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: (page) => {
-                    const flashMsg = (page.props as any)?.flash?.success;
-                    setBulkReminderFeedback({
-                        type: incompleteRemindableCount > 0 ? 'success' : 'info',
-                        message:
-                            flashMsg ||
-                            (incompleteRemindableCount > 0
-                                ? `Sent reminders for ${incompleteRemindableCount} To Do / In Progress task(s).`
-                                : 'No assigned To Do or In Progress tasks needed reminders.'),
-                    });
-                },
-                onError: () => {
-                    setBulkReminderFeedback({
-                        type: 'error',
-                        message: 'Unable to send committee reminders right now.',
-                    });
-                },
-                onFinish: () => setBulkRemindProcessing(false),
-            }
-        );
+        try {
+            const res = await axios.post(
+                `/projects/${project.id}/committees/${committee.id}/remind-incomplete`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            const tasksReminded = Number(res.data?.tasks_reminded ?? incompleteRemindableCount);
+            setBulkReminderFeedback({
+                type: tasksReminded > 0 ? 'success' : 'info',
+                message:
+                    res.data?.message ||
+                    (tasksReminded > 0
+                        ? `Sent reminders for ${tasksReminded} To Do / In Progress task(s).`
+                        : 'No assigned To Do or In Progress tasks needed reminders.'),
+            });
+        } catch (err: any) {
+            setBulkReminderFeedback({
+                type: 'error',
+                message:
+                    err?.response?.data?.message ||
+                    'Unable to send committee reminders right now.',
+            });
+        } finally {
+            setBulkRemindProcessing(false);
+        }
     };
 
     const handleOpenTaskModal = (task: CommitteeTaskItem) => {

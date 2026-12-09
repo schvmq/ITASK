@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import axios from 'axios';
 import { Head, router } from '@inertiajs/react';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { NotificationItem } from '@/types';
@@ -70,8 +71,39 @@ export default function NotificationsIndex({
     const [unreadOnly, setUnreadOnly] = useState<boolean>(Boolean(filters?.unread_only));
     const [markingAll, setMarkingAll] = useState(false);
     const [clientPage, setClientPage] = useState(1);
+    const [localItems, setLocalItems] = useState<NotificationItem[]>(() => notifications.data || []);
+    const [localUnreadCount, setLocalUnreadCount] = useState<number>(() => unreadCount);
 
-    const items = notifications.data || [];
+    useEffect(() => {
+        setLocalItems(notifications.data || []);
+    }, [notifications.data]);
+
+    useEffect(() => {
+        setLocalUnreadCount(unreadCount);
+    }, [unreadCount]);
+
+    useEffect(() => {
+        const handleSync = (e: Event) => {
+            const detail = (e as CustomEvent<{ readId?: string; markAll?: boolean; unreadCount?: number }>).detail;
+            if (!detail) return;
+            const nowIso = new Date().toISOString();
+            if (detail.markAll) {
+                setLocalItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })));
+                setLocalUnreadCount(0);
+            } else if (detail.readId) {
+                setLocalItems((prev) =>
+                    prev.map((n) => (n.id === detail.readId && !n.read_at ? { ...n, read_at: nowIso } : n))
+                );
+                if (typeof detail.unreadCount === 'number') {
+                    setLocalUnreadCount(detail.unreadCount);
+                }
+            }
+        };
+        window.addEventListener('itask-notifications-updated', handleSync);
+        return () => window.removeEventListener('itask-notifications-updated', handleSync);
+    }, []);
+
+    const items = localItems;
 
     const filteredItems = useMemo(() => {
         return items.filter((item) => {
@@ -102,32 +134,72 @@ export default function NotificationsIndex({
         setClientPage(1);
     };
 
-    const handleMarkAsRead = useCallback((id: string, actionUrl?: string) => {
-        router.post(
-            `/notifications/${id}/read`,
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    if (actionUrl) {
-                        router.visit(actionUrl);
-                    }
-                },
-            }
+    const handleMarkAsRead = useCallback(async (id: string, actionUrl?: string) => {
+        const nowIso = new Date().toISOString();
+        let decremented = false;
+        setLocalItems((prev) =>
+            prev.map((n) => {
+                if (n.id === id && !n.read_at) {
+                    decremented = true;
+                    return { ...n, read_at: nowIso };
+                }
+                return n;
+            })
         );
-    }, []);
+        const optimisticUnread = decremented ? Math.max(0, localUnreadCount - 1) : localUnreadCount;
+        if (decremented) {
+            setLocalUnreadCount(optimisticUnread);
+            window.dispatchEvent(
+                new CustomEvent('itask-notifications-updated', {
+                    detail: { readId: id, unreadCount: optimisticUnread },
+                })
+            );
+        }
 
-    const handleMarkAllRead = () => {
-        if (unreadCount === 0 || markingAll) return;
-        setMarkingAll(true);
-        router.post(
-            '/notifications/mark-all-read',
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => setMarkingAll(false),
+        try {
+            const res = await axios.post(
+                `/notifications/${id}/read`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            if (typeof res.data?.unread_count === 'number') {
+                setLocalUnreadCount(res.data.unread_count);
+                window.dispatchEvent(
+                    new CustomEvent('itask-notifications-updated', {
+                        detail: { readId: id, unreadCount: res.data.unread_count },
+                    })
+                );
             }
+        } catch {
+            // ignore optimistic mismatch if offline
+        }
+
+        if (actionUrl) {
+            router.visit(actionUrl);
+        }
+    }, [localUnreadCount]);
+
+    const handleMarkAllRead = async () => {
+        if (localUnreadCount === 0 || markingAll) return;
+        setMarkingAll(true);
+        const nowIso = new Date().toISOString();
+        setLocalItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })));
+        setLocalUnreadCount(0);
+        window.dispatchEvent(
+            new CustomEvent('itask-notifications-updated', {
+                detail: { markAll: true, unreadCount: 0 },
+            })
         );
+
+        try {
+            await axios.post(
+                '/notifications/mark-all-read',
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+        } finally {
+            setMarkingAll(false);
+        }
     };
 
     const groupedNotifications = useMemo(() => {
@@ -178,7 +250,7 @@ export default function NotificationsIndex({
                     <Button
                         variant="secondary"
                         size="sm"
-                        disabled={unreadCount === 0 || markingAll}
+                        disabled={localUnreadCount === 0 || markingAll}
                         onClick={handleMarkAllRead}
                         className="self-start sm:self-auto"
                     >
@@ -218,7 +290,7 @@ export default function NotificationsIndex({
                                 : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--surface)]'
                         }`}
                     >
-                        Unread only{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                        Unread only{localUnreadCount > 0 ? ` (${localUnreadCount})` : ''}
                     </button>
                 </div>
 

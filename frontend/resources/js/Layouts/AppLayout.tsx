@@ -1111,7 +1111,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                className="mb-4"
+                                className={isWorkspaceFocus ? 'max-w-7xl mx-auto px-2 sm:px-0 mb-8' : 'mb-8'}
                             >
                                 <Alert
                                     variant="success"
@@ -1128,7 +1128,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                className="mb-4"
+                                className={isWorkspaceFocus ? 'max-w-7xl mx-auto px-2 sm:px-0 mb-8' : 'mb-8'}
                             >
                                 <Alert
                                     variant="danger"

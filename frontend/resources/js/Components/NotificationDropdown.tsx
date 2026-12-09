@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import { Link, router, usePage } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import {
@@ -51,39 +52,102 @@ export function NotificationDropdown() {
     const { notifications } = usePage<PageProps>().props;
     const [isOpen, setIsOpen] = useState(false);
     const [isMarkingAll, setIsMarkingAll] = useState(false);
+    const [localItems, setLocalItems] = useState(() => notifications?.recent ?? []);
+    const [localUnreadCount, setLocalUnreadCount] = useState<number>(() => notifications?.unread_count ?? 0);
 
-    const unreadCount = notifications?.unread_count ?? 0;
-    const items = notifications?.recent ?? [];
+    useEffect(() => {
+        setLocalItems(notifications?.recent ?? []);
+        setLocalUnreadCount(notifications?.unread_count ?? 0);
+    }, [notifications?.unread_count, notifications?.recent]);
 
-    const handleMarkAsRead = (id: string, actionUrl?: string) => {
-        router.post(
-            `/notifications/${id}/read`,
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    if (actionUrl) {
-                        router.visit(actionUrl);
-                    }
-                },
+    useEffect(() => {
+        const handleSync = (e: Event) => {
+            const detail = (e as CustomEvent<{ readId?: string; markAll?: boolean; unreadCount?: number }>).detail;
+            if (!detail) return;
+            const nowIso = new Date().toISOString();
+            if (detail.markAll) {
+                setLocalItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })));
+                setLocalUnreadCount(0);
+            } else if (detail.readId) {
+                setLocalItems((prev) =>
+                    prev.map((n) => (n.id === detail.readId && !n.read_at ? { ...n, read_at: nowIso } : n))
+                );
+                if (typeof detail.unreadCount === 'number') {
+                    setLocalUnreadCount(detail.unreadCount);
+                } else {
+                    setLocalUnreadCount((prev) => Math.max(0, prev - 1));
+                }
             }
-        );
+        };
+        window.addEventListener('itask-notifications-updated', handleSync);
+        return () => window.removeEventListener('itask-notifications-updated', handleSync);
+    }, []);
+
+    const unreadCount = localUnreadCount;
+    const items = localItems;
+
+    const handleMarkAsRead = async (id: string, actionUrl?: string) => {
+        const nowIso = new Date().toISOString();
+        const wasUnread = items.some((n) => n.id === id && !n.read_at);
+        const optimisticUnread = wasUnread ? Math.max(0, unreadCount - 1) : unreadCount;
+
+        if (wasUnread) {
+            setLocalItems((prev) => prev.map((n) => (n.id === id ? { ...n, read_at: nowIso } : n)));
+            setLocalUnreadCount(optimisticUnread);
+            window.dispatchEvent(
+                new CustomEvent('itask-notifications-updated', {
+                    detail: { readId: id, unreadCount: optimisticUnread },
+                })
+            );
+        }
+
+        try {
+            const res = await axios.post(
+                `/notifications/${id}/read`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            if (typeof res.data?.unread_count === 'number') {
+                setLocalUnreadCount(res.data.unread_count);
+                window.dispatchEvent(
+                    new CustomEvent('itask-notifications-updated', {
+                        detail: { readId: id, unreadCount: res.data.unread_count },
+                    })
+                );
+            }
+        } catch {
+            // keep best-effort UI state cleanly
+        }
+
+        if (actionUrl) {
+            router.visit(actionUrl);
+        }
     };
 
-    const handleMarkAllAsRead = (e: React.MouseEvent) => {
+    const handleMarkAllAsRead = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
         if (unreadCount === 0 || isMarkingAll) return;
 
         setIsMarkingAll(true);
-        router.post(
-            '/notifications/mark-all-read',
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => setIsMarkingAll(false),
-            }
+        const nowIso = new Date().toISOString();
+        setLocalItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })));
+        setLocalUnreadCount(0);
+        window.dispatchEvent(
+            new CustomEvent('itask-notifications-updated', {
+                detail: { markAll: true, unreadCount: 0 },
+            })
         );
+
+        try {
+            await axios.post(
+                '/notifications/mark-all-read',
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+        } finally {
+            setIsMarkingAll(false);
+        }
     };
 
     return (
