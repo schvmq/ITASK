@@ -305,7 +305,7 @@ export const GLOBAL_NAV_ITEMS: NavItem[] = [
         href: '/messages',
         icon: MessageSquare,
         countKey: 'inbox',
-        description: 'Unified messages and activity notifications',
+        description: 'Event, committee, and direct messages',
     },
 ];
 

@@ -806,5 +806,62 @@ class ChatEndpointsAndSecurityTest extends TestCase
         $this->getJson("/api/chat/{$project->id}/conversations")->assertStatus(403);
         $this->getJson("/chat/{$project->id}/conversations")->assertStatus(403);
     }
+
+    public function test_authorized_group_participant_can_upload_and_remove_group_photo_while_outsider_is_forbidden(): void
+    {
+        Storage::fake('local');
+
+        $leader = $this->createUser('Leader');
+        $project = $this->createProject($leader);
+        $comm = $this->createCommittee($project, 'Media');
+        $member = $this->createUser('Member');
+        $outsider = $this->createUser('Outsider');
+
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'user_id' => $member->id,
+            'role' => RoleRegistry::ROLE_PROJECT_MEMBER,
+            'committee_id' => $comm->id,
+        ]);
+
+        $commChat = $this->provisioningService->getOrCreateCommitteeChat($project, $comm);
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=');
+        $photo = UploadedFile::fake()->createWithContent('group-photo.png', $pngBytes);
+
+        // Authorized committee member can upload a group picture
+        $this->actingAs($member)
+            ->postJson("/chat/{$commChat->id}/avatar", ['avatar' => $photo])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $commChat->refresh();
+        $this->assertNotNull($commChat->avatar_path);
+        Storage::disk('local')->assertExists($commChat->avatar_path);
+
+        // Authorized participant can stream the photo
+        $this->actingAs($member)
+            ->get("/chat/{$commChat->id}/avatar")
+            ->assertOk();
+
+        // Outsider cannot upload, view, or remove group picture
+        $this->actingAs($outsider)
+            ->postJson("/chat/{$commChat->id}/avatar", ['avatar' => UploadedFile::fake()->createWithContent('hack.png', $pngBytes)])
+            ->assertForbidden();
+        $this->actingAs($outsider)
+            ->get("/chat/{$commChat->id}/avatar")
+            ->assertForbidden();
+        $this->actingAs($outsider)
+            ->deleteJson("/chat/{$commChat->id}/avatar")
+            ->assertForbidden();
+
+        // Authorized participant can remove group picture
+        $oldPath = $commChat->avatar_path;
+        $this->actingAs($member)
+            ->deleteJson("/chat/{$commChat->id}/avatar")
+            ->assertOk();
+
+        $this->assertNull($commChat->fresh()->avatar_path);
+        Storage::disk('local')->assertMissing($oldPath);
+    }
 }
 

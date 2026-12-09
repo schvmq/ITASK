@@ -121,15 +121,6 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                 </div>
             )}
 
-            {/* Hidden file input for Group Photo */}
-            <input
-                ref={chatAvatarInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={onUploadChatAvatar}
-                className="hidden"
-            />
-
             {/* Scrollable Messenger Details Body */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 space-y-4">
                 {/* ── Header Profile: Centered Large Avatar + Title + Messenger Actions ── */}

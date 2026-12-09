@@ -4,10 +4,8 @@ import { AppLayout } from '@/Layouts/AppLayout';
 import { NotificationItem } from '@/types';
 import { Check } from 'lucide-react';
 import { Button } from '@/Components/Button';
-import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
-import { InboxModeTabs } from '@/Components/Inbox/InboxModeTabs';
 import {
     getNotificationCategory,
     NOTIFICATION_CATEGORIES,
@@ -162,66 +160,69 @@ export default function NotificationsIndex({
     };
 
     return (
-        <AppLayout hidePageHeadingBanner={true} pageKey="inbox">
-            <Head title="Inbox — Notifications" />
+        <AppLayout hidePageHeadingBanner={true} pageKey="notifications">
+            <Head title="Notifications" />
 
             <div className="space-y-4">
-                <InboxModeTabs
-                    activeMode="notifications"
-                    notificationsUnreadOverride={unreadCount}
-                    rightSlot={
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={unreadCount === 0 || markingAll}
-                            onClick={handleMarkAllRead}
-                        >
-                            <Check className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
-                            <span>Mark all as read</span>
-                        </Button>
-                    }
-                />
-
-                {/* ══ Compact 7-Category & Unread Bar ══ */}
-                <Card padding="none" className="px-3 py-2.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1">
-                            {NOTIFICATION_CATEGORIES.map((cat) => {
-                                const isActive = selectedCategory === cat;
-                                return (
-                                    <button
-                                        key={cat}
-                                        type="button"
-                                        onClick={() => handleCategoryChange(cat)}
-                                        className={`px-3 min-h-[44px] sm:min-h-[36px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
-                                            isActive
-                                                ? 'bg-[color:var(--accent)] text-white'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
-                                        }`}
-                                    >
-                                        {cat}
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        <div className="flex items-center shrink-0 self-end sm:self-auto">
-                            <button
-                                type="button"
-                                onClick={handleUnreadToggle}
-                                className={`px-3 min-h-[44px] sm:min-h-[36px] rounded-[6px] text-[12.5px] font-medium border transition-colors cursor-pointer ${
-                                    unreadOnly
-                                        ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)]'
-                                        : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--surface)]'
-                                }`}
-                            >
-                                Unread only {unreadCount > 0 && `(${unreadCount})`}
-                            </button>
-                        </div>
+                {/* Clean Flat Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                            Notifications
+                        </h1>
+                        <p className="text-sm text-[color:var(--muted)] mt-0.5">
+                            Task updates, review decisions, and alerts across your events.
+                        </p>
                     </div>
-                </Card>
 
-                {/* ══ Notifications Grouped by Day (3 per page) ══ */}
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={unreadCount === 0 || markingAll}
+                        onClick={handleMarkAllRead}
+                        className="self-start sm:self-auto"
+                    >
+                        <Check className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
+                        <span>Mark all as read</span>
+                    </Button>
+                </div>
+
+                {/* Borderless Category Filter Strip */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[color:var(--border)]">
+                    <div className="flex flex-wrap items-center gap-1">
+                        {NOTIFICATION_CATEGORIES.map((cat) => {
+                            const isActive = selectedCategory === cat;
+                            return (
+                                <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => handleCategoryChange(cat)}
+                                    className={`px-3 min-h-[34px] rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                                        isActive
+                                            ? 'bg-[color:var(--accent)] text-white'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
+                                    }`}
+                                >
+                                    {cat}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleUnreadToggle}
+                        className={`self-start sm:self-auto px-3 min-h-[34px] rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                            unreadOnly
+                                ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)]'
+                                : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--surface)]'
+                        }`}
+                    >
+                        Unread only{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                    </button>
+                </div>
+
+                {/* Single Clean Divided Notification Container */}
                 {filteredItems.length === 0 ? (
                     <EmptyState
                         title="No notifications"
@@ -248,17 +249,13 @@ export default function NotificationsIndex({
                         }
                     />
                 ) : (
-                    <div className="space-y-4">
-                        {groupedNotifications.map((group) => (
-                            <div key={group.title} className="space-y-1.5">
-                                <h2 className="text-[11px] font-mono font-bold uppercase tracking-wider text-[color:var(--muted)] px-1">
-                                    {group.title}
-                                </h2>
-
-                                <Card
-                                    padding="none"
-                                    className="divide-y divide-[color:var(--border)] overflow-hidden"
-                                >
+                    <div className="space-y-3">
+                        <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] divide-y divide-[color:var(--border)] overflow-hidden">
+                            {groupedNotifications.map((group) => (
+                                <React.Fragment key={group.title}>
+                                    <div className="px-4 py-1.5 bg-[color:var(--soft-surface)]/55 text-[11px] font-mono font-semibold uppercase tracking-wider text-[color:var(--muted)]">
+                                        {group.title}
+                                    </div>
                                     {group.items.map((item) => (
                                         <NotificationRow
                                             key={item.id}
@@ -266,12 +263,12 @@ export default function NotificationsIndex({
                                             onMarkAsRead={handleMarkAsRead}
                                         />
                                     ))}
-                                </Card>
-                            </div>
-                        ))}
+                                </React.Fragment>
+                            ))}
+                        </div>
 
-                        {/* Pagination (3 notifications per page) */}
-                        <Card padding="none" className="px-3 py-2 flex flex-col sm:flex-row items-center justify-between gap-2">
+                        {/* Borderless Pagination */}
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-1">
                             <Pagination
                                 currentPage={safePage}
                                 totalPages={totalPages}
@@ -281,7 +278,7 @@ export default function NotificationsIndex({
                             />
 
                             {notifications.last_page > 1 && (
-                                <div className="flex items-center gap-2 text-[12px] font-mono text-[color:var(--muted)] px-2">
+                                <div className="flex items-center gap-2 text-xs font-mono text-[color:var(--muted)]">
                                     <span>
                                         Batch {notifications.current_page}/{notifications.last_page}
                                     </span>
@@ -309,7 +306,7 @@ export default function NotificationsIndex({
                                     )}
                                 </div>
                             )}
-                        </Card>
+                        </div>
                     </div>
                 )}
             </div>

@@ -91,15 +91,19 @@ export function NotificationDropdown() {
             <DropdownMenuTrigger asChild>
                 <button
                     type="button"
-                    className="relative p-2 rounded-[8px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                    data-testid="topbar-notifications-trigger"
+                    className="relative inline-flex items-center justify-center w-10 h-10 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+                    title="Notifications"
                 >
                     <Bell className="w-[18px] h-[18px] stroke-[2px]" />
                     {unreadCount > 0 && (
                         <span
-                            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[color:var(--primary)] ring-2 ring-[color:var(--card)]"
+                            className="absolute -top-1 -right-1 px-1 min-w-[18px] h-[18px] rounded-full bg-[color:var(--accent)] text-white text-[10px] font-mono font-bold flex items-center justify-center ring-2 ring-[color:var(--card)] tabular-nums"
                             title={`${unreadCount} unread`}
-                        />
+                        >
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
                     )}
                 </button>
             </DropdownMenuTrigger>

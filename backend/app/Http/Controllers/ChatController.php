@@ -1435,12 +1435,8 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations cannot have a group photo.');
         }
-        $canManageSettings = $this->authService->canAccessChat($user, $chat)
-            && ($chat->isEvent()
-                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
-                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
-        if (!$canManageSettings) {
-            abort(403, 'Only the Committee Chair or Event Chairperson may update this group chat photo.');
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You do not have permission to update this group chat photo.');
         }
 
         $request->validate([
@@ -1473,12 +1469,8 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations do not have a group photo.');
         }
-        $canManageSettings = $this->authService->canAccessChat($user, $chat)
-            && ($chat->isEvent()
-                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
-                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
-        if (!$canManageSettings) {
-            abort(403, 'Only the Committee Chair or Event Chairperson may remove this group chat photo.');
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You do not have permission to remove this group chat photo.');
         }
 
         $oldPath = $chat->avatar_path;

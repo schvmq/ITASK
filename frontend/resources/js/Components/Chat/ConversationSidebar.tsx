@@ -4,8 +4,7 @@ import {
     X,
     ChevronDown,
     ChevronRight,
-    Shield,
-    Users,
+    Hash,
     MessageSquare,
     Plus,
     Pin,
@@ -157,26 +156,26 @@ export function ConversationSidebar({
             className={`msg-pane-conversations shrink-0 border-r border-[color:var(--border)] flex flex-col h-full bg-[color:var(--card)] overflow-hidden transition-colors duration-150 ${
                 showMobileThread ? 'hidden md:flex' : 'flex'
             }`}
-            style={{ width: '320px' }}
+            style={{ width: '288px' }}
             aria-label="Event conversation navigation"
         >
-            {/* 1. Header: Search & Filter Segmented Controls */}
-            <div className="p-3.5 border-b border-[color:var(--border)] space-y-2.5 shrink-0">
+            {/* 1. Header: Search & Compact Filter Controls */}
+            <div className="px-3 py-2.5 border-b border-[color:var(--border)] space-y-2 shrink-0">
                 <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search event or chat"
-                        className="w-full min-h-[38px] pl-8 pr-7 py-1.5 rounded-[8px] text-[13px] bg-[color:var(--surface)] border border-[color:var(--border)] focus:border-[color:var(--accent)] text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)] transition-colors"
+                        placeholder="Search channels or events"
+                        className="w-full min-h-[34px] pl-8 pr-7 py-1 rounded-md text-xs bg-[color:var(--soft-surface)]/65 border border-transparent focus:border-[color:var(--accent)] focus:bg-[color:var(--surface)] text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)] transition-colors"
                         aria-label="Search conversations"
                     />
                     {searchQuery && (
                         <button
                             type="button"
                             onClick={() => setSearchQuery('')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                             aria-label="Clear search"
                         >
                             <X className="w-3.5 h-3.5" />
@@ -184,7 +183,7 @@ export function ConversationSidebar({
                     )}
                 </div>
 
-                <div className="inline-flex w-full p-0.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)]">
+                <div className="flex items-center gap-1">
                     {(
                         [
                             { key: 'all', label: 'All' },
@@ -201,10 +200,10 @@ export function ConversationSidebar({
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setFilterTab(tab.key)}
-                                className={`flex-1 px-2 min-h-[32px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer select-none truncate ${
+                                className={`flex-1 px-2 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer select-none truncate ${
                                     isActive
-                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                        ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold'
+                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]/50'
                                 }`}
                             >
                                 {tab.label}
@@ -214,8 +213,8 @@ export function ConversationSidebar({
                 </div>
             </div>
 
-            {/* 2. Organized Event Groups & Direct Messages */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 space-y-3">
+            {/* 2. Discord-Style Collapsible Event Categories & Direct Messages */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 py-2.5 space-y-3">
                 {isLoading ? (
                     <div className="py-12 text-center text-xs text-[color:var(--muted)] space-y-2">
                         <div className="w-5 h-5 mx-auto border-2 border-[color:var(--accent)] border-t-transparent rounded-full animate-spin" />
@@ -243,222 +242,155 @@ export function ConversationSidebar({
                     </div>
                 ) : (
                     <>
-                        {eventGroups.map(
-                            ({ project: groupProject, eventChat: groupEventChat, committeeChats: groupCommitteeChats, groupUnread, containsActive }, idx) => {
-                                const key = String(groupProject.id);
-                                const defaultExpanded =
-                                    Boolean(searchQuery.trim()) ||
-                                    filterTab !== 'all' ||
-                                    containsActive ||
-                                    idx === 0 ||
-                                    groupUnread > 0;
-                                const isExpanded =
-                                    expandedOverrides[key] !== undefined ? expandedOverrides[key] : defaultExpanded;
-                                const dotColor = getEventDot(groupProject.id);
+                        <div className="space-y-2.5">
+                            {eventGroups.map(
+                                ({ project: groupProject, eventChat: groupEventChat, committeeChats: groupCommitteeChats, groupUnread, containsActive }, idx) => {
+                                    const key = String(groupProject.id);
+                                    const defaultExpanded =
+                                        Boolean(searchQuery.trim()) ||
+                                        filterTab !== 'all' ||
+                                        containsActive ||
+                                        idx === 0 ||
+                                        groupUnread > 0;
+                                    const isExpanded =
+                                        expandedOverrides[key] !== undefined ? expandedOverrides[key] : defaultExpanded;
+                                    const dotColor = getEventDot(groupProject.id);
 
-                                return (
-                                    <div
-                                        key={groupProject.id}
-                                        className="rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden"
-                                    >
-                                        {/* Clear Event Header Bar */}
-                                        <button
-                                            type="button"
-                                            onClick={() => toggleProjectExpanded(groupProject.id, isExpanded)}
-                                            aria-expanded={isExpanded}
-                                            className="w-full px-3 min-h-[40px] flex items-center justify-between gap-2 bg-[color:var(--soft-surface)]/55 hover:bg-[color:var(--soft-surface)] transition-colors text-left cursor-pointer"
-                                        >
-                                            <span className="flex items-center gap-2 min-w-0">
-                                                <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-                                                <span className="text-[12.5px] font-semibold text-[color:var(--text)] truncate">
-                                                    {groupProject.title}
+                                    const groupChannels: Array<{ chat: ChatItem; label: string }> = [
+                                        ...(groupEventChat
+                                            ? [{ chat: groupEventChat, label: 'Event Chat' }]
+                                            : []),
+                                        ...groupCommitteeChats.map((c) => ({
+                                            chat: c,
+                                            label: c.sidebar_name || c.name,
+                                        })),
+                                    ];
+
+                                    return (
+                                        <div key={groupProject.id} className="space-y-0.5">
+                                            {/* Discord-style Category Dropdown Header */}
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleProjectExpanded(groupProject.id, isExpanded)}
+                                                aria-expanded={isExpanded}
+                                                className="group w-full px-1.5 py-1 flex items-center justify-between gap-1.5 rounded-md hover:bg-[color:var(--soft-surface)]/50 transition-colors text-left cursor-pointer"
+                                            >
+                                                <span className="flex items-center gap-1.5 min-w-0">
+                                                    {isExpanded ? (
+                                                        <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                    ) : (
+                                                        <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                    )}
+                                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
+                                                    <span className="text-xs font-bold text-[color:var(--muted)] group-hover:text-[color:var(--text)] truncate transition-colors">
+                                                        {groupProject.title}
+                                                    </span>
                                                 </span>
-                                            </span>
-                                            <span className="flex items-center gap-1.5 shrink-0">
-                                                {groupUnread > 0 && (
-                                                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[color:var(--accent)] text-white tabular-nums">
+                                                {!isExpanded && groupUnread > 0 && (
+                                                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[color:var(--accent)] text-white tabular-nums shrink-0">
                                                         {groupUnread}
                                                     </span>
                                                 )}
-                                                {isExpanded ? (
-                                                    <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)]" />
-                                                ) : (
-                                                    <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)]" />
-                                                )}
-                                            </span>
-                                        </button>
+                                            </button>
 
-                                        {isExpanded && (
-                                            <div className="p-1.5 space-y-1 border-t border-[color:var(--border)]">
-                                                {groupEventChat && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onSelectChat(groupEventChat)}
-                                                        className={`w-full px-2.5 py-2 min-h-[44px] rounded-[8px] flex items-center gap-2.5 transition-colors text-left cursor-pointer border ${
-                                                            activeChatId === groupEventChat.id
-                                                                ? 'bg-[color:var(--status-primary-bg)] border-[color:var(--accent)]/35'
-                                                                : 'border-transparent hover:bg-[color:var(--soft-surface)]'
-                                                        }`}
-                                                    >
-                                                        <div
-                                                            className={`w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 ${
-                                                                activeChatId === groupEventChat.id
-                                                                    ? 'bg-[color:var(--accent)] text-white'
-                                                                    : 'bg-[color:var(--soft-surface)] text-[color:var(--accent)] border border-[color:var(--border)]'
-                                                            }`}
-                                                        >
-                                                            <Shield className="w-3.5 h-3.5 stroke-[2]" />
-                                                        </div>
-
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex items-center justify-between gap-1.5">
-                                                                <span className="text-[12.5px] font-semibold text-[color:var(--text)] truncate">
-                                                                    Event Chat
-                                                                </span>
-                                                                <span className="flex items-center gap-1 shrink-0">
-                                                                    {groupEventChat.is_pinned && (
-                                                                        <Pin className="w-3 h-3 text-[color:var(--accent)] fill-current" />
-                                                                    )}
-                                                                    {groupEventChat.is_muted && (
-                                                                        <VolumeX className="w-3 h-3 text-[color:var(--muted)]" />
-                                                                    )}
-                                                                    {groupEventChat.preview_time && (
-                                                                        <span className="font-mono text-[10px] text-[color:var(--muted)] tabular-nums">
-                                                                            {formatConversationTime(groupEventChat.preview_time)}
-                                                                        </span>
-                                                                    )}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-2 mt-0.5">
-                                                                <p
-                                                                    className={`text-[11.5px] truncate ${
-                                                                        groupEventChat.unread_count > 0
-                                                                            ? 'font-semibold text-[color:var(--text)]'
-                                                                            : 'text-[color:var(--muted)]'
-                                                                    }`}
-                                                                >
-                                                                    {groupEventChat.preview || 'Leadership channel'}
-                                                                </p>
-                                                                {groupEventChat.unread_count > 0 && (
-                                                                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold bg-[color:var(--accent)] text-white shrink-0 tabular-nums">
-                                                                        {groupEventChat.unread_count}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </button>
-                                                )}
-
-                                                {groupCommitteeChats.map((chat) => {
-                                                    const isSelected = activeChatId === chat.id;
-                                                    const hasUnread = chat.unread_count > 0;
-                                                    const displayLabel = chat.sidebar_name || chat.name;
-                                                    return (
-                                                        <button
-                                                            key={chat.id}
-                                                            type="button"
-                                                            onClick={() => onSelectChat(chat)}
-                                                            className={`w-full px-2.5 py-2 min-h-[44px] rounded-[8px] flex items-center gap-2.5 transition-colors text-left cursor-pointer border ${
-                                                                isSelected
-                                                                    ? 'bg-[color:var(--status-primary-bg)] border-[color:var(--accent)]/35'
-                                                                    : 'border-transparent hover:bg-[color:var(--soft-surface)]'
-                                                            }`}
-                                                        >
-                                                            <div
-                                                                className={`w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 ${
+                                            {/* Channel List Rows (# channel style + custom group photo when uploaded) */}
+                                            {isExpanded && (
+                                                <div className="pl-2 space-y-0.5">
+                                                    {groupChannels.map(({ chat, label }) => {
+                                                        const isSelected = activeChatId === chat.id;
+                                                        const hasUnread = chat.unread_count > 0;
+                                                        return (
+                                                            <button
+                                                                key={chat.id}
+                                                                type="button"
+                                                                onClick={() => onSelectChat(chat)}
+                                                                title={label}
+                                                                className={`group w-full px-2.5 py-1.5 min-h-[34px] rounded-md flex items-center gap-2 transition-colors text-left cursor-pointer ${
                                                                     isSelected
-                                                                        ? 'bg-[color:var(--accent)] text-white'
-                                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
+                                                                        ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold'
+                                                                        : hasUnread
+                                                                            ? 'text-[color:var(--text)] font-semibold hover:bg-[color:var(--soft-surface)]/65'
+                                                                            : 'text-[color:var(--muted)] font-medium hover:bg-[color:var(--soft-surface)]/65 hover:text-[color:var(--text)]'
                                                                 }`}
                                                             >
-                                                                <Users className="w-3.5 h-3.5 stroke-[2]" />
-                                                            </div>
+                                                                {chat.avatar_url ? (
+                                                                    <img
+                                                                        src={chat.avatar_url}
+                                                                        alt={label}
+                                                                        className="w-5 h-5 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
+                                                                    />
+                                                                ) : (
+                                                                    <Hash
+                                                                        className={`w-4 h-4 shrink-0 ${
+                                                                            isSelected
+                                                                                ? 'text-[color:var(--accent)]'
+                                                                                : 'text-[color:var(--muted)] group-hover:text-[color:var(--text)]'
+                                                                        }`}
+                                                                    />
+                                                                )}
 
-                                                            <div className="min-w-0 flex-1">
-                                                                <div className="flex items-center justify-between gap-1.5">
-                                                                    <span
-                                                                        className={`text-[12.5px] truncate ${
-                                                                            hasUnread || isSelected
-                                                                                ? 'font-semibold text-[color:var(--text)]'
-                                                                                : 'font-medium text-[color:var(--text)]'
-                                                                        }`}
-                                                                    >
-                                                                        {displayLabel}
-                                                                    </span>
-                                                                    <span className="flex items-center gap-1 shrink-0">
-                                                                        {chat.is_pinned && (
-                                                                            <Pin className="w-3 h-3 text-[color:var(--accent)] fill-current" />
-                                                                        )}
-                                                                        {chat.is_muted && (
-                                                                            <VolumeX className="w-3 h-3 text-[color:var(--muted)]" />
-                                                                        )}
-                                                                        {chat.preview_time && (
-                                                                            <span className="font-mono text-[10px] text-[color:var(--muted)] tabular-nums">
-                                                                                {formatConversationTime(chat.preview_time)}
-                                                                            </span>
-                                                                        )}
-                                                                    </span>
-                                                                </div>
-                                                                <div className="flex items-center justify-between gap-2 mt-0.5">
-                                                                    <p
-                                                                        className={`text-[11.5px] truncate ${
-                                                                            hasUnread
-                                                                                ? 'font-semibold text-[color:var(--text)]'
-                                                                                : 'text-[color:var(--muted)]'
-                                                                        }`}
-                                                                    >
-                                                                        {chat.preview || 'Committee channel'}
-                                                                    </p>
+                                                                <span className="text-[13px] truncate flex-1">
+                                                                    {label}
+                                                                </span>
+
+                                                                <span className="flex items-center gap-1 shrink-0">
+                                                                    {chat.is_pinned && (
+                                                                        <Pin className="w-3 h-3 text-[color:var(--accent)] fill-current" />
+                                                                    )}
+                                                                    {chat.is_muted && (
+                                                                        <VolumeX className="w-3 h-3 text-[color:var(--muted)]" />
+                                                                    )}
                                                                     {hasUnread && (
-                                                                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold bg-[color:var(--accent)] text-white shrink-0 tabular-nums">
+                                                                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-[color:var(--accent)] text-white tabular-nums">
                                                                             {chat.unread_count}
                                                                         </span>
                                                                     )}
-                                                                </div>
-                                                            </div>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            }
-                        )}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                }
+                            )}
+                        </div>
 
                         {/* Direct Messages Section */}
-                        <div className="pt-2 border-t border-[color:var(--border)] space-y-1.5">
+                        <div className="pt-2.5 border-t border-[color:var(--border)]/70 space-y-1">
                             <div className="px-1.5 flex items-center justify-between">
                                 <button
                                     type="button"
                                     onClick={() => setIsDirectsExpanded((prev) => !prev)}
-                                    className="flex items-center gap-1.5 text-[12px] font-semibold text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer min-h-[32px]"
+                                    className="flex items-center gap-1.5 text-xs font-bold text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer min-h-[28px]"
                                 >
-                                    <MessageSquare className="w-3.5 h-3.5 text-[#126B46]" />
-                                    <span>Direct messages</span>
-                                    <span className="font-mono text-[11px] tabular-nums">({directChats.length})</span>
                                     {isDirectsExpanded ? (
                                         <ChevronDown className="w-3.5 h-3.5" />
                                     ) : (
                                         <ChevronRight className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Direct messages</span>
+                                    {directChats.length > 0 && (
+                                        <span className="font-mono text-[11px] tabular-nums">({directChats.length})</span>
                                     )}
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={onOpenNewDirectModal}
-                                    className="inline-flex items-center gap-1 px-2.5 min-h-[30px] rounded-[6px] text-[11.5px] font-semibold text-[color:var(--accent)] bg-[color:var(--status-primary-bg)] hover:bg-[color:var(--accent)] hover:text-white transition-colors cursor-pointer"
+                                    className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[color:var(--muted)] hover:text-[color:var(--accent)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                     title="Start a direct message"
+                                    aria-label="Start a direct message"
                                 >
-                                    <Plus className="w-3 h-3" />
-                                    <span>New</span>
+                                    <Plus className="w-3.5 h-3.5" />
                                 </button>
                             </div>
 
                             {isDirectsExpanded && (
-                                <div className="space-y-1">
+                                <div className="pl-1 space-y-0.5">
                                     {directChats.length === 0 ? (
-                                        <div className="p-3 text-center space-y-1 text-[color:var(--muted)] bg-[color:var(--soft-surface)]/50 rounded-[8px]">
+                                        <div className="px-2 py-2.5 text-center space-y-1 text-[color:var(--muted)]">
                                             <p className="text-[11.5px]">No direct messages yet</p>
                                             <button
                                                 type="button"
@@ -477,21 +409,35 @@ export function ConversationSidebar({
                                                     key={chat.id}
                                                     type="button"
                                                     onClick={() => onSelectChat(chat)}
-                                                    className={`w-full px-2.5 py-2 min-h-[44px] rounded-[8px] flex items-center gap-2.5 transition-colors text-left cursor-pointer border ${
+                                                    className={`w-full px-2 py-1.5 min-h-[38px] rounded-md flex items-center gap-2.5 transition-colors text-left cursor-pointer ${
                                                         isSelected
-                                                            ? 'bg-[color:var(--status-primary-bg)] border-[color:var(--accent)]/35'
-                                                            : 'border-transparent hover:bg-[color:var(--soft-surface)]'
+                                                            ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)]'
+                                                            : 'hover:bg-[color:var(--soft-surface)]/65'
                                                     }`}
                                                 >
-                                                    <Avatar className="w-7 h-7 shrink-0 border border-[color:var(--border)]">
-                                                        <AvatarFallback className="bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] font-bold text-[10px]">
-                                                            {getInitials(chat.name)}
-                                                        </AvatarFallback>
-                                                    </Avatar>
+                                                    {chat.avatar_url ? (
+                                                        <img
+                                                            src={chat.avatar_url}
+                                                            alt={chat.name}
+                                                            className="w-6 h-6 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
+                                                        />
+                                                    ) : (
+                                                        <Avatar className="w-6 h-6 shrink-0 border border-[color:var(--border)]">
+                                                            <AvatarFallback className="bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] font-bold text-[10px]">
+                                                                {getInitials(chat.name)}
+                                                            </AvatarFallback>
+                                                        </Avatar>
+                                                    )}
 
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex items-center justify-between gap-1.5">
-                                                            <span className="text-[12.5px] font-semibold text-[color:var(--text)] truncate">
+                                                            <span
+                                                                className={`text-[12.5px] truncate ${
+                                                                    isSelected || hasUnread
+                                                                        ? 'font-semibold text-[color:var(--text)]'
+                                                                        : 'font-medium text-[color:var(--text)]'
+                                                                }`}
+                                                            >
                                                                 {chat.name}
                                                             </span>
                                                             {chat.preview_time && (
@@ -500,22 +446,24 @@ export function ConversationSidebar({
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <div className="flex items-center justify-between gap-2 mt-0.5">
-                                                            <p
-                                                                className={`text-[11.5px] truncate ${
-                                                                    hasUnread
-                                                                        ? 'font-semibold text-[color:var(--text)]'
-                                                                        : 'text-[color:var(--muted)]'
-                                                                }`}
-                                                            >
-                                                                {chat.preview || 'No messages yet'}
-                                                            </p>
-                                                            {hasUnread && (
-                                                                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold bg-[color:var(--accent)] text-white shrink-0 tabular-nums">
-                                                                    {chat.unread_count}
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                        {chat.preview && chat.preview !== 'No messages yet' && (
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <p
+                                                                    className={`text-[11px] truncate ${
+                                                                        hasUnread
+                                                                            ? 'font-semibold text-[color:var(--text)]'
+                                                                            : 'text-[color:var(--muted)]'
+                                                                    }`}
+                                                                >
+                                                                    {chat.preview}
+                                                                </p>
+                                                                {hasUnread && (
+                                                                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-[color:var(--accent)] text-white shrink-0 tabular-nums">
+                                                                        {chat.unread_count}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </button>
                                             );

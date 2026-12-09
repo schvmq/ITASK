@@ -24,6 +24,7 @@ import {
 
 import { Alert } from '@/Components/Alert';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import { NotificationDropdown } from '@/Components/NotificationDropdown';
 import { CommandPalette } from '@/Components/CommandPalette';
 import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
@@ -122,8 +123,7 @@ function isNavItemActive(item: NavItem, currentPage: string): boolean {
     if (isInbox) {
         return (
             currentPathname.startsWith('/messages') ||
-            currentPathname.startsWith('/chat') ||
-            currentPathname.startsWith('/notifications')
+            currentPathname.startsWith('/chat')
         );
     }
     if (isEvents) {
@@ -305,7 +305,7 @@ function SidebarContent({
     const navItems = getNavigationForRole(userRole, isAdmin);
     const visibleChairing = showAllChairing ? chairedEvents : chairedEvents.slice(0, 3);
     const hiddenChairingCount = Math.max(0, chairedEvents.length - 3);
-    const combinedInboxUnread = (unreadMessagesCount || 0) + (unreadNotificationsCount || 0);
+    const inboxUnreadCount = unreadMessagesCount || 0;
 
     return (
         <div className="flex flex-col h-full bg-[color:var(--ink)] text-slate-100 select-none">
@@ -386,8 +386,8 @@ function SidebarContent({
                             badgeCount = tasksCount > 0 ? tasksCount : undefined;
                             isUrgent = tasksNeedingAction;
                         } else if (item.countKey === 'inbox') {
-                            badgeCount = combinedInboxUnread > 0 ? combinedInboxUnread : undefined;
-                            isUrgent = combinedInboxUnread > 0;
+                            badgeCount = inboxUnreadCount > 0 ? inboxUnreadCount : undefined;
+                            isUrgent = inboxUnreadCount > 0;
                         } else if (item.countKey === 'messages') {
                             badgeCount = unreadMessagesCount > 0 ? unreadMessagesCount : undefined;
                             isUrgent = unreadMessagesCount > 0;
@@ -949,6 +949,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </span>
                         )}
 
+                        {user && !isAdmin && <NotificationDropdown />}
+
                         {user && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -1091,7 +1093,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 )}
 
                 {/* ── Main Content Container Wrapped in ErrorBoundary ── */}
-                <main id="main-content" tabIndex={-1} className={`flex-1 p-4 sm:p-6 pb-24 md:pb-6 w-full ${isWorkspaceFocus ? '' : 'max-w-7xl mx-auto'}`}>
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    className={`flex-1 w-full ${
+                        pageKey === 'inbox'
+                            ? 'p-2 sm:p-3 pb-20 md:pb-3 max-w-none'
+                            : `p-4 sm:p-6 pb-24 md:pb-6 ${isWorkspaceFocus ? '' : 'max-w-7xl mx-auto'}`
+                    }`}
+                >
                     {/* Global Flash Alerts with Spring Motion */}
                     <AnimatePresence>
                         {(flash?.success || flash?.status) && dismissedFlash !== (flash.success || flash.status) && (
@@ -1147,12 +1157,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 {mobileNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = isNavItemActive(item, currentPath);
-                    const combinedInboxUnread = (unreadMessagesCount || 0) + (unreadNotificationsCount || 0);
+                    const inboxUnreadCount = unreadMessagesCount || 0;
                     const badge =
                         item.countKey === 'tasks'
                             ? tasksCount
                             : item.countKey === 'inbox'
-                                ? combinedInboxUnread
+                                ? inboxUnreadCount
                                 : item.countKey === 'projects'
                                     ? activeProjectsCount
                                     : 0;
