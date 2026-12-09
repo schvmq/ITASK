@@ -109,9 +109,19 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     // Filter projects based on search query, status, and role
     const filteredProjects = useMemo(() => {
         return projects.filter((project) => {
-            if (statusFilter !== 'ALL') {
-                if (statusFilter === 'Active' && project.status === 'Archived') return false;
-                if (statusFilter !== 'Active' && project.status !== statusFilter) return false;
+            if (statusFilter === 'Archived') {
+                if (project.status !== 'Archived') return false;
+            } else {
+                // Hide archived events unless the Archived filter is explicitly selected
+                if (project.status === 'Archived') return false;
+                if (statusFilter === 'Active' && project.status === 'Completed') return false;
+                if (
+                    statusFilter !== 'ALL' &&
+                    statusFilter !== 'Active' &&
+                    project.status !== statusFilter
+                ) {
+                    return false;
+                }
             }
 
             if (roleFilter !== 'ALL') {
