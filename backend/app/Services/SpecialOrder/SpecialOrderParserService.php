@@ -3554,7 +3554,7 @@ PS1;
                         $current = [
                             'title' => trim($seed),
                             'target' => $rowTarget,
-                            'description' => 'Deliverable extracted from Special Order.',
+                            'description' => '',
                             'selected' => true,
                             'source_trace' => $this->makeTrace($lineObj),
                         ];
@@ -3589,7 +3589,7 @@ PS1;
                 $current = [
                     'title' => $cleanTitle,
                     'target' => $rowTarget,
-                    'description' => 'Deliverable extracted from Special Order.',
+                    'description' => '',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
                 ];
@@ -3602,7 +3602,7 @@ PS1;
                 $current = [
                     'title' => $cleanTitle,
                     'target' => $rowTarget,
-                    'description' => 'Deliverable extracted from Special Order.',
+                    'description' => '',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
                 ];
