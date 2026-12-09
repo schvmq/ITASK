@@ -62,6 +62,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const [locallyUncompletedTaskIds, setLocallyUncompletedTaskIds] = useState<Set<string>>(
         new Set()
     );
+    const [optimisticStatusMap, setOptimisticStatusMap] = useState<Record<string, string>>({});
+    const [boardMoveError, setBoardMoveError] = useState<string | null>(null);
     const [listGateError, setListGateError] = useState<{ task: MyTask; message: string } | null>(
         null
     );
@@ -107,14 +109,25 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         };
     }, [pinnedCalTaskId]);
 
+    const effectiveTasks = useMemo(
+        () =>
+            tasks.map((t) =>
+                optimisticStatusMap[t.id] ? { ...t, status: optimisticStatusMap[t.id] } : t
+            ),
+        [tasks, optimisticStatusMap]
+    );
+
     const isTaskCompleted = useCallback(
         (taskId: string, initialStatusStr: string) => {
             const idStr = String(taskId);
+            if (optimisticStatusMap[idStr]) {
+                return optimisticStatusMap[idStr] === 'Completed';
+            }
             if (locallyCompletedTaskIds.has(idStr)) return true;
             if (locallyUncompletedTaskIds.has(idStr)) return false;
             return initialStatusStr === 'Completed';
         },
-        [locallyCompletedTaskIds, locallyUncompletedTaskIds]
+        [optimisticStatusMap, locallyCompletedTaskIds, locallyUncompletedTaskIds]
     );
 
     const updateUrlParams = useCallback(
@@ -186,6 +199,95 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         setCurrentPage(1);
         updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, size);
     };
+
+    const handleMoveTaskStatus = useCallback(
+        (task: MyTask, targetStatus: string) => {
+            const currentStatus = optimisticStatusMap[task.id] || task.status;
+            if (currentStatus === targetStatus) return;
+
+            setBoardMoveError(null);
+
+            const canUpdateStatus = task.can?.update === true && (task.can?.updateStatus ?? true);
+            if (!canUpdateStatus) {
+                setBoardMoveError(`You do not have permission to change the status of "${task.title}".`);
+                return;
+            }
+            if (currentStatus === 'Under Review' && !task.can?.delete) {
+                setBoardMoveError(`"${task.title}" is locked while under Committee Chair review.`);
+                return;
+            }
+            if (task.requires_review && currentStatus === 'Completed' && !task.can?.delete) {
+                setBoardMoveError(`"${task.title}" has already been approved by the Committee Chair.`);
+                return;
+            }
+            if (task.requires_review && targetStatus === 'Completed' && !task.can?.delete) {
+                setBoardMoveError(
+                    `"${task.title}" requires Committee Chair review. Drag it to Under Review to submit.`
+                );
+                return;
+            }
+            if (targetStatus === 'Under Review') {
+                if (!task.requires_review && !task.can?.delete) {
+                    setBoardMoveError(
+                        `"${task.title}" does not require review. Drag it directly to Complete when done.`
+                    );
+                    return;
+                }
+                if (task.requires_review && (task.evidences?.length ?? 0) === 0) {
+                    setBoardMoveError(
+                        `Attach at least 1 Evidence / MOV file inside "${task.title}" before moving to Under Review.`
+                    );
+                    return;
+                }
+            }
+
+            setOptimisticStatusMap((prev) => ({ ...prev, [task.id]: targetStatus }));
+
+            const clearOptimistic = () => {
+                setOptimisticStatusMap((prev) => {
+                    const next = { ...prev };
+                    delete next[task.id];
+                    return next;
+                });
+            };
+
+            if (targetStatus === 'Under Review' && task.requires_review) {
+                router.post(
+                    `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/submit`,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onSuccess: clearOptimistic,
+                        onError: (errs) => {
+                            clearOptimistic();
+                            setBoardMoveError(
+                                (Object.values(errs)[0] as string) ||
+                                    `Unable to move "${task.title}" to Under Review.`
+                            );
+                        },
+                    }
+                );
+                return;
+            }
+
+            router.patch(
+                `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}`,
+                { status: targetStatus },
+                {
+                    preserveScroll: true,
+                    onSuccess: clearOptimistic,
+                    onError: (errs) => {
+                        clearOptimistic();
+                        setBoardMoveError(
+                            (Object.values(errs)[0] as string) ||
+                                `Unable to move "${task.title}" to ${targetStatus}.`
+                        );
+                    },
+                }
+            );
+        },
+        [optimisticStatusMap]
+    );
 
     const projectOptions = useMemo(() => {
         const map = new Map<string, string>();
@@ -283,7 +385,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     };
 
     const filteredTasks = useMemo(() => {
-        return tasks.filter((task) => {
+        return effectiveTasks.filter((task) => {
             if (scopeMode === 'mine' && !task.is_mine) {
                 return false;
             }
@@ -314,17 +416,17 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
 
             return true;
         });
-    }, [tasks, scopeMode, projectFilter, statusFilter, searchTerm, isTaskCompleted]);
+    }, [effectiveTasks, scopeMode, projectFilter, statusFilter, searchTerm, isTaskCompleted]);
 
     const scopedStats = useMemo(() => {
-        const scoped = scopeMode === 'mine' ? tasks.filter((t) => t.is_mine) : tasks;
+        const scoped = scopeMode === 'mine' ? effectiveTasks.filter((t) => t.is_mine) : effectiveTasks;
         const done = scoped.filter((t) => isTaskCompleted(t.id, t.status)).length;
         return {
             done,
             total: scoped.length,
             pct: calculateProgressPercentage(done, scoped.length),
         };
-    }, [tasks, scopeMode, isTaskCompleted]);
+    }, [effectiveTasks, scopeMode, isTaskCompleted]);
 
     const totalItems = filteredTasks.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -378,7 +480,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             My Tasks
                         </h1>
                         <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
-                            Hover any card or row to update progress, subtasks, and MOV attachments inline.
+                            Drag tasks across status columns or click to expand subtasks and MOV attachments.
                         </p>
                     </div>
 
@@ -549,6 +651,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     <MyTasksBoardView
                         tasks={filteredTasks}
                         isTaskCompleted={isTaskCompleted}
+                        onMoveTaskStatus={handleMoveTaskStatus}
+                        moveError={boardMoveError}
+                        onDismissMoveError={() => setBoardMoveError(null)}
                         onAddTask={roleContext !== 'member' ? () => openCreateTaskModal() : undefined}
                     />
                 ) : viewMode === 'calendar' ? (

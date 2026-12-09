@@ -84,79 +84,40 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
         onPageChange,
         onPageSizeChange,
     }) => {
-        const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
-        const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
-        const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
-        const [lockedTaskId, setLockedTaskId] = useState<string | null>(null);
+        const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
 
         const [subtaskFocusMap, setSubtaskFocusMap] = useState<Record<string, number>>({});
         const [attachMap, setAttachMap] = useState<Record<string, number>>({});
         const [quickDoneMap, setQuickDoneMap] = useState<Record<string, number>>({});
 
-        const enterTimerRef = useRef<number | null>(null);
-        const leaveTimerRef = useRef<number | null>(null);
         const listRef = useRef<HTMLDivElement>(null);
 
         useEffect(() => {
             const onKeyDown = (e: KeyboardEvent) => {
                 if (e.key === 'Escape') {
-                    if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
-                    if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
-                    if (
-                        document.activeElement instanceof HTMLElement &&
-                        listRef.current?.contains(document.activeElement)
-                    ) {
-                        document.activeElement.blur();
-                    }
-                    setPinnedTaskId(null);
-                    setHoveredTaskId(null);
-                    setFocusedTaskId(null);
-                    setLockedTaskId(null);
-                }
-            };
-            const onDocMouseDown = (e: MouseEvent) => {
-                const clickedId =
-                    (e.target as HTMLElement | null)
-                        ?.closest('[data-task-row]')
-                        ?.getAttribute('data-task-row') ?? null;
-                if (clickedId !== pinnedTaskId) {
-                    setPinnedTaskId(null);
-                    setLockedTaskId(null);
-                }
-                if (!clickedId) {
-                    setFocusedTaskId(null);
-                    setHoveredTaskId(null);
+                    setExpandedTaskIds(new Set());
                 }
             };
             window.addEventListener('keydown', onKeyDown);
-            document.addEventListener('mousedown', onDocMouseDown);
-            return () => {
-                if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
-                if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
-                window.removeEventListener('keydown', onKeyDown);
-                document.removeEventListener('mousedown', onDocMouseDown);
-            };
-        }, [pinnedTaskId]);
+            return () => window.removeEventListener('keydown', onKeyDown);
+        }, []);
 
-        const activeExpandedId = pinnedTaskId ?? focusedTaskId ?? lockedTaskId ?? hoveredTaskId;
-
-        const handleRowEnter = (taskId: string) => {
-            if (leaveTimerRef.current) {
-                window.clearTimeout(leaveTimerRef.current);
-                leaveTimerRef.current = null;
-            }
-            if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
-            enterTimerRef.current = window.setTimeout(() => setHoveredTaskId(taskId), 75);
+        const toggleRowExpand = (taskId: string) => {
+            setExpandedTaskIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(taskId)) next.delete(taskId);
+                else next.add(taskId);
+                return next;
+            });
         };
 
-        const handleRowLeave = (taskId: string) => {
-            if (enterTimerRef.current) {
-                window.clearTimeout(enterTimerRef.current);
-                enterTimerRef.current = null;
-            }
-            leaveTimerRef.current = window.setTimeout(() => {
-                setHoveredTaskId((curr) => (curr === taskId ? null : curr));
-            }, 180);
+        const ensureRowExpanded = (taskId: string) => {
+            setExpandedTaskIds((prev) => {
+                if (prev.has(taskId)) return prev;
+                const next = new Set(prev);
+                next.add(taskId);
+                return next;
+            });
         };
 
         return (
@@ -175,7 +136,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                 size="sm"
                                 variant="secondary"
                                 onClick={() => {
-                                    setPinnedTaskId(listGateError.task.id);
+                                    ensureRowExpanded(listGateError.task.id);
                                     onDismissGateError();
                                 }}
                             >
@@ -211,8 +172,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                     const isCompleted = isTaskCompleted(task.id, task.status);
                                     const dueChip = formatDueChip(task.due_date, task.is_overdue);
                                     const statusText = isCompleted ? 'Completed' : task.status;
-                                    const isExpanded = activeExpandedId === task.id;
-                                    const isPinned = pinnedTaskId === task.id;
+                                    const isExpanded = expandedTaskIds.has(task.id);
                                     const deliverableUrl =
                                         task.action_url ||
                                         `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}`;
@@ -221,11 +181,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                         <React.Fragment key={task.id}>
                                             <tr
                                                 data-task-row={task.id}
-                                                onMouseEnter={() => handleRowEnter(task.id)}
-                                                onMouseLeave={() => handleRowLeave(task.id)}
-                                                onClick={() =>
-                                                    setPinnedTaskId((curr) => (curr === task.id ? null : task.id))
-                                                }
+                                                onClick={() => toggleRowExpand(task.id)}
                                                 className={`transition-colors cursor-pointer group ${
                                                     isExpanded
                                                         ? 'bg-[color:var(--soft-surface)]/65'
@@ -250,11 +206,8 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                         />
                                                         <button
                                                             type="button"
-                                                            onClick={() =>
-                                                                setPinnedTaskId((curr) =>
-                                                                    curr === task.id ? null : task.id
-                                                                )
-                                                            }
+                                                            onClick={() => toggleRowExpand(task.id)}
+                                                            aria-expanded={isExpanded}
                                                             className="text-left min-w-0 flex-1 cursor-pointer flex items-center gap-2"
                                                         >
                                                             {isExpanded ? (
@@ -328,21 +281,21 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                                     isDone={isCompleted}
                                                                     visible
                                                                     onQuickComplete={() => {
-                                                                        setPinnedTaskId(task.id);
+                                                                        ensureRowExpanded(task.id);
                                                                         setQuickDoneMap((m) => ({
                                                                             ...m,
                                                                             [task.id]: (m[task.id] || 0) + 1,
                                                                         }));
                                                                     }}
                                                                     onQuickSubtask={() => {
-                                                                        setPinnedTaskId(task.id);
+                                                                        ensureRowExpanded(task.id);
                                                                         setSubtaskFocusMap((m) => ({
                                                                             ...m,
                                                                             [task.id]: (m[task.id] || 0) + 1,
                                                                         }));
                                                                     }}
                                                                     onQuickAttach={() => {
-                                                                        setPinnedTaskId(task.id);
+                                                                        ensureRowExpanded(task.id);
                                                                         setAttachMap((m) => ({
                                                                             ...m,
                                                                             [task.id]: (m[task.id] || 0) + 1,
@@ -350,20 +303,17 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                                     }}
                                                                     onOpenDeliverable={() => router.visit(deliverableUrl)}
                                                                 />
-                                                                {isPinned && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setPinnedTaskId(null);
-                                                                            setHoveredTaskId(null);
-                                                                        }}
-                                                                        aria-label="Collapse details"
-                                                                        className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                                    >
-                                                                        <X className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        toggleRowExpand(task.id);
+                                                                    }}
+                                                                    aria-label="Collapse details"
+                                                                    className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                                >
+                                                                    <X className="w-3.5 h-3.5" />
+                                                                </button>
                                                             </div>
                                                         ) : (
                                                             <div className="inline-flex items-center gap-2 font-mono text-xs">
@@ -387,20 +337,10 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                 </td>
                                             </tr>
 
-                                            {/* Inline Hover/Click Detail Drawer inside Table */}
+                                            {/* Inline Click-Expanded Detail Drawer inside Table */}
                                             {isExpanded && (
                                                 <tr
                                                     data-task-row={task.id}
-                                                    onMouseEnter={() => handleRowEnter(task.id)}
-                                                    onMouseLeave={() => handleRowLeave(task.id)}
-                                                    onFocusCapture={() => setFocusedTaskId(task.id)}
-                                                    onBlurCapture={(e) => {
-                                                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                                            setFocusedTaskId((curr) =>
-                                                                curr === task.id ? null : curr
-                                                            );
-                                                        }
-                                                    }}
                                                     className="bg-[color:var(--surface)]"
                                                 >
                                                     <td colSpan={5} className="px-5 pb-4 pt-1">
@@ -409,15 +349,6 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                             focusSubtaskNonce={subtaskFocusMap[task.id] || 0}
                                                             attachTriggerNonce={attachMap[task.id] || 0}
                                                             quickCompleteNonce={quickDoneMap[task.id] || 0}
-                                                            onInteractionLockChange={(locked) => {
-                                                                setLockedTaskId((curr) =>
-                                                                    locked
-                                                                        ? task.id
-                                                                        : curr === task.id
-                                                                            ? null
-                                                                            : curr
-                                                                );
-                                                            }}
                                                         />
                                                     </td>
                                                 </tr>

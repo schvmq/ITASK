@@ -1,12 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Plus, X } from 'lucide-react';
+import {
+    AlertTriangle,
+    Calendar,
+    ChevronDown,
+    ChevronRight,
+    Flag,
+    GitBranch,
+    GripVertical,
+    Paperclip,
+    Plus,
+    X,
+} from 'lucide-react';
 import { MyTask } from './types';
-import { InlineTaskPanel, TaskQuickActionsBar } from './InlineTaskPanel';
+import {
+    InlineTaskPanel,
+    TaskQuickActionsBar,
+    formatDueBadge,
+    getPriorityMeta,
+} from './InlineTaskPanel';
 
 interface MyTasksBoardViewProps {
     tasks: MyTask[];
     isTaskCompleted: (taskId: string, initialStatus: string) => boolean;
+    onMoveTaskStatus: (task: MyTask, targetStatus: string) => void;
+    moveError?: string | null;
+    onDismissMoveError?: () => void;
     onAddTask?: () => void;
 }
 
@@ -18,20 +37,6 @@ function getInitials(name?: string | null): string {
         .slice(0, 2)
         .map((w) => w[0].toUpperCase())
         .join('');
-}
-
-const EVENT_DOT_COLORS = [
-    'bg-[#3B82F6]',
-    'bg-[#10B981]',
-    'bg-[#EC4899]',
-    'bg-[#F59E0B]',
-    'bg-[#8B5CF6]',
-];
-
-function getDotForEvent(id: string): string {
-    let hash = 0;
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-    return EVENT_DOT_COLORS[Math.abs(hash) % EVENT_DOT_COLORS.length];
 }
 
 const COLUMN_STYLES: Record<string, { badge: string; dot: string; label: string }> = {
@@ -65,95 +70,52 @@ const COLUMN_STYLES: Record<string, { badge: string; dot: string; label: string 
 const CARD_CAP = 5;
 
 export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
-    ({ tasks, isTaskCompleted, onAddTask }) => {
+    ({
+        tasks,
+        isTaskCompleted,
+        onMoveTaskStatus,
+        moveError = null,
+        onDismissMoveError,
+        onAddTask,
+    }) => {
         const [expandedCols, setExpandedCols] = useState<Set<string>>(new Set());
-        const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
-        const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
-        const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
-        const [lockedTaskId, setLockedTaskId] = useState<string | null>(null);
+        const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
+        const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+        const [dragOverColId, setDragOverColId] = useState<string | null>(null);
 
         // Nonce triggers forwarded to the expanded card's InlineTaskPanel
         const [subtaskFocusMap, setSubtaskFocusMap] = useState<Record<string, number>>({});
         const [attachMap, setAttachMap] = useState<Record<string, number>>({});
         const [quickDoneMap, setQuickDoneMap] = useState<Record<string, number>>({});
 
-        const hoverEnterTimerRef = useRef<number | null>(null);
-        const hoverLeaveTimerRef = useRef<number | null>(null);
         const boardRef = useRef<HTMLDivElement>(null);
-
-        const clearTimers = () => {
-            if (hoverEnterTimerRef.current) {
-                window.clearTimeout(hoverEnterTimerRef.current);
-                hoverEnterTimerRef.current = null;
-            }
-            if (hoverLeaveTimerRef.current) {
-                window.clearTimeout(hoverLeaveTimerRef.current);
-                hoverLeaveTimerRef.current = null;
-            }
-        };
 
         useEffect(() => {
             const onKeyDown = (e: KeyboardEvent) => {
                 if (e.key === 'Escape') {
-                    clearTimers();
-                    if (
-                        document.activeElement instanceof HTMLElement &&
-                        boardRef.current?.contains(document.activeElement)
-                    ) {
-                        document.activeElement.blur();
-                    }
-                    setPinnedTaskId(null);
-                    setHoveredTaskId(null);
-                    setFocusedTaskId(null);
-                    setLockedTaskId(null);
-                }
-            };
-            const onDocMouseDown = (e: MouseEvent) => {
-                const clickedId =
-                    (e.target as HTMLElement | null)
-                        ?.closest('[data-task-card]')
-                        ?.getAttribute('data-task-card') ?? null;
-                if (clickedId !== pinnedTaskId) {
-                    setPinnedTaskId(null);
-                    setLockedTaskId(null);
-                }
-                if (!clickedId) {
-                    setFocusedTaskId(null);
-                    setHoveredTaskId(null);
+                    setExpandedTaskIds(new Set());
                 }
             };
             window.addEventListener('keydown', onKeyDown);
-            document.addEventListener('mousedown', onDocMouseDown);
-            return () => {
-                clearTimers();
-                window.removeEventListener('keydown', onKeyDown);
-                document.removeEventListener('mousedown', onDocMouseDown);
-            };
-        }, [pinnedTaskId]);
+            return () => window.removeEventListener('keydown', onKeyDown);
+        }, []);
 
-        const activeExpandedId = pinnedTaskId ?? focusedTaskId ?? lockedTaskId ?? hoveredTaskId;
-
-        const handleCardMouseEnter = (taskId: string) => {
-            if (hoverLeaveTimerRef.current) {
-                window.clearTimeout(hoverLeaveTimerRef.current);
-                hoverLeaveTimerRef.current = null;
-            }
-            if (hoverEnterTimerRef.current) {
-                window.clearTimeout(hoverEnterTimerRef.current);
-            }
-            hoverEnterTimerRef.current = window.setTimeout(() => {
-                setHoveredTaskId(taskId);
-            }, 75);
+        const toggleTaskExpand = (taskId: string) => {
+            setExpandedTaskIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(taskId)) next.delete(taskId);
+                else next.add(taskId);
+                return next;
+            });
         };
 
-        const handleCardMouseLeave = (taskId: string) => {
-            if (hoverEnterTimerRef.current) {
-                window.clearTimeout(hoverEnterTimerRef.current);
-                hoverEnterTimerRef.current = null;
-            }
-            hoverLeaveTimerRef.current = window.setTimeout(() => {
-                setHoveredTaskId((curr) => (curr === taskId ? null : curr));
-            }, 180);
+        const ensureTaskExpanded = (taskId: string) => {
+            setExpandedTaskIds((prev) => {
+                if (prev.has(taskId)) return prev;
+                const next = new Set(prev);
+                next.add(taskId);
+                return next;
+            });
         };
 
         const toggleColExpand = (colId: string) => {
@@ -178,232 +140,370 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
         ];
 
         return (
-            <div
-                ref={boardRef}
-                className="flex flex-col md:flex-row gap-3 md:overflow-x-auto pb-2 items-start"
-            >
-                {columns.map((col) => {
-                    const colTasks = tasks.filter((t) => {
-                        const isDone = isTaskCompleted(t.id, t.status);
-                        if (col.id === 'Completed') return isDone;
-                        if (isDone) return false;
-                        return t.status === col.id;
-                    });
+            <div ref={boardRef} className="space-y-3">
+                {moveError && (
+                    <div className="p-3 rounded-[10px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <AlertTriangle className="w-4 h-4 text-[color:var(--status-danger-text)] shrink-0" />
+                            <p className="text-[0.8125rem] font-medium text-[color:var(--status-danger-text)]">
+                                {moveError}
+                            </p>
+                        </div>
+                        {onDismissMoveError && (
+                            <button
+                                type="button"
+                                onClick={onDismissMoveError}
+                                className="p-1 text-[color:var(--status-danger-text)] hover:opacity-80 cursor-pointer shrink-0"
+                                aria-label="Dismiss drag error"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        )}
+                    </div>
+                )}
 
-                    const isColExpanded = expandedCols.has(col.id);
-                    const visibleTasks = isColExpanded ? colTasks : colTasks.slice(0, CARD_CAP);
-                    const hiddenCount = Math.max(0, colTasks.length - CARD_CAP);
-                    const style = COLUMN_STYLES[col.id] || COLUMN_STYLES['To Do'];
+                <div className="flex flex-col md:flex-row gap-3 md:overflow-x-auto pb-2 items-start">
+                    {columns.map((col) => {
+                        const colTasks = tasks.filter((t) => {
+                            const isDone = isTaskCompleted(t.id, t.status);
+                            if (col.id === 'Completed') return isDone;
+                            if (isDone) return false;
+                            return t.status === col.id;
+                        });
 
-                    return (
-                        <div
-                            key={col.id}
-                            className="w-full md:flex-1 md:min-w-[230px] rounded-[12px] bg-[color:var(--soft-surface)]/80 border border-[color:var(--border)]/60 p-2.5 flex flex-col min-h-[260px]"
-                        >
-                            {/* ClickUp Colored Column Header Pill */}
-                            <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <span
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] text-[0.6875rem] font-bold tracking-wide uppercase ${style.badge}`}
-                                    >
-                                        <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-                                        <span>{style.label}</span>
-                                    </span>
-                                    <span className="font-mono text-xs font-medium text-[color:var(--muted)] tabular-nums">
-                                        {colTasks.length}
-                                    </span>
+                        const isColExpanded = expandedCols.has(col.id);
+                        const visibleTasks = isColExpanded ? colTasks : colTasks.slice(0, CARD_CAP);
+                        const hiddenCount = Math.max(0, colTasks.length - CARD_CAP);
+                        const style = COLUMN_STYLES[col.id] || COLUMN_STYLES['To Do'];
+                        const isDragTarget = dragOverColId === col.id && draggingTaskId !== null;
+
+                        return (
+                            <div
+                                key={col.id}
+                                data-status-column={col.id}
+                                onDragOver={(e) => {
+                                    if (!draggingTaskId) return;
+                                    e.preventDefault();
+                                    e.dataTransfer.dropEffect = 'move';
+                                    if (dragOverColId !== col.id) {
+                                        setDragOverColId(col.id);
+                                    }
+                                }}
+                                onDragLeave={(e) => {
+                                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                        setDragOverColId((curr) => (curr === col.id ? null : curr));
+                                    }
+                                }}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    const droppedId =
+                                        e.dataTransfer.getData('text/plain') || draggingTaskId;
+                                    setDraggingTaskId(null);
+                                    setDragOverColId(null);
+                                    if (droppedId) {
+                                        const droppedTask = tasks.find((t) => t.id === droppedId);
+                                        if (droppedTask) {
+                                            onMoveTaskStatus(droppedTask, col.id);
+                                        }
+                                    }
+                                }}
+                                className={`w-full md:flex-1 md:min-w-[245px] rounded-[12px] p-2.5 flex flex-col min-h-[260px] transition-all border ${
+                                    isDragTarget
+                                        ? 'bg-[color:var(--primary)]/5 border-[color:var(--accent)] ring-2 ring-[color:var(--accent)]/25'
+                                        : 'bg-[color:var(--soft-surface)]/80 border-[color:var(--border)]/60'
+                                }`}
+                            >
+                                {/* ClickUp Colored Column Header Pill */}
+                                <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] text-[0.6875rem] font-bold tracking-wide uppercase ${style.badge}`}
+                                        >
+                                            <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+                                            <span>{style.label}</span>
+                                        </span>
+                                        <span className="font-mono text-xs font-medium text-[color:var(--muted)] tabular-nums">
+                                            {colTasks.length}
+                                        </span>
+                                    </div>
+
+                                    {onAddTask && col.id === 'To Do' && (
+                                        <button
+                                            type="button"
+                                            onClick={onAddTask}
+                                            title="Add task"
+                                            aria-label="Add task"
+                                            className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                                        >
+                                            <Plus className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
                                 </div>
 
-                                {onAddTask && col.id === 'To Do' && (
+                                {/* ClickUp Cards (Drag & Drop + Click-Only Subtask Dropdown) */}
+                                <div className="space-y-2 flex-1">
+                                    {visibleTasks.map((task) => {
+                                        const isDone = isTaskCompleted(task.id, task.status);
+                                        const isReturned = !isDone && task.status === 'Returned';
+                                        const isExpanded = expandedTaskIds.has(task.id);
+                                        const isDragging = draggingTaskId === task.id;
+                                        const canDrag =
+                                            task.can?.update === true &&
+                                            (task.can?.updateStatus ?? true) &&
+                                            task.status !== 'Under Review' &&
+                                            !(Boolean(task.requires_review) && isDone) &&
+                                            !isExpanded;
+
+                                        const dueMeta = formatDueBadge(
+                                            task.due_date,
+                                            task.due_date_formatted,
+                                            task.is_overdue
+                                        );
+                                        const priorityMeta = getPriorityMeta(task.priority);
+                                        const evidenceCount = task.evidences?.length ?? 0;
+                                        const checklistTotal =
+                                            task.checklist_total ?? task.checklist_items?.length ?? 0;
+                                        const checklistCompleted =
+                                            task.checklist_completed ??
+                                            (task.checklist_items?.filter((i) => i.is_completed).length ??
+                                                0);
+
+                                        const deliverableUrl =
+                                            task.action_url ||
+                                            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}`;
+
+                                        return (
+                                            <div
+                                                key={`kanban-${task.id}`}
+                                                data-task-card={task.id}
+                                                data-testid={`task-card-${task.id}`}
+                                                draggable={canDrag}
+                                                onDragStart={(e) => {
+                                                    if (!canDrag) {
+                                                        e.preventDefault();
+                                                        return;
+                                                    }
+                                                    e.dataTransfer.setData('text/plain', task.id);
+                                                    e.dataTransfer.effectAllowed = 'move';
+                                                    setDraggingTaskId(task.id);
+                                                }}
+                                                onDragEnd={() => {
+                                                    setDraggingTaskId(null);
+                                                    setDragOverColId(null);
+                                                }}
+                                                className={`group relative rounded-[10px] border bg-[color:var(--surface)] px-3.5 py-3 transition-all duration-150 ${
+                                                    isDragging
+                                                        ? 'opacity-45 scale-[0.98] border-dashed border-[color:var(--accent)]'
+                                                        : isExpanded
+                                                            ? 'border-[color:var(--accent)]/60 shadow-md ring-1 ring-[color:var(--accent)]/15'
+                                                            : 'border-[color:var(--border)] shadow-[var(--shadow-2xs)] hover:border-[color:var(--border-strong)]'
+                                                } ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                            >
+                                                {/* Title Row */}
+                                                <div className="min-w-0 space-y-2">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                                                            {canDrag && (
+                                                                <GripVertical
+                                                                    aria-hidden="true"
+                                                                    className="w-3.5 h-3.5 mt-0.5 text-[color:var(--muted)]/50 group-hover:text-[color:var(--muted)] shrink-0"
+                                                                />
+                                                            )}
+                                                            {(isReturned || (task.is_overdue && !isDone)) && (
+                                                                <span
+                                                                    title={
+                                                                        isReturned
+                                                                            ? 'Returned for revision'
+                                                                            : 'Overdue'
+                                                                    }
+                                                                    className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#B42318] shrink-0"
+                                                                />
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleTaskExpand(task.id)}
+                                                                className="text-left min-w-0 flex-1 cursor-pointer"
+                                                            >
+                                                                <h4
+                                                                    className={`text-[0.84375rem] font-semibold text-[color:var(--text)] leading-snug ${
+                                                                        isExpanded ? '' : 'line-clamp-2'
+                                                                    } ${isDone ? 'line-through opacity-60' : ''}`}
+                                                                >
+                                                                    {task.title}
+                                                                </h4>
+                                                            </button>
+                                                        </div>
+
+                                                        {isExpanded && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleTaskExpand(task.id)}
+                                                                title="Collapse details"
+                                                                aria-label="Collapse details"
+                                                                className="w-5 h-5 rounded-[5px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer shrink-0"
+                                                            >
+                                                                <X className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    {/* ClickUp Attribute Chips Row (Assignee, Due Date, Priority, MOV count) */}
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
+                                                        {task.assignee?.name && (
+                                                            <span
+                                                                title={task.assignee.name}
+                                                                className="w-6 h-6 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[0.625rem] font-bold inline-flex items-center justify-center shrink-0"
+                                                            >
+                                                                {getInitials(task.assignee.name)}
+                                                            </span>
+                                                        )}
+
+                                                        {task.due_date && (
+                                                            <span
+                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] border ${
+                                                                    dueMeta.urgent && !isDone
+                                                                        ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 font-semibold'
+                                                                        : 'bg-[color:var(--card)] border-[color:var(--border)] text-[color:var(--text)]'
+                                                                }`}
+                                                            >
+                                                                <Calendar className="w-3 h-3 shrink-0" />
+                                                                <span>{dueMeta.text}</span>
+                                                            </span>
+                                                        )}
+
+                                                        <span
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] ${priorityMeta.colorClass}`}
+                                                        >
+                                                            <Flag className="w-3 h-3 shrink-0" />
+                                                            <span>{priorityMeta.label}</span>
+                                                        </span>
+
+                                                        {evidenceCount > 0 && (
+                                                            <span
+                                                                title={`${evidenceCount} MOV / evidence file(s)`}
+                                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)]"
+                                                            >
+                                                                <Paperclip className="w-3 h-3" />
+                                                                <span className="tabular-nums">{evidenceCount}</span>
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* ClickUp Subtask / Inline Details Dropdown Toggle */}
+                                                    <div className="pt-1 border-t border-[color:var(--border)]/60 flex items-center justify-between gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleTaskExpand(task.id)}
+                                                            aria-expanded={isExpanded}
+                                                            className={`inline-flex items-center gap-1.5 px-1.5 py-1 -mx-1.5 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                                                                isExpanded
+                                                                    ? 'text-[color:var(--accent)] bg-[color:var(--primary)]/5'
+                                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
+                                                            }`}
+                                                        >
+                                                            {isExpanded ? (
+                                                                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                                                            ) : (
+                                                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                                            )}
+                                                            <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                                                            <span>
+                                                                {checklistTotal > 0
+                                                                    ? `${checklistCompleted}/${checklistTotal} subtask${checklistTotal === 1 ? '' : 's'}`
+                                                                    : 'Subtasks & MOV'}
+                                                            </span>
+                                                        </button>
+
+                                                        <span
+                                                            className="text-[0.6875rem] text-[color:var(--muted)] truncate max-w-[110px]"
+                                                            title={task.project.title}
+                                                        >
+                                                            {task.project.title}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Click-Expanded ClickUp Subtask & MOV Workspace */}
+                                                {isExpanded && (
+                                                    <div
+                                                        className="mt-2.5 pt-2.5 border-t border-[color:var(--border)] space-y-2"
+                                                        onClick={(e) => e.stopPropagation()}
+                                                    >
+                                                        <div className="flex items-center justify-end">
+                                                            <TaskQuickActionsBar
+                                                                task={task}
+                                                                isDone={isDone}
+                                                                visible
+                                                                onQuickComplete={() => {
+                                                                    ensureTaskExpanded(task.id);
+                                                                    setQuickDoneMap((m) => ({
+                                                                        ...m,
+                                                                        [task.id]: (m[task.id] || 0) + 1,
+                                                                    }));
+                                                                }}
+                                                                onQuickSubtask={() => {
+                                                                    ensureTaskExpanded(task.id);
+                                                                    setSubtaskFocusMap((m) => ({
+                                                                        ...m,
+                                                                        [task.id]: (m[task.id] || 0) + 1,
+                                                                    }));
+                                                                }}
+                                                                onQuickAttach={() => {
+                                                                    ensureTaskExpanded(task.id);
+                                                                    setAttachMap((m) => ({
+                                                                        ...m,
+                                                                        [task.id]: (m[task.id] || 0) + 1,
+                                                                    }));
+                                                                }}
+                                                                onOpenDeliverable={() =>
+                                                                    router.visit(deliverableUrl)
+                                                                }
+                                                            />
+                                                        </div>
+                                                        <InlineTaskPanel
+                                                            task={task}
+                                                            compact
+                                                            focusSubtaskNonce={subtaskFocusMap[task.id] || 0}
+                                                            attachTriggerNonce={attachMap[task.id] || 0}
+                                                            quickCompleteNonce={quickDoneMap[task.id] || 0}
+                                                        />
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+
+                                    {isDragTarget && (
+                                        <div className="rounded-[10px] border-2 border-dashed border-[color:var(--accent)]/60 bg-[color:var(--surface)]/70 py-3 px-3 text-center text-xs font-semibold text-[color:var(--accent)]">
+                                            Drop to move to {col.title}
+                                        </div>
+                                    )}
+
+                                    {hiddenCount > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleColExpand(col.id)}
+                                            className="w-full py-1.5 text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
+                                        >
+                                            {isColExpanded ? `Show top ${CARD_CAP}` : `+${hiddenCount} more`}
+                                        </button>
+                                    )}
+                                </div>
+
+                                {onAddTask && (
                                     <button
                                         type="button"
                                         onClick={onAddTask}
-                                        title="Add task"
-                                        aria-label="Add task"
-                                        className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                                        className="mt-2 px-2 py-1.5 rounded-[6px] text-[0.78125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start"
                                     >
                                         <Plus className="w-3.5 h-3.5" />
+                                        <span>Add Task</span>
                                     </button>
                                 )}
                             </div>
-
-                            {/* Minimal ClickUp Cards with Hover Expansion */}
-                            <div className="space-y-2 flex-1">
-                                {visibleTasks.map((task) => {
-                                    const isDone = isTaskCompleted(task.id, task.status);
-                                    const isReturned = !isDone && task.status === 'Returned';
-                                    const isExpanded = activeExpandedId === task.id;
-                                    const isPinned = pinnedTaskId === task.id;
-                                    const deliverableUrl =
-                                        task.action_url ||
-                                        `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}`;
-
-                                    return (
-                                        <div
-                                            key={`kanban-${task.id}`}
-                                            data-task-card={task.id}
-                                            data-testid={`task-card-${task.id}`}
-                                            onMouseEnter={() => handleCardMouseEnter(task.id)}
-                                            onMouseLeave={() => handleCardMouseLeave(task.id)}
-                                            onFocusCapture={() => setFocusedTaskId(task.id)}
-                                            onBlurCapture={(e) => {
-                                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                                    setFocusedTaskId((curr) => (curr === task.id ? null : curr));
-                                                }
-                                            }}
-                                            onClick={() => setPinnedTaskId((curr) => (curr === task.id ? null : task.id))}
-                                            className={`group relative rounded-[10px] border bg-[color:var(--surface)] px-3.5 py-2.5 transition-all duration-150 cursor-pointer ${
-                                                isExpanded
-                                                    ? 'border-[color:var(--accent)]/60 shadow-md ring-1 ring-[color:var(--accent)]/15'
-                                                    : 'border-[color:var(--border)] shadow-[var(--shadow-2xs)] hover:border-[color:var(--border-strong)]'
-                                            }`}
-                                        >
-                                            {/* Full-Width Minimal Title + Event Row (No Hidden Toolbar Squeeze) */}
-                                            <div className="min-w-0 space-y-1">
-                                                <div className="flex items-start justify-between gap-1.5">
-                                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                                        {(isReturned || (task.is_overdue && !isDone)) && !isExpanded && (
-                                                            <span
-                                                                title={isReturned ? 'Returned for revision' : 'Overdue'}
-                                                                className="w-1.5 h-1.5 rounded-full bg-[#B42318] shrink-0"
-                                                            />
-                                                        )}
-                                                        <h4
-                                                            className={`text-[0.84375rem] font-semibold text-[color:var(--text)] leading-snug ${
-                                                                isExpanded ? '' : 'line-clamp-2'
-                                                            } ${isDone ? 'line-through opacity-60' : ''}`}
-                                                        >
-                                                            {task.title}
-                                                        </h4>
-                                                    </div>
-                                                    {isPinned && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setPinnedTaskId(null);
-                                                                setFocusedTaskId(null);
-                                                                setLockedTaskId(null);
-                                                                setHoveredTaskId(null);
-                                                            }}
-                                                            title="Collapse card (Esc)"
-                                                            aria-label="Collapse card"
-                                                            className="w-5 h-5 rounded-[5px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer shrink-0"
-                                                        >
-                                                            <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
-
-                                                {/* Minimal Resting Subtitle + Avatar */}
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <p className="inline-flex items-center gap-1.5 text-[0.71875rem] text-[color:var(--muted)] min-w-0">
-                                                        <span
-                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDotForEvent(task.project.id)}`}
-                                                        />
-                                                        <span className="truncate">
-                                                            {task.project.title}
-                                                        </span>
-                                                    </p>
-                                                    {!isExpanded && task.assignee?.name && (
-                                                        <span
-                                                            title={task.assignee.name}
-                                                            className="w-5 h-5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[0.59375rem] font-bold inline-flex items-center justify-center shrink-0"
-                                                        >
-                                                            {getInitials(task.assignee.name)}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            {/* Smooth Inline Hover-Expanded Details */}
-                                            <div
-                                                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                                                    isExpanded
-                                                        ? 'grid-rows-[1fr] opacity-100 mt-2'
-                                                        : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-                                                }`}
-                                            >
-                                                <div className="overflow-hidden">
-                                                    {isExpanded && (
-                                                        <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <TaskQuickActionsBar
-                                                                    task={task}
-                                                                    isDone={isDone}
-                                                                    visible
-                                                                    onQuickComplete={() => {
-                                                                        setPinnedTaskId(task.id);
-                                                                        setQuickDoneMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
-                                                                    }}
-                                                                    onQuickSubtask={() => {
-                                                                        setPinnedTaskId(task.id);
-                                                                        setSubtaskFocusMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
-                                                                    }}
-                                                                    onQuickAttach={() => {
-                                                                        setPinnedTaskId(task.id);
-                                                                        setAttachMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
-                                                                    }}
-                                                                    onOpenDeliverable={() => router.visit(deliverableUrl)}
-                                                                />
-                                                            </div>
-                                                            <InlineTaskPanel
-                                                                task={task}
-                                                                compact
-                                                                focusSubtaskNonce={subtaskFocusMap[task.id] || 0}
-                                                                attachTriggerNonce={attachMap[task.id] || 0}
-                                                                quickCompleteNonce={quickDoneMap[task.id] || 0}
-                                                                onInteractionLockChange={(locked) => {
-                                                                    setLockedTaskId((curr) =>
-                                                                        locked
-                                                                            ? task.id
-                                                                            : curr === task.id
-                                                                                ? null
-                                                                                : curr
-                                                                    );
-                                                                }}
-                                                            />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-
-                                {hiddenCount > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleColExpand(col.id)}
-                                        className="w-full py-1.5 text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
-                                    >
-                                        {isColExpanded ? `Show top ${CARD_CAP}` : `+${hiddenCount} more`}
-                                    </button>
-                                )}
-                            </div>
-
-                            {onAddTask && (
-                                <button
-                                    type="button"
-                                    onClick={onAddTask}
-                                    className="mt-2 px-2 py-1.5 rounded-[6px] text-[0.78125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start"
-                                >
-                                    <Plus className="w-3.5 h-3.5" />
-                                    <span>Add Task</span>
-                                </button>
-                            )}
-                        </div>
-                    );
-                })}
+                        );
+                    })}
+                </div>
             </div>
         );
     }
