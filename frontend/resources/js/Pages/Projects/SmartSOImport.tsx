@@ -1477,10 +1477,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     };
 
     return (
-        <AppLayout
-            hidePageHeadingBanner
-            hideNavigationChrome
-        >
+        <AppLayout hidePageHeadingBanner>
             <Head title="Smart S.O. Import" />
 
             <div className="max-w-6xl mx-auto space-y-6 pb-12">
