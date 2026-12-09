@@ -197,7 +197,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                         <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             Events
                         </h1>
-                        <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
+                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
                             Select an event to manage committees, team assignments, and deliverables.
                         </p>
                     </div>
@@ -345,14 +345,14 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
                                             <th className="py-2.5 pl-4 pr-3">Event</th>
                                             <th className="py-2.5 px-3">Structure</th>
                                             <th className="py-2.5 px-3">Progress</th>
                                             <th className="py-2.5 pl-3 pr-4 text-right">Deadline</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-[color:var(--border)] text-[13px]">
+                                    <tbody className="divide-y divide-[color:var(--border)] text-[0.8125rem]">
                                         {paginatedProjects.map((project) => {
                                             const isArchived = project.status === 'Archived';
                                             const isDone =
@@ -397,7 +397,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                     {/* STRUCTURE */}
                                                     <td className="py-2.5 px-3 whitespace-nowrap">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="w-6 h-6 rounded-full bg-[color:var(--accent)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                                            <span className="w-6 h-6 rounded-full bg-[color:var(--accent)] text-white text-[0.625rem] font-bold flex items-center justify-center shrink-0">
                                                                 {getInitials(project.title)}
                                                             </span>
                                                             <div className="text-xs text-[color:var(--text-secondary)]">
@@ -432,7 +432,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                             </span>
                                                             {dl.chip && (
                                                                 <span
-                                                                    className={`px-2 py-0.5 rounded-[5px] text-[11px] ${
+                                                                    className={`px-2 py-0.5 rounded-[5px] text-[0.6875rem] ${
                                                                         dl.overdue
                                                                             ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                                             : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'

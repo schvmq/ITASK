@@ -325,7 +325,7 @@ export default function NotificationsIndex({
                         <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] divide-y divide-[color:var(--border)] overflow-hidden">
                             {groupedNotifications.map((group) => (
                                 <React.Fragment key={group.title}>
-                                    <div className="px-4 py-1.5 bg-[color:var(--soft-surface)]/55 text-[11px] font-mono font-semibold uppercase tracking-wider text-[color:var(--muted)]">
+                                    <div className="px-4 py-1.5 bg-[color:var(--soft-surface)]/55 text-[0.6875rem] font-mono font-semibold uppercase tracking-wider text-[color:var(--muted)]">
                                         {group.title}
                                     </div>
                                     {group.items.map((item) => (

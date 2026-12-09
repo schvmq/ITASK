@@ -69,9 +69,9 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
                     </motion.div>
                 </div>
                 {(label || description) && (
-                    <div className="text-[14px]">
+                    <div className="text-sm">
                         {label && <span className="font-medium text-[color:var(--text)]">{label}</span>}
-                        {description && <p className="text-[12px] text-[color:var(--muted)] mt-0.5">{description}</p>}
+                        {description && <p className="text-xs text-[color:var(--muted)] mt-0.5">{description}</p>}
                     </div>
                 )}
             </label>

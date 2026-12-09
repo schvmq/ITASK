@@ -61,7 +61,7 @@ export function Tabs<T extends string = string>({
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(e) => handleKeyDown(e, idx)}
                         type="button"
-                        className={`relative flex items-center gap-2 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[13px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                        className={`relative flex items-center gap-2 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[0.8125rem] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
                             isActive
                                 ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:color-mix(in_srgb,var(--text)_4%,transparent)] border border-transparent'
@@ -71,7 +71,7 @@ export function Tabs<T extends string = string>({
                         <span>{tab.label}</span>
                         {tab.count !== undefined && (
                             <span
-                                className={`px-1.5 py-0.2 rounded-full text-[11px] tabular-nums font-semibold ${
+                                className={`px-1.5 py-0.2 rounded-full text-[0.6875rem] tabular-nums font-semibold ${
                                     isActive
                                         ? 'bg-[color:var(--primary)] text-white'
                                         : 'bg-[color:var(--border)] text-[color:var(--muted)]'

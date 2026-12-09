@@ -163,7 +163,7 @@ export function NotificationDropdown() {
                     <Bell className="w-[18px] h-[18px] stroke-[2px]" />
                     {unreadCount > 0 && (
                         <span
-                            className="absolute -top-1 -right-1 px-1 min-w-[18px] h-[18px] rounded-full bg-[color:var(--accent)] text-white text-[10px] font-mono font-bold flex items-center justify-center ring-2 ring-[color:var(--card)] tabular-nums"
+                            className="absolute -top-1 -right-1 px-1 min-w-[18px] h-[18px] rounded-full bg-[color:var(--accent)] text-white text-[0.625rem] font-mono font-bold flex items-center justify-center ring-2 ring-[color:var(--card)] tabular-nums"
                             title={`${unreadCount} unread`}
                         >
                             {unreadCount > 99 ? '99+' : unreadCount}
@@ -180,11 +180,11 @@ export function NotificationDropdown() {
                 {/* ── Header ── */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]">
                     <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                        <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                             Notifications
                         </span>
                         {unreadCount > 0 && (
-                            <span className="px-2 py-0.5 text-[11px] font-semibold bg-[color:var(--status-danger-bg)] text-[color:var(--primary)] border border-[color:var(--status-danger-border)] rounded-full tabular-nums">
+                            <span className="px-2 py-0.5 text-[0.6875rem] font-semibold bg-[color:var(--status-danger-bg)] text-[color:var(--primary)] border border-[color:var(--status-danger-border)] rounded-full tabular-nums">
                                 {unreadCount} new
                             </span>
                         )}
@@ -194,7 +194,7 @@ export function NotificationDropdown() {
                             type="button"
                             onClick={handleMarkAllAsRead}
                             disabled={isMarkingAll}
-                            className="text-[12px] font-medium text-[color:var(--primary)] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="text-xs font-medium text-[color:var(--primary)] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         >
                             <Check className="w-3.5 h-3.5" />
                             Mark all read
@@ -207,8 +207,8 @@ export function NotificationDropdown() {
                     {items.length === 0 ? (
                         <div className="py-8 px-4 text-center">
                             <Bell className="w-6 h-6 mx-auto text-[color:var(--muted)] mb-2 stroke-[2px]" />
-                            <p className="text-[13px] font-semibold text-[color:var(--text)]">You're up to date</p>
-                            <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
+                            <p className="text-[0.8125rem] font-semibold text-[color:var(--text)]">You're up to date</p>
+                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
                                 Task updates and feedback will show here.
                             </p>
                         </div>
@@ -240,27 +240,27 @@ export function NotificationDropdown() {
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center justify-between gap-1">
-                                            <p className={`text-[13px] truncate ${isUnread ? 'font-semibold text-[color:var(--text)]' : 'font-normal text-[color:var(--text)]'}`}>
+                                            <p className={`text-[0.8125rem] truncate ${isUnread ? 'font-semibold text-[color:var(--text)]' : 'font-normal text-[color:var(--text)]'}`}>
                                                 {title}
                                             </p>
                                             {isUnread && (
                                                 <span className="w-2 h-2 rounded-full bg-[color:var(--primary)] shrink-0" />
                                             )}
                                         </div>
-                                        <p className="text-[12px] text-[color:var(--muted)] line-clamp-2 mt-0.5 leading-snug">
+                                        <p className="text-xs text-[color:var(--muted)] line-clamp-2 mt-0.5 leading-snug">
                                             {message}
                                         </p>
                                         {item.data.review_feedback && (
-                                            <p className="text-[11px] text-[color:var(--status-danger-text)] bg-[color:var(--status-danger-bg)] rounded-[4px] px-2 py-0.5 mt-1 border border-[color:var(--status-danger-border)] italic">
+                                            <p className="text-[0.6875rem] text-[color:var(--status-danger-text)] bg-[color:var(--status-danger-bg)] rounded-[4px] px-2 py-0.5 mt-1 border border-[color:var(--status-danger-border)] italic">
                                                 "{item.data.review_feedback}"
                                             </p>
                                         )}
                                         <div className="flex items-center justify-between mt-1.5">
-                                            <span className="text-[11px] text-[color:var(--muted)] tabular-nums">
+                                            <span className="text-[0.6875rem] text-[color:var(--muted)] tabular-nums">
                                                 {item.created_at_human || 'Recently'}
                                             </span>
                                             {actionUrl && (
-                                                <span className="text-[11px] text-[color:var(--primary)] font-medium opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <span className="text-[0.6875rem] text-[color:var(--primary)] font-medium opacity-0 group-hover:opacity-100 transition-opacity">
                                                     View details →
                                                 </span>
                                             )}
@@ -277,7 +277,7 @@ export function NotificationDropdown() {
                     <Link
                         href="/notifications"
                         onClick={() => setIsOpen(false)}
-                        className="text-[12px] font-semibold text-[color:var(--primary)] hover:underline inline-block"
+                        className="text-xs font-semibold text-[color:var(--primary)] hover:underline inline-block"
                     >
                         View all notifications
                     </Link>

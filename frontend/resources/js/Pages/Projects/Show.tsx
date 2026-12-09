@@ -497,8 +497,8 @@ export default function ProjectShow({
                     <div className="w-12 h-12 rounded-full bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)] flex items-center justify-center mx-auto">
                         <AlertCircle className="w-6 h-6" />
                     </div>
-                    <h2 className="text-[20px] font-bold text-[color:var(--text)]">Event not found</h2>
-                    <p className="text-[14px] text-[color:var(--muted)] max-w-sm mx-auto">
+                    <h2 className="text-xl font-bold text-[color:var(--text)]">Event not found</h2>
+                    <p className="text-sm text-[color:var(--muted)] max-w-sm mx-auto">
                         This event could not be found or you do not have permission to view it.
                     </p>
                     <Link href="/projects">
@@ -1103,7 +1103,7 @@ export default function ProjectShow({
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                            <span className="text-[0.9375rem] font-bold text-blue-950 dark:text-blue-100">
                                                 Event Chairperson Leadership Invitation
                                             </span>
                                             <Badge variant="accent">Action Required</Badge>
@@ -1112,7 +1112,7 @@ export default function ProjectShow({
                                             <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for this event.
                                         </p>
                                         {initialProject.pendingTransfer.reason && (
-                                            <p className="text-[13px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                            <p className="text-[0.8125rem] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
                                                 Note: "{initialProject.pendingTransfer.reason}"
                                             </p>
                                         )}
@@ -1164,12 +1164,12 @@ export default function ProjectShow({
                         {/* Tier 2: Compact Title + Inline Metadata + Right Actions */}
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                             <div className="space-y-1.5 min-w-0 flex-1">
-                                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                                <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-[color:var(--text)] leading-tight">
                                     {initialProject.title}
                                 </h1>
 
                                 {initialProject.description && (
-                                    <p className="text-[15px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
+                                    <p className="text-[0.9375rem] text-[color:var(--muted)] leading-relaxed max-w-3xl">
                                         {initialProject.description}
                                     </p>
                                 )}
@@ -1390,7 +1390,7 @@ export default function ProjectShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-3 px-3 text-[15px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`pb-3 px-3 text-[0.9375rem] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
                                                 ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
                                                 : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -1417,7 +1417,7 @@ export default function ProjectShow({
                             {/* Scannable Event Breakdown Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 rounded-t-[11px] border-b border-[color:var(--border)]">
                                 <div className="px-5 py-4">
-                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="text-[0.8125rem] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Deliverables Completed
                                     </span>
                                     <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
@@ -1432,7 +1432,7 @@ export default function ProjectShow({
                                 </div>
 
                                 <div className="px-5 py-4">
-                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="text-[0.8125rem] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Documents &amp; Shared MOVs
                                     </span>
                                     <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
@@ -1444,7 +1444,7 @@ export default function ProjectShow({
                                 </div>
 
                                 <div className="px-5 py-4">
-                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="text-[0.8125rem] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Functional Committees
                                     </span>
                                     <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
@@ -1492,7 +1492,7 @@ export default function ProjectShow({
                                     ) : (
                                         <div className="divide-y divide-[color:var(--border)]">
                                             {visibleCommittees.map((comm) => (
-                                                <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
+                                                <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[0.9375rem]">
                                                     <div className="min-w-0 flex items-center gap-2.5">
                                                         {comm.can?.view === false ? (
                                                             <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
@@ -1528,8 +1528,8 @@ export default function ProjectShow({
                             <MessageSquare className="w-6 h-6 stroke-[2]" />
                         </div>
                         <div className="max-w-md mx-auto space-y-1">
-                            <h2 className="text-[18px] font-bold text-[color:var(--text)]">Event & Committee Conversations</h2>
-                            <p className="text-[14px] text-[color:var(--muted)]">
+                            <h2 className="text-lg font-bold text-[color:var(--text)]">Event & Committee Conversations</h2>
+                            <p className="text-sm text-[color:var(--muted)]">
                                 Open your authorized event leadership or committee chats to coordinate deliverables cleanly.
                             </p>
                         </div>
@@ -1568,7 +1568,7 @@ export default function ProjectShow({
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div className="min-w-0">
-                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
+                                    <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                         Appointment letters, activity designs, and charters
                                     </p>
@@ -1719,7 +1719,7 @@ export default function ProjectShow({
 
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="pb-2.5 border-b border-[color:var(--border)]">
-                                <h2 className="text-[15px] font-bold text-[color:var(--text)]">Shared committee files</h2>
+                                <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Shared committee files</h2>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                     Read-only MOVs shared event-wide by Committee Chairs
                                 </p>
@@ -1756,7 +1756,7 @@ export default function ProjectShow({
                                                         {file.shared_at ? ` · ${file.shared_at}` : ''}
                                                     </p>
                                                     {file.remarks && (
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5">
+                                                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 italic mt-0.5">
                                                             {file.remarks}
                                                         </p>
                                                     )}
@@ -1837,7 +1837,7 @@ export default function ProjectShow({
                                             placeholder="Committee Name..."
                                             autoFocus
                                             required
-                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-[0.9375rem] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500"
                                         />
                                         <button
                                             type="submit"
@@ -2317,7 +2317,7 @@ export default function ProjectShow({
                             rows={3}
                             value={editData.description}
                             onChange={(e) => setEditData('description', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
+                            className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
                         />
                         <InputError message={editErrors.description} />
                     </div>
@@ -2349,7 +2349,7 @@ export default function ProjectShow({
                 maxWidth="sm"
             >
                 <div className="space-y-4">
-                    <p className="text-[14px] text-[color:var(--muted)]">
+                    <p className="text-sm text-[color:var(--muted)]">
                         Are you sure you want to archive <strong>{initialProject.title}</strong>? All deliverables and records will remain preserved for audit.
                     </p>
                     <div className="flex justify-end gap-2 pt-2">
@@ -2387,12 +2387,12 @@ export default function ProjectShow({
                 maxWidth="md"
             >
                 <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                         Transfer event leadership to an eligible registered user. You will retain full Chairperson authority until the recipient explicitly accepts the invitation.
                     </p>
 
                     {transferError && (
-                        <div className="p-3 text-[13px] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
+                        <div className="p-3 text-[0.8125rem] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
                             {transferError}
                         </div>
                     )}
@@ -2413,7 +2413,7 @@ export default function ProjectShow({
                                 </option>
                             ))}
                         </select>
-                        <p className="text-[11px] text-[color:var(--muted)] mt-1">
+                        <p className="text-[0.6875rem] text-[color:var(--muted)] mt-1">
                             Only registered accounts with verified institutional emails are eligible.
                         </p>
                     </div>
@@ -2430,7 +2430,7 @@ export default function ProjectShow({
                         />
                     </div>
 
-                    <div className="p-3 text-[12px] rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
+                    <div className="p-3 text-xs rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
                         <p className="font-semibold text-[color:var(--text)]">Governance & Access Note:</p>
                         <p>• You retain all Chairperson permissions until the recipient accepts.</p>
                         <p>• Any specific committee roles you hold (Committee Chair, Co-Chair, Member) remain preserved.</p>
@@ -2472,7 +2472,7 @@ export default function ProjectShow({
                     <div>
                         <Label htmlFor="create-deliverable-committee" required>Target Committee</Label>
                         {eligibleCommitteesForDeliverable.length === 0 ? (
-                            <div className="p-3 text-[13px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                            <div className="p-3 text-[0.8125rem] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
                                 No active committees available where you have permission to create deliverables.
                             </div>
                         ) : (
@@ -2480,7 +2480,7 @@ export default function ProjectShow({
                                 id="create-deliverable-committee"
                                 value={deliverableData.committee_id || eligibleCommitteesForDeliverable[0]?.id || ''}
                                 onChange={(e) => setDeliverableData('committee_id', e.target.value)}
-                                className="w-full mt-1.5 py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                                className="w-full mt-1.5 py-2 px-3 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
                                 required
                             >
                                 {eligibleCommitteesForDeliverable.map((c) => (
@@ -2516,7 +2516,7 @@ export default function ProjectShow({
                             rows={3}
                             value={deliverableData.description}
                             onChange={(e) => setDeliverableData('description', e.target.value)}
-                            className="w-full mt-1.5 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)]"
+                            className="w-full mt-1.5 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)]"
                             placeholder="Describe the scope, objectives, or key outputs of this deliverable..."
                             disabled={deliverableProcessing}
                         />
@@ -2583,17 +2583,17 @@ export default function ProjectShow({
                 maxWidth="md"
             >
                 <div className="space-y-5">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                         Designate existing event participants as Event-level Co-Chairs to support the Chairperson with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
                     </p>
 
                     {/* Current Event Co-Chairs */}
                     <div className="space-y-2">
-                        <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
                         </h4>
                         {(initialProject.eventCoChairs || []).length === 0 ? (
-                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-[12px] text-[color:var(--muted)]">
+                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-xs text-[color:var(--muted)]">
                                 No Event Co-Chairs currently designated.
                             </div>
                         ) : (
@@ -2606,11 +2606,11 @@ export default function ProjectShow({
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-bold text-[color:var(--text)]">{cc.name}</span>
-                                                <span className="text-[10px] px-1.5 py-0.2 rounded-full font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded-full font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
                                                     Event Co-Chair
                                                 </span>
                                             </div>
-                                            <span className="text-[11px] text-[color:var(--muted)]">{cc.email}</span>
+                                            <span className="text-[0.6875rem] text-[color:var(--muted)]">{cc.email}</span>
                                         </div>
                                         <Button
                                             type="button"
@@ -2630,12 +2630,12 @@ export default function ProjectShow({
 
                     {/* Form to designate new Event Co-Chair */}
                     <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                        <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Designate New Event Co-Chair
                         </h4>
 
                         {(initialProject.eligibleCoChairs || []).length === 0 ? (
-                            <p className="text-[12px] text-[color:var(--muted)] italic">
+                            <p className="text-xs text-[color:var(--muted)] italic">
                                 No eligible participants available to designate. All event participants are already designated or not eligible.
                             </p>
                         ) : (
@@ -2690,18 +2690,18 @@ export default function ProjectShow({
                 maxWidth="lg"
             >
                 <div className="space-y-5">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                         View and manage designated leaders, staff, committee members, and participants for this event.
                     </p>
 
                     {/* Current Event Participants */}
                     <div className="space-y-2">
-                        <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Participants ({allEventParticipants.length})
                         </h4>
 
                         {allEventParticipants.length === 0 ? (
-                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-[12px] text-[color:var(--muted)]">
+                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-xs text-[color:var(--muted)]">
                                 No members assigned to this event yet.
                             </div>
                         ) : (
@@ -2719,11 +2719,11 @@ export default function ProjectShow({
                                                 >
                                                     {p.name}
                                                 </Link>
-                                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
+                                                <span className={`text-[0.625rem] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
                                                     {p.roleLabel}
                                                 </span>
                                             </div>
-                                            <p className="text-[11px] text-[color:var(--muted)] truncate">{p.email}</p>
+                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{p.email}</p>
                                         </div>
 
                                         {p.canRemove && (
@@ -2747,12 +2747,12 @@ export default function ProjectShow({
                     {/* Add Member Form (for Overall Chair) */}
                     {isLeader && (
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                            <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                                 Add Participant to Event
                             </h4>
 
                             {assignablePersonnel.length === 0 ? (
-                                <p className="text-[12px] text-[color:var(--muted)] italic">
+                                <p className="text-xs text-[color:var(--muted)] italic">
                                     All available institutional personnel have already been added to this event.
                                 </p>
                             ) : (

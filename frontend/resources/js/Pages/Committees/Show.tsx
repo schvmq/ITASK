@@ -1465,7 +1465,7 @@ export default function CommitteeShow({
                                 <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
                                         <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.625rem] flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
                                             <span>{committee.head.name}</span>
@@ -1572,7 +1572,7 @@ export default function CommitteeShow({
                                                                 : 'Send Task Reminders'}
                                                         </span>
                                                     </span>
-                                                    <span className="text-[11px] font-mono text-[color:var(--muted)] tabular-nums">
+                                                    <span className="text-[0.6875rem] font-mono text-[color:var(--muted)] tabular-nums">
                                                         {incompleteRemindableCount}
                                                     </span>
                                                 </DropdownMenuItem>
@@ -1643,7 +1643,7 @@ export default function CommitteeShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-2.5 px-3 text-[14px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`pb-2.5 px-3 text-sm font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
                                                 ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
                                                 : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -1651,7 +1651,7 @@ export default function CommitteeShow({
                                     >
                                         <span>{tab.label}</span>
                                         {tab.count !== undefined && (
-                                            <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                            <span className="text-[0.6875rem] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
                                                 {tab.count}
                                             </span>
                                         )}
@@ -1826,7 +1826,7 @@ export default function CommitteeShow({
                                                             {task.title}
                                                         </button>
                                                         <span
-                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getActivityStatusBadge(
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border ${getActivityStatusBadge(
                                                                 task.status
                                                             )}`}
                                                         >
@@ -2033,7 +2033,7 @@ export default function CommitteeShow({
                                                     className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 />
                                                 {!createTaskDueDate && (
-                                                    <span className="text-[11px] text-[color:var(--muted)] pointer-events-none">Add dates</span>
+                                                    <span className="text-[0.6875rem] text-[color:var(--muted)] pointer-events-none">Add dates</span>
                                                 )}
                                             </div>
                                             <InputError message={createTaskErrors.due_date} />
@@ -2076,7 +2076,7 @@ export default function CommitteeShow({
                                             <button
                                                 type="button"
                                                 onClick={() => setShowInlineTaskExtras((prev) => !prev)}
-                                                className="text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                className="text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                             >
                                                 {showInlineTaskExtras ? '− Hide more options' : '+ Competencies & review setting'}
                                             </button>
@@ -2108,7 +2108,7 @@ export default function CommitteeShow({
                                     <button
                                         type="button"
                                         onClick={handleOpenInlineCreateTask}
-                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[13px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
+                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
                                     >
                                         <Plus className="w-4 h-4" />
                                         <span>Add Task</span>
@@ -2123,7 +2123,7 @@ export default function CommitteeShow({
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                    <h2 className="text-[0.9375rem] font-bold text-slate-900 dark:text-slate-100">
                                         Deliverables ({(committee.activities || []).length})
                                     </h2>
                                     {(committee.activities || []).length > 0 && (
@@ -2282,7 +2282,7 @@ export default function CommitteeShow({
                                                         </div>
                                                         {act.status && act.status !== 'To Do' && (
                                                             <span
-                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border shrink-0 ${getActivityStatusBadge(
                                                                     act.status
                                                                 )}`}
                                                             >
@@ -2346,7 +2346,7 @@ export default function CommitteeShow({
                                                             </span>
                                                             {act.status && act.status !== 'To Do' && (
                                                                 <span
-                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold border shrink-0 ${getActivityStatusBadge(
                                                                         act.status
                                                                     )}`}
                                                                 >
@@ -2408,7 +2408,7 @@ export default function CommitteeShow({
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div>
-                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Committee Files &amp; Evidence (MOVs)</h2>
+                                    <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Committee Files &amp; Evidence (MOVs)</h2>
                                     <p className="text-xs text-[color:var(--muted)] mt-0.5">
                                         Files uploaded inside this committee’s tasks stay private unless the Committee Chair shares them event-wide.
                                     </p>
@@ -2450,7 +2450,7 @@ export default function CommitteeShow({
                                                         {file.uploader ? ` · By ${file.uploader.name}` : ''}
                                                     </p>
                                                     {file.remarks && (
-                                                        <p className="text-[11px] text-[color:var(--muted)] italic mt-0.5">
+                                                        <p className="text-[0.6875rem] text-[color:var(--muted)] italic mt-0.5">
                                                             {file.remarks}
                                                         </p>
                                                     )}
@@ -2492,8 +2492,8 @@ export default function CommitteeShow({
                                 <>
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
                                         <div>
-                                            <h2 className="text-[16px] font-bold text-[color:var(--text)]">{committeeChat.name}</h2>
-                                            <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
+                                            <h2 className="text-base font-bold text-[color:var(--text)]">{committeeChat.name}</h2>
+                                            <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
                                                 Private committee workspace channel for assigned Chair, Co-Chairs, and Members.
                                             </p>
                                         </div>
@@ -2518,7 +2518,7 @@ export default function CommitteeShow({
                                                 >
                                                     <div className="flex items-center justify-between gap-2">
                                                         <span className="font-semibold text-[color:var(--text)]">{msg.sender_name}</span>
-                                                        <span className="text-[11px] text-[color:var(--muted)]">{msg.created_at_human}</span>
+                                                        <span className="text-[0.6875rem] text-[color:var(--muted)]">{msg.created_at_human}</span>
                                                     </div>
                                                     <p className="text-[color:var(--text)]">{msg.body}</p>
                                                 </div>
@@ -2542,7 +2542,7 @@ export default function CommitteeShow({
                     {activeTab === 'members' && (
                         <div className="space-y-3">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                <h2 className="text-[0.9375rem] font-bold text-slate-900 dark:text-slate-100">
                                     Committee Members ({committee.members.length})
                                 </h2>
                                 <div className="flex items-center gap-2">
@@ -2599,7 +2599,7 @@ export default function CommitteeShow({
                                                             {committee.head.name}
                                                         </p>
                                                         {currentUserId && committee.head.id === currentUserId && (
-                                                            <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-orange-100 dark:bg-orange-950/40 text-[color:var(--primary)] border border-orange-200 dark:border-orange-800/50">
+                                                            <span className="text-[0.625rem] px-1.5 py-0.2 rounded font-semibold bg-orange-100 dark:bg-orange-950/40 text-[color:var(--primary)] border border-orange-200 dark:border-orange-800/50">
                                                                 You
                                                             </span>
                                                         )}
@@ -2628,13 +2628,13 @@ export default function CommitteeShow({
                                                                 {member.name}
                                                             </Link>
                                                             {member.is_co_chair && (
-                                                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
+                                                                <span className="text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
                                                                     <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
                                                                     Co-Chair
                                                                 </span>
                                                             )}
                                                             {currentUserId && member.id === currentUserId && (
-                                                                <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
+                                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
                                                                     You
                                                                 </span>
                                                             )}
@@ -2658,7 +2658,7 @@ export default function CommitteeShow({
                                                         <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                                                             {member.progress ?? 0}%
                                                         </span>
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                                                             {member.tasks_count ?? 0} task{(member.tasks_count ?? 0) === 1 ? '' : 's'}
                                                         </p>
                                                     </div>
@@ -2730,7 +2730,7 @@ export default function CommitteeShow({
                                             <h4 className="text-xs font-bold text-[color:var(--text)] flex items-center gap-1.5 flex-wrap">
                                                 <span>Competency &amp; Resume Eligibility Screening</span>
                                                 {memberLlmProvenance && (
-                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
+                                                    <span className="px-1.5 py-0.5 rounded text-[0.625rem] font-semibold bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
                                                         {memberLlmProvenance.used
                                                             ? `● Ollama Assisted (${memberLlmProvenance.model || 'LLM'})`
                                                             : memberLlmProvenance.mode === 'ollama_fallback'
@@ -2739,7 +2739,7 @@ export default function CommitteeShow({
                                                     </span>
                                                 )}
                                             </h4>
-                                            <p className="text-[11px] text-[color:var(--muted)]">
+                                            <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                                 Ranks candidates against <strong>{committee.name}</strong> competencies using the deterministic 18-skill formula (&ge;60% fit, no 0/4 disqualifiers).{' '}
                                                 <Link
                                                     href="/profile?tab=skills"
@@ -2751,7 +2751,7 @@ export default function CommitteeShow({
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 flex-wrap shrink-0 self-start sm:self-auto">
-                                        <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--text)] cursor-pointer select-none">
+                                        <label className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium text-[color:var(--text)] cursor-pointer select-none">
                                             <input
                                                 type="checkbox"
                                                 checked={useOllamaForMembers}
@@ -2774,19 +2774,19 @@ export default function CommitteeShow({
                                 </div>
 
                                 {recommendationError && (
-                                    <p className="text-[11px] text-[color:var(--status-danger-text)]">
+                                    <p className="text-[0.6875rem] text-[color:var(--status-danger-text)]">
                                         {recommendationError}
                                     </p>
                                 )}
 
                                 {memberNeedsClarification && (
-                                    <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                                    <p className="text-[0.6875rem] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
                                         {memberClarificationMessage || 'No relevant competencies could be identified from the committee deliverables yet. Manual selection remains available below.'}
                                     </p>
                                 )}
 
                                 {recommendations && recommendations.length > 0 && (
-                                    <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[11px]">
+                                    <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[0.6875rem]">
                                         <span className="text-[color:var(--text)] truncate">
                                             Top qualifying match: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{recommendations[0].name}</strong> ({recommendations[0].suitability_score}% Match)
                                         </span>
@@ -2878,7 +2878,7 @@ export default function CommitteeShow({
 
                                                     {isOutsideEvent ? (
                                                         <span
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0 whitespace-nowrap"
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0 whitespace-nowrap"
                                                             title="User is not currently part of this event"
                                                         >
                                                             <UserX className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
@@ -2886,7 +2886,7 @@ export default function CommitteeShow({
                                                         </span>
                                                     ) : shortContext ? (
                                                         <span
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 shrink-0 max-w-[210px]"
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-medium bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 shrink-0 max-w-[210px]"
                                                             title={member.context ?? undefined}
                                                         >
                                                             <Info className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -2898,7 +2898,7 @@ export default function CommitteeShow({
                                                 {/* Row 2: Match eligibility */}
                                                 {(score !== undefined || rec?.exclusion_reason) && (
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${
+                                                        <span className={`px-2 py-0.5 rounded-full text-[0.625rem] font-bold whitespace-nowrap shrink-0 ${
                                                             rec?.exclusion_reason
                                                                 ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
                                                                 : (score ?? 0) >= 85
@@ -2915,11 +2915,11 @@ export default function CommitteeShow({
                                                 {/* Row 3: Matched / CV Skills */}
                                                 {skills.length > 0 && (
                                                     <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                                        <span className="text-[10px] text-[color:var(--muted)] font-medium shrink-0">Skills:</span>
+                                                        <span className="text-[0.625rem] text-[color:var(--muted)] font-medium shrink-0">Skills:</span>
                                                         {skills.map((s, idx) => (
                                                             <span
                                                                 key={idx}
-                                                                className="px-1.5 py-0.5 rounded text-[10px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
+                                                                className="px-1.5 py-0.5 rounded text-[0.625rem] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
                                                             >
                                                                 {s}
                                                             </span>
@@ -3005,7 +3005,7 @@ export default function CommitteeShow({
                             className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[color:var(--color-brand-action-orange)] file:text-white hover:file:opacity-95 cursor-pointer border border-slate-300 dark:border-slate-700 rounded-lg p-2 bg-white dark:bg-[#14181F]"
                             required
                         />
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                             Supports PDF resumes or scanned image CVs (PNG/JPG). Ollama will extract skills, certifications, and evaluate role eligibility.
                         </p>
                     </div>
@@ -3096,13 +3096,13 @@ export default function CommitteeShow({
                 <form onSubmit={handleAssignStaffSubmit} className="space-y-4 pt-1">
                     {committee.head && (
                         <div className="p-3 rounded-lg bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/40 text-xs text-orange-950 dark:text-orange-200 space-y-1">
-                            <span className="font-bold text-[11px] uppercase tracking-wider text-[color:var(--color-brand-action-orange)]">
+                            <span className="font-bold text-[0.6875rem] uppercase tracking-wider text-[color:var(--color-brand-action-orange)]">
                                 Current Committee Chair
                             </span>
                             <div className="font-semibold text-slate-900 dark:text-slate-100">
                                 {committee.head.name} ({committee.head.email})
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                                 Role: Committee Chair
                             </div>
                         </div>
@@ -3466,7 +3466,7 @@ export default function CommitteeShow({
 
                     {/* Current Co-Chairs */}
                     <div className="space-y-2">
-                        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <h4 className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Current Committee Co-Chairs ({(committee.coChairs || []).length})
                         </h4>
                         {(committee.coChairs || []).length === 0 ? (
@@ -3483,11 +3483,11 @@ export default function CommitteeShow({
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-bold text-slate-900 dark:text-slate-100">{cc.name}</span>
-                                                <span className="text-[10px] px-1.5 py-0.2 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40">
+                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40">
                                                     Committee Co-Chair
                                                 </span>
                                             </div>
-                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{cc.email}</span>
+                                            <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400">{cc.email}</span>
                                         </div>
                                         <Button
                                             type="button"
@@ -3507,7 +3507,7 @@ export default function CommitteeShow({
 
                     {/* Form to designate new Co-Chair */}
                     <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <h4 className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Designate New Committee Co-Chair
                         </h4>
 

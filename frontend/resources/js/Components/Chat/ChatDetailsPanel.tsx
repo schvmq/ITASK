@@ -168,14 +168,14 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                 <button
                                     type="submit"
                                     disabled={isSavingGroupSettings}
-                                    className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 cursor-pointer disabled:opacity-50"
+                                    className="px-2.5 py-1 rounded-md text-[0.6875rem] font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 cursor-pointer disabled:opacity-50"
                                 >
                                     {isSavingGroupSettings ? 'Saving...' : 'Save'}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={onCancelEditingGroupName}
-                                    className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[color:var(--muted)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                                    className="px-2.5 py-1 rounded-md text-[0.6875rem] font-medium text-[color:var(--muted)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
                                 >
                                     Cancel
                                 </button>
@@ -184,7 +184,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                     ) : (
                         <div className="mt-2.5 text-center px-2">
                             <div className="flex items-center justify-center gap-1.5">
-                                <h3 className="text-[15px] font-bold text-[color:var(--text)] leading-snug break-words max-w-[220px]">
+                                <h3 className="text-[0.9375rem] font-bold text-[color:var(--text)] leading-snug break-words max-w-[220px]">
                                     {activeChat.title}
                                 </h3>
                                 {(activeChat.type === 'event' || activeChat.type === 'committee') && (
@@ -198,7 +198,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                     </button>
                                 )}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-0.5">
+                            <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
                                 {activeChat.type === 'direct'
                                     ? 'Direct Message'
                                     : activeChat.type === 'committee'
@@ -223,7 +223,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                     <Bell className="w-4 h-4" />
                                 )}
                             </div>
-                            <span className="text-[11px] font-medium text-[color:var(--muted)] group-hover:text-[color:var(--text)] transition-colors">
+                            <span className="text-[0.6875rem] font-medium text-[color:var(--muted)] group-hover:text-[color:var(--text)] transition-colors">
                                 {isMuted ? 'Unmute' : 'Mute'}
                             </span>
                         </button>
@@ -237,7 +237,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                             <div className={`w-9 h-9 rounded-full ${isChatSearchOpen ? 'bg-[color:var(--primary)] text-white' : 'bg-[color:var(--soft-surface)] group-hover:bg-[color:var(--border)] text-[color:var(--text)]'} flex items-center justify-center transition-colors shadow-2xs`}>
                                 <Search className="w-4 h-4" />
                             </div>
-                            <span className="text-[11px] font-medium text-[color:var(--muted)] group-hover:text-[color:var(--text)] transition-colors">
+                            <span className="text-[0.6875rem] font-medium text-[color:var(--muted)] group-hover:text-[color:var(--text)] transition-colors">
                                 Search
                             </span>
                         </button>
@@ -250,7 +250,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                             <div className="w-9 h-9 rounded-full bg-[color:var(--soft-surface)] group-hover:bg-[color:var(--border)] flex items-center justify-center text-[color:var(--text)] transition-colors shadow-2xs">
                                 <FolderOpen className="w-4 h-4" />
                             </div>
-                            <span className="text-[11px] font-medium text-[color:var(--muted)] group-hover:text-[color:var(--text)] transition-colors">
+                            <span className="text-[0.6875rem] font-medium text-[color:var(--muted)] group-hover:text-[color:var(--text)] transition-colors">
                                 Event
                             </span>
                         </Link>
@@ -266,7 +266,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                             onClick={() => onToggleSection('info')}
                             className="w-full flex items-center justify-between py-2.5 px-2.5 rounded-lg hover:bg-[color:var(--soft-surface)] text-left transition-colors cursor-pointer group"
                         >
-                            <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                            <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                                 Chat info
                             </span>
                             <ChevronDown
@@ -292,13 +292,13 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                                 style={{ width: `${activeChat.project.progress}%` }}
                                             />
                                         </div>
-                                        <p className="text-[10px] text-[color:var(--muted)]">
+                                        <p className="text-[0.625rem] text-[color:var(--muted)]">
                                             {activeChat.project.completed_tasks ?? 0} of {activeChat.project.total_tasks ?? 0} tasks completed
                                         </p>
                                     </div>
                                 )}
                                 {activeChat.title && (
-                                    <div className="text-[11px] text-[color:var(--muted)] px-1">
+                                    <div className="text-[0.6875rem] text-[color:var(--muted)] px-1">
                                         <span className="font-semibold text-[color:var(--text)]">Event: </span>
                                         <span>{activeChat.project?.title || activeChat.title}</span>
                                     </div>
@@ -315,7 +315,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                 onClick={() => onToggleSection('customize')}
                                 className="w-full flex items-center justify-between py-2.5 px-2.5 rounded-lg hover:bg-[color:var(--soft-surface)] text-left transition-colors cursor-pointer group"
                             >
-                                <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                                <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                                     Customize chat
                                 </span>
                                 <ChevronDown
@@ -330,7 +330,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                     <button
                                         type="button"
                                         onClick={onStartEditingGroupName}
-                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-[12px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                     >
                                         <Pencil className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
                                         <span>Change chat name</span>
@@ -340,7 +340,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                         type="button"
                                         onClick={() => chatAvatarInputRef.current?.click()}
                                         disabled={isUploadingChatAvatar}
-                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-[12px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer disabled:opacity-50"
+                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer disabled:opacity-50"
                                     >
                                         <Camera className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
                                         <span>{isUploadingChatAvatar ? 'Uploading...' : 'Change chat photo'}</span>
@@ -351,7 +351,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                             type="button"
                                             onClick={onRemoveChatAvatar}
                                             disabled={isUploadingChatAvatar}
-                                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-[12px] font-medium text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                                         >
                                             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" />
                                             <span>Remove photo</span>
@@ -369,7 +369,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                             onClick={() => onToggleSection('members')}
                             className="w-full flex items-center justify-between py-2.5 px-2.5 rounded-lg hover:bg-[color:var(--soft-surface)] text-left transition-colors cursor-pointer group"
                         >
-                            <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                            <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                                 Chat members {participants.length > 0 && `(${participants.length})`}
                             </span>
                             <ChevronDown
@@ -385,7 +385,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                     <div className="flex justify-end px-2.5 mb-1.5">
                                         <Link
                                             href={`/projects/${activeChat.project_id}?tab=personnel`}
-                                            className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline"
+                                            className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline"
                                         >
                                             Manage members
                                         </Link>
@@ -426,11 +426,11 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                                     <div className="min-w-0">
                                                         <Link
                                                             href={`/users/${member.id}`}
-                                                            className="block font-semibold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] truncate leading-tight"
+                                                            className="block font-semibold text-[0.8125rem] text-[color:var(--text)] hover:text-[color:var(--primary)] truncate leading-tight"
                                                         >
                                                             {member.name}
                                                         </Link>
-                                                        <p className={`text-[11px] font-medium leading-tight mt-0.5 ${
+                                                        <p className={`text-[0.6875rem] font-medium leading-tight mt-0.5 ${
                                                             isLeaderOrChair ? 'text-[color:var(--primary)]' : 'text-[color:var(--muted)]'
                                                         }`}>
                                                             {cleanRole}
@@ -452,7 +452,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                             onClick={() => onToggleSection('files')}
                             className="w-full flex items-center justify-between py-2.5 px-2.5 rounded-lg hover:bg-[color:var(--soft-surface)] text-left transition-colors cursor-pointer group"
                         >
-                            <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                            <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                                 Media, files and links {Boolean(activeChat.shared_files?.length) && `(${activeChat.shared_files?.length})`}
                             </span>
                             <ChevronDown
@@ -485,7 +485,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="text-[11px] text-[color:var(--muted)] italic px-1 py-1">
+                                    <p className="text-[0.6875rem] text-[color:var(--muted)] italic px-1 py-1">
                                         No files or links shared yet.
                                     </p>
                                 )}
@@ -501,7 +501,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                 onClick={() => onToggleSection('tasks')}
                                 className="w-full flex items-center justify-between py-2.5 px-2.5 rounded-lg hover:bg-[color:var(--soft-surface)] text-left transition-colors cursor-pointer group"
                             >
-                                <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                                <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                                     Pinned tasks ({activeChat.pinned_tasks.length})
                                 </span>
                                 <ChevronDown
@@ -522,7 +522,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                             <p className="font-bold text-[color:var(--text)] truncate">
                                                 {task.title}
                                             </p>
-                                            <div className="flex items-center justify-between text-[10px] text-[color:var(--muted)]">
+                                            <div className="flex items-center justify-between text-[0.625rem] text-[color:var(--muted)]">
                                                 <span>Due {task.due_date_formatted}</span>
                                                 <span className="font-semibold text-[color:var(--primary)]">
                                                     {task.status}
@@ -542,7 +542,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                             onClick={() => onToggleSection('privacy')}
                             className="w-full flex items-center justify-between py-2.5 px-2.5 rounded-lg hover:bg-[color:var(--soft-surface)] text-left transition-colors cursor-pointer group"
                         >
-                            <span className="font-semibold text-[13px] text-[color:var(--text)]">
+                            <span className="font-semibold text-[0.8125rem] text-[color:var(--text)]">
                                 Privacy & support
                             </span>
                             <ChevronDown
@@ -557,7 +557,7 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                 <button
                                     type="button"
                                     onClick={onToggleMute}
-                                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-[12px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                 >
                                     <div className="flex items-center gap-2.5">
                                         {isMuted ? (
@@ -567,14 +567,14 @@ export const ChatDetailsPanel: React.FC<ChatDetailsPanelProps> = React.memo(({
                                         )}
                                         <span>Mute notifications</span>
                                     </div>
-                                    <span className="text-[11px] text-[color:var(--muted)]">
+                                    <span className="text-[0.6875rem] text-[color:var(--muted)]">
                                         {isMuted ? 'Muted' : 'Off'}
                                     </span>
                                 </button>
 
                                 <Link
                                     href={`/projects/${activeChat.project_id}`}
-                                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-[12px] font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors"
+                                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors"
                                 >
                                     <div className="flex items-center gap-2.5">
                                         <ExternalLink className="w-4 h-4 text-[color:var(--muted)] shrink-0" />

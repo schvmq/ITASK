@@ -117,7 +117,7 @@ export function SkillsEligibilityWorkspace({
                                 <Sparkles className="w-3.5 h-3.5 text-[color:var(--primary)]" />
                                 <span>Skills &amp; CV</span>
                                 <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                    className={`px-1.5 py-0.5 rounded-full text-[0.6875rem] font-semibold ${
                                         skillsComplete
                                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                             : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'

@@ -220,13 +220,13 @@ function SidebarNavItem({
         return (
             <Tooltip>
                 <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-                <TooltipContent side="right" className="text-[12px] font-medium bg-[color:var(--ink)] text-white border border-white/15">
+                <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
                     <p className="font-semibold">{item.name}</p>
                     {item.description && (
-                        <p className="text-[11px] text-slate-300 font-normal">{item.description}</p>
+                        <p className="text-[0.6875rem] text-slate-300 font-normal">{item.description}</p>
                     )}
                     {badgeCount !== undefined && badgeCount > 0 && (
-                        <p className="text-[10px] text-amber-300 font-semibold mt-0.5">{badgeCount} unread/open</p>
+                        <p className="text-[0.625rem] text-amber-300 font-semibold mt-0.5">{badgeCount} unread/open</p>
                     )}
                 </TooltipContent>
             </Tooltip>
@@ -358,7 +358,7 @@ function SidebarContent({
                                     <ChevronRight className="w-4 h-4 stroke-[2px]" />
                                 </button>
                             </TooltipTrigger>
-                            <TooltipContent side="right" className="text-[12px] font-medium bg-[color:var(--ink)] text-white border border-white/15">
+                            <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
                                 Expand sidebar
                             </TooltipContent>
                         </Tooltip>
@@ -920,7 +920,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsCommandPaletteOpen(true)}
-                            className="inline-flex items-center justify-center sm:justify-between gap-2 px-2.5 sm:px-3 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[13px] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
+                            className="inline-flex items-center justify-center sm:justify-between gap-2 px-2.5 sm:px-3 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[0.8125rem] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
                             aria-label="Jump to event, task, or member (Ctrl+K)"
                         >
                             <span className="inline-flex items-center gap-2 min-w-0">
@@ -929,7 +929,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </span>
                             <kbd
                                 aria-hidden="true"
-                                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded text-[color:var(--muted)] shrink-0"
+                                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[0.625rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded text-[color:var(--muted)] shrink-0"
                             >
                                 Ctrl K
                             </kbd>
@@ -942,7 +942,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             <span
                                 role="status"
                                 aria-live="polite"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[11.5px] font-medium text-[color:var(--muted)]"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[0.71875rem] font-medium text-[color:var(--muted)]"
                             >
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--accent)] shrink-0" />
                                 <span className="hidden lg:inline">Loading...</span>
@@ -968,11 +968,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                 className="w-7 h-7 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
                                             />
                                         ) : (
-                                            <div className="w-7 h-7 rounded-full bg-[color:var(--accent)] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                                            <div className="w-7 h-7 rounded-full bg-[color:var(--accent)] text-white text-[0.6875rem] font-bold flex items-center justify-center shrink-0">
                                                 {getInitials(user.name) || 'U'}
                                             </div>
                                         )}
-                                        <span className="hidden lg:inline text-[12.5px] font-semibold text-[color:var(--text)] max-w-[130px] truncate">
+                                        <span className="hidden lg:inline text-[0.78125rem] font-semibold text-[color:var(--text)] max-w-[130px] truncate">
                                             {user.name}
                                         </span>
                                         <ChevronDown className="hidden sm:inline w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
@@ -985,14 +985,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
                                 >
                                     <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
-                                        <p className="text-[13px] font-semibold truncate">{user.name}</p>
-                                        <p className="text-[11px] text-[color:var(--muted)] truncate">{user.email}</p>
+                                        <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{user.email}</p>
                                     </DropdownMenuLabel>
                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                     {!isAdmin && (
                                         <DropdownMenuItem
                                             onClick={() => router.visit('/profile')}
-                                            className="min-h-[38px] text-[13px] cursor-pointer rounded-[6px]"
+                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
                                         >
                                             <UserCheck className="w-3.5 h-3.5 mr-2" />
                                             Profile
@@ -1000,19 +1000,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     )}
                                     <DropdownMenuItem
                                         onClick={() => router.visit('/profile/settings')}
-                                        className="min-h-[38px] text-[13px] cursor-pointer rounded-[6px]"
+                                        className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
                                     >
                                         <Settings className="w-3.5 h-3.5 mr-2" />
                                         Settings
                                     </DropdownMenuItem>
-                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[13px] text-[color:var(--text)]">
+                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[0.8125rem] text-[color:var(--text)]">
                                         <span className="font-medium">Appearance</span>
                                         <ThemeToggle variant="segmented" />
                                     </div>
                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                     <DropdownMenuItem
                                         onClick={handleLogout}
-                                        className="min-h-[38px] text-[13px] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
+                                        className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
                                     >
                                         <LogOut className="w-3.5 h-3.5 mr-2" />
                                         Sign out
@@ -1030,7 +1030,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         aria-label="Breadcrumb"
                         className="px-4 sm:px-6 py-2.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)]"
                     >
-                        <ol className="flex items-center gap-1.5 flex-wrap text-[13px] text-[color:var(--text)]/75">
+                        <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--text)]/75">
                             <li>
                                 <Link
                                     href={isAdmin ? '/admin/dashboard' : '/dashboard'}
@@ -1078,12 +1078,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     <div className="px-4 sm:px-6 pt-5 pb-4 bg-[color:var(--card)] border-b border-[color:var(--border)] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                         <div className="min-w-0">
                             {title && (
-                                <h1 className="text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-snug">
+                                <h1 className="text-[1.625rem] font-bold tracking-tight text-[color:var(--text)] leading-snug">
                                     {title}
                                 </h1>
                             )}
                             {subtitle && (
-                                <p className="text-[14px] text-[color:var(--muted)] mt-1 leading-relaxed">
+                                <p className="text-sm text-[color:var(--muted)] mt-1 leading-relaxed">
                                     {subtitle}
                                 </p>
                             )}
@@ -1181,12 +1181,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             <div className="relative">
                                 <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[color:var(--accent)]' : ''}`} />
                                 {badge > 0 && (
-                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[9px] font-mono font-bold">
+                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[0.5625rem] font-mono font-bold">
                                         {badge > 99 ? '99+' : badge}
                                     </span>
                                 )}
                             </div>
-                            <span className="text-[11px] leading-none truncate max-w-[68px]">{item.name}</span>
+                            <span className="text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
                         </Link>
                     );
                 })}

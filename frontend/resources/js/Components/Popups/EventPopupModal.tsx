@@ -390,14 +390,14 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
 
                             {confirmDelete && (
                                 <div className="inline-flex items-center gap-1.5 bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] px-2.5 py-1 rounded-[8px]">
-                                    <span className="text-[12px] font-semibold text-[color:var(--status-danger-text)]">
+                                    <span className="text-xs font-semibold text-[color:var(--status-danger-text)]">
                                         Confirm delete?
                                     </span>
                                     <button
                                         type="button"
                                         disabled={isDeleting}
                                         onClick={handleDeleteEvent}
-                                        className="min-h-[36px] px-2.5 rounded-[6px] bg-[color:var(--status-danger)] text-white text-[12px] font-semibold cursor-pointer"
+                                        className="min-h-[36px] px-2.5 rounded-[6px] bg-[color:var(--status-danger)] text-white text-xs font-semibold cursor-pointer"
                                     >
                                         {isDeleting ? 'Deleting...' : 'Delete'}
                                     </button>
@@ -405,7 +405,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                         type="button"
                                         disabled={isDeleting}
                                         onClick={() => setConfirmDelete(false)}
-                                        className="min-h-[36px] px-2 rounded-[6px] text-[12px] text-[color:var(--text)] hover:bg-[color:var(--card)] cursor-pointer"
+                                        className="min-h-[36px] px-2 rounded-[6px] text-xs text-[color:var(--text)] hover:bg-[color:var(--card)] cursor-pointer"
                                     >
                                         Cancel
                                     </button>
@@ -436,7 +436,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         >
             {loading ? (
                 <div className="space-y-3 py-6" role="status" aria-live="polite">
-                    <div className="flex items-center gap-2 text-[13px] font-medium text-[color:var(--muted)]">
+                    <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-[color:var(--muted)]">
                         <Loader2 className="w-4 h-4 animate-spin text-[color:var(--primary)] shrink-0" />
                         <span>Loading event details...</span>
                     </div>
@@ -445,7 +445,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                     <div className="h-32 w-full skeleton-shimmer" />
                 </div>
             ) : error ? (
-                <div className="p-4 rounded-[8px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[13px] flex items-center gap-2">
+                <div className="p-4 rounded-[8px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[0.8125rem] flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{error}</span>
                 </div>
@@ -455,11 +455,11 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                         <ProjectRoleBadge role={eventData.role} />
                         {eventData.so_number && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11px] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)]">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] text-[0.6875rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)]">
                                 {eventData.so_number}
                             </span>
                         )}
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-mono bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[0.6875rem] font-mono bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
                             <Calendar className="w-3 h-3" />
                             <span>{eventData.end_date || 'No deadline'}</span>
                         </span>
@@ -469,7 +469,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                     </div>
 
                     {eventData.description && (
-                        <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                        <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                             {eventData.description}
                         </p>
                     )}
@@ -494,20 +494,20 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
 
                     {/* Assigned Team */}
                     <div className="space-y-2">
-                        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
+                        <h4 className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
                             <Users className="w-3.5 h-3.5" />
                             <span>Assigned Team ({uniqueTeam.length})</span>
                         </h4>
                         {uniqueTeam.length === 0 ? (
-                            <p className="text-[12px] text-[color:var(--muted)]">No visible members listed.</p>
+                            <p className="text-xs text-[color:var(--muted)]">No visible members listed.</p>
                         ) : (
                             <div className="flex flex-wrap gap-1.5">
                                 {uniqueTeam.slice(0, 12).map((member) => (
                                     <div
                                         key={member.user_id}
-                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[12px]"
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs"
                                     >
-                                        <span className="w-5 h-5 rounded-full bg-[color:var(--ink)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                        <span className="w-5 h-5 rounded-full bg-[color:var(--ink)] text-white text-[0.625rem] font-bold flex items-center justify-center shrink-0">
                                             {getInitials(member.user_name)}
                                         </span>
                                         <span className="font-medium text-[color:var(--text)] truncate max-w-[140px]">
@@ -516,7 +516,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                     </div>
                                 ))}
                                 {uniqueTeam.length > 12 && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-[color:var(--border)] text-[11px] font-mono text-[color:var(--muted)]">
+                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-[color:var(--border)] text-[0.6875rem] font-mono text-[color:var(--muted)]">
                                         +{uniqueTeam.length - 12} more
                                     </span>
                                 )}
@@ -527,11 +527,11 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                     {/* Committees, Deliverables & Tasks */}
                     <div className="space-y-2.5">
                         <div className="flex items-center justify-between">
-                            <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
+                            <h4 className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
                                 <FolderOpen className="w-3.5 h-3.5" />
                                 <span>Committees & Tasks</span>
                             </h4>
-                            <span className="text-[11px] font-mono text-[color:var(--muted)]">
+                            <span className="text-[0.6875rem] font-mono text-[color:var(--muted)]">
                                 {eventData.progress?.progress ?? 0}% complete
                             </span>
                         </div>
@@ -545,12 +545,12 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                     <div className="px-3.5 py-2.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
                                             {!comm.canView && <Lock className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />}
-                                            <span className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                            <span className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
                                                 {comm.name}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
-                                            <span className="text-[11px] font-mono text-[color:var(--muted)] tabular-nums">
+                                            <span className="text-[0.6875rem] font-mono text-[color:var(--muted)] tabular-nums">
                                                 {comm.progress ?? 0}%
                                             </span>
                                             {comm.canView && (
@@ -560,7 +560,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                                         onClose();
                                                         router.visit(`/projects/${eventData.id}/committees/${comm.id}`);
                                                     }}
-                                                    className="min-h-[32px] px-2 rounded-[6px] text-[11px] font-semibold text-[color:var(--primary)] hover:bg-[color:var(--card)] inline-flex items-center gap-0.5 cursor-pointer"
+                                                    className="min-h-[32px] px-2 rounded-[6px] text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:bg-[color:var(--card)] inline-flex items-center gap-0.5 cursor-pointer"
                                                 >
                                                     <span>Open</span>
                                                     <ChevronRight className="w-3.5 h-3.5" />
@@ -570,11 +570,11 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                     </div>
 
                                     {!comm.canView ? (
-                                        <p className="px-3.5 py-2.5 text-[12px] text-[color:var(--muted)]">
+                                        <p className="px-3.5 py-2.5 text-xs text-[color:var(--muted)]">
                                             Summary only · Restricted to assigned committee members.
                                         </p>
                                     ) : comm.activities.length === 0 ? (
-                                        <p className="px-3.5 py-2.5 text-[12px] text-[color:var(--muted)]">
+                                        <p className="px-3.5 py-2.5 text-xs text-[color:var(--muted)]">
                                             No deliverables recorded in this committee yet.
                                         </p>
                                     ) : (
@@ -582,11 +582,11 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                             {comm.activities.map((act) => (
                                                 <div key={act.id} className="px-3.5 py-2 space-y-1.5">
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className="text-[12px] font-semibold text-[color:var(--text)] truncate">
+                                                        <span className="text-xs font-semibold text-[color:var(--text)] truncate">
                                                             {act.title}
                                                         </span>
                                                         {act.status && act.status !== 'To Do' && (
-                                                            <span className="text-[11px] font-mono text-[color:var(--muted)] shrink-0">
+                                                            <span className="text-[0.6875rem] font-mono text-[color:var(--muted)] shrink-0">
                                                                 {act.status}
                                                             </span>
                                                         )}
@@ -628,21 +628,21 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                                                                     : 'text-[color:var(--muted)]'
                                                                             }`}
                                                                         />
-                                                                        <span className="text-[12.5px] font-medium text-[color:var(--text)] truncate">
+                                                                        <span className="text-[0.78125rem] font-medium text-[color:var(--text)] truncate">
                                                                             {t.title}
                                                                         </span>
                                                                     </div>
                                                                     <div className="flex items-center gap-2 shrink-0">
                                                                         {t.assigned_user && (
                                                                             <span
-                                                                                className="w-5 h-5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[9px] font-bold flex items-center justify-center text-[color:var(--text)]"
+                                                                                className="w-5 h-5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[0.5625rem] font-bold flex items-center justify-center text-[color:var(--text)]"
                                                                                 title={t.assigned_user.name}
                                                                             >
                                                                                 {getInitials(t.assigned_user.name)}
                                                                             </span>
                                                                         )}
                                                                         {t.status && t.status !== 'To Do' && (
-                                                                            <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[color:var(--muted)]">
+                                                                            <span className="text-[0.65625rem] font-mono px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[color:var(--muted)]">
                                                                                 {t.status}
                                                                             </span>
                                                                         )}
@@ -666,7 +666,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                             onSubmit={handleQuickAssignTask}
                             className="p-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2.5"
                         >
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
+                            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
                                 <Plus className="w-3.5 h-3.5 text-[color:var(--primary)]" />
                                 <span>Assign new task</span>
                             </p>
@@ -678,12 +678,12 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                     onChange={(e) => setNewTaskTitle(e.target.value)}
                                     placeholder="Task title..."
                                     required
-                                    className="min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
+                                    className="min-h-[44px] px-3 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
                                 />
                                 <select
                                     value={selectedActivityKey}
                                     onChange={(e) => setSelectedActivityKey(e.target.value)}
-                                    className="min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
+                                    className="min-h-[44px] px-3 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
                                     aria-label="Target deliverable"
                                 >
                                     {deliverableOptions.map((opt) => (
@@ -698,7 +698,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                 <select
                                     value={newTaskAssigneeId}
                                     onChange={(e) => setNewTaskAssigneeId(e.target.value)}
-                                    className="flex-1 min-w-[160px] min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
+                                    className="flex-1 min-w-[160px] min-h-[44px] px-3 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
                                     aria-label="Assign member"
                                 >
                                     <option value="">-- Assign to member --</option>
@@ -712,7 +712,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                     type="date"
                                     value={newTaskDueDate}
                                     onChange={(e) => setNewTaskDueDate(e.target.value)}
-                                    className="min-h-[44px] px-3 py-2 text-[13px] font-mono rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
+                                    className="min-h-[44px] px-3 py-2 text-[0.8125rem] font-mono rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
                                     aria-label="Due date"
                                 />
                                 <Button
@@ -727,7 +727,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                             </div>
 
                             {assignError && (
-                                <p className="text-[12px] text-[color:var(--status-danger-text)] font-medium">
+                                <p className="text-xs text-[color:var(--status-danger-text)] font-medium">
                                     {assignError}
                                 </p>
                             )}

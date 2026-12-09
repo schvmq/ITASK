@@ -51,16 +51,16 @@ export default function Login() {
     const loginAside = (
         <div className="space-y-7 max-w-2xl">
             <div className="space-y-3">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FDBA74]">
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[#FDBA74]">
                     CarSU CCIS · Institutional Task Force Platform
                 </p>
                 <h2
-                    className="font-heading text-[34px] xl:text-[40px] font-semibold tracking-[-0.025em] !text-white leading-[1.1]"
+                    className="font-heading text-[2.125rem] xl:text-[2.5rem] font-semibold tracking-[-0.025em] !text-white leading-[1.1]"
                     style={{ color: '#FFFFFF' }}
                 >
                     Where university events move from order to proof
                 </h2>
-                <p className="text-[14.5px] text-slate-200 leading-relaxed max-w-[52ch]">
+                <p className="text-[0.90625rem] text-slate-200 leading-relaxed max-w-[52ch]">
                     ITASK unites Special Orders, committee workflows, interactive task checklists, and verifiable Means of Verification in one institutional hub.
                 </p>
             </div>
@@ -91,18 +91,18 @@ export default function Login() {
                         className="p-4 rounded-[10px] bg-[#0F171E]/90 border border-white/15 space-y-1.5"
                     >
                         <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] font-semibold text-slate-300">
+                            <span className="font-mono text-[0.6875rem] font-semibold text-slate-300">
                                 {item.step}
                             </span>
                             <span className={`w-2 h-2 rounded-full ${item.dotColor}`} aria-hidden="true" />
                         </div>
                         <p
-                            className="font-heading text-[14px] font-semibold !text-white leading-snug"
+                            className="font-heading text-sm font-semibold !text-white leading-snug"
                             style={{ color: '#FFFFFF' }}
                         >
                             {item.title}
                         </p>
-                        <p className="text-[12px] text-slate-300 leading-relaxed">
+                        <p className="text-xs text-slate-300 leading-relaxed">
                             {item.detail}
                         </p>
                     </div>
@@ -163,20 +163,20 @@ export default function Login() {
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2 top-[27px] min-h-[44px] min-w-[44px] px-2 flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] text-[12px] font-medium transition cursor-pointer select-none rounded-[6px]"
+                        className="absolute right-2 top-[27px] min-h-[44px] min-w-[44px] px-2 flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] text-xs font-medium transition cursor-pointer select-none rounded-[6px]"
                     >
                         {showPassword ? 'Hide' : 'Show'}
                     </button>
                 </div>
 
-                <div className="flex items-center justify-between pt-1 text-[13px]">
+                <div className="flex items-center justify-between pt-1 text-[0.8125rem]">
                     <Checkbox
                         label="Keep me signed in"
                         checked={data.remember}
                         onChange={(e) => setData('remember', e.target.checked)}
                     />
 
-                    <span className="text-[12px] text-[color:var(--muted)]">
+                    <span className="text-xs text-[color:var(--muted)]">
                         @carsu.edu.ph access
                     </span>
                 </div>
@@ -195,7 +195,7 @@ export default function Login() {
             </form>
 
             <div className="mt-6 pt-5 border-t border-[color:var(--border)] text-center space-y-2">
-                <p className="text-[13px] text-[color:var(--muted)]">
+                <p className="text-[0.8125rem] text-[color:var(--muted)]">
                     Don't have an account?{' '}
                     <Link
                         href="/register"
@@ -205,7 +205,7 @@ export default function Login() {
                     </Link>
                 </p>
 
-                <p className="text-[12px] text-[color:var(--muted)]">
+                <p className="text-xs text-[color:var(--muted)]">
                     New to ITASK?{' '}
                     <Link
                         href="/dev/showcase"

@@ -147,14 +147,14 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                       className="fixed z-50 w-64 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg p-2 space-y-2"
                   >
                       <div className="flex items-center justify-between px-1.5 pt-0.5">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                               Filters
                           </span>
                           {activeCount > 0 && (
                               <button
                                   type="button"
                                   onClick={handleResetAll}
-                                  className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                  className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                               >
                                   Clear all
                               </button>
@@ -188,7 +188,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                               return (
                                   <div key={group.key} className="space-y-0.5">
                                       {groups.length > 1 && (
-                                          <p className="px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                          <p className="px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
                                               {group.label}
                                           </p>
                                       )}
@@ -233,7 +233,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                                                   </span>
                                                   <span className="flex items-center gap-1.5 shrink-0">
                                                       {opt.count !== undefined && (
-                                                          <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                                          <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums">
                                                               {opt.count}
                                                           </span>
                                                       )}

@@ -28,10 +28,10 @@ export const InboxModeTabs: React.FC<InboxModeTabsProps> = ({
     return (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                <h1 className="font-heading text-[1.625rem] font-bold text-[color:var(--text)] tracking-tight leading-tight">
                     Inbox
                 </h1>
-                <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
+                <p className="text-[0.84375rem] text-[color:var(--muted)] mt-1">
                     Committee messages and assignment alerts.
                 </p>
             </div>
@@ -47,7 +47,7 @@ export const InboxModeTabs: React.FC<InboxModeTabsProps> = ({
                         prefetch
                         role="tab"
                         aria-selected={activeMode === 'messages'}
-                        className={`px-3.5 min-h-[34px] inline-flex items-center rounded-[6px] text-[13px] font-medium transition-colors ${
+                        className={`px-3.5 min-h-[34px] inline-flex items-center rounded-[6px] text-[0.8125rem] font-medium transition-colors ${
                             activeMode === 'messages'
                                 ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -61,7 +61,7 @@ export const InboxModeTabs: React.FC<InboxModeTabsProps> = ({
                         prefetch
                         role="tab"
                         aria-selected={activeMode === 'notifications'}
-                        className={`px-3.5 min-h-[34px] inline-flex items-center rounded-[6px] text-[13px] font-medium transition-colors ${
+                        className={`px-3.5 min-h-[34px] inline-flex items-center rounded-[6px] text-[0.8125rem] font-medium transition-colors ${
                             activeMode === 'notifications'
                                 ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'

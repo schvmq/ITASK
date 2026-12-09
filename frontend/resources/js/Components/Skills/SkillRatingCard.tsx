@@ -53,7 +53,7 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
 
                 {/* Rating Status Badge */}
                 <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-medium border shrink-0 ${
                         isUnrated
                             ? 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border-[color:var(--border)]'
                             : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-semibold'
@@ -109,7 +109,7 @@ export const SkillRatingCard: React.FC<SkillRatingCardProps> = ({
                             title="Clear rating back to Unrated"
                         >
                             <X className="w-3 h-3" />
-                            <span className="text-[11px]">Clear</span>
+                            <span className="text-[0.6875rem]">Clear</span>
                         </button>
                     )}
                 </div>

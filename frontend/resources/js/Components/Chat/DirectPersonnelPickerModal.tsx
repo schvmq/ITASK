@@ -149,7 +149,7 @@ export function DirectPersonnelPickerModal({
                             <p className="text-xs font-semibold text-[color:var(--text)]">
                                 {searchQuery ? 'No matching personnel found' : 'No other eligible personnel in this event'}
                             </p>
-                            <p className="text-[11px] max-w-xs mx-auto leading-relaxed">
+                            <p className="text-[0.6875rem] max-w-xs mx-auto leading-relaxed">
                                 {searchQuery
                                     ? 'Try searching with a different name or email address.'
                                     : 'Only personnel with active designations in this event can be messaged privately.'}
@@ -176,7 +176,7 @@ export function DirectPersonnelPickerModal({
                                             <p className="text-xs font-bold truncate text-[color:var(--text)] group-hover:text-[color:var(--primary)] transition-colors">
                                                 {user.name}
                                             </p>
-                                            <p className="text-[11px] text-[color:var(--muted)] truncate">
+                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">
                                                 {user.email}
                                             </p>
                                         </div>
@@ -185,7 +185,7 @@ export function DirectPersonnelPickerModal({
                                         {isSubmitting ? (
                                             <Loader2 className="w-4 h-4 animate-spin text-[color:var(--primary)]" />
                                         ) : (
-                                            <span className="text-[11px] font-bold text-[color:var(--primary)] px-2.5 py-1 rounded-lg bg-[color:var(--status-primary-bg)] group-hover:bg-[color:var(--primary)] group-hover:text-white transition-all">
+                                            <span className="text-[0.6875rem] font-bold text-[color:var(--primary)] px-2.5 py-1 rounded-lg bg-[color:var(--status-primary-bg)] group-hover:bg-[color:var(--primary)] group-hover:text-white transition-all">
                                                 Chat
                                             </span>
                                         )}

@@ -40,8 +40,8 @@ export const Card: React.FC<CardProps> = ({
             {(title || headerAction) && (
                 <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-[color:var(--border)]">
                     <div>
-                        {title && <h3 className="text-[16px] font-semibold text-[color:var(--text)] leading-snug">{title}</h3>}
-                        {subtitle && <p className="text-[13px] text-[color:var(--muted)] mt-0.5">{subtitle}</p>}
+                        {title && <h3 className="text-base font-semibold text-[color:var(--text)] leading-snug">{title}</h3>}
+                        {subtitle && <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">{subtitle}</p>}
                     </div>
                     {headerAction && <div>{headerAction}</div>}
                 </div>
@@ -50,7 +50,7 @@ export const Card: React.FC<CardProps> = ({
             <div className={paddingStyles[padding]}>{children}</div>
 
             {footer && (
-                <div className="px-4 sm:px-5 py-3 bg-[color:var(--soft-surface)] border-t border-[color:var(--border)] rounded-b-[12px] flex items-center justify-between text-[13px]">
+                <div className="px-4 sm:px-5 py-3 bg-[color:var(--soft-surface)] border-t border-[color:var(--border)] rounded-b-[12px] flex items-center justify-between text-[0.8125rem]">
                     {footer}
                 </div>
             )}

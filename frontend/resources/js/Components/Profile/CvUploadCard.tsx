@@ -129,7 +129,7 @@ export function CvUploadCard({
                         <FileText className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
                     )}
                     <div className="min-w-0">
-                        <p className="text-[13px] font-medium text-[color:var(--text)] truncate">
+                        <p className="text-[0.8125rem] font-medium text-[color:var(--text)] truncate">
                             {profile.has_resume
                                 ? profile.original_name || 'CV attached'
                                 : 'No CV uploaded (18-skill ratings are sufficient)'}

@@ -189,10 +189,10 @@ export function CreateProjectTaskModal({
                             <CheckSquare className="w-5 h-5 stroke-[2.2]" />
                         </div>
                         <div>
-                            <h2 className="text-[17px] font-bold text-[color:var(--text)] leading-tight flex items-center gap-2">
+                            <h2 className="text-[1.0625rem] font-bold text-[color:var(--text)] leading-tight flex items-center gap-2">
                                 <span>Create new task</span>
                             </h2>
-                            <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
+                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
                                 Set task deliverables, step-by-step checklists, and member assignments in{' '}
                                 <span className="font-semibold text-[color:var(--text)]">{projectTitle}</span>
                             </p>
@@ -209,15 +209,15 @@ export function CreateProjectTaskModal({
                 </div>
 
                 {/* ── Modal Form Body ── */}
-                <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-[13px]">
+                <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-[0.8125rem]">
                     {/* General Errors Banner */}
                     {Object.keys(errors).length > 0 && (
-                        <div className="p-3.5 rounded-[10px] bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-[12px] space-y-1">
+                        <div className="p-3.5 rounded-[10px] bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs space-y-1">
                             <div className="flex items-center gap-2 font-semibold">
                                 <AlertCircle className="w-4 h-4 shrink-0" />
                                 <span>Please resolve the following errors:</span>
                             </div>
-                            <ul className="list-disc list-inside pl-1 space-y-0.5 text-[11px]">
+                            <ul className="list-disc list-inside pl-1 space-y-0.5 text-[0.6875rem]">
                                 {Object.values(errors).map((err, i) => (
                                     <li key={i}>{String(err)}</li>
                                 ))}
@@ -227,7 +227,7 @@ export function CreateProjectTaskModal({
 
                     {/* Task Title (What needs to be done) */}
                     <div className="space-y-1.5">
-                        <label className="block text-[13px] font-semibold text-[color:var(--text)]">
+                        <label className="block text-[0.8125rem] font-semibold text-[color:var(--text)]">
                             Task Title <span className="text-rose-500">*</span>
                         </label>
                         <input
@@ -236,29 +236,29 @@ export function CreateProjectTaskModal({
                             placeholder="e.g. Design Event Promotional Banner & Schedule"
                             value={data.title}
                             onChange={(e) => setData('title', e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[14px] placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] focus:border-transparent transition"
+                            className="w-full px-3.5 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-sm placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] focus:border-transparent transition"
                             autoFocus
                         />
-                        {errors.title && <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.title}</p>}
+                        {errors.title && <p className="text-[0.6875rem] text-rose-500 mt-1 font-medium">{errors.title}</p>}
                     </div>
 
                     {/* Task Description */}
                     <div className="space-y-1.5">
-                        <label className="block text-[13px] font-semibold text-[color:var(--text)]">
-                            Description & Instructions <span className="text-[11px] font-normal text-[color:var(--muted)]">(Optional)</span>
+                        <label className="block text-[0.8125rem] font-semibold text-[color:var(--text)]">
+                            Description & Instructions <span className="text-[0.6875rem] font-normal text-[color:var(--muted)]">(Optional)</span>
                         </label>
                         <textarea
                             rows={3}
                             placeholder="Detail what tasks should be completed, requirements, resources, or important context..."
                             value={data.description}
                             onChange={(e) => setData('description', e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[13px] placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] focus:border-transparent transition leading-relaxed"
+                            className="w-full px-3.5 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[0.8125rem] placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] focus:border-transparent transition leading-relaxed"
                         />
                     </div>
 
                     {/* Committee & Activity Selection Row */}
                     <div className="p-3.5 rounded-[10px] bg-[color:var(--soft-surface)]/60 border border-[color:var(--border)] space-y-3">
-                        <div className="flex items-center gap-2 text-[12px] font-semibold text-[color:var(--text)]">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[color:var(--text)]">
                             <Layers className="w-4 h-4 text-[color:var(--primary)] stroke-[2]" />
                             <span>Event Organization</span>
                         </div>
@@ -266,13 +266,13 @@ export function CreateProjectTaskModal({
                         {committees.length > 0 ? (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-[11px] font-semibold text-[color:var(--muted)] mb-1 uppercase tracking-wider">
+                                    <label className="block text-[0.6875rem] font-semibold text-[color:var(--muted)] mb-1 uppercase tracking-wider">
                                         Committee
                                     </label>
                                     <select
                                         value={data.committee_id}
                                         onChange={(e) => setData('committee_id', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-[12px] focus:outline-none focus:ring-1.5 focus:ring-[color:var(--primary)]"
+                                        className="w-full px-3 py-2 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-xs focus:outline-none focus:ring-1.5 focus:ring-[color:var(--primary)]"
                                     >
                                         {committees.map((comm) => (
                                             <option key={comm.id} value={comm.id}>
@@ -283,13 +283,13 @@ export function CreateProjectTaskModal({
                                 </div>
 
                                 <div>
-                                    <label className="block text-[11px] font-semibold text-[color:var(--muted)] mb-1 uppercase tracking-wider">
+                                    <label className="block text-[0.6875rem] font-semibold text-[color:var(--muted)] mb-1 uppercase tracking-wider">
                                         Deliverable
                                     </label>
                                     <select
                                         value={data.activity_id}
                                         onChange={(e) => setData('activity_id', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-[12px] focus:outline-none focus:ring-1.5 focus:ring-[color:var(--primary)]"
+                                        className="w-full px-3 py-2 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-xs focus:outline-none focus:ring-1.5 focus:ring-[color:var(--primary)]"
                                     >
                                         {availableActivities.length > 0 ? (
                                             availableActivities.map((act) => (
@@ -304,7 +304,7 @@ export function CreateProjectTaskModal({
                                 </div>
                             </div>
                         ) : (
-                            <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)]">
+                            <div className="flex items-center gap-2 text-xs text-[color:var(--muted)]">
                                 <Info className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
                                 <span>
                                     No committees yet. This task will automatically create and organize under{' '}
@@ -335,7 +335,7 @@ export function CreateProjectTaskModal({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         {/* Assignee */}
                         <div className="space-y-1.5">
-                            <label className="block text-[13px] font-semibold text-[color:var(--text)] flex items-center gap-1.5">
+                            <label className="block text-[0.8125rem] font-semibold text-[color:var(--text)] flex items-center gap-1.5">
                                 <User className="w-3.5 h-3.5 text-[color:var(--primary)] stroke-[2]" />
                                 <span>Assign to Member *</span>
                             </label>
@@ -343,7 +343,7 @@ export function CreateProjectTaskModal({
                                 value={data.assigned_to}
                                 onChange={(e) => setData('assigned_to', e.target.value)}
                                 required
-                                className="w-full px-3 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[13px] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] transition"
+                                className="w-full px-3 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[0.8125rem] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] transition"
                             >
                                 <option value="" disabled>Select an assignee...</option>
                                 {deliberatedCandidate && !filteredAssignees.some((m) => String(m.id) === String(deliberatedCandidate.id)) && (
@@ -358,13 +358,13 @@ export function CreateProjectTaskModal({
                                 ))}
                             </select>
                             {errors.assigned_to && (
-                                <p className="text-[11px] text-rose-500 font-medium">{errors.assigned_to}</p>
+                                <p className="text-[0.6875rem] text-rose-500 font-medium">{errors.assigned_to}</p>
                             )}
                         </div>
 
                         {/* Due Date */}
                         <div className="space-y-1.5">
-                            <label className="block text-[13px] font-semibold text-[color:var(--text)] flex items-center gap-1.5">
+                            <label className="block text-[0.8125rem] font-semibold text-[color:var(--text)] flex items-center gap-1.5">
                                 <Calendar className="w-3.5 h-3.5 text-[color:var(--primary)] stroke-[2]" />
                                 <span>Due Date</span>
                             </label>
@@ -372,17 +372,17 @@ export function CreateProjectTaskModal({
                                 type="date"
                                 value={data.due_date}
                                 onChange={(e) => setData('due_date', e.target.value)}
-                                className="w-full px-3 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[13px] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] transition"
+                                className="w-full px-3 py-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[0.8125rem] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)] transition"
                             />
                             {errors.due_date && (
-                                <p className="text-[11px] text-rose-500 font-medium">{errors.due_date}</p>
+                                <p className="text-[0.6875rem] text-rose-500 font-medium">{errors.due_date}</p>
                             )}
                         </div>
                     </div>
 
                     {/* Priority Selector */}
                     <div className="space-y-1.5">
-                        <label className="block text-[12px] font-semibold text-[color:var(--muted)] uppercase tracking-wider flex items-center gap-1.5">
+                        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider flex items-center gap-1.5">
                             <Flag className="w-3.5 h-3.5 text-[color:var(--primary)] stroke-[2]" />
                             <span>Priority Level</span>
                         </label>
@@ -399,7 +399,7 @@ export function CreateProjectTaskModal({
                                         key={p}
                                         type="button"
                                         onClick={() => setData('priority', p)}
-                                        className={`px-3 py-1.5 rounded-[6px] text-[12px] border transition-all cursor-pointer ${
+                                        className={`px-3 py-1.5 rounded-[6px] text-xs border transition-all cursor-pointer ${
                                             isSelected ? 'border-current shadow-xs' : 'border-transparent'
                                         } ${colors[p]}`}
                                     >
@@ -417,19 +417,19 @@ export function CreateProjectTaskModal({
                                 <div className="w-6 h-6 rounded-[6px] bg-[color:var(--primary)]/15 text-[color:var(--primary)] flex items-center justify-center">
                                     <ListTodo className="w-3.5 h-3.5 stroke-[2.2]" />
                                 </div>
-                                <h3 className="text-[13px] font-bold text-[color:var(--text)]">
+                                <h3 className="text-[0.8125rem] font-bold text-[color:var(--text)]">
                                     Task Checklist
                                 </h3>
-                                <Badge variant="soft" className="text-[11px] font-bold tabular-nums">
+                                <Badge variant="soft" className="text-[0.6875rem] font-bold tabular-nums">
                                     {data.checklist.length} items
                                 </Badge>
                             </div>
-                            <span className="text-[11px] text-[color:var(--muted)]">
+                            <span className="text-[0.6875rem] text-[color:var(--muted)]">
                                 Member action checklist
                             </span>
                         </div>
 
-                        <p className="text-[12px] text-[color:var(--muted)] leading-relaxed">
+                        <p className="text-xs text-[color:var(--muted)] leading-relaxed">
                             Define the step-by-step checklist items that the assigned member must complete and check off.
                         </p>
 
@@ -447,7 +447,7 @@ export function CreateProjectTaskModal({
                                         handleAddChecklistItem();
                                     }
                                 }}
-                                className="flex-1 px-3 py-2 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-[12px] placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)]"
+                                className="flex-1 px-3 py-2 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-xs placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)]"
                             />
                             <Button
                                 type="button"
@@ -455,7 +455,7 @@ export function CreateProjectTaskModal({
                                 size="sm"
                                 onClick={() => handleAddChecklistItem()}
                                 disabled={!newChecklistText.trim()}
-                                className="flex items-center gap-1 font-semibold text-[12px] shrink-0"
+                                className="flex items-center gap-1 font-semibold text-xs shrink-0"
                             >
                                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                                 <span>Add Item</span>
@@ -468,10 +468,10 @@ export function CreateProjectTaskModal({
                                 {data.checklist.map((item, index) => (
                                     <div
                                         key={index}
-                                        className="flex items-center justify-between p-2.5 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] text-[12px] group hover:border-[color:var(--primary)]/40 transition-colors"
+                                        className="flex items-center justify-between p-2.5 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] text-xs group hover:border-[color:var(--primary)]/40 transition-colors"
                                     >
                                         <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                                            <span className="w-5 h-5 rounded-[4px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-center text-[10px] font-bold text-[color:var(--muted)] shrink-0 tabular-nums">
+                                            <span className="w-5 h-5 rounded-[4px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-center text-[0.625rem] font-bold text-[color:var(--muted)] shrink-0 tabular-nums">
                                                 {index + 1}
                                             </span>
                                             <span className="text-[color:var(--text)] font-medium break-words leading-snug">
@@ -490,7 +490,7 @@ export function CreateProjectTaskModal({
                                 ))}
                             </div>
                         ) : (
-                            <div className="text-center py-3 border border-dashed border-[color:var(--border)] rounded-[8px] text-[11px] text-[color:var(--muted)]">
+                            <div className="text-center py-3 border border-dashed border-[color:var(--border)] rounded-[8px] text-[0.6875rem] text-[color:var(--muted)]">
                                 No checklist items added yet. Type an item above to create actionable member checklists.
                             </div>
                         )}
@@ -504,10 +504,10 @@ export function CreateProjectTaskModal({
                                     <FileCheck className="w-4 h-4 stroke-[2.2]" />
                                 </div>
                                 <div>
-                                    <h3 className="text-[13px] font-bold text-[color:var(--text)]">
+                                    <h3 className="text-[0.8125rem] font-bold text-[color:var(--text)]">
                                         Member Deliverables & Verification (MOV)
                                     </h3>
-                                    <p className="text-[11px] text-[color:var(--muted)] mt-0.5">
+                                    <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
                                         Require members to submit deliverables (proof of work, reports, files, links) for review before task completion.
                                     </p>
                                 </div>
@@ -525,7 +525,7 @@ export function CreateProjectTaskModal({
 
                         {data.requires_review && (
                             <div className="space-y-1.5 pt-1 animate-fade-in">
-                                <label className="block text-[12px] font-semibold text-[color:var(--text)]">
+                                <label className="block text-xs font-semibold text-[color:var(--text)]">
                                     Expected Deliverables & Proof Guidelines
                                 </label>
                                 <textarea
@@ -533,9 +533,9 @@ export function CreateProjectTaskModal({
                                     placeholder="e.g. Upload final event budget spreadsheet (XLSX) and signed quotation PDF before submission..."
                                     value={data.deliverable_guidelines}
                                     onChange={(e) => setData('deliverable_guidelines', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-[12px] placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)]"
+                                    className="w-full px-3 py-2 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] text-xs placeholder:text-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-[color:var(--primary)]"
                                 />
-                                <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
+                                <p className="text-[0.6875rem] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
                                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                     <span>
                                         Assigned members will have an evidence upload portal to submit files & remarks for review.

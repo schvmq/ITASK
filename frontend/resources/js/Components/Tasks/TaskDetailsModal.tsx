@@ -598,7 +598,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                     <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
                                         Task is Under Committee Chair Review
                                     </p>
-                                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                                    <p className="text-[0.6875rem] text-amber-700 dark:text-amber-400">
                                         {canReview
                                             ? 'The assignee has submitted this task for verification.'
                                             : 'Awaiting review and approval by the Committee Chair.'}
@@ -690,7 +690,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                 <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
                                     Task Returned for Revision
                                 </p>
-                                <p className="text-[11px] text-rose-700 dark:text-rose-400">
+                                <p className="text-[0.6875rem] text-rose-700 dark:text-rose-400">
                                     {task.review_feedback ||
                                         'Please review staff feedback, address the requested revisions, and continue work.'}
                                 </p>
@@ -823,14 +823,14 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                                                 type="button"
                                                                 onClick={() => handleSaveEditSubmit(item)}
                                                                 disabled={isChecklistBusy}
-                                                                className="px-2 py-0.5 rounded text-[11px] font-semibold text-white bg-[color:var(--primary)] hover:opacity-90 transition-opacity cursor-pointer"
+                                                                className="px-2 py-0.5 rounded text-[0.6875rem] font-semibold text-white bg-[color:var(--primary)] hover:opacity-90 transition-opacity cursor-pointer"
                                                             >
                                                                 Save
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setEditingChecklistId(null)}
-                                                                className="px-2 py-0.5 rounded text-[11px] text-[color:var(--muted)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                                                className="px-2 py-0.5 rounded text-[0.6875rem] text-[color:var(--muted)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                                             >
                                                                 Cancel
                                                             </button>
@@ -918,7 +918,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                         </Button>
                                     </div>
                                     {displayedChecklistError && (
-                                        <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                                        <p className="text-[0.6875rem] text-rose-600 mt-1 font-medium">
                                             {displayedChecklistError}
                                         </p>
                                     )}
@@ -938,7 +938,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                 {requiresReview && (
                                     <>
                                         <span className="text-rose-500 font-bold">*</span>
-                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-normal normal-case bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60">
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[0.625rem] font-semibold tracking-normal normal-case bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60">
                                             Required
                                         </span>
                                     </>
@@ -1020,7 +1020,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                             <span>Upload</span>
                                         </Button>
                                     </div>
-                                    <p className="text-[11px] text-[color:var(--muted)]">
+                                    <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                         PDF, Word, Excel, PNG, JPG, TXT, ZIP (max 10MB).
                                     </p>
                                 </form>
@@ -1055,7 +1055,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                                     {ev.original_name}
                                                 </a>
                                                 {ev.file_size_formatted && (
-                                                    <span className="text-[11px] text-[color:var(--muted)]">
+                                                    <span className="text-[0.6875rem] text-[color:var(--muted)]">
                                                         {ev.file_size_formatted}
                                                     </span>
                                                 )}
@@ -1066,7 +1066,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                                 </p>
                                             )}
                                             {(ev.uploader || ev.uploaded_at) && (
-                                                <div className="flex items-center gap-2.5 text-[11px] text-[color:var(--muted)] mt-0.5 flex-wrap">
+                                                <div className="flex items-center gap-2.5 text-[0.6875rem] text-[color:var(--muted)] mt-0.5 flex-wrap">
                                                     {ev.uploader && <span>{ev.uploader.name}</span>}
                                                     {ev.uploaded_at && <span>{ev.uploaded_at}</span>}
                                                 </div>

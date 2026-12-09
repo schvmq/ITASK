@@ -231,10 +231,10 @@ export function CreateProjectModal({
                                 <FolderOpen className="w-[18px] h-[18px] stroke-[2px]" />
                             </div>
                             <div>
-                                <h3 className="text-[16px] font-semibold text-[color:var(--text)]">
+                                <h3 className="text-base font-semibold text-[color:var(--text)]">
                                     Create new event
                                 </h3>
-                                <p className="text-[12px] text-[color:var(--muted)]">
+                                <p className="text-xs text-[color:var(--muted)]">
                                     Set up an event directly or import from a Special Order
                                 </p>
                             </div>
@@ -255,7 +255,7 @@ export function CreateProjectModal({
                         <button
                             type="button"
                             onClick={() => setCreateMode('blank')}
-                            className={`min-h-[36px] px-3 py-1 rounded-[8px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                            className={`min-h-[36px] px-3 py-1 rounded-[8px] text-[0.78125rem] font-semibold transition-colors cursor-pointer ${
                                 createMode === 'blank'
                                     ? 'bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]'
                                     : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -266,7 +266,7 @@ export function CreateProjectModal({
                         <button
                             type="button"
                             onClick={() => setCreateMode('so_import')}
-                            className={`min-h-[36px] px-3 py-1 rounded-[8px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                            className={`min-h-[36px] px-3 py-1 rounded-[8px] text-[0.78125rem] font-semibold transition-colors cursor-pointer ${
                                 createMode === 'so_import'
                                     ? 'bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]'
                                     : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -280,10 +280,10 @@ export function CreateProjectModal({
                 {createMode === 'so_import' ? (
                     <div className="p-5 space-y-4 overflow-y-auto flex-1">
                         <div className="p-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2">
-                            <p className="text-[14px] font-semibold text-[color:var(--text)]">
+                            <p className="text-sm font-semibold text-[color:var(--text)]">
                                 Extract committees, roles & deliverables from a Special Order
                             </p>
-                            <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                                 Upload any Special Order document (PDF, scanned image, DOCX, or TXT) into the S.O. Extractor to automatically map Chairpersons, Committee Chairs, Co-Chairs, and Members with page-and-line source verification before creating the event.
                             </p>
                         </div>
@@ -295,7 +295,7 @@ export function CreateProjectModal({
                             <Link
                                 href="/projects/smart-import"
                                 onClick={() => handleClose()}
-                                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-[8px] bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white text-[14px] font-semibold"
+                                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-[8px] bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white text-sm font-semibold"
                             >
                                 Launch S.O. Extractor →
                             </Link>
@@ -306,7 +306,7 @@ export function CreateProjectModal({
                 {/* ── Form Body (Scrollable) ── */}
                 <form id="create-project-form" onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1">
                     {duplicateConflict && (
-                        <div className="p-3 rounded-[8px] border border-rose-500/30 bg-rose-500/10 text-[12px] text-rose-700 dark:text-rose-300 space-y-1">
+                        <div className="p-3 rounded-[8px] border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300 space-y-1">
                             <p className="font-semibold flex items-center gap-1.5">
                                 <AlertCircle className="w-4 h-4 shrink-0" />
                                 <span>{duplicateConflict.message || 'An identical active event already exists.'}</span>
@@ -325,7 +325,7 @@ export function CreateProjectModal({
 
                     {/* Project Title */}
                     <div>
-                        <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                        <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
                             Event title <span className="text-[color:var(--primary)]">*</span>
                         </label>
                         <input
@@ -335,10 +335,10 @@ export function CreateProjectModal({
                             value={data.title}
                             onChange={(e) => setData('title', e.target.value)}
                             placeholder="e.g. CCIS Accreditation Visit Task Force 2026"
-                            className="w-full px-3.5 py-2 text-[14px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                            className="w-full px-3.5 py-2 text-sm rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                         />
                         {errors.title && (
-                            <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1 flex items-center gap-1">
+                            <p className="text-xs text-[color:var(--primary)] font-medium mt-1 flex items-center gap-1">
                                 <AlertCircle className="w-3.5 h-3.5 shrink-0 stroke-[2px]" />
                                 <span>{errors.title}</span>
                             </p>
@@ -347,24 +347,24 @@ export function CreateProjectModal({
 
                     {/* Optional S.O. Number */}
                     <div>
-                        <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
-                            Special Order No. <span className="text-[11px] text-[color:var(--muted)] font-normal">(optional)</span>
+                        <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
+                            Special Order No. <span className="text-[0.6875rem] text-[color:var(--muted)] font-normal">(optional)</span>
                         </label>
                         <input
                             type="text"
                             value={data.so_number}
                             onChange={(e) => setData('so_number', e.target.value)}
                             placeholder="e.g. S.O. No. 755, s. 2026"
-                            className="w-full px-3.5 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                            className="w-full px-3.5 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                         />
                         {errors.so_number && (
-                            <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1">{errors.so_number}</p>
+                            <p className="text-xs text-[color:var(--primary)] font-medium mt-1">{errors.so_number}</p>
                         )}
                     </div>
 
                     {/* Description */}
                     <div>
-                        <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                        <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
                             Description
                         </label>
                         <textarea
@@ -372,10 +372,10 @@ export function CreateProjectModal({
                             value={data.description}
                             onChange={(e) => setData('description', e.target.value)}
                             placeholder="Summarize event goals, scope, and target outcomes..."
-                            className="w-full px-3.5 py-2 text-[14px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 resize-none"
+                            className="w-full px-3.5 py-2 text-sm rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 resize-none"
                         />
                         {errors.description && (
-                            <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1 flex items-center gap-1">
+                            <p className="text-xs text-[color:var(--primary)] font-medium mt-1 flex items-center gap-1">
                                 <AlertCircle className="w-3.5 h-3.5 shrink-0 stroke-[2px]" />
                                 <span>{errors.description}</span>
                             </p>
@@ -385,43 +385,43 @@ export function CreateProjectModal({
                     {/* Schedule Dates & Status */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                            <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                            <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
                                 Start date
                             </label>
                             <input
                                 type="date"
                                 value={data.start_date}
                                 onChange={(e) => setData('start_date', e.target.value)}
-                                className="w-full px-3 py-1.5 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                className="w-full px-3 py-1.5 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                             />
                             {errors.start_date && (
-                                <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1">{errors.start_date}</p>
+                                <p className="text-xs text-[color:var(--primary)] font-medium mt-1">{errors.start_date}</p>
                             )}
                         </div>
 
                         <div>
-                            <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                            <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
                                 End date / deadline
                             </label>
                             <input
                                 type="date"
                                 value={data.end_date}
                                 onChange={(e) => setData('end_date', e.target.value)}
-                                className="w-full px-3 py-1.5 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                className="w-full px-3 py-1.5 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                             />
                             {errors.end_date && (
-                                <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1">{errors.end_date}</p>
+                                <p className="text-xs text-[color:var(--primary)] font-medium mt-1">{errors.end_date}</p>
                             )}
                         </div>
 
                         <div>
-                            <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                            <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
                                 Initial status
                             </label>
                             <select
                                 value={data.status}
                                 onChange={(e) => setData('status', e.target.value)}
-                                className="w-full px-3 py-1.5 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 cursor-pointer"
+                                className="w-full px-3 py-1.5 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 cursor-pointer"
                             >
                                 <option value="Active">Active</option>
                                 <option value="Planning">Planning</option>
@@ -432,10 +432,10 @@ export function CreateProjectModal({
                     {/* Approval / Supporting Document (Optional) */}
                     <div>
                         <div className="flex items-center justify-between mb-1">
-                            <label className="text-[13px] font-medium text-[color:var(--text)]">
+                            <label className="text-[0.8125rem] font-medium text-[color:var(--text)]">
                                 Special Order / designation document <span className="text-[color:var(--muted)] font-normal">(Optional)</span>
                             </label>
-                            <span className="text-[11px] text-[color:var(--muted)]">
+                            <span className="text-[0.6875rem] text-[color:var(--muted)]">
                                 PDF, Word, or Image · Max 10MB
                             </span>
                         </div>
@@ -447,10 +447,10 @@ export function CreateProjectModal({
                                         <FileText className="w-4 h-4 stroke-[2px]" />
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-[13px] font-medium text-[color:var(--text)] truncate">
+                                        <p className="text-[0.8125rem] font-medium text-[color:var(--text)] truncate">
                                             {data.approval_document.name}
                                         </p>
-                                        <p className="text-[11px] text-[color:var(--muted)] tabular-nums">
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] tabular-nums">
                                             {(data.approval_document.size / (1024 * 1024)).toFixed(2)} MB
                                         </p>
                                     </div>
@@ -484,17 +484,17 @@ export function CreateProjectModal({
                                     <div className="w-8 h-8 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
                                         <Upload className="w-4 h-4 stroke-[2px]" />
                                     </div>
-                                    <p className="text-[13px] font-medium text-[color:var(--text)]">
+                                    <p className="text-[0.8125rem] font-medium text-[color:var(--text)]">
                                         Click to attach official Special Order document
                                     </p>
-                                    <p className="text-[11px] text-[color:var(--muted)]">
+                                    <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                         Official Special Order designating the task force/TWG and responsibilities
                                     </p>
                                 </div>
                             </div>
                         )}
                         {errors.approval_document && (
-                            <p className="text-[12px] text-[color:var(--primary)] font-medium mt-1 flex items-center gap-1">
+                            <p className="text-xs text-[color:var(--primary)] font-medium mt-1 flex items-center gap-1">
                                 <AlertCircle className="w-3.5 h-3.5 shrink-0 stroke-[2px]" />
                                 <span>{errors.approval_document}</span>
                             </p>
@@ -505,17 +505,17 @@ export function CreateProjectModal({
                     <div className="space-y-2.5 pt-3 border-t border-[color:var(--border)]">
                         <div className="flex items-center justify-between">
                             <div>
-                                <label className="text-[13px] font-medium text-[color:var(--text)] flex items-center gap-1.5">
+                                <label className="text-[0.8125rem] font-medium text-[color:var(--text)] flex items-center gap-1.5">
                                     <Users className="w-4 h-4 text-[color:var(--primary)] stroke-[2px]" />
                                     <span>Personnel & Committee Members</span>
                                 </label>
-                                <p className="text-[11px] text-[color:var(--muted)] mt-0.5">
+                                <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
                                     Add faculty and committee members. You are automatically set as Event Chairperson.
                                 </p>
                             </div>
 
                             {data.member_ids.length > 0 && (
-                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--status-neutral-bg)] text-[color:var(--status-neutral-text)] border border-[color:var(--status-neutral-border)] tabular-nums">
+                                <span className="text-[0.6875rem] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--status-neutral-bg)] text-[color:var(--status-neutral-text)] border border-[color:var(--status-neutral-border)] tabular-nums">
                                     {data.member_ids.length} selected
                                 </span>
                             )}
@@ -523,7 +523,7 @@ export function CreateProjectModal({
 
                         {/* Search Members Input */}
                         {loadingUsers ? (
-                            <div className="p-3 border border-[color:var(--border)] rounded-[8px] flex items-center gap-2 text-[12px] text-[color:var(--muted)]" role="status">
+                            <div className="p-3 border border-[color:var(--border)] rounded-[8px] flex items-center gap-2 text-xs text-[color:var(--muted)]" role="status">
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--primary)] shrink-0" />
                                 <span>Loading available team members...</span>
                             </div>
@@ -536,7 +536,7 @@ export function CreateProjectModal({
                                         value={memberSearch}
                                         onChange={(e) => setMemberSearch(e.target.value)}
                                         placeholder="Search available personnel by name or email..."
-                                        className="w-full pl-8.5 pr-8 py-1.5 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                        className="w-full pl-8.5 pr-8 py-1.5 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                                     />
                                     {memberSearch && (
                                         <button
@@ -552,7 +552,7 @@ export function CreateProjectModal({
                                 {/* Available Members List */}
                                 <div className="border border-[color:var(--border)] rounded-[8px] max-h-40 overflow-y-auto divide-y divide-[color:var(--border)] bg-[color:var(--card)]">
                                     {filteredUsers.length === 0 ? (
-                                        <div className="p-3 text-center text-[12px] text-[color:var(--muted)]">
+                                        <div className="p-3 text-center text-xs text-[color:var(--muted)]">
                                             No personnel found matching "{memberSearch}"
                                         </div>
                                     ) : (
@@ -584,16 +584,16 @@ export function CreateProjectModal({
                                                         </div>
 
                                                         <Avatar size="sm" className="shrink-0">
-                                                            <AvatarFallback className="text-[10px]">
+                                                            <AvatarFallback className="text-[0.625rem]">
                                                                 {getInitials(user.name)}
                                                             </AvatarFallback>
                                                         </Avatar>
 
                                                         <div className="min-w-0 flex-1">
-                                                            <p className="text-[13px] font-medium text-[color:var(--text)] truncate">
+                                                            <p className="text-[0.8125rem] font-medium text-[color:var(--text)] truncate">
                                                                 {user.name}
                                                             </p>
-                                                            <p className="text-[11px] text-[color:var(--muted)] truncate">
+                                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">
                                                                 {user.email}
                                                             </p>
                                                         </div>
@@ -610,7 +610,7 @@ export function CreateProjectModal({
                                                                         e.target.value as 'Project Member' | 'Project Staff'
                                                                     )
                                                                 }
-                                                                className="text-[11px] font-medium px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
+                                                                className="text-[0.6875rem] font-medium px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
                                                             >
                                                                 <option value="Project Member">Member</option>
                                                                 <option value="Project Staff">Committee Chair</option>

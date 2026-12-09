@@ -43,8 +43,8 @@ export class ErrorBoundary extends Component<Props, State> {
                         <div className="w-12 h-12 mx-auto rounded-full bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] flex items-center justify-center text-[color:var(--primary)] mb-4">
                             <AlertTriangle className="w-6 h-6" />
                         </div>
-                        <h2 className="text-[18px] font-bold text-[color:var(--text)] mb-2">Something went wrong</h2>
-                        <p className="text-[14px] text-[color:var(--muted)] mb-5">
+                        <h2 className="text-lg font-bold text-[color:var(--text)] mb-2">Something went wrong</h2>
+                        <p className="text-sm text-[color:var(--muted)] mb-5">
                             An unexpected interface error occurred. Your data is safe. Try refreshing the view.
                         </p>
                         <div className="flex items-center justify-center gap-3">

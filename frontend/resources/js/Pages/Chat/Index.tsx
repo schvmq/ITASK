@@ -164,7 +164,7 @@ export const renderMessageTextWithMentions = (text: string, isMine: boolean = fa
             return (
                 <span
                     key={index}
-                    className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] mx-0.5 select-text ${badgeClass}`}
+                    className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[0.6875rem] mx-0.5 select-text ${badgeClass}`}
                 >
                     {part}
                 </span>
@@ -2089,16 +2089,9 @@ export default function ChatIndex({
                                             <ArrowLeft className="w-5 h-5" />
                                         </button>
 
-                                        {/* Group Chat Photo (Uploadable) or Direct User Avatar */}
+                                        {/* Group Chat Photo (display only; change inside Chat Info) or Direct User Avatar */}
                                         {activeChat.type === 'event' || activeChat.type === 'committee' ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => chatAvatarInputRef.current?.click()}
-                                                disabled={isUploadingChatAvatar}
-                                                title={activeChat.avatar_url ? 'Change group photo' : 'Upload group photo'}
-                                                aria-label={activeChat.avatar_url ? 'Change group photo' : 'Upload group photo'}
-                                                className="relative group w-9 h-9 rounded-full shrink-0 overflow-hidden border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-center cursor-pointer disabled:opacity-60"
-                                            >
+                                            <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-center">
                                                 {activeChat.avatar_url ? (
                                                     <img
                                                         src={activeChat.avatar_url}
@@ -2110,14 +2103,7 @@ export default function ChatIndex({
                                                         {getInitials(activeChat.title)}
                                                     </span>
                                                 )}
-                                                <span className="absolute inset-0 bg-black/45 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    {isUploadingChatAvatar ? (
-                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                    ) : (
-                                                        <Camera className="w-3.5 h-3.5" />
-                                                    )}
-                                                </span>
-                                            </button>
+                                            </div>
                                         ) : activeChat.type === 'direct' ? (
                                             (() => {
                                                 const directUser = activeChat.direct_user ?? participants.find((p) => p.id !== currentUserId);
@@ -2182,7 +2168,7 @@ export default function ChatIndex({
                                                             {resolvedTitle}
                                                         </h2>
                                                         {activeChat.is_archived && (
-                                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] flex items-center gap-1 shrink-0">
+                                                            <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] flex items-center gap-1 shrink-0">
                                                                 <Lock className="w-2.5 h-2.5" />
                                                                 Archived
                                                             </span>
@@ -2200,7 +2186,7 @@ export default function ChatIndex({
                                                                     </span>
                                                                     {directUser?.role && <span>· {directUser.role}</span>}
                                                                     {typingLabel && (
-                                                                        <span className="text-[11px] font-bold text-[color:var(--primary)] italic flex items-center gap-1.5 animate-modal-in">
+                                                                        <span className="text-[0.6875rem] font-bold text-[color:var(--primary)] italic flex items-center gap-1.5 animate-modal-in">
                                                                             <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] animate-pulse shrink-0" />
                                                                             <span className="truncate max-w-[200px]">{typingLabel}</span>
                                                                         </span>
@@ -2209,7 +2195,7 @@ export default function ChatIndex({
                                                             );
                                                         })()
                                                     ) : typingLabel ? (
-                                                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[color:var(--primary)] italic animate-modal-in mt-0.5">
+                                                        <div className="flex items-center gap-1.5 text-[0.6875rem] font-bold text-[color:var(--primary)] italic animate-modal-in mt-0.5">
                                                             <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] animate-pulse shrink-0" />
                                                             <span className="truncate max-w-[240px]">{typingLabel}</span>
                                                         </div>
@@ -2224,7 +2210,7 @@ export default function ChatIndex({
                                         {!showChatDetails && (
                                             <Link
                                                 href={`/projects/${activeChat.project_id}`}
-                                                className="hidden sm:inline-flex items-center px-3 min-h-[34px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[12.5px] font-medium text-[color:var(--text)] transition-colors"
+                                                className="hidden sm:inline-flex items-center px-3 min-h-[34px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[0.78125rem] font-medium text-[color:var(--text)] transition-colors"
                                                 aria-label="Open event page"
                                             >
                                                 Open event
@@ -2236,7 +2222,7 @@ export default function ChatIndex({
                                             onClick={() => setShowChatDetails((prev) => !prev)}
                                             aria-label={showChatDetails ? 'Hide chat info' : 'Chat info'}
                                             aria-pressed={showChatDetails}
-                                            className={`inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-[8px] border text-[12.5px] font-medium transition-colors cursor-pointer ${
+                                            className={`inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-[8px] border text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                                 showChatDetails
                                                     ? 'bg-[color:var(--status-primary-bg)] border-[color:var(--accent)] text-[color:var(--accent)]'
                                                     : 'border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
@@ -2286,7 +2272,7 @@ export default function ChatIndex({
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             {chatSearchTerm && (
-                                                <span className="text-[11px] text-[color:var(--muted)] font-medium tabular-nums">
+                                                <span className="text-[0.6875rem] text-[color:var(--muted)] font-medium tabular-nums">
                                                     {filteredMessages.length} {filteredMessages.length === 1 ? 'match' : 'matches'}
                                                 </span>
                                             )}
@@ -2296,7 +2282,7 @@ export default function ChatIndex({
                                                     setIsChatSearchOpen(false);
                                                     setChatSearchTerm('');
                                                 }}
-                                                className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                                className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                             >
                                                 Done
                                             </button>
@@ -2339,7 +2325,7 @@ export default function ChatIndex({
                                                 {/* Date Divider (24px margin scale) */}
                                                 {group.dateDivider && (
                                                     <div className="flex items-center justify-center my-6">
-                                                        <span className="px-3.5 py-1 rounded-full text-[11px] font-bold bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] shadow-xs select-none">
+                                                        <span className="px-3.5 py-1 rounded-full text-[0.6875rem] font-bold bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] shadow-xs select-none">
                                                             {group.dateDivider}
                                                         </span>
                                                     </div>
@@ -2378,7 +2364,7 @@ export default function ChatIndex({
                                                         >
                                                             {/* Sender Name on first bubble for others */}
                                                             {!isGroupMine && (
-                                                                <span className="text-[11px] font-bold text-[color:var(--muted)] px-1">
+                                                                <span className="text-[0.6875rem] font-bold text-[color:var(--muted)] px-1">
                                                                     {group.sender?.name ?? 'Teammate'}
                                                                 </span>
                                                             )}
@@ -2485,7 +2471,7 @@ export default function ChatIndex({
 
                                                                             {/* Message Bubble */}
                                                                             <div
-                                                                                className={`px-4 py-2.5 rounded-2xl text-[14px] leading-relaxed shadow-2xs break-words [overflow-wrap:anywhere] select-text ${
+                                                                                className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-2xs break-words [overflow-wrap:anywhere] select-text ${
                                                                                     msg.is_deleted
                                                                                         ? 'italic bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
                                                                                         : isMine
@@ -2523,7 +2509,7 @@ export default function ChatIndex({
 
                                                                                                     {/* Live status pill */}
                                                                                                     <span
-                                                                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${
+                                                                                                        className={`px-2 py-0.5 rounded-full text-[0.625rem] font-extrabold uppercase tracking-wider shrink-0 ${
                                                                                                             msg.task.status === 'Completed' || msg.task.status === 'Done'
                                                                                                                 ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
                                                                                                                 : msg.task.status === 'Under Review' || msg.task.status === 'In review'
@@ -2541,7 +2527,7 @@ export default function ChatIndex({
                                                                                                     </p>
                                                                                                 )}
 
-                                                                                                <div className="flex items-center justify-between gap-2 pt-1 text-[11px] opacity-80 border-t border-black/10 dark:border-white/10">
+                                                                                                <div className="flex items-center justify-between gap-2 pt-1 text-[0.6875rem] opacity-80 border-t border-black/10 dark:border-white/10">
                                                                                                     <span>
                                                                                                         Due {msg.task.due_date || 'No date'}
                                                                                                     </span>
@@ -2555,7 +2541,7 @@ export default function ChatIndex({
                                                                                                 {msg.task.action_url && (
                                                                                                     <Link
                                                                                                         href={msg.task.action_url}
-                                                                                                        className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline pt-1 ${
+                                                                                                        className={`inline-flex items-center gap-1 text-[0.6875rem] font-bold hover:underline pt-1 ${
                                                                                                             isMine ? 'text-white/90 underline' : 'text-[color:var(--primary)]'
                                                                                                         }`}
                                                                                                     >
@@ -2670,7 +2656,7 @@ export default function ChatIndex({
                                                                         {/* Timestamp and Read Receipts (4px below bubble) */}
                                                                         {isLastInGroup && (
                                                                             <div
-                                                                                className={`flex items-center gap-2 mt-1 text-[11px] text-[color:var(--muted)] px-1 ${
+                                                                                className={`flex items-center gap-2 mt-1 text-[0.6875rem] text-[color:var(--muted)] px-1 ${
                                                                                     isMine ? 'justify-end' : 'justify-start'
                                                                                 }`}
                                                                             >
@@ -2713,7 +2699,7 @@ export default function ChatIndex({
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] msg-typing-dot-1" />
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] msg-typing-dot-2" />
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] msg-typing-dot-3" />
-                                                <span className="ml-1 text-[11px] font-medium text-[color:var(--text)]">
+                                                <span className="ml-1 text-[0.6875rem] font-medium text-[color:var(--text)]">
                                                     {typingLabel}
                                                 </span>
                                             </div>
@@ -2751,7 +2737,7 @@ export default function ChatIndex({
                                                         const retryText = failedMessageText || messageText;
                                                         handleSendMessage(retryText);
                                                     }}
-                                                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] cursor-pointer msg-interactive"
+                                                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[0.6875rem] cursor-pointer msg-interactive"
                                                 >
                                                     Retry
                                                 </button>
@@ -2789,7 +2775,7 @@ export default function ChatIndex({
                                         <div className="flex items-center gap-2 p-2 rounded-xl bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-xs font-semibold text-[color:var(--text)]">
                                             <FileText className="w-4 h-4 text-[color:var(--primary)]" />
                                             <span className="truncate flex-1">{selectedFile.name}</span>
-                                            <span className="text-[10px] text-[color:var(--muted)]">
+                                            <span className="text-[0.625rem] text-[color:var(--muted)]">
                                                 {(selectedFile.size / 1024).toFixed(0)} KB
                                             </span>
                                             <button
@@ -2809,9 +2795,9 @@ export default function ChatIndex({
                                     {/* @ Mentions suggestions popover (floating cleanly above composer) */}
                                     {mentionFilter !== null && mentionSuggestions.length > 0 && (
                                         <div className="absolute bottom-full left-3 right-3 sm:left-4 sm:right-4 mb-2 p-1.5 rounded-2xl bg-[color:var(--card)] border border-[color:var(--border)] shadow-2xl max-h-56 overflow-y-auto z-40 space-y-0.5 animate-modal-in">
-                                            <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[color:var(--muted)] flex items-center justify-between">
+                                            <p className="px-2.5 py-1 text-[0.625rem] font-bold uppercase tracking-wider text-[color:var(--muted)] flex items-center justify-between">
                                                 <span>Mention by name or role</span>
-                                                <span className="text-[9px] font-normal lowercase">{mentionSuggestions.length} found</span>
+                                                <span className="text-[0.5625rem] font-normal lowercase">{mentionSuggestions.length} found</span>
                                             </p>
                                             {mentionSuggestions.map((m: any, idx) => {
                                                 const roleBadge = getMemberRoleBadge(m.role || m.role_label);
@@ -2827,13 +2813,13 @@ export default function ChatIndex({
                                                         }`}
                                                     >
                                                         <div className="flex items-center gap-2 min-w-0">
-                                                            <Avatar className="w-5 h-5 text-[9px] font-black shrink-0">
+                                                            <Avatar className="w-5 h-5 text-[0.5625rem] font-black shrink-0">
                                                                 <AvatarFallback>{getInitials(m.name)}</AvatarFallback>
                                                             </Avatar>
                                                             <span className="truncate font-semibold">{m.name}</span>
                                                         </div>
                                                         <span
-                                                            className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                                            className={`shrink-0 px-1.5 py-0.5 rounded text-[0.625rem] font-bold border ${
                                                                 idx === selectedMentionIndex
                                                                     ? 'bg-white/20 text-white border-white/30'
                                                                     : roleBadge.style
@@ -2855,7 +2841,7 @@ export default function ChatIndex({
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] msg-typing-dot-2" />
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--primary)] msg-typing-dot-3" />
                                             </div>
-                                            <span className="italic text-[11px] font-bold text-[color:var(--primary)]">
+                                            <span className="italic text-[0.6875rem] font-bold text-[color:var(--primary)]">
                                                 {typingLabel}
                                             </span>
                                         </div>

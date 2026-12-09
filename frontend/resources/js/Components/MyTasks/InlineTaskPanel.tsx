@@ -537,7 +537,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
                 {/* Assignee Pill */}
                 {canAssign && teamOptions.length > 0 ? (
-                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] text-[color:var(--text)] hover:border-[color:var(--border-strong)] cursor-pointer">
+                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] text-[color:var(--text)] hover:border-[color:var(--border-strong)] cursor-pointer">
                         <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
                         <select
                             value={assigneeId}
@@ -549,7 +549,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 )
                             }
                             aria-label="Task assignee"
-                            className="bg-transparent text-[11.5px] font-medium focus:outline-none cursor-pointer max-w-[130px] truncate"
+                            className="bg-transparent text-[0.71875rem] font-medium focus:outline-none cursor-pointer max-w-[130px] truncate"
                         >
                             <option value="">Unassigned</option>
                             {teamOptions.map((u) => (
@@ -560,7 +560,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         </select>
                     </label>
                 ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] text-[color:var(--text)]">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] text-[color:var(--text)]">
                         <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
                         <span className="truncate max-w-[140px]">
                             {task.assignee?.name || 'Unassigned'}
@@ -570,7 +570,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 
                 {/* Due Date Pill */}
                 <span
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border text-[11.5px] font-mono ${
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border text-[0.71875rem] font-mono ${
                         dueInfo.urgent && !isCompleted
                             ? 'border-[color:var(--status-danger-border)] bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                             : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[color:var(--muted)]'
@@ -582,14 +582,14 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 
                 {/* Priority Flag Pill (interactive ONLY for owning Committee Chair via manageConfig) */}
                 {canManageConfig ? (
-                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] hover:border-[color:var(--border-strong)] cursor-pointer">
+                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] hover:border-[color:var(--border-strong)] cursor-pointer">
                         <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
                         <select
                             value={priority}
                             disabled={isSaving}
                             onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority: ${e.target.value}`)}
                             aria-label="Task priority"
-                            className="bg-transparent text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer"
+                            className="bg-transparent text-[0.71875rem] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer"
                         >
                             <option value="Urgent">Urgent</option>
                             <option value="High">High</option>
@@ -600,7 +600,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                 ) : (
                     <span
                         data-testid="readonly-priority-pill"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)]"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] font-medium text-[color:var(--text)]"
                     >
                         <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
                         <span>{priorityInfo.label}</span>
@@ -614,7 +614,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         disabled={isSaving}
                         onChange={(e) => handlePatchTask({ status: e.target.value }, `Status: ${e.target.value}`)}
                         aria-label="Task status"
-                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer disabled:opacity-60"
+                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer disabled:opacity-60"
                     >
                         <option value="To Do">To Do</option>
                         <option value="In Progress">In Progress</option>
@@ -626,14 +626,14 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                 ) : (
                     <span
                         data-testid="readonly-status-badge"
-                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)]"
+                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] font-medium text-[color:var(--text)]"
                     >
                         {status}
                     </span>
                 )}
 
                 {task.requires_review && (
-                    <span className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-mono bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border border-[color:var(--status-info-border)]">
+                    <span className="px-2 py-0.5 rounded-[5px] text-[0.65625rem] font-mono bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border border-[color:var(--status-info-border)]">
                         MOV Review
                     </span>
                 )}
@@ -641,13 +641,13 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 
             {/* Inline Status / Error Feedback */}
             {errorMsg && (
-                <div className="px-2.5 py-1.5 rounded-[7px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[11.5px] flex items-center gap-1.5">
+                <div className="px-2.5 py-1.5 rounded-[7px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[0.71875rem] flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>{errorMsg}</span>
                 </div>
             )}
             {statusMsg && !errorMsg && (
-                <div className="px-2.5 py-1 rounded-[7px] bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success-text)] text-[11.5px] flex items-center gap-1.5">
+                <div className="px-2.5 py-1 rounded-[7px] bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success-text)] text-[0.71875rem] flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>{statusMsg}</span>
                 </div>
@@ -656,8 +656,8 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             {/* Description + Progress */}
             {task.description && (
                 <p
-                    className={`text-[11.5px] text-[color:var(--muted)] leading-snug ${
-                        compact ? 'line-clamp-2' : 'line-clamp-3 text-[12px] leading-relaxed'
+                    className={`text-[0.71875rem] text-[color:var(--muted)] leading-snug ${
+                        compact ? 'line-clamp-2' : 'line-clamp-3 text-xs leading-relaxed'
                     }`}
                 >
                     {task.description}
@@ -688,7 +688,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             {/* ClickUp Nested Subtasks Container */}
             <div className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 p-2 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 px-0.5">
-                    <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
+                    <span className="text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
                         Subtasks ({completedSubCount}/{checklist.length})
                     </span>
                     {canManageChecklist && !showSubtaskForm && (
@@ -698,7 +698,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 setShowSubtaskForm(true);
                                 setTimeout(() => subtaskInputRef.current?.focus(), 30);
                             }}
-                            className="text-[11px] font-medium text-[color:var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
+                            className="text-[0.6875rem] font-medium text-[color:var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
                             <Plus className="w-3 h-3 shrink-0" />
                             <span>{compact ? 'Add' : 'Add subtask'}</span>
@@ -729,7 +729,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
                                         </span>
                                         <span
-                                            className={`text-[12px] truncate ${
+                                            className={`text-xs truncate ${
                                                 item.is_completed
                                                     ? 'line-through text-[color:var(--muted)]'
                                                     : 'text-[color:var(--text)]'
@@ -750,7 +750,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
                                         </span>
                                         <span
-                                            className={`text-[12px] truncate ${
+                                            className={`text-xs truncate ${
                                                 item.is_completed
                                                     ? 'line-through text-[color:var(--muted)]'
                                                     : 'text-[color:var(--text)]'
@@ -783,12 +783,12 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             value={newSubtask}
                             onChange={(e) => setNewSubtask(e.target.value)}
                             placeholder="Subtask name..."
-                            className="flex-1 min-w-0 h-8 px-2.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                            className="flex-1 min-w-0 h-8 px-2.5 text-xs rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                         />
                         <button
                             type="submit"
                             disabled={!newSubtask.trim() || isSaving}
-                            className="h-8 px-2.5 rounded-[6px] bg-[color:var(--accent)] text-white text-[11.5px] font-semibold hover:bg-[color:var(--accent-hover)] disabled:opacity-50 cursor-pointer shrink-0"
+                            className="h-8 px-2.5 rounded-[6px] bg-[color:var(--accent)] text-white text-[0.71875rem] font-semibold hover:bg-[color:var(--accent-hover)] disabled:opacity-50 cursor-pointer shrink-0"
                         >
                             Add
                         </button>
@@ -799,7 +799,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             {/* Inline Evidence / MOV Section */}
             <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
+                    <span className="text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
                         {compact ? `MOV (${evidences.length})` : `Evidence / MOV (${evidences.length})`}
                     </span>
                     {canUploadEvidence && (
@@ -814,7 +814,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 type="button"
                                 disabled={isUploading}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="px-2 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--accent)] text-[11px] font-medium text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-medium text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                             >
                                 <Paperclip className="w-3 h-3 shrink-0" />
                                 <span>{isUploading ? 'Uploading...' : 'Attach MOV'}</span>
@@ -828,7 +828,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         {evidences.map((ev) => (
                             <div
                                 key={ev.id}
-                                className="flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[11.5px]"
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[0.71875rem]"
                             >
                                 <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
                                     <FileText className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
@@ -840,7 +840,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             ev.download_url ||
                                             `/projects/${projectId}/committees/${committeeId}/activities/${activityId}/tasks/${task.id}/evidence/${ev.id}/download`
                                         }
-                                        className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline inline-flex items-center gap-0.5"
+                                        className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline inline-flex items-center gap-0.5"
                                     >
                                         <Download className="w-3 h-3" />
                                     </a>
@@ -869,13 +869,13 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         value={reviewFeedbackInput}
                         onChange={(e) => setReviewFeedbackInput(e.target.value)}
                         placeholder="Revision feedback..."
-                        className="w-full px-2.5 py-1.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)]"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)]"
                     />
                     <div className="flex justify-end gap-1.5">
                         <button
                             type="button"
                             onClick={() => setShowReturnBox(false)}
-                            className="px-2 py-1 text-[11px] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                            className="px-2 py-1 text-[0.6875rem] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -883,7 +883,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             type="button"
                             disabled={!reviewFeedbackInput.trim() || isSaving}
                             onClick={handleReturnTask}
-                            className="px-2.5 py-1 rounded-[6px] bg-[#B42318] text-white text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                            className="px-2.5 py-1 rounded-[6px] bg-[#B42318] text-white text-[0.6875rem] font-semibold disabled:opacity-50 cursor-pointer"
                         >
                             Confirm Return
                         </button>
@@ -893,7 +893,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 
             {/* Inline Reopen Confirmation */}
             {confirmReopen && (
-                <div className="p-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 text-[11.5px]">
+                <div className="p-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 text-[0.71875rem]">
                     <span className="text-[color:var(--text)] font-medium">Reopen to In Progress?</span>
                     <div className="flex items-center gap-1.5 shrink-0">
                         <button
@@ -923,7 +923,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         e.preventDefault();
                         router.visit(deliverableUrl);
                     }}
-                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] whitespace-nowrap"
+                    className="inline-flex items-center gap-1 text-[0.71875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] whitespace-nowrap"
                 >
                     <span>{compact ? 'Deliverable' : 'Deliverable Page'}</span>
                     <ExternalLink className="w-3 h-3 shrink-0" />
@@ -935,7 +935,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             type="button"
                             disabled={isSaving}
                             onClick={() => handlePatchTask({ status: 'Completed' }, 'Task marked done.')}
-                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[11px] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
                             <Check className="w-3 h-3 shrink-0" />
                             <span>{compact ? 'Mark done' : 'Mark as done'}</span>
@@ -947,7 +947,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             type="button"
                             disabled={isSaving}
                             onClick={() => setConfirmReopen(true)}
-                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[11px] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
                             <RotateCcw className="w-3 h-3 shrink-0" />
                             <span>Reopen</span>
@@ -959,7 +959,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             type="button"
                             disabled={isSaving}
                             onClick={handleSubmitForReview}
-                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         >
                             <Send className="w-3 h-3 shrink-0" />
                             <span>{compact ? 'Submit' : 'Submit for review'}</span>
@@ -971,7 +971,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             type="button"
                             disabled={isSaving}
                             onClick={handleResubmit}
-                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         >
                             <RotateCcw className="w-3 h-3 shrink-0" />
                             <span>Resubmit</span>
@@ -984,7 +984,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 type="button"
                                 disabled={isSaving}
                                 onClick={() => setShowReturnBox((p) => !p)}
-                                className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[11px] font-semibold text-[color:var(--text)] cursor-pointer whitespace-nowrap"
+                                className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[0.6875rem] font-semibold text-[color:var(--text)] cursor-pointer whitespace-nowrap"
                             >
                                 Return
                             </button>
@@ -992,7 +992,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 type="button"
                                 disabled={isSaving}
                                 onClick={handleApprove}
-                                className="px-2 py-1 rounded-[6px] bg-[#126B46] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                className="px-2 py-1 rounded-[6px] bg-[#126B46] text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             >
                                 <CheckCircle2 className="w-3 h-3 shrink-0" />
                                 <span>Approve</span>

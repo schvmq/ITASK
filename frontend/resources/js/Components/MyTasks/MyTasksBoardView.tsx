@@ -204,12 +204,12 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                             <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
                                 <div className="flex items-center gap-2 min-w-0">
                                     <span
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] text-[11px] font-bold tracking-wide uppercase ${style.badge}`}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] text-[0.6875rem] font-bold tracking-wide uppercase ${style.badge}`}
                                     >
                                         <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
                                         <span>{style.label}</span>
                                     </span>
-                                    <span className="font-mono text-[12px] font-medium text-[color:var(--muted)] tabular-nums">
+                                    <span className="font-mono text-xs font-medium text-[color:var(--muted)] tabular-nums">
                                         {colTasks.length}
                                     </span>
                                 </div>
@@ -269,7 +269,7 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                                             />
                                                         )}
                                                         <h4
-                                                            className={`text-[13.5px] font-semibold text-[color:var(--text)] leading-snug ${
+                                                            className={`text-[0.84375rem] font-semibold text-[color:var(--text)] leading-snug ${
                                                                 isExpanded ? '' : 'line-clamp-2'
                                                             } ${isDone ? 'line-through opacity-60' : ''}`}
                                                         >
@@ -297,7 +297,7 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
 
                                                 {/* Minimal Resting Subtitle + Avatar */}
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <p className="inline-flex items-center gap-1.5 text-[11.5px] text-[color:var(--muted)] min-w-0">
+                                                    <p className="inline-flex items-center gap-1.5 text-[0.71875rem] text-[color:var(--muted)] min-w-0">
                                                         <span
                                                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDotForEvent(task.project.id)}`}
                                                         />
@@ -308,7 +308,7 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                                     {!isExpanded && task.assignee?.name && (
                                                         <span
                                                             title={task.assignee.name}
-                                                            className="w-5 h-5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[9.5px] font-bold inline-flex items-center justify-center shrink-0"
+                                                            className="w-5 h-5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] text-[0.59375rem] font-bold inline-flex items-center justify-center shrink-0"
                                                         >
                                                             {getInitials(task.assignee.name)}
                                                         </span>
@@ -384,7 +384,7 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                     <button
                                         type="button"
                                         onClick={() => toggleColExpand(col.id)}
-                                        className="w-full py-1.5 text-[12px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
+                                        className="w-full py-1.5 text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
                                     >
                                         {isColExpanded ? `Show top ${CARD_CAP}` : `+${hiddenCount} more`}
                                     </button>
@@ -395,7 +395,7 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                 <button
                                     type="button"
                                     onClick={onAddTask}
-                                    className="mt-2 px-2 py-1.5 rounded-[6px] text-[12.5px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start"
+                                    className="mt-2 px-2 py-1.5 rounded-[6px] text-[0.78125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start"
                                 >
                                     <Plus className="w-3.5 h-3.5" />
                                     <span>Add Task</span>

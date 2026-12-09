@@ -241,7 +241,7 @@ export function ThemeToggle({ darkSurface = false, variant = 'dropdown' }: Theme
             >
                 <DropdownMenuItem
                     onClick={() => applyTheme('light')}
-                    className="flex items-center justify-between text-[13px] px-2.5 py-1.5 rounded-[6px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                    className="flex items-center justify-between text-[0.8125rem] px-2.5 py-1.5 rounded-[6px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
                 >
                     <span className="flex items-center gap-2">
                         <Sun className="w-[16px] h-[16px] stroke-[2px]" />
@@ -251,7 +251,7 @@ export function ThemeToggle({ darkSurface = false, variant = 'dropdown' }: Theme
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     onClick={() => applyTheme('dark')}
-                    className="flex items-center justify-between text-[13px] px-2.5 py-1.5 rounded-[6px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                    className="flex items-center justify-between text-[0.8125rem] px-2.5 py-1.5 rounded-[6px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
                 >
                     <span className="flex items-center gap-2">
                         <Moon className="w-[16px] h-[16px] stroke-[2px]" />
@@ -261,7 +261,7 @@ export function ThemeToggle({ darkSurface = false, variant = 'dropdown' }: Theme
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     onClick={() => applyTheme('system')}
-                    className="flex items-center justify-between text-[13px] px-2.5 py-1.5 rounded-[6px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                    className="flex items-center justify-between text-[0.8125rem] px-2.5 py-1.5 rounded-[6px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
                 >
                     <span className="flex items-center gap-2">
                         <Laptop className="w-[16px] h-[16px] stroke-[2px]" />

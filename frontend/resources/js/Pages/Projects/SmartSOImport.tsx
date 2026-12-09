@@ -1092,7 +1092,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         onBlur={() => setEditingCommitteeIndex(null)}
                                         placeholder="Committee name..."
                                         autoFocus
-                                        className="w-full max-w-md px-2.5 py-1.5 rounded-md border border-[color:var(--primary)] bg-[color:var(--card)] text-[color:var(--text)] text-[15px] font-bold focus:outline-none"
+                                        className="w-full max-w-md px-2.5 py-1.5 rounded-md border border-[color:var(--primary)] bg-[color:var(--card)] text-[color:var(--text)] text-[0.9375rem] font-bold focus:outline-none"
                                     />
                                     <button
                                         type="button"
@@ -1108,7 +1108,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 </div>
                             ) : (
                                 <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                    <h3 className="text-[15px] font-bold text-[color:var(--text)] break-words">
+                                    <h3 className="text-[0.9375rem] font-bold text-[color:var(--text)] break-words">
                                         {committee.name || 'Untitled Committee'}
                                     </h3>
                                     {renderTracePill(committee.source_trace, committee.name)}
@@ -1126,7 +1126,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     </button>
                                 </div>
                             )}
-                            <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                            <p className="text-[0.8125rem] text-slate-500 dark:text-slate-400 mt-1">
                                 Chair: <span className="font-semibold text-[color:var(--text)]">{committee.chairperson.name || 'Unassigned'}</span> &bull; {committee.co_chairs.length} Co-Chairs &bull; {committee.members.length} Members
                             </p>
                         </div>
@@ -1176,7 +1176,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 value={committee.description || ''}
                                 onChange={e => handleUpdateCommitteeField(cIndex, { description: e.target.value })}
                                 placeholder="Add or edit committee description..."
-                                className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[13px] font-medium focus:outline-none focus:border-[color:var(--primary)]"
+                                className="w-full px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[0.8125rem] font-medium focus:outline-none focus:border-[color:var(--primary)]"
                             />
                         </div>
 
@@ -1240,7 +1240,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                                 <div className="space-y-2.5">
                                     {committee.co_chairs.length === 0 ? (
-                                        <p className="text-[13px] text-[color:var(--muted)] italic">
+                                        <p className="text-[0.8125rem] text-[color:var(--muted)] italic">
                                             No committee co-chairs assigned.
                                         </p>
                                     ) : (
@@ -1329,7 +1329,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             </div>
 
                             {committee.members.length === 0 ? (
-                                <p className="text-[13px] text-[color:var(--muted)] italic">
+                                <p className="text-[0.8125rem] text-[color:var(--muted)] italic">
                                     No committee members assigned. Click &ldquo;Add Member&rdquo; to add one.
                                 </p>
                             ) : (
@@ -1340,7 +1340,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             <div key={mIdx} className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/35 space-y-2">
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div className="flex items-center flex-wrap gap-1.5 min-w-0">
-                                                        <span className="text-[13px] font-semibold text-[color:var(--text)] break-words" title={member.name}>
+                                                        <span className="text-[0.8125rem] font-semibold text-[color:var(--text)] break-words" title={member.name}>
                                                             {member.name}
                                                         </span>
                                                         {renderMatchStatusIcon(member)}
@@ -1434,7 +1434,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                     value={deliv.title}
                                                     onChange={(val) => handleUpdateDeliverable(cIndex, dIdx, { title: val })}
                                                     placeholder="Deliverable title..."
-                                                    className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[13px] font-semibold leading-snug resize-none overflow-hidden focus:outline-none focus:border-emerald-500"
+                                                    className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[0.8125rem] font-semibold leading-snug resize-none overflow-hidden focus:outline-none focus:border-emerald-500"
                                                 />
                                                 <button
                                                     type="button"
@@ -1492,7 +1492,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                     <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] overflow-hidden">
                         <div className="px-5 py-4 text-center space-y-1 border-b border-[color:var(--border)]">
                             <h1
-                                className="text-2xl sm:text-[26px] font-bold tracking-tight text-[color:var(--text)]"
+                                className="text-2xl sm:text-[1.625rem] font-bold tracking-tight text-[color:var(--text)]"
                                 style={{ fontFamily: 'Archivo, sans-serif' }}
                             >
                                 Smart Special Order Import
@@ -1519,7 +1519,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         {item.step}
                                     </span>
                                     <span
-                                        className={`text-[13px] font-semibold ${
+                                        className={`text-[0.8125rem] font-semibold ${
                                             item.active ? 'text-[color:var(--text)]' : 'text-slate-500 dark:text-slate-400'
                                         }`}
                                     >
@@ -1586,7 +1586,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         >
                                             Drop any University Special Order or Memo
                                         </h3>
-                                        <p className="text-[13px] text-[color:var(--text)]/75 leading-relaxed">
+                                        <p className="text-[0.8125rem] text-[color:var(--text)]/75 leading-relaxed">
                                             Supports digital PDFs, scanned images via OCR, Word files (DOCX), and plain text up to 20MB. Every extracted committee, person, and role label traces back to its exact page and line.
                                         </p>
                                     </div>
@@ -1659,12 +1659,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         <Badge variant="secondary" className="text-xs">Multi-Format Parser</Badge>
                                     </div>
                                     <h4
-                                        className="text-[15px] font-bold text-[color:var(--text)]"
+                                        className="text-[0.9375rem] font-bold text-[color:var(--text)]"
                                         style={{ fontFamily: 'Archivo, sans-serif' }}
                                     >
                                         Custom S.O. titles map automatically to ITASK roles
                                     </h4>
-                                    <p className="text-[13px] text-[color:var(--text)]/75 leading-relaxed">
+                                    <p className="text-[0.8125rem] text-[color:var(--text)]/75 leading-relaxed">
                                         Whether an order uses tables, numbered clusters, or narrative paragraphs, ITASK traces the original heading and translates custom titles into canonical roles:
                                     </p>
 
@@ -1717,7 +1717,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 {/* Page Heading Inside Unified Header */}
                                 <div className="px-5 py-4 text-center space-y-1 border-b border-[color:var(--border)]">
                                     <h1
-                                        className="text-2xl sm:text-[26px] font-bold tracking-tight text-[color:var(--text)]"
+                                        className="text-2xl sm:text-[1.625rem] font-bold tracking-tight text-[color:var(--text)]"
                                         style={{ fontFamily: 'Archivo, sans-serif' }}
                                     >
                                         Smart Special Order Import
@@ -1748,7 +1748,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                     {item.done ? <Check className="w-3.5 h-3.5" /> : item.step}
                                                 </span>
                                                 <span
-                                                    className={`text-[13px] font-semibold ${
+                                                    className={`text-[0.8125rem] font-semibold ${
                                                         item.active || item.done ? 'text-[color:var(--text)]' : 'text-slate-500 dark:text-slate-400'
                                                     }`}
                                                 >
@@ -1846,7 +1846,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="text-[13px] font-bold text-[color:var(--text)]">
+                                                        <span className="text-[0.8125rem] font-bold text-[color:var(--text)]">
                                                             Document Extraction &amp; Source Trace
                                                         </span>
                                                         <Badge variant="success" className="text-xs">
@@ -1867,7 +1867,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 aria-expanded={showTraceInspector}
                                                 aria-controls="so-trace-inspector"
                                                 onClick={() => setShowTraceInspector(prev => !prev)}
-                                                className="min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500/60 text-[13px] font-semibold text-[color:var(--text)] transition-colors cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)]"
+                                                className="min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-emerald-500/60 text-[0.8125rem] font-semibold text-[color:var(--text)] transition-colors cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)]"
                                             >
                                                 <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                                                 <span>{showTraceInspector ? 'Hide Document Trace' : 'Inspect Document Trace'}</span>
@@ -1876,7 +1876,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         </div>
 
                                         {parsedData.extraction_meta.warnings && parsedData.extraction_meta.warnings.length > 0 && (
-                                            <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[13px] text-amber-900 dark:text-amber-200 space-y-1">
+                                            <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[0.8125rem] text-amber-900 dark:text-amber-200 space-y-1">
                                                 {parsedData.extraction_meta.warnings.map((warn, wIdx) => (
                                                     <div key={wIdx} className="flex items-start gap-2">
                                                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1922,12 +1922,12 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                             onChange={(e) => setTraceSearchQuery(e.target.value)}
                                                             placeholder="Search extracted S.O. lines..."
                                                             aria-label="Search extracted document lines"
-                                                            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
+                                                            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[0.8125rem] text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
                                                         />
                                                     </div>
                                                 </div>
 
-                                                <div className="max-h-72 overflow-y-auto rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-2 font-mono text-[13px] space-y-0.5">
+                                                <div className="max-h-72 overflow-y-auto rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-2 font-mono text-[0.8125rem] space-y-0.5">
                                                     {(() => {
                                                         const q = traceSearchQuery.trim().toLowerCase();
                                                         const allPages = parsedData.extraction_meta?.pages || [];
@@ -1945,7 +1945,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                                                         if (rowsToRender.length === 0) {
                                                             return (
-                                                                <div className="p-4 text-center text-[color:var(--muted)] font-sans text-[13px]">
+                                                                <div className="p-4 text-center text-[color:var(--muted)] font-sans text-[0.8125rem]">
                                                                     {q !== '' ? `No extracted lines match "${traceSearchQuery}".` : 'No readable lines recorded for this page.'}
                                                                 </div>
                                                             );
@@ -2098,7 +2098,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     </div>
 
                                     {parsedData.event_co_chairs.length === 0 ? (
-                                        <p className="text-[13px] text-[color:var(--muted)] italic py-1">
+                                        <p className="text-[0.8125rem] text-[color:var(--muted)] italic py-1">
                                             No event co-chairs listed. Click &ldquo;Add Co-Chair&rdquo; to designate one.
                                         </p>
                                     ) : (
@@ -2256,7 +2256,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 return (
                                     <div
                                         role="status"
-                                        className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[13px]"
+                                        className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[0.8125rem]"
                                     >
                                         <span className="text-[color:var(--text)] truncate">
                                             Removed committee{' '}
@@ -2297,7 +2297,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             setCommitteeStatusFilter([]);
                                             setCommitteeSearch('');
                                         }}
-                                        className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        className="text-[0.8125rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                     >
                                         Reset filter &amp; show all committees
                                     </button>
@@ -2337,7 +2337,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                         </span>
 
                                                         <div className="min-w-0 flex-1 space-y-1">
-                                                            <div className="text-[13px] font-bold text-[color:var(--text)] line-clamp-2 leading-snug">
+                                                            <div className="text-[0.8125rem] font-bold text-[color:var(--text)] line-clamp-2 leading-snug">
                                                                 {entry.committee.name || 'Untitled Committee'}
                                                             </div>
                                                             <div className="flex items-center justify-between gap-2 text-xs">
@@ -2416,7 +2416,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 parsedData.committees.forEach((_, i) => (allExpanded[i] = true));
                                                 setExpandedCommittees(allExpanded);
                                             }}
-                                            className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                            className="text-[0.8125rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >
                                             Expand all
                                         </button>
@@ -2424,7 +2424,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         <button
                                             type="button"
                                             onClick={() => setExpandedCommittees({})}
-                                            className="text-[13px] font-semibold text-[color:var(--text)]/75 hover:underline cursor-pointer"
+                                            className="text-[0.8125rem] font-semibold text-[color:var(--text)]/75 hover:underline cursor-pointer"
                                         >
                                             Collapse all
                                         </button>
@@ -2442,7 +2442,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                             <Card padding="none" className="p-4 border-amber-500/40 bg-amber-500/5 space-y-2.5">
                                 <div className="flex items-start gap-2.5">
                                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                                    <div className="space-y-1 text-[13px]">
+                                    <div className="space-y-1 text-[0.8125rem]">
                                         <p className="font-bold text-amber-800 dark:text-amber-300">
                                             Same User Account Assigned to Multiple Different Names
                                         </p>
@@ -2478,7 +2478,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         <ShieldCheck className="w-4 h-4 text-[#126B46] shrink-0" />
                                         <span>Ready to Create Event &amp; Notify Teams</span>
                                     </div>
-                                    <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400">
+                                    <p className="text-xs sm:text-[0.8125rem] text-slate-500 dark:text-slate-400">
                                         Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
                                     </p>
                                 </div>

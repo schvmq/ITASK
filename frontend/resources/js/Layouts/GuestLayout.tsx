@@ -32,10 +32,10 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                                 <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                             </div>
                             <div className="text-left">
-                                <span className="font-heading text-[17px] font-bold tracking-tight text-[color:var(--text)] block leading-none">
+                                <span className="font-heading text-[1.0625rem] font-bold tracking-tight text-[color:var(--text)] block leading-none">
                                     ITASK
                                 </span>
-                                <span className="text-[11px] font-medium text-[color:var(--muted)] block mt-0.5 leading-none">
+                                <span className="text-[0.6875rem] font-medium text-[color:var(--muted)] block mt-0.5 leading-none">
                                     CarSU CCIS Institutional Workspace
                                 </span>
                             </div>
@@ -50,12 +50,12 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                         {(title || subtitle) && (
                             <div className="mb-6">
                                 {title && (
-                                    <h1 className="font-heading text-[26px] font-semibold tracking-[-0.02em] text-[color:var(--text)] leading-tight">
+                                    <h1 className="font-heading text-[1.625rem] font-semibold tracking-[-0.02em] text-[color:var(--text)] leading-tight">
                                         {title}
                                     </h1>
                                 )}
                                 {subtitle && (
-                                    <p className="mt-1.5 text-[13.5px] text-[color:var(--muted)] leading-relaxed">
+                                    <p className="mt-1.5 text-[0.84375rem] text-[color:var(--muted)] leading-relaxed">
                                         {subtitle}
                                     </p>
                                 )}
@@ -64,11 +64,11 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                         {children}
                     </main>
 
-                    <footer className="pt-4 border-t border-[color:var(--border)] flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start sm:items-center lg:items-start xl:items-center justify-between gap-1.5 text-[11.5px] text-[color:var(--muted)]">
+                    <footer className="pt-4 border-t border-[color:var(--border)] flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start sm:items-center lg:items-start xl:items-center justify-between gap-1.5 text-[0.71875rem] text-[color:var(--muted)]">
                         <p className="font-semibold text-[color:var(--text)]">
                             College of Computing and Information Sciences
                         </p>
-                        <p className="font-mono text-[11px]">
+                        <p className="font-mono text-[0.6875rem]">
                             Caraga State University
                         </p>
                     </footer>
@@ -88,7 +88,7 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                     )}
 
                     <div className="relative z-10 flex items-center justify-between gap-4">
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0F171E]/80 border border-white/15 text-[11px] font-mono font-medium text-slate-200 tracking-wide">
+                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0F171E]/80 border border-white/15 text-[0.6875rem] font-mono font-medium text-slate-200 tracking-wide">
                             <span className="w-2 h-2 rounded-full bg-[#126B46]" aria-hidden="true" />
                             <span>Hiraya Campus Hub · Institutional Portal</span>
                         </div>
@@ -130,10 +130,10 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                         <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                     </div>
                     <div className="text-left">
-                        <span className="font-heading text-[18px] font-bold tracking-tight text-white block leading-none">
+                        <span className="font-heading text-lg font-bold tracking-tight text-white block leading-none">
                             ITASK
                         </span>
-                        <span className="text-[11.5px] font-medium text-slate-200 block mt-0.5 leading-none">
+                        <span className="text-[0.71875rem] font-medium text-slate-200 block mt-0.5 leading-none">
                             CarSU CCIS Institutional Event Workspace
                         </span>
                     </div>
@@ -151,14 +151,14 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                         <div className="mb-5 text-center sm:text-left">
                             {title && (
                                 <h1
-                                    className="font-heading text-[24px] font-bold tracking-tight !text-white leading-tight"
+                                    className="font-heading text-2xl font-bold tracking-tight !text-white leading-tight"
                                     style={{ color: '#FFFFFF' }}
                                 >
                                     {title}
                                 </h1>
                             )}
                             {subtitle && (
-                                <p className="mt-1.5 text-[14px] text-slate-200 leading-relaxed">
+                                <p className="mt-1.5 text-sm text-slate-200 leading-relaxed">
                                     {subtitle}
                                 </p>
                             )}
@@ -172,11 +172,11 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
             </main>
 
             {/* Institutional Footer */}
-            <footer className="relative z-10 w-full max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px] text-slate-200">
+            <footer className="relative z-10 w-full max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-200">
                 <p className="font-semibold text-white">
                     College of Computing and Information Sciences
                 </p>
-                <p className="font-mono text-[11px] text-slate-200">
+                <p className="font-mono text-[0.6875rem] text-slate-200">
                     Caraga State University · Hiraya Campus Hub
                 </p>
             </footer>

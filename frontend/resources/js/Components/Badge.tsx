@@ -62,7 +62,7 @@ export const Badge: React.FC<BadgeProps> = ({
             variants={badgePopVariant}
             initial="hidden"
             animate="visible"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium border ${style.badge} ${className}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${style.badge} ${className}`}
         >
             {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`} aria-hidden="true" />}
             <span>{children}</span>

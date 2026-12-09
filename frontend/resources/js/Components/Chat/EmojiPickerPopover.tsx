@@ -155,7 +155,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
                                     key={cat}
                                     type="button"
                                     onClick={() => setActiveCategory(cat)}
-                                    className={`flex-1 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                                    className={`flex-1 py-1 rounded-md text-[0.6875rem] font-medium transition-colors cursor-pointer ${
                                         activeCategory === cat
                                             ? 'bg-[color:var(--accent)] text-white font-semibold'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--card)]'
@@ -170,7 +170,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
                     <div className="p-2.5 max-h-[240px] overflow-y-auto space-y-2.5">
                         {!search.trim() && activeCategory === 'All' && (
                             <div>
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--muted)] px-1 mb-1">
+                                <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] px-1 mb-1">
                                     Frequently used
                                 </p>
                                 <div className="grid grid-cols-8 gap-1">
@@ -190,7 +190,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
 
                         <div>
                             {!search.trim() && activeCategory === 'All' && (
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--muted)] px-1 mb-1">
+                                <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] px-1 mb-1">
                                     All emojis
                                 </p>
                             )}

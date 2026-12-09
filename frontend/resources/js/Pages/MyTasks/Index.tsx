@@ -374,10 +374,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 {/* ══ 1. Slim ClickUp Header + View Mode Switcher ══ */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="font-heading text-[24px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             My Tasks
                         </h1>
-                        <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
+                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
                             Hover any card or row to update progress, subtasks, and MOV attachments inline.
                         </p>
                     </div>
@@ -399,7 +399,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     aria-selected={active}
                                     onClick={() => handleViewToggle(mode)}
                                     data-testid={`tasks-${mode}-view-btn`}
-                                    className={`px-3.5 min-h-[32px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
+                                    className={`px-3.5 min-h-[32px] rounded-[6px] text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                         active
                                             ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)] shadow-[var(--shadow-2xs)]'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -425,7 +425,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 role="tab"
                                 aria-selected={scopeMode === 'mine'}
                                 onClick={() => handleScopeToggle('mine')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'mine'
                                         ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -438,7 +438,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 role="tab"
                                 aria-selected={scopeMode === 'all'}
                                 onClick={() => handleScopeToggle('all')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'all'
                                         ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -455,7 +455,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 placeholder="Search task or assignee..."
                                 value={searchTerm}
                                 onChange={(e) => handleSearchChange(e.target.value)}
-                                className="w-full min-h-[38px] pl-8 pr-7 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                                className="w-full min-h-[38px] pl-8 pr-7 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                             />
                             {searchTerm && (
                                 <button
@@ -472,7 +472,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={projectFilter}
                             onChange={(e) => handleProjectFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
                             aria-label="Filter by event"
                         >
                             <option value="ALL">All events</option>
@@ -486,7 +486,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={statusFilter}
                             onChange={(e) => handleStatusFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
                             aria-label="Filter by status"
                         >
                             <option value="ALL">All statuses</option>
@@ -504,7 +504,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] shrink-0"
                         title={`${scopedStats.done} of ${scopedStats.total} tasks completed`}
                     >
-                        <span className="font-mono text-[11.5px] font-medium text-[color:var(--muted)] tabular-nums">
+                        <span className="font-mono text-[0.71875rem] font-medium text-[color:var(--muted)] tabular-nums">
                             {scopedStats.done}/{scopedStats.total} done
                         </span>
                         <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
@@ -513,7 +513,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 style={{ width: `${scopedStats.pct}%` }}
                             />
                         </div>
-                        <span className="font-mono text-[11px] font-semibold text-[color:var(--text)] tabular-nums">
+                        <span className="font-mono text-[0.6875rem] font-semibold text-[color:var(--text)] tabular-nums">
                             {scopedStats.pct}%
                         </span>
                     </div>
@@ -554,7 +554,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 ) : viewMode === 'calendar' ? (
                     <Card className="p-5 space-y-5">
                         <div className="flex items-center justify-between gap-3">
-                            <h2 className="font-heading text-[16px] font-bold text-[color:var(--text)]">
+                            <h2 className="font-heading text-base font-bold text-[color:var(--text)]">
                                 {calendarMonth.toLocaleDateString('en-US', {
                                     month: 'long',
                                     year: 'numeric',
@@ -584,7 +584,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                         d.setDate(1);
                                         setCalendarMonth(d);
                                     }}
-                                    className="px-3 min-h-[36px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-[12px] font-semibold cursor-pointer"
+                                    className="px-3 min-h-[36px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-xs font-semibold cursor-pointer"
                                 >
                                     Today
                                 </button>
@@ -611,7 +611,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                                 <div
                                     key={d}
-                                    className="py-1.5 text-center text-[11px] font-mono font-semibold uppercase text-[color:var(--muted)]"
+                                    className="py-1.5 text-center text-[0.6875rem] font-mono font-semibold uppercase text-[color:var(--muted)]"
                                 >
                                     {d}
                                 </div>
@@ -630,7 +630,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     {cell.dateNum !== null && (
                                         <>
                                             <span
-                                                className={`text-[11px] font-mono font-bold ${
+                                                className={`text-[0.6875rem] font-mono font-bold ${
                                                     cell.isToday
                                                         ? 'text-[color:var(--accent)]'
                                                         : 'text-[color:var(--text)]'
@@ -677,7 +677,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                                 }, 60);
                                                             }
                                                         }}
-                                                        className={`w-full text-left px-1.5 py-0.5 rounded border text-[11px] font-medium truncate cursor-pointer transition-colors ${
+                                                        className={`w-full text-left px-1.5 py-0.5 rounded border text-[0.6875rem] font-medium truncate cursor-pointer transition-colors ${
                                                             activeCalTaskId === t.id
                                                                 ? 'border-[color:var(--accent)] bg-[color:var(--status-primary-bg)] text-[color:var(--text)]'
                                                                 : 'bg-[color:var(--soft-surface)] border-[color:var(--border)] hover:border-[color:var(--accent)] text-[color:var(--text)]'
@@ -687,7 +687,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                     </button>
                                                 ))}
                                                 {cell.tasks.length > 2 && (
-                                                    <span className="text-[10px] font-mono text-[color:var(--muted)] block px-1">
+                                                    <span className="text-[0.625rem] font-mono text-[color:var(--muted)] block px-1">
                                                         +{cell.tasks.length - 2} more
                                                     </span>
                                                 )}
@@ -756,10 +756,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                         <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                                     )}
                                                     <div className="min-w-0">
-                                                        <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
                                                             {t.title}
                                                         </p>
-                                                        <p className="text-[11.5px] text-[color:var(--muted)] truncate">
+                                                        <p className="text-[0.71875rem] text-[color:var(--muted)] truncate">
                                                             {t.project.title} · {t.committee.name}
                                                         </p>
                                                     </div>
@@ -768,7 +768,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                     {t.status === 'Returned' && (
                                                         <Badge variant="danger">Returned</Badge>
                                                     )}
-                                                    <span className="font-mono text-[11px] text-[color:var(--muted)]">
+                                                    <span className="font-mono text-[0.6875rem] text-[color:var(--muted)]">
                                                         {t.due_date_formatted || t.due_date || 'No date'}
                                                     </span>
                                                     {isPinned && (

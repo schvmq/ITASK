@@ -215,7 +215,7 @@ export default function MemberProfileShow({ member, events = [] }: MemberProfile
                                             <div className="min-w-0 space-y-0.5">
                                                 <Link
                                                     href={`/projects/${event.id}`}
-                                                    className="text-[15px] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
+                                                    className="text-[0.9375rem] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
                                                 >
                                                     {event.title}
                                                 </Link>

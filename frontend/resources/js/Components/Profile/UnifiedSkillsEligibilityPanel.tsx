@@ -272,7 +272,7 @@ export function UnifiedSkillsEligibilityPanel({
                                             {letter}. {cat.name}
                                         </span>
                                         <span
-                                            className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                            className={`px-1.5 py-0.5 rounded-full text-[0.6875rem] font-semibold ${
                                                 isCatDone
                                                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                                     : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'

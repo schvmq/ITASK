@@ -211,7 +211,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                             role="tab"
                             aria-selected={isActive}
                             onClick={() => setFilterType(tab.key)}
-                            className={`px-3 min-h-[34px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
+                            className={`px-3 min-h-[34px] rounded-[6px] text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                 isActive
                                     ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                     : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -228,14 +228,14 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                 <Card padding="none" className="overflow-hidden">
                     {/* Month Bar */}
                     <div className="px-5 py-3.5 border-b border-[color:var(--border)] flex items-center justify-between gap-3">
-                        <h2 className="font-heading text-[15px] font-bold text-[color:var(--text)]">
+                        <h2 className="font-heading text-[0.9375rem] font-bold text-[color:var(--text)]">
                             {MONTH_NAMES[viewMonth]} {viewYear}
                         </h2>
                         <div className="flex items-center gap-1.5 shrink-0">
                             <button
                                 type="button"
                                 onClick={handleTodayClick}
-                                className="px-3 min-h-[34px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[12.5px] font-medium text-[color:var(--text)] cursor-pointer transition-colors"
+                                className="px-3 min-h-[34px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[0.78125rem] font-medium text-[color:var(--text)] cursor-pointer transition-colors"
                             >
                                 Today
                             </button>
@@ -263,7 +263,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                         {WEEKDAYS.map((w, idx) => (
                             <div
                                 key={idx}
-                                className="py-2 px-2 text-[10.5px] font-semibold text-[color:var(--muted)] tracking-wider"
+                                className="py-2 px-2 text-[0.65625rem] font-semibold text-[color:var(--muted)] tracking-wider"
                             >
                                 <span className="hidden sm:inline">{w.short}</span>
                                 <span className="sm:hidden">{w.letter}</span>
@@ -278,7 +278,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                             return (
                                 <div
                                     key={`prev-${i}`}
-                                    className="min-h-[78px] sm:min-h-[92px] p-2 bg-[color:var(--soft-surface)]/25 text-[color:var(--muted)] opacity-50 text-[12px] font-mono"
+                                    className="min-h-[78px] sm:min-h-[92px] p-2 bg-[color:var(--soft-surface)]/25 text-[color:var(--muted)] opacity-50 text-xs font-mono"
                                 >
                                     {dayNumber}
                                 </div>
@@ -304,7 +304,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                     }`}
                                 >
                                     <span
-                                        className={`text-[12px] font-mono font-semibold ${
+                                        className={`text-xs font-mono font-semibold ${
                                             isCurrentToday
                                                 ? 'w-6 h-6 rounded-full bg-[color:var(--accent)] text-white flex items-center justify-center'
                                                 : 'text-[color:var(--text)]'
@@ -317,7 +317,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                         {dayEvents.slice(0, 2).map((ev) => (
                                             <div
                                                 key={ev.id}
-                                                className="text-[11px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center gap-1.5 min-w-0"
+                                                className="text-[0.6875rem] font-medium px-1.5 py-0.5 rounded-[4px] bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center gap-1.5 min-w-0"
                                                 title={`${ev.label}: ${ev.title}`}
                                             >
                                                 <span
@@ -327,7 +327,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                             </div>
                                         ))}
                                         {dayEvents.length > 2 && (
-                                            <span className="text-[10px] font-mono text-[color:var(--muted)] block">
+                                            <span className="text-[0.625rem] font-mono text-[color:var(--muted)] block">
                                                 +{dayEvents.length - 2} more
                                             </span>
                                         )}
@@ -339,7 +339,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                         {Array.from({ length: trailingDaysCount }).map((_, i) => (
                             <div
                                 key={`next-${i}`}
-                                className="min-h-[78px] sm:min-h-[92px] p-2 bg-[color:var(--soft-surface)]/25 text-[color:var(--muted)] opacity-50 text-[12px] font-mono"
+                                className="min-h-[78px] sm:min-h-[92px] p-2 bg-[color:var(--soft-surface)]/25 text-[color:var(--muted)] opacity-50 text-xs font-mono"
                             >
                                 {i + 1}
                             </div>
@@ -351,13 +351,13 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                 <div className="space-y-4">
                     <Card padding="none">
                         <div className="px-4 py-3 border-b border-[color:var(--border)]">
-                            <h2 className="text-[13.5px] font-semibold text-[color:var(--text)]">
+                            <h2 className="text-[0.84375rem] font-semibold text-[color:var(--text)]">
                                 {formatLongDate(selectedDate)}
                             </h2>
                         </div>
 
                         {selectedEvents.length === 0 ? (
-                            <p className="p-4 text-[13px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="p-4 text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                                 {emptyTitle}
                             </p>
                         ) : (
@@ -368,10 +368,10 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                         href={ev.url}
                                         className="px-4 py-3 block hover:bg-[color:var(--soft-surface)]/50 transition-colors"
                                     >
-                                        <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
                                             {ev.title}
                                         </p>
-                                        <p className="text-[11.5px] text-[color:var(--muted)] truncate mt-0.5">
+                                        <p className="text-[0.71875rem] text-[color:var(--muted)] truncate mt-0.5">
                                             {ev.label}
                                             {ev.project?.title ? ` · ${ev.project.title}` : ''}
                                         </p>
@@ -383,13 +383,13 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
 
                     <Card padding="none">
                         <div className="px-4 py-3 border-b border-[color:var(--border)]">
-                            <h3 className="text-[13.5px] font-semibold text-[color:var(--text)]">
+                            <h3 className="text-[0.84375rem] font-semibold text-[color:var(--text)]">
                                 Next up
                             </h3>
                         </div>
 
                         {upcomingDeadlines.length === 0 ? (
-                            <p className="p-4 text-[13px] text-[color:var(--muted)]">
+                            <p className="p-4 text-[0.8125rem] text-[color:var(--muted)]">
                                 No upcoming deadlines.
                             </p>
                         ) : (
@@ -402,14 +402,14 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                         className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/50 transition-colors cursor-pointer"
                                     >
                                         <div className="min-w-0 flex-1">
-                                            <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                            <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
                                                 {item.title}
                                             </p>
-                                            <p className="text-[11.5px] text-[color:var(--muted)] truncate mt-0.5">
+                                            <p className="text-[0.71875rem] text-[color:var(--muted)] truncate mt-0.5">
                                                 {item.label}
                                             </p>
                                         </div>
-                                        <span className="font-mono text-[11.5px] text-[color:var(--muted)] shrink-0 tabular-nums">
+                                        <span className="font-mono text-[0.71875rem] text-[color:var(--muted)] shrink-0 tabular-nums">
                                             {formatCompactWeekdayDate(item.date)}
                                         </span>
                                     </button>

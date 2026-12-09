@@ -210,23 +210,23 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-[13px] font-bold text-[color:var(--text)] leading-tight">
+                            <h4 className="text-[0.8125rem] font-bold text-[color:var(--text)] leading-tight">
                                 Recommend Assignee
                             </h4>
                             {provenanceLabel && (
-                                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)] whitespace-nowrap">
+                                <span className="inline-flex items-center text-[0.625rem] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)] whitespace-nowrap">
                                     ● {provenanceLabel}
                                 </span>
                             )}
                         </div>
-                        <p className="text-[11px] text-[color:var(--muted)] leading-snug">
+                        <p className="text-[0.6875rem] text-[color:var(--muted)] leading-snug">
                             Evaluates committee members using the deterministic 18-skill competency formula (&ge;60% fit, no 0/4 disqualifiers).
                         </p>
                     </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2.5 flex-wrap">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--text)] cursor-pointer select-none">
+                    <label className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium text-[color:var(--text)] cursor-pointer select-none">
                         <input
                             type="checkbox"
                             checked={useOllama}
@@ -261,7 +261,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             </div>
 
             {!hasTitle && !hasDeliberated && (
-                <p className="text-[11px] text-[color:var(--muted)] italic">
+                <p className="text-[0.6875rem] text-[color:var(--muted)] italic">
                     Enter a task title above to evaluate committee member competency fit.
                 </p>
             )}
@@ -280,7 +280,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             {hasDeliberated && isExpanded && (
                 <div className="pt-2.5 border-t border-[color:var(--border)] space-y-2.5">
                     {requiredSkills.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
                             <span className="font-semibold text-[color:var(--muted)]">Evaluated Competencies:</span>
                             {requiredSkills.map((sk) => (
                                 <span
@@ -294,7 +294,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                     )}
 
                     {needsClarification ? (
-                        <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+                        <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
                             <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                             <span>
                                 {clarificationMessage ||
@@ -304,7 +304,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                     ) : recommendations.length > 0 ? (
                         <>
                             {!hasHighMatch && (
-                                <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+                                <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
                                     <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                                     <span>
                                         No committee members met the 60% qualifying threshold. You can still select any committee member manually below.
@@ -343,29 +343,29 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                         >
                                             <div className="min-w-0 space-y-1">
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-[13px] font-semibold text-[color:var(--text)]">
+                                                    <span className="text-[0.8125rem] font-semibold text-[color:var(--text)]">
                                                         {rec.name}
                                                     </span>
                                                     <Badge
                                                         variant={badgeVariant}
-                                                        className="text-[11px] font-bold tabular-nums"
+                                                        className="text-[0.6875rem] font-bold tabular-nums"
                                                     >
                                                         {rec.score !== null ? `${rec.score}% Match` : 'Insufficient Info'} · {rec.fit_level}
                                                     </Badge>
                                                     {rec.is_event_participant !== false && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
                                                             <UserCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                                                             Committee Member
                                                         </span>
                                                     )}
                                                     {rec.has_skill_profile && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
                                                             <Sparkles className="w-3 h-3" />
                                                             18-Skill Profile
                                                         </span>
                                                     )}
                                                     {rec.has_cv && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
                                                             <FileText className="w-3 h-3" />
                                                             CV (Supplementary)
                                                         </span>
@@ -373,7 +373,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                 </div>
 
                                                 {rec.reason && (
-                                                    <p className="text-[11px] text-[color:var(--muted)] leading-snug">
+                                                    <p className="text-[0.6875rem] text-[color:var(--muted)] leading-snug">
                                                         {rec.reason}
                                                     </p>
                                                 )}
@@ -383,7 +383,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                         {rec.matched_skill_details.slice(0, 6).map((sd) => (
                                                             <span
                                                                 key={sd.skill_id}
-                                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-medium border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
                                                                 title={`Self-assessed proficiency: ${sd.rating}/4`}
                                                             >
                                                                 <span>{sd.name}</span>
@@ -422,7 +422,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                             </div>
                         </>
                     ) : (
-                        <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+                        <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
                             <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                             <span>
                                 No qualifying committee members met all competency criteria (&ge;60% alignment, no unrated required competencies, no 0/4 disqualifiers). Manual assignment remains available below.
@@ -435,7 +435,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                             <button
                                 type="button"
                                 onClick={() => setShowExcluded((prev) => !prev)}
-                                className="text-[11px] font-semibold text-[color:var(--muted)] hover:text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer"
+                                className="text-[0.6875rem] font-semibold text-[color:var(--muted)] hover:text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer"
                             >
                                 {showExcluded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                                 <span>Non-Qualifying / Unrated Committee Members ({excludedCandidates.length})</span>
@@ -452,19 +452,19 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                     <span className="text-xs font-semibold text-[color:var(--text)]">
                                                         {cand.name}
                                                     </span>
-                                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                                    <span className="text-[0.625rem] font-semibold px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                                                         {cand.fit_level}
                                                         {cand.score !== null ? ` (${cand.score}%)` : ''}
                                                     </span>
                                                 </div>
-                                                <p className="text-[11px] text-[color:var(--muted)]">
+                                                <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                                     {cand.reason}
                                                 </p>
                                             </div>
                                             <button
                                                 type="button"
                                                 onClick={() => onSelectAssignee(String(cand.user_id), { id: cand.user_id, name: cand.name, email: cand.email })}
-                                                className="h-7 px-2.5 rounded-[6px] text-[11px] font-medium border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] hover:border-[color:var(--primary)] cursor-pointer shrink-0 self-end sm:self-center"
+                                                className="h-7 px-2.5 rounded-[6px] text-[0.6875rem] font-medium border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] hover:border-[color:var(--primary)] cursor-pointer shrink-0 self-end sm:self-center"
                                             >
                                                 Manual Assign
                                             </button>

@@ -294,13 +294,13 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                 {selectedMembers.slice(0, 3).map((m) => (
                                     <span
                                         key={m.id}
-                                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold ring-2 ring-[color:var(--card)] ${getAvatarTone(m.id)}`}
+                                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-bold ring-2 ring-[color:var(--card)] ${getAvatarTone(m.id)}`}
                                     >
                                         {getInitials(m.name)}
                                     </span>
                                 ))}
                                 {selectedMembers.length > 3 && (
-                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] ring-2 ring-[color:var(--card)]">
+                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-bold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] ring-2 ring-[color:var(--card)]">
                                         +{selectedMembers.length - 3}
                                     </span>
                                 )}
@@ -368,7 +368,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                 ? 'Enter a task title to match committee skills'
                                                 : 'Rank members by verified skills & CV'
                                         }
-                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)]/50 hover:text-[color:var(--primary)] text-[11px] font-semibold text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)]/50 hover:text-[color:var(--primary)] text-[0.6875rem] font-semibold text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         {isAnalyzing ? (
                                             <Loader2 className="w-3 h-3 animate-spin text-[color:var(--primary)]" />
@@ -378,7 +378,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                         <span>{hasAnalyzed ? 'Re-rank by skills' : 'Suggest by skills'}</span>
                                     </button>
 
-                                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[color:var(--muted)] cursor-pointer select-none">
+                                    <label className="inline-flex items-center gap-1.5 text-[0.6875rem] text-[color:var(--muted)] cursor-pointer select-none">
                                         <input
                                             type="checkbox"
                                             checked={useOllama}
@@ -391,19 +391,19 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
 
                                 {hasAnalyzed && requiredSkills.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                        <span className="text-[10px] font-medium text-[color:var(--muted)]">
+                                        <span className="text-[0.625rem] font-medium text-[color:var(--muted)]">
                                             Matched skills:
                                         </span>
                                         {requiredSkills.slice(0, 4).map((skill) => (
                                             <span
                                                 key={`${skill.code}-${skill.name}`}
-                                                className="px-1.5 py-0.5 rounded bg-[color:var(--card)] border border-[color:var(--border)] text-[10px] font-medium text-[color:var(--text)]"
+                                                className="px-1.5 py-0.5 rounded bg-[color:var(--card)] border border-[color:var(--border)] text-[0.625rem] font-medium text-[color:var(--text)]"
                                             >
                                                 {skill.name}
                                             </span>
                                         ))}
                                         {llmProvenance?.used && (
-                                            <span className="px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-700 dark:text-violet-300 text-[10px] font-medium">
+                                            <span className="px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-700 dark:text-violet-300 text-[0.625rem] font-medium">
                                                 AI ranked
                                             </span>
                                         )}
@@ -411,14 +411,14 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                 )}
 
                                 {clarificationMessage && (
-                                    <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 rounded-md px-2 py-1">
+                                    <div className="flex items-start gap-1.5 text-[0.6875rem] text-amber-700 dark:text-amber-300 bg-amber-500/10 rounded-md px-2 py-1">
                                         <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                         <span>{clarificationMessage}</span>
                                     </div>
                                 )}
 
                                 {analysisError && (
-                                    <div className="flex items-start gap-1.5 text-[11px] text-rose-700 dark:text-rose-300 bg-rose-500/10 rounded-md px-2 py-1">
+                                    <div className="flex items-start gap-1.5 text-[0.6875rem] text-rose-700 dark:text-rose-300 bg-rose-500/10 rounded-md px-2 py-1">
                                         <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                         <span>{analysisError}</span>
                                     </div>
@@ -469,7 +469,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                         </span>
 
                                         <span
-                                            className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold shrink-0 ${getAvatarTone(member.id)}`}
+                                            className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[0.625rem] font-bold shrink-0 ${getAvatarTone(member.id)}`}
                                         >
                                             {getInitials(member.name)}
                                         </span>
@@ -481,18 +481,18 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                 </span>
                                                 <div className="flex items-center gap-1 shrink-0">
                                                     {member.is_co_chair && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[10px] font-medium text-[color:var(--muted)]">
+                                                        <span className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[0.625rem] font-medium text-[color:var(--muted)]">
                                                             Co-Chair
                                                         </span>
                                                     )}
                                                     {rec && isExcluded && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-semibold">
+                                                        <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[0.625rem] font-semibold">
                                                             Excluded
                                                         </span>
                                                     )}
                                                     {rec && !isExcluded && rec.score !== null && (
                                                         <span
-                                                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${scoreBadgeTone}`}
+                                                            className={`px-1.5 py-0.5 rounded text-[0.625rem] font-bold tabular-nums ${scoreBadgeTone}`}
                                                         >
                                                             {rec.score}%
                                                         </span>
@@ -503,7 +503,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                             {rec ? (
                                                 <div className="mt-0.5 space-y-1">
                                                     {rec.reason && (
-                                                        <p className="text-[11px] text-[color:var(--muted)] line-clamp-2">
+                                                        <p className="text-[0.6875rem] text-[color:var(--muted)] line-clamp-2">
                                                             {rec.reason}
                                                         </p>
                                                     )}
@@ -515,7 +515,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                                 .map((d) => (
                                                                     <span
                                                                         key={d.skill_id}
-                                                                        className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[10px] text-[color:var(--text)]"
+                                                                        className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[0.625rem] text-[color:var(--text)]"
                                                                     >
                                                                         {d.name}
                                                                         {d.rating ? ` · ${d.rating}/5` : ''}
@@ -526,7 +526,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                 </div>
                                             ) : (
                                                 member.email && (
-                                                    <p className="text-[11px] text-[color:var(--muted)] truncate">
+                                                    <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">
                                                         {member.email}
                                                     </p>
                                                 )
@@ -540,7 +540,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
 
                     {/* Footer Actions */}
                     <div className="px-3 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-[11px] text-[color:var(--muted)]">
+                        <div className="flex items-center gap-2 text-[0.6875rem] text-[color:var(--muted)]">
                             <span className="font-medium tabular-nums">
                                 {activeIds.length} selected
                             </span>
@@ -548,7 +548,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                 <button
                                     type="button"
                                     onClick={clearSelection}
-                                    className="text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] underline cursor-pointer"
+                                    className="text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] underline cursor-pointer"
                                 >
                                     Clear
                                 </button>
@@ -565,7 +565,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                             setEscapedClose(true);
                                             setOpen(false);
                                         }}
-                                        className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                        className="px-2.5 py-1 rounded-md text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                     >
                                         Cancel
                                     </button>
@@ -573,7 +573,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                         type="button"
                                         disabled={isSaving}
                                         onClick={handleCommitAndClose}
-                                        className="px-2.5 py-1 rounded-md bg-[color:var(--primary)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                        className="px-2.5 py-1 rounded-md bg-[color:var(--primary)] hover:bg-[color:var(--accent-hover)] text-white text-[0.6875rem] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                                     >
                                         {isSaving ? 'Saving...' : isDirty ? 'Apply' : 'Done'}
                                     </button>
@@ -582,7 +582,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                 <button
                                     type="button"
                                     onClick={() => setOpen(false)}
-                                    className="px-2.5 py-1 rounded-md bg-[color:var(--primary)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                    className="px-2.5 py-1 rounded-md bg-[color:var(--primary)] hover:bg-[color:var(--accent-hover)] text-white text-[0.6875rem] font-semibold transition-colors cursor-pointer"
                                 >
                                     Done
                                 </button>

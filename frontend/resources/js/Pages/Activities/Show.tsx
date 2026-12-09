@@ -1135,7 +1135,7 @@ export default function ActivityShow({
                                     </h1>
                                     {activity.status !== 'To Do' && (
                                         <span
-                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border shrink-0 ${getActivityStatusBadge(
                                                 activity.status
                                             )}`}
                                         >
@@ -1148,7 +1148,7 @@ export default function ActivityShow({
                                 <div className="flex items-center gap-x-2.5 gap-y-1 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
                                         <div className="flex items-center gap-1.5 font-medium text-[color:var(--text)]">
-                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.625rem] flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
                                             <span>{committee.head.name}</span>
@@ -1518,7 +1518,7 @@ export default function ActivityShow({
                     {/* ── Clean Search + Filter Toolbar (consistent with Committee Workspace) ── */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-[200px]">
-                            <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                            <h2 className="text-[0.9375rem] font-bold text-slate-900 dark:text-slate-100 shrink-0">
                                 Tasks ({tasksList.length})
                             </h2>
                             {tasksList.length > 0 && (
@@ -1627,7 +1627,7 @@ export default function ActivityShow({
                                                                         handleTaskStatusChange(task, e.target.value as TaskStatus)
                                                                     }
                                                                     disabled={statusUpdatingTaskId === task.id}
-                                                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 transition-colors ${getTaskStatusBadge(
+                                                                    className={`text-[0.6875rem] font-semibold px-2 py-0.5 rounded-full border cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 transition-colors ${getTaskStatusBadge(
                                                                         task.status
                                                                     )}`}
                                                                     title="Click to update task status"
@@ -1644,7 +1644,7 @@ export default function ActivityShow({
                                                                 </select>
                                                             ) : task.status !== 'To Do' ? (
                                                                 <span
-                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getTaskStatusBadge(
+                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border ${getTaskStatusBadge(
                                                                         task.status
                                                                     )}`}
                                                                 >
@@ -1780,7 +1780,7 @@ export default function ActivityShow({
                                                         )}
 
                                                         {task.status === 'Under Review' && !task.can.review && (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-2 py-1 rounded-md">
+                                                            <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-2 py-1 rounded-md">
                                                                 <Clock className="w-3 h-3 text-amber-500" />
                                                                 <span>Awaiting Review</span>
                                                             </span>
@@ -2404,7 +2404,7 @@ export default function ActivityShow({
                                     <Label htmlFor="edit-task-requires-review" className="cursor-pointer font-medium text-slate-900 dark:text-slate-100">
                                         Requires Committee Chair Review
                                     </Label>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
+                                    <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 leading-normal">
                                         When enabled, this task must be submitted to the Committee Chair for review before it can be completed.
                                     </p>
                                 </div>
@@ -2844,7 +2844,7 @@ export default function ActivityShow({
                     <form onSubmit={handleSendReminderSubmit} className="space-y-4 pt-1">
                         {/* Activity Context Card */}
                         <div className="p-3.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                            <span className="text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
                                 Deliverable
                             </span>
                             <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
@@ -2854,7 +2854,7 @@ export default function ActivityShow({
 
                         {/* Recipient Scope Explanation */}
                         <div className="p-3.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                            <span className="text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
                                 Recipients
                             </span>
                             <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">

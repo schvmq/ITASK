@@ -403,12 +403,12 @@ export default function Welcome({
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-[14px] font-bold text-blue-950 dark:text-blue-100">
+                                            <span className="text-sm font-bold text-blue-950 dark:text-blue-100">
                                                 Event Chairperson Leadership Invitation
                                             </span>
                                             <Badge variant="accent">Response Required</Badge>
                                         </div>
-                                        <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
+                                        <p className="text-[0.8125rem] text-blue-900/80 dark:text-blue-200 mt-1">
                                             <strong>{inv.initiator_name}</strong> invited you to take over as{' '}
                                             <strong>Chairperson</strong> for <strong>"{inv.project_title}"</strong>.
                                         </p>
@@ -444,7 +444,7 @@ export default function Welcome({
                     <div className="px-4 py-3 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <Sparkles className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
-                            <p className="text-[13px] text-[color:var(--text)] truncate">
+                            <p className="text-[0.8125rem] text-[color:var(--text)] truncate">
                                 Complete your <strong>18-skill profile</strong> for committee assignment suggestions.
                             </p>
                         </div>
@@ -459,7 +459,7 @@ export default function Welcome({
                 {/* ══ 1. Greeting Header ══ */}
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
-                        <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-2xl sm:text-[1.625rem] font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             {getTimeGreeting()}, {firstName}
                         </h1>
                         <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
@@ -488,7 +488,7 @@ export default function Welcome({
                             prefetch
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
-                            <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                            <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
                                 Open tasks
                             </p>
                             <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
@@ -501,7 +501,7 @@ export default function Welcome({
                             prefetch
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
-                            <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                            <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
                                 Active events
                             </p>
                             <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
@@ -514,7 +514,7 @@ export default function Welcome({
                             prefetch
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
-                            <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                            <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
                                 Awaiting review
                             </p>
                             <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
@@ -562,10 +562,10 @@ export default function Welcome({
                     <Card className="p-5 sm:p-6 space-y-4">
                         <div className="flex items-start justify-between gap-4 flex-wrap">
                             <div>
-                                <h2 className="font-heading text-[18px] font-bold text-[color:var(--text)]">
+                                <h2 className="font-heading text-lg font-bold text-[color:var(--text)]">
                                     Get started with ITASK
                                 </h2>
-                                <p className="text-[13px] text-[color:var(--muted)] mt-1">
+                                <p className="text-[0.8125rem] text-[color:var(--muted)] mt-1">
                                     Create an event directly, import an official Special Order, or join with an invitation code.
                                 </p>
                             </div>
@@ -599,7 +599,7 @@ export default function Welcome({
                                         'Institutional accreditation self-survey tasks, documents, and exhibit preparations.'
                                     )
                                 }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[13px] font-medium"
+                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
                             >
                                 <BookOpen className="w-4 h-4 text-[color:var(--accent)] mb-1" />
                                 Accreditation Visit
@@ -612,7 +612,7 @@ export default function Welcome({
                                         'Program curricular redesign, syllabus updates, and stakeholder consultations.'
                                     )
                                 }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[13px] font-medium"
+                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
                             >
                                 <Users className="w-4 h-4 text-[color:var(--accent)] mb-1" />
                                 Curriculum Revision TWG
@@ -625,7 +625,7 @@ export default function Welcome({
                                         'Event logistics, committees, symposium coordination, and registration.'
                                     )
                                 }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[13px] font-medium"
+                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
                             >
                                 <CalendarDays className="w-4 h-4 text-[color:var(--accent)] mb-1" />
                                 College Days / Congress
@@ -638,7 +638,7 @@ export default function Welcome({
                                         'Research presentation scheduling, peer reviews, and proceedings documentation.'
                                     )
                                 }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[13px] font-medium"
+                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
                             >
                                 <FileText className="w-4 h-4 text-[color:var(--accent)] mb-1" />
                                 Research Colloquium
@@ -657,7 +657,7 @@ export default function Welcome({
                                     Do this next
                                 </h2>
                                 {topPriorityTask && (
-                                    <span className="text-[13px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full">
+                                    <span className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full">
                                         {topPriorityTask.project.title} · {topPriorityTask.committee.name}
                                     </span>
                                 )}
@@ -669,7 +669,7 @@ export default function Welcome({
                                         <CheckCircle2 className="w-5 h-5 stroke-[2]" />
                                     </div>
                                     <div className="space-y-1">
-                                        <p className="text-[15px] font-semibold text-[color:var(--text)]">
+                                        <p className="text-[0.9375rem] font-semibold text-[color:var(--text)]">
                                             You are all caught up
                                         </p>
                                         <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -697,11 +697,11 @@ export default function Welcome({
                             ) : (
                                 <div className="p-4 space-y-3">
                                     <div className="space-y-2">
-                                        <h3 className="font-heading text-lg sm:text-[20px] font-bold text-[color:var(--text)] leading-snug">
+                                        <h3 className="font-heading text-lg sm:text-xl font-bold text-[color:var(--text)] leading-snug">
                                             {topPriorityTask.title}
                                         </h3>
 
-                                        <div className="flex items-center gap-2.5 flex-wrap text-[13px]">
+                                        <div className="flex items-center gap-2.5 flex-wrap text-[0.8125rem]">
                                             <span
                                                 className={`px-2.5 py-0.5 rounded-[6px] text-xs font-semibold ${
                                                     topPriorityTask.is_overdue
@@ -780,7 +780,7 @@ export default function Welcome({
                             </div>
 
                             {attentionItems.length === 0 ? (
-                                <div className="p-4 text-center text-[13px] text-slate-600 dark:text-slate-300">
+                                <div className="p-4 text-center text-[0.8125rem] text-slate-600 dark:text-slate-300">
                                     Nothing urgent flagged right now.
                                 </div>
                             ) : (
@@ -794,7 +794,7 @@ export default function Welcome({
                                                 <p className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                     {item.title}
                                                 </p>
-                                                <p className="text-[13px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                                                <p className="text-[0.8125rem] text-slate-600 dark:text-slate-300 truncate mt-0.5">
                                                     {item.subtitle}
                                                 </p>
                                             </div>
@@ -828,7 +828,7 @@ export default function Welcome({
                             </h2>
                             <Link
                                 href="/calendar"
-                                className="text-[13px] font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors"
+                                className="text-[0.8125rem] font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors"
                             >
                                 Full schedule →
                             </Link>
@@ -836,7 +836,7 @@ export default function Welcome({
 
                         {!hasUpcomingWeekItems ? (
                             <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[color:var(--card)]">
-                                <p className="text-[13px] text-slate-600 dark:text-slate-300">
+                                <p className="text-[0.8125rem] text-slate-600 dark:text-slate-300">
                                     No tasks or event deadlines scheduled for the next 7 days.
                                 </p>
                                 <div className="flex items-center gap-1.5 flex-wrap">

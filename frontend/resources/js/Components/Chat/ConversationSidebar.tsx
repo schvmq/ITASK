@@ -12,6 +12,7 @@ import {
     FolderOpen,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Components/ui/tooltip';
 import { formatConversationTime } from '@/Components/Chat/formatters';
 import { ChatItem, EventConversationsGroup } from '@/lib/api';
 
@@ -152,6 +153,7 @@ export function ConversationSidebar({
     const hasAnyConversations = eventGroups.length > 0 || directChats.length > 0;
 
     return (
+        <TooltipProvider delayDuration={200}>
         <div
             className={`msg-pane-conversations shrink-0 border-r border-[color:var(--border)] flex flex-col h-full bg-[color:var(--card)] overflow-hidden transition-colors duration-150 ${
                 showMobileThread ? 'hidden md:flex' : 'flex'
@@ -200,7 +202,7 @@ export function ConversationSidebar({
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setFilterTab(tab.key)}
-                                className={`flex-1 px-2 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer select-none truncate ${
+                                className={`flex-1 px-2 py-1 rounded-md text-[0.71875rem] font-medium transition-colors cursor-pointer select-none truncate ${
                                     isActive
                                         ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]/50'
@@ -223,18 +225,18 @@ export function ConversationSidebar({
                 ) : !currentProject && eventGroups.length === 0 ? (
                     <div className="py-12 text-center space-y-2 text-[color:var(--muted)] p-4">
                         <FolderOpen className="w-7 h-7 mx-auto opacity-50 text-[color:var(--accent)]" />
-                        <p className="text-[13px] font-semibold text-[color:var(--text)]">No active event</p>
-                        <p className="text-[12px] leading-relaxed">
+                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)]">No active event</p>
+                        <p className="text-xs leading-relaxed">
                             Create or join an event to access committee channels.
                         </p>
                     </div>
                 ) : !hasAnyConversations ? (
                     <div className="py-10 text-center space-y-2 text-[color:var(--muted)] p-4">
                         <MessageSquare className="w-7 h-7 mx-auto opacity-50 text-[color:var(--accent)]" />
-                        <p className="text-[13px] font-semibold text-[color:var(--text)]">
+                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)]">
                             {searchQuery ? 'No matching chats' : 'No accessible chats'}
                         </p>
-                        <p className="text-[12px] leading-relaxed">
+                        <p className="text-xs leading-relaxed">
                             {searchQuery
                                 ? 'Try searching with a different event or member name.'
                                 : 'Conversations matching this filter will appear here.'}
@@ -269,29 +271,41 @@ export function ConversationSidebar({
                                     return (
                                         <div key={groupProject.id} className="space-y-0.5">
                                             {/* Discord-style Category Dropdown Header */}
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleProjectExpanded(groupProject.id, isExpanded)}
-                                                aria-expanded={isExpanded}
-                                                className="group w-full px-1.5 py-1 flex items-center justify-between gap-1.5 rounded-md hover:bg-[color:var(--soft-surface)]/50 transition-colors text-left cursor-pointer"
-                                            >
-                                                <span className="flex items-center gap-1.5 min-w-0">
-                                                    {isExpanded ? (
-                                                        <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                                    ) : (
-                                                        <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                                    )}
-                                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-                                                    <span className="text-xs font-bold text-[color:var(--muted)] group-hover:text-[color:var(--text)] truncate transition-colors">
-                                                        {groupProject.title}
-                                                    </span>
-                                                </span>
-                                                {!isExpanded && groupUnread > 0 && (
-                                                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[color:var(--accent)] text-white tabular-nums shrink-0">
-                                                        {groupUnread}
-                                                    </span>
-                                                )}
-                                            </button>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleProjectExpanded(groupProject.id, isExpanded)}
+                                                        aria-expanded={isExpanded}
+                                                        title={groupProject.title}
+                                                        className="group w-full px-1.5 py-1 flex items-center justify-between gap-1.5 rounded-md hover:bg-[color:var(--soft-surface)]/50 transition-colors text-left cursor-pointer"
+                                                    >
+                                                        <span className="flex items-center gap-1.5 min-w-0">
+                                                            {isExpanded ? (
+                                                                <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                            ) : (
+                                                                <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                            )}
+                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
+                                                            <span className="text-xs font-bold text-[color:var(--muted)] group-hover:text-[color:var(--text)] truncate transition-colors">
+                                                                {groupProject.title}
+                                                            </span>
+                                                        </span>
+                                                        {!isExpanded && groupUnread > 0 && (
+                                                            <span className="px-1.5 py-0.5 rounded-full text-[0.625rem] font-mono font-bold bg-[color:var(--accent)] text-white tabular-nums shrink-0">
+                                                                {groupUnread}
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                                    <p className="font-semibold text-xs">{groupProject.title}</p>
+                                                    <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
+                                                        {groupChannels.length} channel{groupChannels.length === 1 ? '' : 's'}
+                                                        {groupUnread > 0 ? ` · ${groupUnread} unread` : ''}
+                                                    </p>
+                                                </TooltipContent>
+                                            </Tooltip>
 
                                             {/* Channel List Rows (# channel style + custom group photo when uploaded) */}
                                             {isExpanded && (
@@ -300,53 +314,65 @@ export function ConversationSidebar({
                                                         const isSelected = activeChatId === chat.id;
                                                         const hasUnread = chat.unread_count > 0;
                                                         return (
-                                                            <button
-                                                                key={chat.id}
-                                                                type="button"
-                                                                onClick={() => onSelectChat(chat)}
-                                                                title={label}
-                                                                className={`group w-full px-2.5 py-1.5 min-h-[34px] rounded-md flex items-center gap-2 transition-colors text-left cursor-pointer ${
-                                                                    isSelected
-                                                                        ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold'
-                                                                        : hasUnread
-                                                                            ? 'text-[color:var(--text)] font-semibold hover:bg-[color:var(--soft-surface)]/65'
-                                                                            : 'text-[color:var(--muted)] font-medium hover:bg-[color:var(--soft-surface)]/65 hover:text-[color:var(--text)]'
-                                                                }`}
-                                                            >
-                                                                {chat.avatar_url ? (
-                                                                    <img
-                                                                        src={chat.avatar_url}
-                                                                        alt={label}
-                                                                        className="w-5 h-5 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
-                                                                    />
-                                                                ) : (
-                                                                    <Hash
-                                                                        className={`w-4 h-4 shrink-0 ${
+                                                            <Tooltip key={chat.id}>
+                                                                <TooltipTrigger asChild>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => onSelectChat(chat)}
+                                                                        title={`${groupProject.title} — ${label}`}
+                                                                        className={`group w-full px-2.5 py-1.5 min-h-[34px] rounded-md flex items-center gap-2 transition-colors text-left cursor-pointer ${
                                                                             isSelected
-                                                                                ? 'text-[color:var(--accent)]'
-                                                                                : 'text-[color:var(--muted)] group-hover:text-[color:var(--text)]'
+                                                                                ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold'
+                                                                                : hasUnread
+                                                                                    ? 'text-[color:var(--text)] font-semibold hover:bg-[color:var(--soft-surface)]/65'
+                                                                                    : 'text-[color:var(--muted)] font-medium hover:bg-[color:var(--soft-surface)]/65 hover:text-[color:var(--text)]'
                                                                         }`}
-                                                                    />
-                                                                )}
+                                                                    >
+                                                                        {chat.avatar_url ? (
+                                                                            <img
+                                                                                src={chat.avatar_url}
+                                                                                alt={label}
+                                                                                className="w-5 h-5 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
+                                                                            />
+                                                                        ) : (
+                                                                            <Hash
+                                                                                className={`w-4 h-4 shrink-0 ${
+                                                                                    isSelected
+                                                                                        ? 'text-[color:var(--accent)]'
+                                                                                        : 'text-[color:var(--muted)] group-hover:text-[color:var(--text)]'
+                                                                                }`}
+                                                                            />
+                                                                        )}
 
-                                                                <span className="text-[13px] truncate flex-1">
-                                                                    {label}
-                                                                </span>
-
-                                                                <span className="flex items-center gap-1 shrink-0">
-                                                                    {chat.is_pinned && (
-                                                                        <Pin className="w-3 h-3 text-[color:var(--accent)] fill-current" />
-                                                                    )}
-                                                                    {chat.is_muted && (
-                                                                        <VolumeX className="w-3 h-3 text-[color:var(--muted)]" />
-                                                                    )}
-                                                                    {hasUnread && (
-                                                                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-[color:var(--accent)] text-white tabular-nums">
-                                                                            {chat.unread_count}
+                                                                        <span className="text-[0.8125rem] truncate flex-1">
+                                                                            {label}
                                                                         </span>
+
+                                                                        <span className="flex items-center gap-1 shrink-0">
+                                                                            {chat.is_pinned && (
+                                                                                <Pin className="w-3 h-3 text-[color:var(--accent)] fill-current" />
+                                                                            )}
+                                                                            {chat.is_muted && (
+                                                                                <VolumeX className="w-3 h-3 text-[color:var(--muted)]" />
+                                                                            )}
+                                                                            {hasUnread && (
+                                                                                <span className="px-1.5 py-0.2 rounded-full text-[0.625rem] font-mono font-bold bg-[color:var(--accent)] text-white tabular-nums">
+                                                                                    {chat.unread_count}
+                                                                                </span>
+                                                                            )}
+                                                                        </span>
+                                                                    </button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                                                    <p className="font-semibold text-xs">{label}</p>
+                                                                    <p className="text-[0.6875rem] text-[color:var(--muted)]">{groupProject.title}</p>
+                                                                    {chat.preview && (
+                                                                        <p className="text-[0.6875rem] text-[color:var(--text)]/80 mt-1 line-clamp-2">
+                                                                            {chat.preview}
+                                                                        </p>
                                                                     )}
-                                                                </span>
-                                                            </button>
+                                                                </TooltipContent>
+                                                            </Tooltip>
                                                         );
                                                     })}
                                                 </div>
@@ -372,7 +398,7 @@ export function ConversationSidebar({
                                     )}
                                     <span>Direct messages</span>
                                     {directChats.length > 0 && (
-                                        <span className="font-mono text-[11px] tabular-nums">({directChats.length})</span>
+                                        <span className="font-mono text-[0.6875rem] tabular-nums">({directChats.length})</span>
                                     )}
                                 </button>
 
@@ -391,11 +417,11 @@ export function ConversationSidebar({
                                 <div className="pl-1 space-y-0.5">
                                     {directChats.length === 0 ? (
                                         <div className="px-2 py-2.5 text-center space-y-1 text-[color:var(--muted)]">
-                                            <p className="text-[11.5px]">No direct messages yet</p>
+                                            <p className="text-[0.71875rem]">No direct messages yet</p>
                                             <button
                                                 type="button"
                                                 onClick={onOpenNewDirectModal}
-                                                className="text-[11.5px] font-semibold text-[color:var(--accent)] hover:underline cursor-pointer"
+                                                className="text-[0.71875rem] font-semibold text-[color:var(--accent)] hover:underline cursor-pointer"
                                             >
                                                 Start a conversation
                                             </button>
@@ -405,16 +431,18 @@ export function ConversationSidebar({
                                             const isSelected = activeChatId === chat.id;
                                             const hasUnread = chat.unread_count > 0;
                                             return (
-                                                <button
-                                                    key={chat.id}
-                                                    type="button"
-                                                    onClick={() => onSelectChat(chat)}
-                                                    className={`w-full px-2 py-1.5 min-h-[38px] rounded-md flex items-center gap-2.5 transition-colors text-left cursor-pointer ${
-                                                        isSelected
-                                                            ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)]'
-                                                            : 'hover:bg-[color:var(--soft-surface)]/65'
-                                                    }`}
-                                                >
+                                                <Tooltip key={chat.id}>
+                                                    <TooltipTrigger asChild>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onSelectChat(chat)}
+                                                            title={chat.name}
+                                                            className={`w-full px-2 py-1.5 min-h-[38px] rounded-md flex items-center gap-2.5 transition-colors text-left cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'bg-[color:var(--soft-surface)] text-[color:var(--text)]'
+                                                                    : 'hover:bg-[color:var(--soft-surface)]/65'
+                                                            }`}
+                                                        >
                                                     {chat.avatar_url ? (
                                                         <img
                                                             src={chat.avatar_url}
@@ -423,7 +451,7 @@ export function ConversationSidebar({
                                                         />
                                                     ) : (
                                                         <Avatar className="w-6 h-6 shrink-0 border border-[color:var(--border)]">
-                                                            <AvatarFallback className="bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] font-bold text-[10px]">
+                                                            <AvatarFallback className="bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] font-bold text-[0.625rem]">
                                                                 {getInitials(chat.name)}
                                                             </AvatarFallback>
                                                         </Avatar>
@@ -432,7 +460,7 @@ export function ConversationSidebar({
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex items-center justify-between gap-1.5">
                                                             <span
-                                                                className={`text-[12.5px] truncate ${
+                                                                className={`text-[0.78125rem] truncate ${
                                                                     isSelected || hasUnread
                                                                         ? 'font-semibold text-[color:var(--text)]'
                                                                         : 'font-medium text-[color:var(--text)]'
@@ -441,7 +469,7 @@ export function ConversationSidebar({
                                                                 {chat.name}
                                                             </span>
                                                             {chat.preview_time && (
-                                                                <span className="font-mono text-[10px] text-[color:var(--muted)] tabular-nums shrink-0">
+                                                                <span className="font-mono text-[0.625rem] text-[color:var(--muted)] tabular-nums shrink-0">
                                                                     {formatConversationTime(chat.preview_time)}
                                                                 </span>
                                                             )}
@@ -449,7 +477,7 @@ export function ConversationSidebar({
                                                         {chat.preview && chat.preview !== 'No messages yet' && (
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <p
-                                                                    className={`text-[11px] truncate ${
+                                                                    className={`text-[0.6875rem] truncate ${
                                                                         hasUnread
                                                                             ? 'font-semibold text-[color:var(--text)]'
                                                                             : 'text-[color:var(--muted)]'
@@ -458,14 +486,24 @@ export function ConversationSidebar({
                                                                     {chat.preview}
                                                                 </p>
                                                                 {hasUnread && (
-                                                                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-[color:var(--accent)] text-white shrink-0 tabular-nums">
+                                                                    <span className="px-1.5 py-0.2 rounded-full text-[0.625rem] font-mono font-bold bg-[color:var(--accent)] text-white shrink-0 tabular-nums">
                                                                         {chat.unread_count}
                                                                     </span>
                                                                 )}
                                                             </div>
                                                         )}
                                                     </div>
-                                                </button>
+                                                        </button>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent side="right" sideOffset={8} className="max-w-[260px]">
+                                                        <p className="font-semibold text-xs">{chat.name}</p>
+                                                        {chat.preview && (
+                                                            <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5 line-clamp-2">
+                                                                {chat.preview}
+                                                            </p>
+                                                        )}
+                                                    </TooltipContent>
+                                                </Tooltip>
                                             );
                                         })
                                     )}
@@ -476,5 +514,6 @@ export function ConversationSidebar({
                 )}
             </div>
         </div>
+        </TooltipProvider>
     );
 }

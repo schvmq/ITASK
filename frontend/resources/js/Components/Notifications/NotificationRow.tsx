@@ -130,19 +130,19 @@ export const NotificationRow: React.FC<NotificationRowProps> = React.memo(
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                             <h3
-                                className={`text-[13.5px] truncate ${
+                                className={`text-[0.84375rem] truncate ${
                                     isUnread ? 'font-bold' : 'font-semibold'
                                 } text-[color:var(--text)]`}
                             >
                                 {item.data.title || 'Notification'}
                             </h3>
-                            <Badge variant={badgeVariant} className="shrink-0 text-[11px] px-1.5 py-0">
+                            <Badge variant={badgeVariant} className="shrink-0 text-[0.6875rem] px-1.5 py-0">
                                 {category}
                             </Badge>
                         </div>
 
                         <span
-                            className="text-[11.5px] text-[color:var(--muted)] tabular-nums shrink-0"
+                            className="text-[0.71875rem] text-[color:var(--muted)] tabular-nums shrink-0"
                             title={formatExactTimestamp(item.created_at)}
                         >
                             {formatCompactTime(item)}
@@ -150,7 +150,7 @@ export const NotificationRow: React.FC<NotificationRowProps> = React.memo(
                     </div>
 
                     {(messageText || item.data.sender_name) && (
-                        <p className="text-[12.5px] text-[color:var(--muted)] mt-0.5 leading-snug line-clamp-2">
+                        <p className="text-[0.78125rem] text-[color:var(--muted)] mt-0.5 leading-snug line-clamp-2">
                             {category === 'Messages' && item.data.sender_name ? (
                                 <>
                                     <span className="font-medium text-[color:var(--text)]">
@@ -165,7 +165,7 @@ export const NotificationRow: React.FC<NotificationRowProps> = React.memo(
                     )}
 
                     {(item.data.project?.title || actionUrl || isUnread) && (
-                        <div className="flex items-center gap-3 mt-1.5 text-[11.5px]">
+                        <div className="flex items-center gap-3 mt-1.5 text-[0.71875rem]">
                             {item.data.project?.title && (
                                 <span className="font-medium text-[color:var(--text)] truncate max-w-[260px]">
                                     {item.data.project.title}

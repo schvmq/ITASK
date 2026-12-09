@@ -90,7 +90,7 @@ export function ReadReceiptPopover({
         if (!isMine) return null;
         return (
             <div
-                className="flex items-center gap-1 text-[11px] text-[color:var(--muted)] font-medium select-none"
+                className="flex items-center gap-1 text-[0.6875rem] text-[color:var(--muted)] font-medium select-none"
                 title="Message delivered to server"
             >
                 <Check className="w-3.5 h-3.5 text-[color:var(--muted)]" strokeWidth={2} />
@@ -130,7 +130,7 @@ export function ReadReceiptPopover({
                 type="button"
                 onClick={() => setIsOpen(!isOpen)}
                 onMouseEnter={() => setIsOpen(true)}
-                className="flex items-center gap-1.5 text-[11px] text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium cursor-pointer transition-colors group/receipt select-none"
+                className="flex items-center gap-1.5 text-[0.6875rem] text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium cursor-pointer transition-colors group/receipt select-none"
                 aria-expanded={isOpen}
                 aria-haspopup="dialog"
                 aria-label={`Seen by ${readCount} of ${totalOthers}`}
@@ -155,7 +155,7 @@ export function ReadReceiptPopover({
                         <div
                             key={member.id}
                             title={member.name}
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full ring-1 ring-[color:var(--card)] bg-[color:var(--soft-surface)] text-[color:var(--primary)] text-[8px] font-bold select-none shrink-0"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full ring-1 ring-[color:var(--card)] bg-[color:var(--soft-surface)] text-[color:var(--primary)] text-[0.5rem] font-bold select-none shrink-0"
                         >
                             {getInitials(member.name)}
                         </div>
@@ -182,7 +182,7 @@ export function ReadReceiptPopover({
                             <CheckCheck className="w-3.5 h-3.5 text-[color:var(--primary)]" />
                             Seen Receipts ({readCount}/{totalOthers})
                         </span>
-                        <span className="text-[10px] text-[color:var(--muted)] font-medium">
+                        <span className="text-[0.625rem] text-[color:var(--muted)] font-medium">
                             {isFullyRead ? 'Everyone seen' : 'Project members'}
                         </span>
                     </div>
@@ -192,7 +192,7 @@ export function ReadReceiptPopover({
                         {readMembers.map(({ member, readAt }) => (
                             <div key={member.id} className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--primary)] text-[9px] font-black flex items-center justify-center shrink-0 ring-1 ring-[color:var(--border)]">
+                                    <div className="w-6 h-6 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--primary)] text-[0.5625rem] font-black flex items-center justify-center shrink-0 ring-1 ring-[color:var(--border)]">
                                         {getInitials(member.name)}
                                     </div>
                                     <div className="min-w-0">
@@ -200,7 +200,7 @@ export function ReadReceiptPopover({
                                             {member.name}
                                         </p>
                                         <p
-                                            className="text-[10px] text-[color:var(--muted)] truncate"
+                                            className="text-[0.625rem] text-[color:var(--muted)] truncate"
                                             title={formatFullTooltipDateTime(readAt)}
                                         >
                                             Seen {formatReadReceiptTime(readAt)}
@@ -218,14 +218,14 @@ export function ReadReceiptPopover({
                         {unreadMembers.map((member) => (
                             <div key={member.id} className="flex items-center justify-between gap-2 opacity-60">
                                 <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] text-[9px] font-bold flex items-center justify-center shrink-0 ring-1 ring-[color:var(--border)]">
+                                    <div className="w-6 h-6 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] text-[0.5625rem] font-bold flex items-center justify-center shrink-0 ring-1 ring-[color:var(--border)]">
                                         {getInitials(member.name)}
                                     </div>
                                     <div className="min-w-0">
                                         <p className="font-medium text-[color:var(--text)] truncate">
                                             {member.name}
                                         </p>
-                                        <p className="text-[10px] text-[color:var(--muted)]">Not seen yet</p>
+                                        <p className="text-[0.625rem] text-[color:var(--muted)]">Not seen yet</p>
                                     </div>
                                 </div>
                                 <span

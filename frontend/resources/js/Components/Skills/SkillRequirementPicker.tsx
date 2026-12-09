@@ -66,7 +66,7 @@ export function SkillRequirementPicker({
                         {label}
                     </span>
                     {selectedIds.length > 0 && (
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        <span className="text-[0.6875rem] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                             {selectedIds.length} selected
                         </span>
                     )}
@@ -87,7 +87,7 @@ export function SkillRequirementPicker({
                                     if (!disabled) onChange([]);
                                 }
                             }}
-                            className="inline-flex items-center gap-0.5 text-[11px] text-rose-600 hover:text-rose-700"
+                            className="inline-flex items-center gap-0.5 text-[0.6875rem] text-rose-600 hover:text-rose-700"
                         >
                             <X className="w-3 h-3" />
                             Clear
@@ -109,13 +109,13 @@ export function SkillRequirementPicker({
                         backgroundColor: 'var(--card, #ffffff)',
                     }}
                 >
-                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted, #64748b)' }}>
+                    <p className="text-[0.6875rem] leading-relaxed" style={{ color: 'var(--muted, #64748b)' }}>
                         {helperText}
                     </p>
                     {skillCatalog.map((category) => (
                         <div key={category.id} className="space-y-1">
                             <p
-                                className="text-[11px] font-semibold uppercase tracking-wider"
+                                className="text-[0.6875rem] font-semibold uppercase tracking-wider"
                                 style={{ color: 'var(--muted, #64748b)' }}
                             >
                                 {category.name}
@@ -130,7 +130,7 @@ export function SkillRequirementPicker({
                                             disabled={disabled}
                                             title={skill.statement || skill.name}
                                             onClick={() => toggleSkill(skill.id)}
-                                            className={`px-2 py-1 rounded text-[11px] font-medium border transition-colors text-left ${
+                                            className={`px-2 py-1 rounded text-[0.6875rem] font-medium border transition-colors text-left ${
                                                 active
                                                     ? 'bg-emerald-700 text-white border-emerald-700'
                                                     : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'

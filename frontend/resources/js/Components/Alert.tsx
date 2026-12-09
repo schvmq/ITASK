@@ -45,7 +45,7 @@ export const Alert: React.FC<AlertProps> = ({
     return (
         <div
             role="alert"
-            className={`flex items-start gap-3 p-3.5 rounded-[10px] border text-[14px] transition-all duration-150 ${style.container} ${className}`}
+            className={`flex items-start gap-3 p-3.5 rounded-[10px] border text-sm transition-all duration-150 ${style.container} ${className}`}
         >
             <div className={`shrink-0 mt-0.5 ${style.iconClass}`}>
                 {variant === 'info' && <Info className="w-4 h-4 stroke-[2px]" />}
@@ -55,7 +55,7 @@ export const Alert: React.FC<AlertProps> = ({
             </div>
 
             <div className="flex-1 min-w-0">
-                {title && <h5 className={`font-semibold mb-0.5 text-[12px] tracking-wide uppercase ${style.titleClass}`}>{title}</h5>}
+                {title && <h5 className={`font-semibold mb-0.5 text-xs tracking-wide uppercase ${style.titleClass}`}>{title}</h5>}
                 <div className="leading-relaxed">{children}</div>
             </div>
 

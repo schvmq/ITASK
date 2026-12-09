@@ -54,7 +54,7 @@ export const Pagination: React.FC<PaginationProps> = ({
             <div
                 className={`flex flex-wrap items-center justify-between gap-2 text-xs text-[color:var(--muted)] w-full ${className}`}
             >
-                <div className="flex items-center gap-2 text-[11px] tabular-nums">
+                <div className="flex items-center gap-2 text-[0.6875rem] tabular-nums">
                     <span>
                         {totalItems === 0 || !hasItemsOnPage ? (
                             <>0 of {totalItems}</>
@@ -68,14 +68,14 @@ export const Pagination: React.FC<PaginationProps> = ({
 
                     {onPageSizeChange && (
                         <div className="flex items-center gap-1 pl-2 border-l border-[color:var(--border)]">
-                            <label htmlFor={selectId} className="text-[11px] text-[color:var(--muted)]">
+                            <label htmlFor={selectId} className="text-[0.6875rem] text-[color:var(--muted)]">
                                 Show
                             </label>
                             <select
                                 id={selectId}
                                 value={pageSize}
                                 onChange={(e) => onPageSizeChange(Number(e.target.value))}
-                                className="h-6 bg-transparent text-[color:var(--text)] border border-[color:var(--border)] rounded px-1.5 text-[11px] font-medium tabular-nums cursor-pointer focus:outline-none focus:border-[color:var(--primary)]"
+                                className="h-6 bg-transparent text-[color:var(--text)] border border-[color:var(--border)] rounded px-1.5 text-[0.6875rem] font-medium tabular-nums cursor-pointer focus:outline-none focus:border-[color:var(--primary)]"
                             >
                                 {pageSizeOptions.map((opt) => (
                                     <option key={opt} value={opt} className="bg-[color:var(--card)] text-[color:var(--text)]">
@@ -101,7 +101,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                     {getPageNumbers().map((p, idx) => {
                         if (typeof p === 'string') {
                             return (
-                                <span key={`ellipsis-${idx}`} className="px-1 text-[11px] text-[color:var(--muted)] select-none">
+                                <span key={`ellipsis-${idx}`} className="px-1 text-[0.6875rem] text-[color:var(--muted)] select-none">
                                     …
                                 </span>
                             );
@@ -114,7 +114,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                                 type="button"
                                 onClick={isPageValid ? () => onPageChange(p) : undefined}
                                 disabled={!isPageValid}
-                                className={`min-w-[24px] h-6 px-1.5 rounded text-[11px] font-semibold tabular-nums transition-colors ${
+                                className={`min-w-[24px] h-6 px-1.5 rounded text-[0.6875rem] font-semibold tabular-nums transition-colors ${
                                     isActive
                                         ? 'bg-[color:var(--primary)] text-white'
                                         : isPageValid
@@ -145,10 +145,10 @@ export const Pagination: React.FC<PaginationProps> = ({
 
     return (
         <div
-            className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 text-[13px] text-[color:var(--muted)] w-full ${className}`}
+            className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 text-[0.8125rem] text-[color:var(--muted)] w-full ${className}`}
         >
             {/* Range summary & page size selector */}
-            <div className="flex items-center justify-center sm:justify-start gap-3 flex-wrap text-[12px] font-mono">
+            <div className="flex items-center justify-center sm:justify-start gap-3 flex-wrap text-xs font-mono">
                 <span className="tabular-nums">
                     {totalItems === 0 || !hasItemsOnPage ? (
                         <>Showing 0 of {totalItems} {itemLabel}</>
@@ -162,7 +162,7 @@ export const Pagination: React.FC<PaginationProps> = ({
 
                 {onPageSizeChange && (
                     <div className="flex items-center gap-2 pl-2 border-l border-[color:var(--border)] font-sans">
-                        <label htmlFor={selectId} className="text-[12px] text-[color:var(--muted)] shrink-0">
+                        <label htmlFor={selectId} className="text-xs text-[color:var(--muted)] shrink-0">
                             Per page:
                         </label>
                         <select
@@ -172,7 +172,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                                 const newSize = Number(e.target.value);
                                 onPageSizeChange(newSize);
                             }}
-                            className="min-h-[40px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] px-3 py-1.5 text-[13px] tabular-nums focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 cursor-pointer"
+                            className="min-h-[40px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] px-3 py-1.5 text-[0.8125rem] tabular-nums focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 cursor-pointer"
                         >
                             {pageSizeOptions.map((opt) => (
                                 <option key={opt} value={opt}>
@@ -190,7 +190,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                     type="button"
                     onClick={() => onPageChange(Math.max(1, safeCurrentPage - 1))}
                     disabled={safeCurrentPage <= 1}
-                    className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-[8px] text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--card)] disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-[8px] text-[0.8125rem] font-medium text-[color:var(--text)] hover:bg-[color:var(--card)] disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
                     aria-label="Previous page"
                 >
                     <ChevronLeft className="w-4 h-4" />
@@ -215,7 +215,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                                 type="button"
                                 onClick={isPageValid ? () => onPageChange(p) : undefined}
                                 disabled={!isPageValid}
-                                className={`min-w-[44px] min-h-[44px] px-2.5 rounded-[8px] text-[13px] font-mono font-semibold tabular-nums transition-colors focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 ${
+                                className={`min-w-[44px] min-h-[44px] px-2.5 rounded-[8px] text-[0.8125rem] font-mono font-semibold tabular-nums transition-colors focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 ${
                                     isActive
                                         ? 'bg-[color:var(--primary)] text-white font-bold'
                                         : isPageValid
@@ -236,7 +236,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                     type="button"
                     onClick={() => onPageChange(safeCurrentPage + 1)}
                     disabled={safeCurrentPage >= totalPages}
-                    className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-[8px] text-[13px] font-medium text-[color:var(--text)] hover:bg-[color:var(--card)] disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-[8px] text-[0.8125rem] font-medium text-[color:var(--text)] hover:bg-[color:var(--card)] disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
                     aria-label="Next page"
                 >
                     <span className="hidden sm:inline">Next</span>

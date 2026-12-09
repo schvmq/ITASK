@@ -35,16 +35,16 @@ export default function Landing() {
                     <div className="w-8 h-8 rounded-[8px] bg-[color:var(--primary)] text-white flex items-center justify-center font-black text-sm tracking-tighter">
                         IT
                     </div>
-                    <span className="font-extrabold text-[18px] tracking-tight text-[color:var(--text)]">
+                    <span className="font-extrabold text-lg tracking-tight text-[color:var(--text)]">
                         ITASK
                     </span>
-                    <span className="hidden sm:inline-block text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)] border-l border-[color:var(--border)] pl-3">
+                    <span className="hidden sm:inline-block text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] border-l border-[color:var(--border)] pl-3">
                         CCIS Workspaces
                     </span>
                 </div>
 
                 {/* Nav Links */}
-                <nav className="hidden md:flex items-center gap-6 text-[14px] font-medium text-[color:var(--muted)]" aria-label="Main Navigation">
+                <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[color:var(--muted)]" aria-label="Main Navigation">
                     <a
                         href="#features"
                         className="hover:text-[color:var(--text)] transition-colors focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 rounded-[4px]"
@@ -78,16 +78,16 @@ export default function Landing() {
             {/* ══ Hero Section ══ */}
             <main className="flex-1">
                 <section className="py-16 sm:py-24 px-4 sm:px-8 max-w-5xl mx-auto text-center space-y-6">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[12px] font-medium text-[color:var(--muted)]">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--muted)]">
                         <span className="w-2 h-2 rounded-full bg-[color:var(--primary)]" />
                         Built for CCIS institutional events, task forces & TWGs
                     </div>
 
-                    <h1 className="text-[34px] sm:text-[48px] font-extrabold tracking-tight text-[color:var(--text)] max-w-3xl mx-auto leading-tight">
+                    <h1 className="text-[2.125rem] sm:text-[3rem] font-extrabold tracking-tight text-[color:var(--text)] max-w-3xl mx-auto leading-tight">
                         Structured task assignment and coordination for institutional events
                     </h1>
 
-                    <p className="text-[16px] sm:text-[18px] text-[color:var(--muted)] max-w-2xl mx-auto leading-relaxed">
+                    <p className="text-base sm:text-lg text-[color:var(--muted)] max-w-2xl mx-auto leading-relaxed">
                         Coordinate college events, manage committee deliverables, collaborate in event group chats, and track milestone deadlines in one focused workspace.
                     </p>
 
@@ -110,7 +110,7 @@ export default function Landing() {
                 <section className="px-4 sm:px-8 max-w-5xl mx-auto pb-16">
                     <div className="rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] p-4 sm:p-6 space-y-5">
                         {/* Fake App Top Bar */}
-                        <div className="flex items-center justify-between pb-4 border-b border-[color:var(--border)] text-[13px]">
+                        <div className="flex items-center justify-between pb-4 border-b border-[color:var(--border)] text-[0.8125rem]">
                             <div className="flex items-center gap-2">
                                 <span className="font-bold text-[color:var(--text)]">Senior Design Thesis</span>
                                 <Badge variant="accent">On track</Badge>
@@ -122,15 +122,15 @@ export default function Landing() {
                         <Card isAttention={true} className="p-4 space-y-3">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-[14px] font-bold text-[color:var(--text)]">Needs your attention</h2>
-                                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)] tabular-nums">
+                                    <h2 className="text-sm font-bold text-[color:var(--text)]">Needs your attention</h2>
+                                    <span className="text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)] tabular-nums">
                                         2
                                     </span>
                                 </div>
-                                <span className="text-[12px] text-[color:var(--primary)] font-medium">Overdue first</span>
+                                <span className="text-xs text-[color:var(--primary)] font-medium">Overdue first</span>
                             </div>
 
-                            <div className="space-y-2 text-[13px]">
+                            <div className="space-y-2 text-[0.8125rem]">
                                 <div className="p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] flex items-center justify-between gap-3">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <div className="w-4 h-4 rounded-[4px] border border-[color:var(--border)] flex items-center justify-center shrink-0" />
@@ -152,16 +152,16 @@ export default function Landing() {
                         {/* Compact Stats Row */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div className="p-3.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
-                                <span className="text-[12px] text-[color:var(--muted)]">Active events</span>
-                                <p className="text-[20px] font-bold text-[color:var(--text)] tabular-nums mt-0.5">3</p>
+                                <span className="text-xs text-[color:var(--muted)]">Active events</span>
+                                <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">3</p>
                             </div>
                             <div className="p-3.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
-                                <span className="text-[12px] text-[color:var(--muted)]">Tasks this week</span>
-                                <p className="text-[20px] font-bold text-[color:var(--text)] tabular-nums mt-0.5">7</p>
+                                <span className="text-xs text-[color:var(--muted)]">Tasks this week</span>
+                                <p className="text-xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">7</p>
                             </div>
                             <div className="p-3.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
-                                <span className="text-[12px] text-[color:var(--muted)]">Completion rate</span>
-                                <p className="text-[20px] font-bold text-[color:var(--status-success-text)] tabular-nums mt-0.5">85%</p>
+                                <span className="text-xs text-[color:var(--muted)]">Completion rate</span>
+                                <p className="text-xl font-bold text-[color:var(--status-success-text)] tabular-nums mt-0.5">85%</p>
                             </div>
                         </div>
                     </div>
@@ -170,10 +170,10 @@ export default function Landing() {
                 {/* ══ Three Simple Feature Cards ══ */}
                 <section id="features" className="py-16 px-4 sm:px-8 max-w-5xl mx-auto border-t border-[color:var(--border)] space-y-10">
                     <div className="text-center space-y-2">
-                        <h2 className="text-[24px] font-bold text-[color:var(--text)]">
+                        <h2 className="text-2xl font-bold text-[color:var(--text)]">
                             Core features built for academic rigor
                         </h2>
-                        <p className="text-[15px] text-[color:var(--muted)] max-w-xl mx-auto">
+                        <p className="text-[0.9375rem] text-[color:var(--muted)] max-w-xl mx-auto">
                             No bloated marketing tools. Everything you need to manage course deliverables efficiently.
                         </p>
                     </div>
@@ -184,10 +184,10 @@ export default function Landing() {
                             <div className="w-10 h-10 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
                                 <CheckSquare className="w-5 h-5" strokeWidth={2} />
                             </div>
-                            <h3 className="text-[16px] font-bold text-[color:var(--text)]">
+                            <h3 className="text-base font-bold text-[color:var(--text)]">
                                 Tasks and priorities
                             </h3>
-                            <p className="text-[14px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-sm text-[color:var(--muted)] leading-relaxed">
                                 Track assigned deliverables, checklist items, and approval workflows with real-time status updates and inline completion.
                             </p>
                         </Card>
@@ -197,10 +197,10 @@ export default function Landing() {
                             <div className="w-10 h-10 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
                                 <MessageSquare className="w-5 h-5" strokeWidth={2} />
                             </div>
-                            <h3 className="text-[16px] font-bold text-[color:var(--text)]">
+                            <h3 className="text-base font-bold text-[color:var(--text)]">
                                 Event group chat
                             </h3>
-                            <p className="text-[14px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-sm text-[color:var(--muted)] leading-relaxed">
                                 Coordinate within committee-focused event group chats, pin critical updates, and convert discussion messages directly into action items.
                             </p>
                         </Card>
@@ -210,10 +210,10 @@ export default function Landing() {
                             <div className="w-10 h-10 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)]">
                                 <Calendar className="w-5 h-5" strokeWidth={2} />
                             </div>
-                            <h3 className="text-[16px] font-bold text-[color:var(--text)]">
+                            <h3 className="text-base font-bold text-[color:var(--text)]">
                                 Calendar and timeline
                             </h3>
-                            <p className="text-[14px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-sm text-[color:var(--muted)] leading-relaxed">
                                 Visualize upcoming deadlines across all events and deliverables on interactive calendar views and Gantt timeline charts.
                             </p>
                         </Card>
@@ -223,41 +223,41 @@ export default function Landing() {
                 {/* ══ Three-Step How It Works ══ */}
                 <section id="how-it-works" className="py-16 px-4 sm:px-8 max-w-5xl mx-auto border-t border-[color:var(--border)] space-y-10">
                     <div className="text-center space-y-2">
-                        <h2 className="text-[24px] font-bold text-[color:var(--text)]">
+                        <h2 className="text-2xl font-bold text-[color:var(--text)]">
                             How ITASK works
                         </h2>
-                        <p className="text-[15px] text-[color:var(--muted)]">
+                        <p className="text-[0.9375rem] text-[color:var(--muted)]">
                             Three simple steps from Special Order designation to event completion
                         </p>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="space-y-2.5">
-                            <span className="text-[28px] font-black text-[color:var(--primary)] tabular-nums">01</span>
-                            <h3 className="text-[16px] font-bold text-[color:var(--text)]">
+                            <span className="text-[1.75rem] font-black text-[color:var(--primary)] tabular-nums">01</span>
+                            <h3 className="text-base font-bold text-[color:var(--text)]">
                                 Create or join an event
                             </h3>
-                            <p className="text-[14px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-sm text-[color:var(--muted)] leading-relaxed">
                                 Start a new event using institutional templates or join an assigned committee with a secure invite code.
                             </p>
                         </div>
 
                         <div className="space-y-2.5">
-                            <span className="text-[28px] font-black text-[color:var(--primary)] tabular-nums">02</span>
-                            <h3 className="text-[16px] font-bold text-[color:var(--text)]">
+                            <span className="text-[1.75rem] font-black text-[color:var(--primary)] tabular-nums">02</span>
+                            <h3 className="text-base font-bold text-[color:var(--text)]">
                                 Organize committees & deliverables
                             </h3>
-                            <p className="text-[14px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-sm text-[color:var(--muted)] leading-relaxed">
                                 Break down event responsibilities into functional committees and deliverables, assign tasks to members, and track progress.
                             </p>
                         </div>
 
                         <div className="space-y-2.5">
-                            <span className="text-[28px] font-black text-[color:var(--primary)] tabular-nums">03</span>
-                            <h3 className="text-[16px] font-bold text-[color:var(--text)]">
+                            <span className="text-[1.75rem] font-black text-[color:var(--primary)] tabular-nums">03</span>
+                            <h3 className="text-base font-bold text-[color:var(--text)]">
                                 Review and complete
                             </h3>
-                            <p className="text-[14px] text-[color:var(--muted)] leading-relaxed">
+                            <p className="text-sm text-[color:var(--muted)] leading-relaxed">
                                 Submit deliverables for review, verify completion, attach official Special Orders, and track event progress to final completion.
                             </p>
                         </div>
@@ -266,10 +266,10 @@ export default function Landing() {
 
                 {/* ══ Closing Call To Action ══ */}
                 <section className="py-16 px-4 sm:px-8 max-w-3xl mx-auto text-center border-t border-[color:var(--border)] space-y-5">
-                    <h2 className="text-[26px] font-bold text-[color:var(--text)]">
+                    <h2 className="text-[1.625rem] font-bold text-[color:var(--text)]">
                         Ready to coordinate your institutional event?
                     </h2>
-                    <p className="text-[15px] text-[color:var(--muted)]">
+                    <p className="text-[0.9375rem] text-[color:var(--muted)]">
                         Get started in seconds with your institutional email address.
                     </p>
                     <div className="pt-2">
@@ -284,7 +284,7 @@ export default function Landing() {
             </main>
 
             {/* ══ Plain, Professional Footer ══ */}
-            <footer className="border-t border-[color:var(--border)] py-8 px-4 sm:px-8 text-center text-[12px] text-[color:var(--muted)]">
+            <footer className="border-t border-[color:var(--border)] py-8 px-4 sm:px-8 text-center text-xs text-[color:var(--muted)]">
                 <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="flex items-center gap-2">
                         <span className="font-bold text-[color:var(--text)]">ITASK</span>

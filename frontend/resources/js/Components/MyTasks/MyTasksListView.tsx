@@ -165,7 +165,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                     <div className="p-3 rounded-[10px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5">
                             <AlertTriangle className="w-4 h-4 text-[color:var(--status-danger-text)] shrink-0 mt-0.5" />
-                            <p className="text-[13px] font-medium text-[color:var(--status-danger-text)]">
+                            <p className="text-[0.8125rem] font-medium text-[color:var(--status-danger-text)]">
                                 {listGateError.message}
                             </p>
                         </div>
@@ -197,7 +197,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
+                                <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
                                     <th className="py-2.5 pl-5 pr-3">Task</th>
                                     <th className="py-2.5 px-3">Assignee</th>
                                     <th className="py-2.5 px-3">Event</th>
@@ -205,7 +205,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                     <th className="py-2.5 pl-3 pr-5 text-right">Due</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-[color:var(--border)] text-[13.5px]">
+                            <tbody className="divide-y divide-[color:var(--border)] text-[0.84375rem]">
                                 {tasks.map((task) => {
                                     const isCompleting = completingTaskIds.has(task.id);
                                     const isCompleted = isTaskCompleted(task.id, task.status);
@@ -276,8 +276,8 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                 {/* ASSIGNEE */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
                                                     {task.assignee?.name ? (
-                                                        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[color:var(--text)]">
-                                                            <span className="w-5 h-5 rounded-full bg-[color:var(--accent)] text-white text-[9.5px] font-bold flex items-center justify-center shrink-0">
+                                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--text)]">
+                                                            <span className="w-5 h-5 rounded-full bg-[color:var(--accent)] text-white text-[0.59375rem] font-bold flex items-center justify-center shrink-0">
                                                                 {getInitials(task.assignee.name)}
                                                             </span>
                                                             <span className="truncate max-w-[130px]">
@@ -285,7 +285,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                             </span>
                                                         </span>
                                                     ) : (
-                                                        <span className="text-[12px] text-[color:var(--muted)]">
+                                                        <span className="text-xs text-[color:var(--muted)]">
                                                             Unassigned
                                                         </span>
                                                     )}
@@ -293,7 +293,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
 
                                                 {/* EVENT */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[color:var(--text)]">
+                                                    <span className="inline-flex items-center gap-1.5 text-[0.78125rem] text-[color:var(--text)]">
                                                         <span
                                                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDotForEvent(task.project.id)}`}
                                                         />
@@ -306,7 +306,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                 {/* STATUS */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
                                                     <span
-                                                        className={`px-2 py-0.5 rounded-[5px] text-[11.5px] font-medium ${
+                                                        className={`px-2 py-0.5 rounded-[5px] text-[0.71875rem] font-medium ${
                                                             statusText === 'Returned'
                                                                 ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                                 : statusText === 'Completed'
@@ -366,13 +366,13 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                                 )}
                                                             </div>
                                                         ) : (
-                                                            <div className="inline-flex items-center gap-2 font-mono text-[12px]">
+                                                            <div className="inline-flex items-center gap-2 font-mono text-xs">
                                                                 <span className="text-[color:var(--text)] tabular-nums">
                                                                     {formatShortDate(task.due_date, task.due_date_formatted)}
                                                                 </span>
                                                                 {dueChip && !isCompleted && (
                                                                     <span
-                                                                        className={`px-2 py-0.5 rounded-[5px] text-[11px] ${
+                                                                        className={`px-2 py-0.5 rounded-[5px] text-[0.6875rem] ${
                                                                             task.is_overdue
                                                                                 ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                                                 : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'

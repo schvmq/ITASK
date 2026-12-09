@@ -161,10 +161,10 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
             {/* ══ Unified Schedule Header & Segmented Calendar | Timeline Switcher ══ */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                    <h1 className="font-heading text-[1.625rem] font-bold text-[color:var(--text)] tracking-tight leading-tight">
                         Schedule
                     </h1>
-                    <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
+                    <p className="text-[0.84375rem] text-[color:var(--muted)] mt-1">
                         {mode === 'calendar'
                             ? 'Calendar deadlines and deliverables across your events.'
                             : 'Gantt schedule and milestone timeline across your CCIS events.'}
@@ -181,7 +181,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                         role="tab"
                         aria-selected={mode === 'calendar'}
                         onClick={() => setMode('calendar')}
-                        className={`px-3.5 min-h-[34px] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                        className={`px-3.5 min-h-[34px] rounded-[6px] text-[0.8125rem] font-medium transition-colors cursor-pointer ${
                             mode === 'calendar'
                                 ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -194,7 +194,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                         role="tab"
                         aria-selected={mode === 'timeline'}
                         onClick={() => setMode('timeline')}
-                        className={`px-3.5 min-h-[34px] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                        className={`px-3.5 min-h-[34px] rounded-[6px] text-[0.8125rem] font-medium transition-colors cursor-pointer ${
                             mode === 'timeline'
                                 ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -208,7 +208,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
             {/* ══ Active Content ══ */}
             {mode === 'calendar' ? (
                 loadingCalendar ? (
-                    <Card className="p-8 flex items-center justify-center gap-3 text-[13px] text-[color:var(--muted)]">
+                    <Card className="p-8 flex items-center justify-center gap-3 text-[0.8125rem] text-[color:var(--muted)]">
                         <Spinner size="md" />
                         <span>Loading calendar deadlines...</span>
                     </Card>
@@ -216,7 +216,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                     <WorkspaceCalendarPanel events={calendarEvents} />
                 )
             ) : loadingTimeline ? (
-                <Card className="p-8 flex items-center justify-center gap-3 text-[13px] text-[color:var(--muted)]">
+                <Card className="p-8 flex items-center justify-center gap-3 text-[0.8125rem] text-[color:var(--muted)]">
                     <Spinner size="md" />
                     <span>Loading Gantt schedule...</span>
                 </Card>

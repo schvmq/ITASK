@@ -89,12 +89,12 @@ export const Modal: React.FC<ModalProps> = ({
                                 <div className="px-5 py-4 border-b border-[color:var(--border)] flex items-start justify-between gap-3">
                                     <div>
                                         {title && (
-                                            <h3 id="modal-title" className="text-[16px] font-semibold text-[color:var(--text)] leading-snug">
+                                            <h3 id="modal-title" className="text-base font-semibold text-[color:var(--text)] leading-snug">
                                                 {title}
                                             </h3>
                                         )}
                                         {description && (
-                                            <p className="text-[13px] text-[color:var(--muted)] mt-0.5 leading-normal">
+                                            <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5 leading-normal">
                                                 {description}
                                             </p>
                                         )}
@@ -111,7 +111,7 @@ export const Modal: React.FC<ModalProps> = ({
                             )}
 
                             {/* Body */}
-                            <div className="px-5 py-4 text-[14px] text-[color:var(--text)] overflow-y-auto flex-1">{children}</div>
+                            <div className="px-5 py-4 text-sm text-[color:var(--text)] overflow-y-auto flex-1">{children}</div>
 
                             {/* Footer */}
                             {footer && (

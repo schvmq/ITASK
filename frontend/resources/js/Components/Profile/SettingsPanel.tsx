@@ -38,14 +38,13 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
     const fontSizeChoices: {
         value: FontSizeOption;
         label: string;
-        scaleLabel: string;
         samplePx: number;
     }[] = [
-        { value: 'very-small', label: 'Very Small', scaleLabel: '81%', samplePx: 12 },
-        { value: 'small', label: 'Small', scaleLabel: '91%', samplePx: 14 },
-        { value: 'normal', label: 'Normal', scaleLabel: '100%', samplePx: 16 },
-        { value: 'large', label: 'Large', scaleLabel: '109%', samplePx: 18 },
-        { value: 'very-large', label: 'Very Large', scaleLabel: '119%', samplePx: 20 },
+        { value: 'very-small', label: 'Very Small', samplePx: 11 },
+        { value: 'small', label: 'Small', samplePx: 13 },
+        { value: 'normal', label: 'Normal', samplePx: 16 },
+        { value: 'large', label: 'Large', samplePx: 19 },
+        { value: 'very-large', label: 'Very Large', samplePx: 22 },
     ];
 
     const passwordForm = useForm({
@@ -199,9 +198,6 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
                                 <div className="min-w-0 w-full">
                                     <div className="text-xs font-semibold text-[color:var(--text)] truncate">
                                         {choice.label}
-                                    </div>
-                                    <div className="text-[11px] text-[color:var(--muted)]">
-                                        {choice.scaleLabel}
                                     </div>
                                 </div>
                             </button>
