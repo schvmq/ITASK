@@ -480,6 +480,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                                 {
                                                                                     id: project.id,
                                                                                     title: project.title,
+                                                                                    role: formatRole(project.role),
                                                                                     endDate: dl.date !== '—' ? dl.date : undefined,
                                                                                 },
                                                                                 currentUserId

@@ -1,6 +1,7 @@
 export interface PinnedEventEntry {
     id: string;
     title: string;
+    role?: string;
     endDate?: string;
 }
 
@@ -22,6 +23,7 @@ export function getPinnedEvents(userId?: number | string | null): PinnedEventEnt
             .map((item) => ({
                 id: String(item.id),
                 title: String(item.title),
+                role: item.role ? String(item.role) : undefined,
                 endDate: item.endDate ? String(item.endDate) : undefined,
             }));
     } catch {
@@ -59,7 +61,15 @@ export function togglePinnedEvent(
     const exists = current.some((e) => e.id === idStr);
     const next = exists
         ? current.filter((e) => e.id !== idStr)
-        : [{ id: idStr, title: entry.title, endDate: entry.endDate }, ...current];
+        : [
+              {
+                  id: idStr,
+                  title: entry.title,
+                  role: entry.role,
+                  endDate: entry.endDate,
+              },
+              ...current,
+          ];
     savePinnedEvents(next, userId);
     return !exists;
 }

@@ -434,7 +434,14 @@ function SidebarContent({
                                                     }}
                                                     className="w-full flex items-center justify-between gap-2 px-3 py-1.5 pr-7 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
                                                 >
-                                                    <span className="truncate min-w-0">{ev.title}</span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="truncate block">{ev.title}</span>
+                                                        {ev.role && (
+                                                            <span className="text-[0.6875rem] text-slate-400 truncate block leading-tight mt-0.5">
+                                                                {formatRole(ev.role)}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     {ev.endDate && (
                                                         <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums group-hover/pin:opacity-0 transition-opacity">
                                                             {ev.endDate}
@@ -459,6 +466,11 @@ function SidebarContent({
                                         </TooltipTrigger>
                                         <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
                                             <p className="font-medium text-xs leading-snug">{ev.title}</p>
+                                            {ev.role && (
+                                                <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
+                                                    {formatRole(ev.role)}
+                                                </p>
+                                            )}
                                         </TooltipContent>
                                     </Tooltip>
                                 ))}
@@ -682,19 +694,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         sourceProjects.forEach((p: any) => {
             if (p?.id) liveById.set(String(p.id), p);
         });
+        const committeeChairProjectIds = new Set<string>();
+        sidebarDashboardData.committees.forEach((c: any) => {
+            if (c?.project_id) committeeChairProjectIds.add(String(c.project_id));
+        });
 
         return rawPinnedEvents.map((pinned): SidebarEventSummary => {
             const live = liveById.get(pinned.id);
+            const liveRole = live ? String(live.role || live.user_role || '') : '';
+            const resolvedRole =
+                liveRole ||
+                (committeeChairProjectIds.has(pinned.id) ? 'Committee Chair' : pinned.role || '');
             return {
                 id: pinned.id,
                 title: live ? String(live.title || live.name || pinned.title) : pinned.title,
-                role: live ? String(live.role || live.user_role || '') : '',
+                role: resolvedRole ? formatRole(resolvedRole) : '',
                 endDate: live
                     ? formatSidebarShortDate(live.end_date || live.deadline) || pinned.endDate
                     : pinned.endDate,
             };
         });
-    }, [rawPinnedEvents, sidebarDashboardData.projects, projects]);
+    }, [rawPinnedEvents, sidebarDashboardData.projects, sidebarDashboardData.committees, projects]);
 
     useEffect(() => {
         const handleOpenCreateProject = (e: Event) => {
