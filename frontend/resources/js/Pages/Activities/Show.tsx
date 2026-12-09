@@ -1611,7 +1611,7 @@ export default function ActivityShow({
                                                                 </span>
                                                             ) : null}
 
-                                                            {task.requires_review && (
+                                                            {task.requires_review && task.status !== 'Completed' && (
                                                                 <Badge variant="soft">Review Required</Badge>
                                                             )}
                                                         </div>

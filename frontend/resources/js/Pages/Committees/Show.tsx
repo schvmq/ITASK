@@ -1743,7 +1743,7 @@ export default function CommitteeShow({
                                                             <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(task.status)}`} />
                                                             {task.status}
                                                         </span>
-                                                        {task.requires_review && (
+                                                        {task.requires_review && task.status !== 'Completed' && (
                                                             <Badge variant="soft">Review Required</Badge>
                                                         )}
                                                     </div>
