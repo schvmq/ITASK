@@ -13,6 +13,7 @@ import { FormField } from '@/Components/FormField';
 import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
+import { TaskDetailsModal, type TaskDetailsData } from '@/Components/Tasks/TaskDetailsModal';
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
@@ -204,19 +205,13 @@ export default function ActivityShow({
     const [taskActionProcessing, setTaskActionProcessing] = useState(false);
     const [taskActionError, setTaskActionError] = useState<string | null>(null);
 
-    // Checklist interaction state
-    const [newChecklistContent, setNewChecklistContent] = useState('');
+    // Checklist & confirmation state
     const [checklistProcessing, setChecklistProcessing] = useState(false);
     const [checklistError, setChecklistError] = useState<string | null>(null);
-    const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
-    const [editingChecklistContent, setEditingChecklistContent] = useState('');
     const [deletingChecklistItem, setDeletingChecklistItem] = useState<ChecklistItemData | null>(null);
-    const [confirmReopenInModal, setConfirmReopenInModal] = useState(false);
     const [confirmingReopenTask, setConfirmingReopenTask] = useState<TaskItem | null>(null);
 
     // Evidence interaction state
-    const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
-    const [evidenceRemarks, setEvidenceRemarks] = useState('');
     const [evidenceProcessing, setEvidenceProcessing] = useState(false);
     const [evidenceError, setEvidenceError] = useState<string | null>(null);
     const [evidenceSuccess, setEvidenceSuccess] = useState<string | null>(null);
@@ -269,17 +264,11 @@ export default function ActivityShow({
         );
     };
 
-    // Reset evidence form state when switching or closing tasks
+    // Reset evidence form state when switching tasks
     useEffect(() => {
-        setConfirmReopenInModal(false);
-        setEvidenceFile(null);
-        setEvidenceRemarks('');
         setEvidenceError(null);
         setEvidenceSuccess(null);
-        const fileInput = document.getElementById('task-evidence-file-input') as HTMLInputElement | null;
-        if (fileInput) {
-            fileInput.value = '';
-        }
+        setChecklistError(null);
     }, [viewingTask?.id]);
 
     // Create Task Form
@@ -512,11 +501,7 @@ export default function ActivityShow({
             !task.requires_review &&
             !confirmedReopen
         ) {
-            if (viewingTask && String(viewingTask.id) === String(task.id)) {
-                setConfirmReopenInModal(true);
-            } else {
-                setConfirmingReopenTask(task);
-            }
+            setConfirmingReopenTask(task);
             return;
         }
 
@@ -531,7 +516,6 @@ export default function ActivityShow({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setConfirmReopenInModal(false);
                     setConfirmingReopenTask(null);
                 },
                 onFinish: () => setStatusUpdatingTaskId(null),
@@ -736,16 +720,13 @@ export default function ActivityShow({
         }
     };
 
-    const handleAddChecklistItem = async (e: React.FormEvent, task: TaskItem) => {
-        e.preventDefault();
-        const content = newChecklistContent.trim();
+    const handleAddChecklistItem = async (task: TaskItem, rawContent: string) => {
+        const content = rawContent.trim();
         if (!content) {
-            setChecklistError('The checklist item content is required.');
-            return;
+            throw new Error('The checklist item content is required.');
         }
         if (content.length > 500) {
-            setChecklistError('Checklist item content cannot exceed 500 characters.');
-            return;
+            throw new Error('Checklist item content cannot exceed 500 characters.');
         }
 
         const order = task.checklist_items ? task.checklist_items.length : 0;
@@ -759,7 +740,6 @@ export default function ActivityShow({
 
         setChecklistError(null);
         setChecklistProcessing(true);
-        setNewChecklistContent('');
         updateTaskChecklistLocally(task.id, (items) => [...items, optimisticItem]);
 
         try {
@@ -784,28 +764,26 @@ export default function ActivityShow({
             }
         } catch (err: any) {
             updateTaskChecklistLocally(task.id, (items) => items.filter((ci) => ci.id !== tempId));
-            setNewChecklistContent(content);
             const contentErr = err?.response?.data?.errors?.content?.[0];
-            setChecklistError(contentErr || err?.response?.data?.message || 'Failed to add checklist item.');
+            const message = contentErr || err?.response?.data?.message || 'Failed to add checklist item.';
+            setChecklistError(message);
+            throw new Error(message);
         } finally {
             setChecklistProcessing(false);
         }
     };
 
-    const handleSaveEditChecklist = async (task: TaskItem, item: ChecklistItemData) => {
-        const content = editingChecklistContent.trim();
+    const handleSaveEditChecklist = async (task: TaskItem, item: ChecklistItemData, rawContent: string) => {
+        const content = rawContent.trim();
         if (!content) {
-            setChecklistError('The checklist item content is required.');
-            return;
+            throw new Error('The checklist item content is required.');
         }
         if (content === item.content) {
-            setEditingChecklistId(null);
             return;
         }
 
         const previousContent = item.content;
         setChecklistError(null);
-        setEditingChecklistId(null);
         updateTaskChecklistLocally(task.id, (items) =>
             items.map((ci) => (ci.id === item.id ? { ...ci, content } : ci))
         );
@@ -820,7 +798,9 @@ export default function ActivityShow({
                 items.map((ci) => (ci.id === item.id ? { ...ci, content: previousContent } : ci))
             );
             const contentErr = err?.response?.data?.errors?.content?.[0];
-            setChecklistError(contentErr || err?.response?.data?.message || 'Failed to update checklist item.');
+            const message = contentErr || err?.response?.data?.message || 'Failed to update checklist item.';
+            setChecklistError(message);
+            throw new Error(message);
         }
     };
 
@@ -840,47 +820,41 @@ export default function ActivityShow({
         }
     };
 
-    const handleUploadEvidence = (e: React.FormEvent, task: TaskItem) => {
-        e.preventDefault();
-        if (!evidenceFile) {
-            setEvidenceError('Please select an evidence file to upload.');
-            return;
-        }
-
+    const handleUploadEvidence = (task: TaskItem, file: File, remarks: string): Promise<void> => {
         setEvidenceProcessing(true);
         setEvidenceError(null);
         setEvidenceSuccess(null);
 
         const formData = new FormData();
-        formData.append('file', evidenceFile);
-        if (evidenceRemarks.trim()) {
-            formData.append('remarks', evidenceRemarks.trim());
+        formData.append('file', file);
+        if (remarks.trim()) {
+            formData.append('remarks', remarks.trim());
         }
 
-        router.post(
-            `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${task.id}/evidence`,
-            formData,
-            {
-                preserveScroll: true,
-                forceFormData: true,
-                onSuccess: () => {
-                    setEvidenceFile(null);
-                    setEvidenceRemarks('');
-                    setEvidenceSuccess('Evidence uploaded successfully.');
-                    const fileInput = document.getElementById('task-evidence-file-input') as HTMLInputElement | null;
-                    if (fileInput) {
-                        fileInput.value = '';
-                    }
-                },
-                onError: (errs) => {
-                    const message = errs.file || errs.remarks || Object.values(errs)[0] || 'Failed to upload evidence.';
-                    setEvidenceError(message);
-                },
-                onFinish: () => {
-                    setEvidenceProcessing(false);
-                },
-            }
-        );
+        return new Promise((resolve, reject) => {
+            router.post(
+                `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${task.id}/evidence`,
+                formData,
+                {
+                    preserveScroll: true,
+                    forceFormData: true,
+                    onSuccess: () => {
+                        setEvidenceSuccess('Evidence uploaded successfully.');
+                        resolve();
+                    },
+                    onError: (errs) => {
+                        const message = String(
+                            errs.file || errs.remarks || Object.values(errs)[0] || 'Failed to upload evidence.'
+                        );
+                        setEvidenceError(message);
+                        reject(new Error(message));
+                    },
+                    onFinish: () => {
+                        setEvidenceProcessing(false);
+                    },
+                }
+            );
+        });
     };
 
     const handleConfirmDeleteEvidence = () => {
@@ -1986,750 +1960,85 @@ export default function ActivityShow({
                         )
                     )}
 
-                {/* ── Task Details & Checklist Modal (Wide ClickUp-inspired Clean Layout) ── */}
-                <Modal
+                {/* ── Task Details & Checklist Modal (Unified ClickUp-inspired Layout) ── */}
+                <TaskDetailsModal
                     isOpen={viewingTask !== null}
                     onClose={() => {
                         setViewingTask(null);
-                        setConfirmReopenInModal(false);
-                        setEditingChecklistId(null);
                         setChecklistError(null);
                     }}
-                    title={viewingTask?.title ?? 'Task Details'}
-                    description={`${activity.title} · ${committee.name}`}
-                    maxWidth="4xl"
-                >
-                    {viewingTask && (() => {
-                        const isAssignedToAnotherMember =
-                            Boolean(viewingTask.assignee) && !viewingTask.is_assigned_to_me;
-                        const isChecklistLockedForReview =
-                            viewingTask.status === 'Under Review' ||
-                            (viewingTask.requires_review && viewingTask.status === 'Completed');
-                        const canInteractChecklist =
-                            Boolean(viewingTask.can.manageChecklist) &&
-                            !isAssignedToAnotherMember &&
-                            !isChecklistLockedForReview;
-
-                        return (
-                        <div className="space-y-5 pt-1">
-                            {/* ClickUp-style Borderless 2-Column Property Grid */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3 py-3 border-y border-[color:var(--border)] text-sm">
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
-                                        <CircleDot className="w-3.5 h-3.5" />
-                                        <span>Status</span>
-                                    </span>
-                                    {viewingTask.can.updateStatus &&
-                                    getAvailableStatusOptions(viewingTask).length > 1 &&
-                                    viewingTask.status !== 'Under Review' &&
-                                    !(viewingTask.requires_review && viewingTask.status === 'Completed') ? (
-                                        <select
-                                            value={viewingTask.status}
-                                            onChange={(e) =>
-                                                handleTaskStatusChange(viewingTask, e.target.value as TaskStatus)
-                                            }
-                                            disabled={statusUpdatingTaskId === viewingTask.id}
-                                            className={`text-xs font-semibold px-2.5 py-1 rounded-md border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[color:var(--primary)] transition-colors ${getTaskStatusBadge(
-                                                viewingTask.status
-                                            )}`}
-                                        >
-                                            {getAvailableStatusOptions(viewingTask).map((opt) => (
-                                                <option key={opt} value={opt} className="bg-[color:var(--card)] text-[color:var(--text)]">
-                                                    {opt}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    ) : (
-                                        <span
-                                            className={`inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md border ${getTaskStatusBadge(
-                                                viewingTask.status
-                                            )}`}
-                                        >
-                                            {viewingTask.status}
-                                        </span>
-                                    )}
-                                </div>
-
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
-                                        <User className="w-3.5 h-3.5" />
-                                        <span>Assignee</span>
-                                    </span>
-                                    <span className="text-sm font-medium text-[color:var(--text)] truncate">
-                                        {viewingTask.assignee ? viewingTask.assignee.name : 'Unassigned'}
-                                        {viewingTask.is_assigned_to_me ? ' (You)' : ''}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
-                                        <Calendar className="w-3.5 h-3.5" />
-                                        <span>Dates</span>
-                                    </span>
-                                    <span className="text-sm text-[color:var(--text)]">
-                                        {viewingTask.started_at_date
-                                            ? `Started ${viewingTask.started_at_date}`
-                                            : 'Not started'}
-                                        {' → '}
-                                        {viewingTask.due_date ? `Due ${viewingTask.due_date}` : 'No due date'}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
-                                        <Flag className="w-3.5 h-3.5" />
-                                        <span>Priority</span>
-                                    </span>
-                                    <span className="text-sm font-medium text-[color:var(--text)]">
-                                        {viewingTask.priority || 'Medium'}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-3 min-h-[32px] md:col-span-2">
-                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
-                                        <Shield className="w-3.5 h-3.5" />
-                                        <span>Review</span>
-                                    </span>
-                                    {viewingTask.requires_review ? (
-                                        <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">
-                                            Committee Chair Review Required
-                                        </span>
-                                    ) : (
-                                        <span className="text-sm text-[color:var(--muted)]">
-                                            Standard (No Review)
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Contextual Workflow Action Banners */}
-                            {viewingTask.status === 'Under Review' && (
-                                <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                    <div className="flex items-start gap-2.5">
-                                        <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                                        <div className="space-y-0.5">
-                                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">Task is Under Committee Chair Review</p>
-                                            <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                                                {viewingTask.can.review
-                                                    ? 'The assignee has submitted this task for verification.'
-                                                    : 'Awaiting review and approval by the Committee Chair.'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    {viewingTask.can.review && (
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                className="text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs"
-                                                onClick={() => handleOpenReturnTask(viewingTask)}
-                                            >
-                                                <AlertTriangle className="w-3.5 h-3.5 mr-1 text-rose-600 dark:text-rose-400" />
-                                                <span>Return for Revision</span>
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="primary"
-                                                size="sm"
-                                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
-                                                onClick={() => handleOpenApproveTask(viewingTask)}
-                                            >
-                                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                                                <span>Approve Task</span>
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {viewingTask.status === 'Returned' && viewingTask.requires_review && (
-                                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/20 rounded-xl border border-rose-200 dark:border-rose-900/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                    <div className="flex items-start gap-2.5">
-                                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                                        <div className="space-y-0.5">
-                                            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">Task Returned for Revision</p>
-                                            <p className="text-[11px] text-rose-700 dark:text-rose-400">
-                                                Please review staff feedback, address the requested revisions, and continue work.
-                                            </p>
-                                        </div>
-                                    </div>
-                                    {(viewingTask.can.resubmit || viewingTask.is_assigned_to_me) && (
-                                        <Button
-                                            type="button"
-                                            variant="primary"
-                                            size="sm"
-                                            onClick={() => handleResubmitTask(viewingTask)}
-                                            disabled={taskActionProcessing}
-                                            className="shrink-0 text-xs"
-                                        >
-                                            <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                                            <span>Continue Work (Resubmit)</span>
-                                        </Button>
-                                    )}
-                                </div>
-                            )}
-
-                            {viewingTask.status === 'In Progress' && !viewingTask.requires_review && (viewingTask.can.updateStatus && viewingTask.is_assigned_to_me) && (
-                                <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                                    <p className="text-xs text-[color:var(--muted)]">Standard task with normal completion workflow.</p>
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
-                                        onClick={() => handleTaskStatusChange(viewingTask, 'Completed')}
-                                    >
-                                        <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                                        <span>Mark as Completed</span>
-                                    </Button>
-                                </div>
-                            )}
-
-                            {viewingTask.status === 'Completed' &&
-                                !viewingTask.requires_review &&
-                                viewingTask.can.updateStatus &&
-                                viewingTask.is_assigned_to_me && (
-                                    <div className="p-3.5 bg-[color:var(--soft-surface)]/70 rounded-xl border border-[color:var(--border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                        {confirmReopenInModal ? (
-                                            <>
-                                                <div className="space-y-0.5">
-                                                    <p className="text-xs font-semibold text-[color:var(--text)]">
-                                                        Move this task back to In Progress?
-                                                    </p>
-                                                    <p className="text-xs text-[color:var(--muted)]">
-                                                        Confirm if you marked this task completed by mistake or still have work to finish.
-                                                    </p>
-                                                </div>
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => setConfirmReopenInModal(false)}
-                                                        disabled={statusUpdatingTaskId === viewingTask.id}
-                                                    >
-                                                        Cancel
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="primary"
-                                                        size="sm"
-                                                        isLoading={statusUpdatingTaskId === viewingTask.id}
-                                                        disabled={statusUpdatingTaskId === viewingTask.id}
-                                                        onClick={() =>
-                                                            handleTaskStatusChange(viewingTask, 'In Progress', true)
-                                                        }
-                                                    >
-                                                        <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                                                        <span>Yes, Move to In Progress</span>
-                                                    </Button>
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <p className="text-xs text-[color:var(--muted)]">
-                                                    Marked completed by mistake or need to continue working?
-                                                </p>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="shrink-0 text-xs"
-                                                    onClick={() => setConfirmReopenInModal(true)}
-                                                >
-                                                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                                                    <span>Reopen to In Progress</span>
-                                                </Button>
-                                            </>
-                                        )}
-                                    </div>
-                                )}
-
-                            {/* Task Description */}
-                            {viewingTask.description && (
-                                <div className="space-y-1.5">
-                                    <h4 className="text-xs font-semibold uppercase tracking-wider text-[color:var(--muted)]">Description</h4>
-                                    <p className="text-sm text-[color:var(--text)] leading-relaxed whitespace-pre-line">
-                                        {viewingTask.description}
-                                    </p>
-                                </div>
-                            )}
-
-                            {/* Checklist Section */}
-                            <div className="space-y-3 pt-4 border-t border-[color:var(--border)]">
-                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <CheckSquare className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
-                                        <h4 className="text-sm font-bold text-[color:var(--text)]">
-                                            Task Checklist
-                                        </h4>
-                                    </div>
-                                    {/* Progress indicator */}
-                                    <div className="text-left sm:text-right">
-                                        <motion.span
-                                            key={viewingTask.checklist_items?.filter((i) => i.is_completed).length ?? 0}
-                                            initial={{ scale: 1.15 }}
-                                            animate={{ scale: 1 }}
-                                            transition={{ type: 'spring', damping: 15 }}
-                                            className="text-xs font-bold text-slate-700 dark:text-slate-200"
-                                        >
-                                            {viewingTask.checklist_items?.filter((i) => i.is_completed).length ?? 0} /{' '}
-                                            {viewingTask.checklist_items?.length ?? 0} completed
-                                        </motion.span>
-                                        <div className="w-32 h-1.5 bg-[color:var(--soft-surface)] rounded-full mt-1 overflow-hidden">
-                                            <motion.div
-                                                className="h-full bg-emerald-500 rounded-full"
-                                                initial={{ width: 0 }}
-                                                animate={{
-                                                    width: `${
-                                                        viewingTask.checklist_items &&
-                                                        viewingTask.checklist_items.length > 0
-                                                            ? Math.round(
-                                                                  (viewingTask.checklist_items.filter(
-                                                                      (i) => i.is_completed
-                                                                  ).length /
-                                                                      viewingTask.checklist_items.length) *
-                                                                      100
-                                                              )
-                                                            : 0
-                                                    }%`,
-                                                }}
-                                                transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Items List */}
-                                <div className="space-y-2">
-                                    {viewingTask.checklist_items && viewingTask.checklist_items.length > 0 ? (
-                                        <motion.div
-                                            variants={staggerContainer}
-                                            initial="hidden"
-                                            animate="visible"
-                                            className="divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-lg overflow-hidden bg-[color:var(--card)]"
-                                        >
-                                            <AnimatePresence mode="popLayout">
-                                                {viewingTask.checklist_items.map((item) => (
-                                                    <motion.div
-                                                        key={item.id}
-                                                        variants={rowVariant}
-                                                        layout
-                                                        whileHover={{ x: 2 }}
-                                                        className={`p-3 flex items-start justify-between gap-3 transition-colors ${
-                                                            item.is_completed ? 'bg-[color:var(--soft-surface)]/60' : 'hover:bg-[color:var(--soft-surface)]/40'
-                                                        }`}
-                                                    >
-                                                        <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                                                            <button
-                                                                type="button"
-                                                                disabled={
-                                                                    !canInteractChecklist || checklistProcessing
-                                                                }
-                                                                onClick={() => handleToggleChecklist(viewingTask, item)}
-                                                                className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
-                                                                    item.is_completed
-                                                                        ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
-                                                                        : 'border-[color:var(--border)] hover:border-[color:var(--muted)] bg-[color:var(--card)]'
-                                                                } ${
-                                                                    canInteractChecklist
-                                                                        ? 'cursor-pointer'
-                                                                        : 'cursor-default opacity-75'
-                                                                }`}
-                                                                title={
-                                                                    canInteractChecklist
-                                                                        ? (item.is_completed ? 'Mark as incomplete' : 'Mark as complete')
-                                                                        : 'View only'
-                                                                }
-                                                            >
-                                                                {item.is_completed && (
-                                                                    <motion.div
-                                                                        initial={{ scale: 0 }}
-                                                                        animate={{ scale: 1 }}
-                                                                        transition={{ type: 'spring', damping: 15 }}
-                                                                    >
-                                                                        <Check className="w-3 h-3 stroke-[3]" />
-                                                                    </motion.div>
-                                                                )}
-                                                            </button>
-
-                                                            {editingChecklistId === item.id ? (
-                                                                <div className="flex-1 space-y-2">
-                                                                    <input
-                                                                        type="text"
-                                                                        value={editingChecklistContent}
-                                                                        onChange={(e) =>
-                                                                            setEditingChecklistContent(e.target.value)
-                                                                        }
-                                                                        className="w-full px-2.5 py-1 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md focus:outline-none focus:ring-1 focus:ring-orange-500"
-                                                                        autoFocus
-                                                                        maxLength={500}
-                                                                    />
-                                                                    <div className="flex items-center gap-1.5">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                handleSaveEditChecklist(viewingTask, item)
-                                                                            }
-                                                                            disabled={checklistProcessing}
-                                                                            className="px-2 py-0.5 rounded text-[11px] font-semibold text-white bg-[color:var(--primary)] hover:opacity-90 transition-opacity"
-                                                                        >
-                                                                            Save
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setEditingChecklistId(null)}
-                                                                            className="px-2 py-0.5 rounded text-[11px] text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                                                        >
-                                                                            Cancel
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            ) : (
-                                                                <span
-                                                                    className={`text-sm leading-relaxed break-words flex-1 ${
-                                                                        item.is_completed
-                                                                            ? 'line-through text-[color:var(--muted)]'
-                                                                            : 'text-[color:var(--text)] font-medium'
-                                                                    }`}
-                                                                >
-                                                                    {item.content}
-                                                                </span>
-                                                            )}
-                                                        </div>
-
-                                                        {canInteractChecklist &&
-                                                            editingChecklistId !== item.id && (
-                                                                <div className="flex items-center gap-1 shrink-0">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setEditingChecklistId(item.id);
-                                                                            setEditingChecklistContent(item.content);
-                                                                        }}
-                                                                        className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
-                                                                        title="Edit item"
-                                                                    >
-                                                                        <Edit3 className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            handleDeleteChecklist(viewingTask, item)
-                                                                        }
-                                                                        disabled={checklistProcessing}
-                                                                        className="p-1 text-slate-400 dark:text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded transition-colors cursor-pointer"
-                                                                        title="Delete item"
-                                                                    >
-                                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                    </motion.div>
-                                                ))}
-                                            </AnimatePresence>
-                                        </motion.div>
-                                    ) : (
-                                        <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-center bg-slate-50/50 dark:bg-slate-900/30 text-xs text-slate-500 dark:text-slate-400">
-                                            No checklist items created for this task yet.
-                                        </div>
-                                    )}
-
-                                    {/* Add Checklist Item Form */}
-                                    <AnimatePresence>
-                                        {canInteractChecklist && (
-                                            <motion.form
-                                                initial={{ opacity: 0, height: 0, y: -4 }}
-                                                animate={{ opacity: 1, height: 'auto', y: 0 }}
-                                                exit={{ opacity: 0, height: 0, y: -4 }}
-                                                transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                                onSubmit={(e) => handleAddChecklistItem(e, viewingTask)}
-                                                className="pt-2"
-                                            >
-                                                <div className="flex items-center gap-2 p-0.5">
-                                                    <input
-                                                        type="text"
-                                                        value={newChecklistContent}
-                                                        onChange={(e) => setNewChecklistContent(e.target.value)}
-                                                        placeholder="Add a new checklist item..."
-                                                        maxLength={500}
-                                                        className="flex-1 px-3 py-1.5 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg shadow-2xs focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 placeholder:text-[color:var(--muted)]"
-                                                    />
-                                                    <Button
-                                                        type="submit"
-                                                        variant="primary"
-                                                        size="sm"
-                                                        disabled={checklistProcessing || !newChecklistContent.trim()}
-                                                        isLoading={checklistProcessing}
-                                                    >
-                                                        <Plus className="w-3.5 h-3.5 mr-1" />
-                                                        <span>Add Item</span>
-                                                    </Button>
-                                                </div>
-                                                {checklistError && (
-                                                    <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                                                        {checklistError}
-                                                    </p>
-                                                )}
-                                            </motion.form>
-                                        )}
-                                    </AnimatePresence>
-                                </div>
-                            </div>
-
-                            {/* Evidence / MOV Section */}
-                            <div className="space-y-3 pt-3 border-t border-[color:var(--border)]">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
-                                            <Paperclip className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                                            <span>Evidence / MOV</span>
-                                            {viewingTask.requires_review && (
-                                                <>
-                                                    <span className="text-rose-500 font-bold">*</span>
-                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-normal normal-case bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60">
-                                                        Required
-                                                    </span>
-                                                </>
-                                            )}
-                                        </h4>
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                            {viewingTask.requires_review
-                                                ? 'Supporting evidence (MOV) is required before submitting this task for staff review.'
-                                                : 'Attach supporting evidence or MOV files for this task.'}
-                                        </p>
-                                    </div>
-                                    {viewingTask.evidences && viewingTask.evidences.length > 0 && (
-                                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 shrink-0">
-                                            {viewingTask.evidences.length} {viewingTask.evidences.length === 1 ? 'file' : 'files'}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {/* Upload Evidence Form (placed above uploaded files for clear UX) */}
-                                {viewingTask.can.uploadEvidence && (
-                                    <form
-                                        onSubmit={(e) => handleUploadEvidence(e, viewingTask)}
-                                        className={`p-3.5 rounded-xl border space-y-2.5 ${
-                                            viewingTask.requires_review && (viewingTask.evidences?.length ?? 0) === 0
-                                                ? 'border-2 border-dashed border-orange-300 dark:border-orange-800/70 bg-orange-50/40 dark:bg-orange-950/15'
-                                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40'
-                                        }`}
-                                    >
-                                        <div className="space-y-1.5">
-                                            <label className="block text-xs font-semibold text-[color:var(--text)]">
-                                                Upload Supporting Evidence
-                                                {viewingTask.requires_review && (
-                                                    <span className="text-rose-500 font-bold ml-1">*</span>
-                                                )}
-                                            </label>
-                                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                                <input
-                                                    id="task-evidence-file-input"
-                                                    type="file"
-                                                    onChange={(e) => {
-                                                        setEvidenceFile(e.target.files?.[0] ?? null);
-                                                        setEvidenceError(null);
-                                                    }}
-                                                    className="sr-only"
-                                                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt,.xls,.xlsx,.zip"
-                                                />
-                                                <label
-                                                    htmlFor="task-evidence-file-input"
-                                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] text-xs font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors cursor-pointer shrink-0"
-                                                >
-                                                    <Plus className="w-3.5 h-3.5" />
-                                                    <span>{evidenceFile ? 'Change File' : 'Add Evidence'}</span>
-                                                </label>
-                                                {evidenceFile && (
-                                                    <span
-                                                        className="text-xs font-medium text-[color:var(--text)] truncate max-w-[180px]"
-                                                        title={evidenceFile.name}
-                                                    >
-                                                        {evidenceFile.name}
-                                                    </span>
-                                                )}
-                                                <input
-                                                    type="text"
-                                                    value={evidenceRemarks}
-                                                    onChange={(e) => setEvidenceRemarks(e.target.value)}
-                                                    placeholder="Remarks or notes (optional)"
-                                                    maxLength={500}
-                                                    className="flex-1 px-3 py-1.5 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg shadow-2xs focus:outline-none focus:ring-1 focus:ring-orange-500 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                                                />
-                                                <Button
-                                                    type="submit"
-                                                    variant="primary"
-                                                    size="sm"
-                                                    disabled={evidenceProcessing || !evidenceFile}
-                                                    isLoading={evidenceProcessing}
-                                                    className="shrink-0"
-                                                >
-                                                    <Upload className="w-3.5 h-3.5 mr-1" />
-                                                    <span>Upload</span>
-                                                </Button>
-                                            </div>
-                                        </div>
-                                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                            Allowed formats: PDF, Word, Excel, PNG, JPG, TXT, ZIP (max 10MB).
-                                        </p>
-                                        {evidenceSuccess && (
-                                            <p className="text-[11px] text-emerald-600 font-medium">
-                                                {evidenceSuccess}
-                                            </p>
-                                        )}
-                                        {evidenceError && (
-                                            <p className="text-[11px] text-rose-600 font-medium">
-                                                {evidenceError}
-                                            </p>
-                                        )}
-                                    </form>
-                                )}
-
-                                {/* Evidence List */}
-                                {viewingTask.evidences && viewingTask.evidences.length > 0 ? (
-                                    <div className="space-y-2">
-                                        {viewingTask.evidences.map((ev) => (
-                                            <div
-                                                key={ev.id}
-                                                className="p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:border-slate-400 dark:hover:border-slate-600 transition-colors flex items-start justify-between gap-3"
-                                            >
-                                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                                    <div className="p-2 rounded-md bg-orange-50 dark:bg-orange-950/30 text-[color:var(--primary)] shrink-0 mt-0.5">
-                                                        <FileText className="w-4 h-4" />
-                                                    </div>
-                                                    <div className="min-w-0 flex-1 space-y-1">
-                                                        <div className="flex items-center gap-2 flex-wrap">
-                                                            <a
-                                                                href={ev.download_url}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-[color:var(--primary)] transition-colors truncate max-w-xs sm:max-w-md cursor-pointer"
-                                                                title={ev.original_name}
-                                                            >
-                                                                {ev.original_name}
-                                                            </a>
-                                                            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 rounded">
-                                                                {ev.file_size_formatted}
-                                                            </span>
-                                                        </div>
-                                                        {ev.remarks && (
-                                                            <p className="text-[11px] text-slate-600 dark:text-slate-300 italic">
-                                                                "{ev.remarks}"
-                                                            </p>
-                                                        )}
-                                                        <div className="flex items-center gap-3 text-[10px] text-slate-400 dark:text-slate-500 flex-wrap">
-                                                            {ev.uploader && (
-                                                                <span className="flex items-center gap-1">
-                                                                    <User className="w-3 h-3" />
-                                                                    <span>{ev.uploader.name}</span>
-                                                                </span>
-                                                            )}
-                                                            {ev.uploaded_at && (
-                                                                <span className="flex items-center gap-1">
-                                                                    <Clock className="w-3 h-3" />
-                                                                    <span>{ev.uploaded_at}</span>
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                                                    <a
-                                                        href={ev.download_url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors cursor-pointer"
-                                                        title="Download / View evidence file"
-                                                    >
-                                                        <Download className="w-3 h-3" />
-                                                        <span>Download</span>
-                                                    </a>
-                                                    {ev.can.delete && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setDeletingEvidence({ task: viewingTask, evidence: ev })}
-                                                            className="p-1 text-slate-400 dark:text-slate-500 hover:text-rose-600 rounded transition-colors cursor-pointer"
-                                                            title="Delete evidence"
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-center bg-slate-50/50 dark:bg-slate-900/30 text-xs text-slate-500 dark:text-slate-400">
-                                        No evidence uploaded yet.
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Modal Footer */}
-                            <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-between">
-                                <div>
-                                    {viewingTask.can.delete && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setDeletingTask(viewingTask);
-                                                setViewingTask(null);
-                                            }}
-                                            className="inline-flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700 cursor-pointer"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                            <span>Delete Task</span>
-                                        </button>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-2 flex-wrap justify-end">
-                                    {viewingTask.can.update && viewingTask.can.delete && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => {
-                                                handleOpenEditTask(viewingTask);
-                                                setViewingTask(null);
-                                            }}
-                                        >
-                                            <Edit3 className="w-3.5 h-3.5 mr-1" />
-                                            <span>Edit Task</span>
-                                        </Button>
-                                    )}
-                                    {(viewingTask.status === 'To Do' || viewingTask.status === 'In Progress') &&
-                                        viewingTask.requires_review &&
-                                        (viewingTask.can.submitReview || viewingTask.is_assigned_to_me) && (
-                                            <Button
-                                                type="button"
-                                                variant="primary"
-                                                disabled={(viewingTask.evidences?.length ?? 0) === 0}
-                                                title={
-                                                    (viewingTask.evidences?.length ?? 0) === 0
-                                                        ? 'Attach at least 1 Evidence / MOV file above before submitting'
-                                                        : 'Submit task for staff review'
-                                                }
-                                                onClick={() => handleOpenSubmitTaskReview(viewingTask)}
-                                            >
-                                                <Send className="w-3.5 h-3.5 mr-1.5" />
-                                                <span>Submit for Review</span>
-                                            </Button>
-                                        )}
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        onClick={() => setViewingTask(null)}
-                                    >
-                                        Close
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                        );
-                    })()}
-                </Modal>
+                    task={viewingTask as unknown as TaskDetailsData | null}
+                    contextLabel={`${activity.title} · ${committee.name}`}
+                    onStatusChange={(_t, nextStatus) => {
+                        if (viewingTask) {
+                            handleTaskStatusChange(viewingTask, nextStatus, true);
+                        }
+                    }}
+                    onChecklistToggle={(_t, item) =>
+                        viewingTask
+                            ? handleToggleChecklist(viewingTask, item as ChecklistItemData)
+                            : Promise.resolve()
+                    }
+                    onChecklistAdd={(_t, content) =>
+                        viewingTask
+                            ? handleAddChecklistItem(viewingTask, content)
+                            : Promise.resolve()
+                    }
+                    onChecklistEdit={(_t, item, content) =>
+                        viewingTask
+                            ? handleSaveEditChecklist(viewingTask, item as ChecklistItemData, content)
+                            : Promise.resolve()
+                    }
+                    onChecklistDelete={(_t, item) =>
+                        viewingTask
+                            ? handleDeleteChecklist(viewingTask, item as ChecklistItemData)
+                            : Promise.resolve()
+                    }
+                    onEvidenceUpload={(_t, file, remarks) =>
+                        viewingTask
+                            ? handleUploadEvidence(viewingTask, file, remarks)
+                            : Promise.resolve()
+                    }
+                    onEvidenceDelete={(_t, ev) => {
+                        if (viewingTask) {
+                            setDeletingEvidence({
+                                task: viewingTask,
+                                evidence: ev as TaskEvidenceData,
+                            });
+                        }
+                    }}
+                    onSubmitForReview={() => {
+                        if (viewingTask) handleOpenSubmitTaskReview(viewingTask);
+                    }}
+                    onApproveTask={() => {
+                        if (viewingTask) handleOpenApproveTask(viewingTask);
+                    }}
+                    onReturnTask={() => {
+                        if (viewingTask) handleOpenReturnTask(viewingTask);
+                    }}
+                    onResubmitTask={() => {
+                        if (viewingTask) handleResubmitTask(viewingTask);
+                    }}
+                    onEditTask={() => {
+                        if (viewingTask) {
+                            handleOpenEditTask(viewingTask);
+                            setViewingTask(null);
+                        }
+                    }}
+                    onDeleteTask={() => {
+                        if (viewingTask) {
+                            setDeletingTask(viewingTask);
+                            setViewingTask(null);
+                        }
+                    }}
+                    statusUpdating={viewingTask ? statusUpdatingTaskId === viewingTask.id : false}
+                    actionProcessing={taskActionProcessing}
+                    checklistProcessing={checklistProcessing}
+                    checklistError={checklistError}
+                    evidenceProcessing={evidenceProcessing}
+                    evidenceError={evidenceError}
+                    evidenceSuccess={evidenceSuccess}
+                />
 
                 {/* ── Submit for Review Modal ── */}
                 <Modal

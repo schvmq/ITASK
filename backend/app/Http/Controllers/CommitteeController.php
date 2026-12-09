@@ -433,6 +433,8 @@ class CommitteeController extends Controller
                     'status' => $task->status,
                     'priority' => $task->priority ?? 'Medium',
                     'requires_review' => (bool) $task->requires_review,
+                    'started_at' => $task->started_at?->format('M d, Y g:i A'),
+                    'started_at_date' => $task->started_at?->format('M d, Y'),
                     'due_date' => $task->due_date?->format('M d, Y'),
                     'due_date_raw' => $task->due_date?->format('Y-m-d'),
                     'is_overdue' => $task->due_date && $task->status !== Task::STATUS_COMPLETED && $task->due_date->isPast(),

@@ -1,37 +1,33 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
-import {
-    AlertTriangle,
-    Calendar,
-    Check,
-    CheckCircle2,
-    Download,
-    ExternalLink,
-    FileText,
-    Paperclip,
-    Plus,
-    RotateCcw,
-    Send,
-} from 'lucide-react';
-import { Modal } from '@/Components/Modal';
-import { Button } from '@/Components/Button';
-import { Badge } from '@/Components/Badge';
-import { StatusProgressBar } from '@/Components/StatusProgressBar';
-import { calculateTaskCompletionPercentage } from '@/lib/progress';
 import { clearEventPopupCache, getCachedEventPopup } from '@/lib/popupCache';
+import {
+    TaskDetailsModal,
+    type TaskChecklistItemData,
+    type TaskDetailsData,
+    type TaskEvidenceItemData,
+    type TaskStatus,
+} from '@/Components/Tasks/TaskDetailsModal';
 
 export interface TaskPopupChecklistItem {
     id: string | number;
     content: string;
     is_completed: boolean;
+    order?: number;
 }
 
 export interface TaskPopupEvidenceItem {
     id: string | number;
     original_name: string;
     file_size?: number;
+    file_size_formatted?: string;
+    mime_type?: string | null;
     remarks?: string | null;
+    uploaded_at?: string | null;
+    uploader?: { id: number; name: string } | null;
+    download_url?: string;
+    can?: { delete?: boolean };
 }
 
 export interface TaskPopupInput {
@@ -40,11 +36,14 @@ export interface TaskPopupInput {
     description?: string | null;
     status: string;
     priority?: string | null;
+    started_at?: string | null;
+    started_at_date?: string | null;
     due_date?: string | null;
     due_date_raw?: string | null;
     due_date_formatted?: string | null;
     requires_review?: boolean;
     review_feedback?: string | null;
+    is_assigned_to_me?: boolean;
     project_id?: string | number;
     project_title?: string;
     project?: { id: string | number; title: string };
@@ -90,22 +89,16 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
     onOpenEventPopup,
     onMutated,
 }) => {
-    const fileInputRef = useRef<HTMLInputElement>(null);
     const [detail, setDetail] = useState<TaskPopupInput | null>(null);
     const [teamOptions, setTeamOptions] = useState<Array<{ id: number; name: string }>>([]);
 
     const [status, setStatus] = useState('To Do');
     const [priority, setPriority] = useState('Medium');
-    const [assigneeId, setAssigneeId] = useState<string>('');
-    const [checklist, setChecklist] = useState<TaskPopupChecklistItem[]>([]);
-    const [evidences, setEvidences] = useState<TaskPopupEvidenceItem[]>([]);
-    const [newCheckContent, setNewCheckContent] = useState('');
-    const [reviewFeedbackInput, setReviewFeedbackInput] = useState('');
-    const [showReturnBox, setShowReturnBox] = useState(false);
-    const [confirmReopen, setConfirmReopen] = useState(false);
+    const [assigneeObj, setAssigneeObj] = useState<{ id: number; name: string; email?: string } | null>(null);
+    const [checklist, setChecklist] = useState<TaskChecklistItemData[]>([]);
+    const [evidences, setEvidences] = useState<TaskEvidenceItemData[]>([]);
 
     const [isSaving, setIsSaving] = useState(false);
-    const [isUploading, setIsUploading] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -117,15 +110,43 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         detail?.project?.title ?? detail?.project_title ?? task?.project?.title ?? task?.project_title ?? 'Event';
     const committeeTitle =
         detail?.committee?.name ?? detail?.committee_name ?? task?.committee?.name ?? task?.committee_name ?? 'Committee';
+    const activityTitle =
+        detail?.activity?.title ?? detail?.activity_title ?? task?.activity?.title ?? task?.activity_title;
 
     const syncFromTask = useCallback((src: TaskPopupInput) => {
         setDetail(src);
         setStatus(src.status || 'To Do');
         setPriority(src.priority || 'Medium');
-        const assigneeObj = src.assignee || src.assigned_user;
-        setAssigneeId(assigneeObj?.id ? String(assigneeObj.id) : '');
-        setChecklist(Array.isArray(src.checklist_items) ? src.checklist_items : []);
-        setEvidences(Array.isArray(src.evidences) ? src.evidences : []);
+        setAssigneeObj(src.assignee || src.assigned_user || null);
+        setChecklist(
+            (Array.isArray(src.checklist_items) ? src.checklist_items : []).map((c) => ({
+                id: String(c.id),
+                content: c.content,
+                is_completed: Boolean(c.is_completed),
+                order: c.order,
+            }))
+        );
+        const pId = src.project?.id ?? src.project_id;
+        const cId = src.committee?.id ?? src.committee_id;
+        const aId = src.activity?.id ?? src.activity_id;
+        setEvidences(
+            (Array.isArray(src.evidences) ? src.evidences : []).map((ev) => ({
+                id: String(ev.id),
+                original_name: ev.original_name,
+                file_size: ev.file_size,
+                file_size_formatted: ev.file_size_formatted,
+                mime_type: ev.mime_type,
+                remarks: ev.remarks,
+                uploaded_at: ev.uploaded_at,
+                uploader: ev.uploader,
+                download_url:
+                    ev.download_url ||
+                    (pId && cId && aId
+                        ? `/projects/${pId}/committees/${cId}/activities/${aId}/tasks/${src.id}/evidence/${ev.id}/download`
+                        : '#'),
+                can: ev.can,
+            }))
+        );
     }, []);
 
     useEffect(() => {
@@ -133,16 +154,12 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             setDetail(null);
             setErrorMsg(null);
             setSuccessMsg(null);
-            setShowReturnBox(false);
-            setReviewFeedbackInput('');
             return;
         }
 
         syncFromTask(task);
         setErrorMsg(null);
         setSuccessMsg(null);
-        setShowReturnBox(false);
-        setConfirmReopen(false);
 
         const pId = task.project?.id ?? task.project_id;
         const cId = task.committee?.id ?? task.committee_id;
@@ -189,6 +206,12 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             ? `/api/projects/${projectId}/committees/${committeeId}/activities/${activityId}/tasks/${activeTask.id}`
             : null;
 
+    const reloadPopupCaches = () => {
+        clearEventPopupCache(projectId);
+        onMutated?.();
+        router.reload({ only: ['assignedTasks', 'tasks', 'projects', 'stats'] });
+    };
+
     const handlePatchTask = async (patch: Record<string, any>, label: string) => {
         if (!baseTaskUrl || isSaving) return;
         setIsSaving(true);
@@ -198,12 +221,12 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             await axios.patch(baseTaskUrl, patch);
             if (patch.status) setStatus(patch.status);
             if (patch.priority) setPriority(patch.priority);
-            if ('assigned_to' in patch) setAssigneeId(patch.assigned_to ? String(patch.assigned_to) : '');
-            setConfirmReopen(false);
+            if ('assigned_to' in patch) {
+                const matched = teamOptions.find((m) => Number(m.id) === Number(patch.assigned_to));
+                setAssigneeObj(matched ? { id: matched.id, name: matched.name } : null);
+            }
             setSuccessMsg(label);
-            clearEventPopupCache(projectId);
-            onMutated?.();
-            router.reload({ only: ['assignedTasks', 'tasks', 'projects', 'stats'] });
+            reloadPopupCaches();
         } catch (err: any) {
             setErrorMsg(err?.response?.data?.message || 'Permission denied or invalid update.');
         } finally {
@@ -211,7 +234,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         }
     };
 
-    const handleToggleChecklist = async (item: TaskPopupChecklistItem) => {
+    const handleChecklistToggle = async (_t: TaskDetailsData, item: TaskChecklistItemData) => {
         if (!baseTaskUrl || isSaving) return;
         const nextVal = !item.is_completed;
         setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, is_completed: nextVal } : c)));
@@ -219,80 +242,126 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             const res = await axios.patch(`${baseTaskUrl}/checklist/${item.id}`, { is_completed: nextVal });
             if (res.data?.task_status && res.data.task_status !== status) {
                 setStatus(res.data.task_status);
-                router.reload({ only: ['assignedTasks', 'tasks', 'projects', 'stats'] });
             }
-            clearEventPopupCache(projectId);
-            onMutated?.();
+            reloadPopupCaches();
         } catch (err: any) {
             setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, is_completed: item.is_completed } : c)));
-            setErrorMsg(err?.response?.data?.message || 'Unable to update subtask.');
+            setErrorMsg(err?.response?.data?.message || 'Unable to update checklist item.');
         }
     };
 
-    const handleAddChecklist = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!baseTaskUrl || !newCheckContent.trim() || isSaving) return;
-        setIsSaving(true);
-        setErrorMsg(null);
+    const handleChecklistAdd = async (_t: TaskDetailsData, content: string) => {
+        if (!baseTaskUrl) return;
+        const res = await axios.post(`${baseTaskUrl}/checklist`, { content });
+        if (res.data?.item) {
+            setChecklist((prev) => [
+                ...prev,
+                {
+                    id: String(res.data.item.id),
+                    content: res.data.item.content,
+                    is_completed: Boolean(res.data.item.is_completed),
+                    order: res.data.item.order,
+                },
+            ]);
+        }
+        if (res.data?.task_status && res.data.task_status !== status) {
+            setStatus(res.data.task_status);
+        }
+        reloadPopupCaches();
+    };
+
+    const handleChecklistEdit = async (_t: TaskDetailsData, item: TaskChecklistItemData, content: string) => {
+        if (!baseTaskUrl) return;
+        const previousContent = item.content;
+        setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, content } : c)));
         try {
-            const res = await axios.post(`${baseTaskUrl}/checklist`, { content: newCheckContent.trim() });
-            if (res.data?.item) {
-                setChecklist((prev) => [...prev, res.data.item]);
-            }
-            if (res.data?.task_status && res.data.task_status !== status) {
-                setStatus(res.data.task_status);
-                router.reload({ only: ['assignedTasks', 'tasks', 'projects', 'stats'] });
-            }
-            setNewCheckContent('');
-            clearEventPopupCache(projectId);
-            onMutated?.();
+            await axios.patch(`${baseTaskUrl}/checklist/${item.id}`, { content });
+            reloadPopupCaches();
         } catch (err: any) {
-            setErrorMsg(err?.response?.data?.message || 'Unable to add checklist item.');
-        } finally {
-            setIsSaving(false);
+            setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, content: previousContent } : c)));
+            throw new Error(err?.response?.data?.message || 'Unable to update checklist item.');
         }
     };
 
-    const handleUploadEvidence = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file || !baseTaskUrl) return;
-
-        setIsUploading(true);
-        setErrorMsg(null);
-        setSuccessMsg(null);
+    const handleChecklistDelete = async (_t: TaskDetailsData, item: TaskChecklistItemData) => {
+        if (!baseTaskUrl) return;
+        const prev = checklist;
+        setChecklist((curr) => curr.filter((c) => c.id !== item.id));
         try {
-            const formData = new FormData();
-            formData.append('file', file);
+            await axios.delete(`${baseTaskUrl}/checklist/${item.id}`);
+            reloadPopupCaches();
+        } catch (err: any) {
+            setChecklist(prev);
+            setErrorMsg(err?.response?.data?.message || 'Unable to delete checklist item.');
+        }
+    };
+
+    const handleEvidenceUpload = async (_t: TaskDetailsData, file: File, remarks: string) => {
+        if (!baseTaskUrl) return;
+        const formData = new FormData();
+        formData.append('file', file);
+        if (remarks) {
+            formData.append('remarks', remarks);
+        }
+
+        try {
             const res = await axios.post(`${baseTaskUrl}/evidence`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
             if (res.data?.evidence) {
-                setEvidences((prev) => [...prev, res.data.evidence]);
+                const ev = res.data.evidence;
+                setEvidences((prev) => [
+                    ...prev,
+                    {
+                        id: String(ev.id),
+                        original_name: ev.original_name,
+                        file_size: ev.file_size,
+                        file_size_formatted: ev.file_size_formatted,
+                        remarks: ev.remarks,
+                        uploaded_at: ev.uploaded_at,
+                        uploader: ev.uploader,
+                        download_url: `/projects/${projectId}/committees/${committeeId}/activities/${activityId}/tasks/${activeTask.id}/evidence/${ev.id}/download`,
+                        can: { delete: true },
+                    },
+                ]);
             }
-            setSuccessMsg(`Uploaded ${file.name}`);
-            clearEventPopupCache(projectId);
-            onMutated?.();
+            setSuccessMsg('Evidence file uploaded.');
+            reloadPopupCaches();
         } catch (err: any) {
-            setErrorMsg(err?.response?.data?.message || 'Failed to upload evidence file.');
-        } finally {
-            setIsUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
+            const msg =
+                err?.response?.data?.errors?.file?.[0] ||
+                err?.response?.data?.message ||
+                'Failed to upload evidence file.';
+            throw new Error(msg);
+        }
+    };
+
+    const handleEvidenceDelete = async (_t: TaskDetailsData, ev: TaskEvidenceItemData) => {
+        if (!baseTaskUrl) return;
+        try {
+            await axios.delete(`${baseTaskUrl}/evidence/${ev.id}`);
+            setEvidences((prev) => prev.filter((item) => item.id !== ev.id));
+            reloadPopupCaches();
+        } catch (err: any) {
+            setErrorMsg(err?.response?.data?.message || 'Unable to delete evidence file.');
         }
     };
 
     const handleSubmitForReview = async () => {
         if (!baseTaskUrl || isSaving) return;
+        if (activeTask.requires_review && evidences.length === 0) {
+            setErrorMsg('Attach at least 1 Evidence / MOV file before submitting for review.');
+            return;
+        }
         setIsSaving(true);
         setErrorMsg(null);
         try {
             await axios.post(`${baseTaskUrl}/submit`, {});
             setStatus('Under Review');
-            setSuccessMsg('Submitted for Committee Chair review.');
-            clearEventPopupCache(projectId);
-            onMutated?.();
-            router.reload();
+            setSuccessMsg('Task submitted for review.');
+            reloadPopupCaches();
         } catch (err: any) {
-            setErrorMsg(err?.response?.data?.message || 'Cannot submit task for review yet (attach MOV if required).');
+            setErrorMsg(err?.response?.data?.message || 'Unable to submit for review.');
         } finally {
             setIsSaving(false);
         }
@@ -306,29 +375,23 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             await axios.post(`${baseTaskUrl}/approve`, {});
             setStatus('Completed');
             setSuccessMsg('Task approved and marked Completed.');
-            clearEventPopupCache(projectId);
-            onMutated?.();
-            router.reload();
+            reloadPopupCaches();
         } catch (err: any) {
-            setErrorMsg(err?.response?.data?.message || 'Only the Committee Chair may approve this task.');
+            setErrorMsg(err?.response?.data?.message || 'Only the Committee Chair can approve this task.');
         } finally {
             setIsSaving(false);
         }
     };
 
-    const handleReturnTask = async () => {
-        if (!baseTaskUrl || isSaving || !reviewFeedbackInput.trim()) return;
+    const handleReturnTask = async (_t: TaskDetailsData, feedback?: string) => {
+        if (!baseTaskUrl || isSaving || !feedback?.trim()) return;
         setIsSaving(true);
         setErrorMsg(null);
         try {
-            await axios.post(`${baseTaskUrl}/return`, { review_feedback: reviewFeedbackInput.trim() });
+            await axios.post(`${baseTaskUrl}/return`, { review_feedback: feedback.trim() });
             setStatus('Returned');
-            setShowReturnBox(false);
-            setReviewFeedbackInput('');
-            setSuccessMsg('Returned to assignee with feedback.');
-            clearEventPopupCache(projectId);
-            onMutated?.();
-            router.reload();
+            setSuccessMsg('Task returned for revision.');
+            reloadPopupCaches();
         } catch (err: any) {
             setErrorMsg(err?.response?.data?.message || 'Unable to return task.');
         } finally {
@@ -344,9 +407,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             await axios.post(`${baseTaskUrl}/resubmit`, {});
             setStatus('In Progress');
             setSuccessMsg('Task resubmitted to In Progress.');
-            clearEventPopupCache(projectId);
-            onMutated?.();
-            router.reload();
+            reloadPopupCaches();
         } catch (err: any) {
             setErrorMsg(err?.response?.data?.message || 'Unable to resubmit task.');
         } finally {
@@ -354,505 +415,88 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         }
     };
 
-    const isCompleted = status === 'Completed';
-    const isUnderReview = status === 'Under Review';
-    const isReturned = status === 'Returned';
     const displayDueDate =
-        activeTask.due_date_formatted || activeTask.due_date || activeTask.due_date_raw || 'No deadline';
-    const canManageConfig = Boolean(activeTask.can?.manageConfig ?? activeTask.can?.editDetails ?? false) && !isUnderReview;
-    const canAssign = Boolean(activeTask.can?.assign ?? activeTask.can?.assistAssignment ?? false) && !isUnderReview;
-    const canEditStatus = Boolean(activeTask.can?.update === true && (activeTask.can?.updateStatus ?? true) && !isUnderReview && !isCompleted);
-    const canReopenCompleted = Boolean((activeTask.can?.updateStatus ?? false) && !activeTask.requires_review && isCompleted);
-    const hasAssignee = Boolean(activeTask.assignee || activeTask.assigned_user);
-    const isChecklistLocked = isUnderReview || (Boolean(activeTask.requires_review) && isCompleted);
-    const canManageChecklist = Boolean(activeTask.can?.manageChecklist ?? false) && (Boolean(activeTask.can?.updateStatus) || !hasAssignee) && !isChecklistLocked;
-    const canUploadEvidence =
-        Boolean(activeTask.can?.uploadEvidence ?? false) &&
-        !isUnderReview &&
-        !(Boolean(activeTask.requires_review) && isCompleted);
-    const canSubmit = Boolean(activeTask.can?.submit ?? activeTask.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
-    const canResubmit = Boolean(activeTask.can?.resubmit ?? false) && isReturned;
-    const canReview = Boolean(activeTask.can?.review ?? false) && isUnderReview;
+        activeTask.due_date_formatted || activeTask.due_date || activeTask.due_date_raw || null;
+
+    const modalTask: TaskDetailsData = {
+        id: String(activeTask.id),
+        title: activeTask.title,
+        description: activeTask.description,
+        status,
+        priority,
+        requires_review: activeTask.requires_review,
+        review_feedback: activeTask.review_feedback,
+        started_at: activeTask.started_at,
+        started_at_date: activeTask.started_at_date,
+        due_date: displayDueDate,
+        due_date_raw: activeTask.due_date_raw,
+        is_assigned_to_me: activeTask.is_assigned_to_me,
+        assignee: assigneeObj,
+        checklist_items: checklist,
+        evidences,
+        can: activeTask.can,
+    };
+
+    const contextLabel = activityTitle
+        ? `${activityTitle} · ${committeeTitle}`
+        : `${projectTitle} · ${committeeTitle}`;
+
+    const deliverableHref =
+        projectId && committeeId && activityId
+            ? `/projects/${projectId}/committees/${committeeId}/activities/${activityId}`
+            : undefined;
 
     return (
-        <Modal
+        <TaskDetailsModal
             isOpen={isOpen}
             onClose={onClose}
-            maxWidth="popup"
-            title={activeTask.title}
-            description={`${projectTitle} › ${committeeTitle}`}
-            footer={
-                <div className="w-full flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        {projectId && committeeId && activityId && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                rightIcon={<ExternalLink className="w-3.5 h-3.5" />}
-                                onClick={() => {
-                                    onClose();
-                                    router.visit(`/projects/${projectId}/committees/${committeeId}/activities/${activityId}`);
-                                }}
-                            >
-                                Deliverable Page
-                            </Button>
-                        )}
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                        {canEditStatus && !activeTask.requires_review && !isCompleted && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={isSaving}
-                                leftIcon={<Check className="w-3.5 h-3.5" />}
-                                onClick={() => handlePatchTask({ status: 'Completed' }, 'Task completed.')}
-                            >
-                                Mark as done
-                            </Button>
-                        )}
-
-                        {canReopenCompleted && !confirmReopen && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={isSaving}
-                                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                                onClick={() => setConfirmReopen(true)}
-                            >
-                                Reopen to In Progress
-                            </Button>
-                        )}
-
-                        {confirmReopen && (
-                            <div className="flex items-center gap-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] px-2.5 py-1 text-xs">
-                                <span className="font-medium text-[color:var(--text)]">
-                                    Reopen to In Progress?
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmReopen(false)}
-                                    className="px-1.5 py-0.5 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={isSaving}
-                                    onClick={() => handlePatchTask({ status: 'In Progress' }, 'Task reopened to In Progress.')}
-                                    className="px-2 py-0.5 rounded bg-[color:var(--primary)] text-white font-semibold cursor-pointer"
-                                >
-                                    Confirm
-                                </button>
-                            </div>
-                        )}
-
-                        {!isUnderReview && !isCompleted && canSubmit && (
-                            <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                isLoading={isSaving}
-                                leftIcon={<Send className="w-3.5 h-3.5" />}
-                                onClick={handleSubmitForReview}
-                            >
-                                Submit for review
-                            </Button>
-                        )}
-
-                        {canResubmit && (
-                            <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                isLoading={isSaving}
-                                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                                onClick={handleResubmitTask}
-                            >
-                                Resubmit
-                            </Button>
-                        )}
-
-                        {canReview && (
-                            <>
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    disabled={isSaving}
-                                    onClick={() => setShowReturnBox((p) => !p)}
-                                >
-                                    Return
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                    isLoading={isSaving}
-                                    leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                                    onClick={handleApprove}
-                                >
-                                    Approve
-                                </Button>
-                            </>
-                        )}
-                    </div>
-                </div>
+            task={modalTask}
+            contextLabel={contextLabel}
+            deliverableHref={deliverableHref}
+            onNavigateDeliverable={onClose}
+            eventLabel={projectTitle}
+            onOpenEvent={
+                projectId
+                    ? () => {
+                          if (onOpenEventPopup) {
+                              onOpenEventPopup(projectId);
+                          } else {
+                              onClose();
+                              router.visit(`/projects/${projectId}`);
+                          }
+                      }
+                    : undefined
             }
-        >
-            <div className="space-y-4">
-                {/* Status + Deadline Badges */}
-                <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                        variant={
-                            isCompleted ? 'success' : isReturned ? 'danger' : isUnderReview ? 'warning' : 'neutral'
-                        }
-                        dot
-                    >
-                        {status}
-                    </Badge>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] text-[11.5px] font-mono bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>{displayDueDate}</span>
-                    </span>
-                    {activeTask.requires_review && (
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-[6px] bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border border-[color:var(--status-info-border)]">
-                            MOV + Committee Chair Review Required
-                        </span>
-                    )}
-                </div>
-
-                {errorMsg && (
-                    <div className="p-3 rounded-[8px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[12.5px] flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>{errorMsg}</span>
-                    </div>
-                )}
-
-                {successMsg && (
-                    <div className="p-3 rounded-[8px] bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success-text)] text-[12.5px] flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>{successMsg}</span>
-                    </div>
-                )}
-
-                {isReturned && activeTask.review_feedback && (
-                    <div className="p-3 rounded-[8px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[12.5px]">
-                        <p className="font-semibold text-[color:var(--status-danger-text)]">Committee Chair Feedback:</p>
-                        <p className="text-[color:var(--text)] mt-0.5">{activeTask.review_feedback}</p>
-                    </div>
-                )}
-
-                {showReturnBox && (
-                    <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] space-y-2">
-                        <label className="block text-[12px] font-semibold text-[color:var(--text)]">
-                            Revision Feedback
-                        </label>
-                        <textarea
-                            rows={2}
-                            value={reviewFeedbackInput}
-                            onChange={(e) => setReviewFeedbackInput(e.target.value)}
-                            placeholder="Explain what needs revision..."
-                            className="w-full px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
-                        />
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" size="sm" onClick={() => setShowReturnBox(false)}>
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="danger"
-                                size="sm"
-                                isLoading={isSaving}
-                                disabled={!reviewFeedbackInput.trim()}
-                                onClick={handleReturnTask}
-                            >
-                                Confirm Return
-                            </Button>
-                        </div>
-                    </div>
-                )}
-
-                {/* 2x2 Metadata Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]">
-                    <div>
-                        <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
-                            Assignee
-                        </label>
-                        {canAssign && teamOptions.length > 0 ? (
-                            <select
-                                value={assigneeId}
-                                onChange={(e) =>
-                                    handlePatchTask(
-                                        { assigned_to: e.target.value ? Number(e.target.value) : null },
-                                        'Assignee updated.'
-                                    )
-                                }
-                                disabled={isSaving}
-                                className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
-                            >
-                                <option value="">Unassigned</option>
-                                {teamOptions.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </select>
-                        ) : (
-                            <div
-                                data-testid="popup-readonly-assignee"
-                                className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center"
-                            >
-                                {(activeTask.assignee || activeTask.assigned_user)?.name || 'Unassigned'}
-                            </div>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
-                            Status
-                        </label>
-                        {canEditStatus ? (
-                            <select
-                                value={status}
-                                disabled={isSaving}
-                                onChange={(e) => handlePatchTask({ status: e.target.value }, `Status set to ${e.target.value}.`)}
-                                className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer disabled:opacity-60"
-                            >
-                                <option value="To Do">To Do</option>
-                                <option value="In Progress">In Progress</option>
-                                {isUnderReview && <option value="Under Review">Under Review</option>}
-                                {isReturned && <option value="Returned">Returned</option>}
-                                {!activeTask.requires_review && <option value="Completed">Completed</option>}
-                                {isCompleted && <option value="Completed">Completed</option>}
-                            </select>
-                        ) : (
-                            <div
-                                data-testid="popup-readonly-status"
-                                className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center text-[color:var(--text)]"
-                            >
-                                {status}
-                            </div>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
-                            Priority
-                        </label>
-                        {canManageConfig ? (
-                            <select
-                                value={priority}
-                                disabled={isSaving}
-                                onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority set to ${e.target.value}.`)}
-                                className="w-full min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer disabled:opacity-60"
-                            >
-                                <option value="Urgent">Urgent</option>
-                                <option value="High">High</option>
-                                <option value="Medium">Medium</option>
-                                <option value="Low">Low</option>
-                            </select>
-                        ) : (
-                            <div
-                                data-testid="popup-readonly-priority"
-                                className="min-h-[44px] px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-medium flex items-center text-[color:var(--text)]"
-                            >
-                                {priority}
-                            </div>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] mb-1">
-                            Event Workspace
-                        </label>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (projectId && onOpenEventPopup) {
-                                    onOpenEventPopup(projectId);
-                                } else if (projectId) {
-                                    onClose();
-                                    router.visit(`/projects/${projectId}`);
-                                }
-                            }}
-                            className="w-full min-h-[44px] px-3 py-2 text-left text-[13px] font-semibold text-[color:var(--primary)] hover:underline rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] truncate cursor-pointer"
-                        >
-                            {projectTitle}
-                        </button>
-                    </div>
-                </div>
-
-                {activeTask.description && (
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">{activeTask.description}</p>
-                )}
-
-                {/* Live Animated Completion Bar */}
-                <div className="p-3 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)]">
-                    <StatusProgressBar
-                        progress={calculateTaskCompletionPercentage({
-                            status,
-                            checklistCompleted: checklist.filter((c) => c.is_completed).length,
-                            checklistTotal: checklist.length,
-                        })}
-                        status={status}
-                        isCompleted={isCompleted}
-                        size="sm"
-                        showLabel
-                        showBadge
-                        labelText={
-                            checklist.length > 0
-                                ? `${checklist.filter((c) => c.is_completed).length} of ${checklist.length} subtasks finished`
-                                : `Stage: ${status}`
-                        }
-                        ariaLabel="Task completion progress"
-                    />
-                </div>
-
-                {/* Subtasks Checklist */}
-                <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                        <h4 className="text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] font-semibold">
-                            Subtasks ({checklist.filter((c) => c.is_completed).length}/{checklist.length})
-                        </h4>
-                    </div>
-
-                    {checklist.length > 0 && (
-                        <div className="divide-y divide-[color:var(--border)] rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]">
-                            {checklist.map((item) =>
-                                canManageChecklist ? (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        onClick={() => handleToggleChecklist(item)}
-                                        className="w-full min-h-[44px] px-3.5 py-2 flex items-center gap-3 text-left hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
-                                    >
-                                        <span
-                                            className={`w-5 h-5 rounded-[5px] border flex items-center justify-center shrink-0 ${
-                                                item.is_completed
-                                                    ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
-                                                    : 'border-[color:var(--border-strong)] bg-[color:var(--card)]'
-                                            }`}
-                                        >
-                                            {item.is_completed && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-                                        </span>
-                                        <span
-                                            className={`text-[13px] flex-1 ${
-                                                item.is_completed
-                                                    ? 'line-through text-[color:var(--muted)]'
-                                                    : 'text-[color:var(--text)]'
-                                            }`}
-                                        >
-                                            {item.content}
-                                        </span>
-                                    </button>
-                                ) : (
-                                    <div
-                                        key={item.id}
-                                        className="w-full min-h-[44px] px-3.5 py-2 flex items-center gap-3 text-left"
-                                    >
-                                        <span
-                                            className={`w-5 h-5 rounded-[5px] border flex items-center justify-center shrink-0 ${
-                                                item.is_completed
-                                                    ? 'bg-[color:var(--primary)]/80 border-[color:var(--primary)]/80 text-white'
-                                                    : 'border-[color:var(--border)] bg-[color:var(--card)]'
-                                            }`}
-                                        >
-                                            {item.is_completed && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-                                        </span>
-                                        <span
-                                            className={`text-[13px] flex-1 ${
-                                                item.is_completed
-                                                    ? 'line-through text-[color:var(--muted)]'
-                                                    : 'text-[color:var(--text)]'
-                                            }`}
-                                        >
-                                            {item.content}
-                                        </span>
-                                    </div>
-                                )
-                            )}
-                        </div>
-                    )}
-
-                    {canManageChecklist && baseTaskUrl && (
-                        <form onSubmit={handleAddChecklist} className="flex items-center gap-2">
-                            <input
-                                type="text"
-                                value={newCheckContent}
-                                onChange={(e) => setNewCheckContent(e.target.value)}
-                                placeholder="Add subtask checklist item..."
-                                className="flex-1 min-h-[44px] px-3 py-2 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
-                            />
-                            <Button
-                                type="submit"
-                                variant="secondary"
-                                size="sm"
-                                disabled={!newCheckContent.trim() || isSaving}
-                                leftIcon={<Plus className="w-4 h-4" />}
-                            >
-                                Add
-                            </Button>
-                        </form>
-                    )}
-                </div>
-
-                {/* MOV Evidence Attachments */}
-                {baseTaskUrl && (
-                    <div className="space-y-2 pt-2 border-t border-[color:var(--border)]">
-                        <div className="flex items-center justify-between gap-2">
-                            <h4 className="text-[11px] font-mono uppercase tracking-wider text-[color:var(--muted)] font-semibold">
-                                Evidence / MOV Files ({evidences.length})
-                            </h4>
-                            {canUploadEvidence && (
-                                <>
-                                    <input
-                                        ref={fileInputRef}
-                                        type="file"
-                                        className="hidden"
-                                        onChange={handleUploadEvidence}
-                                    />
-                                    <button
-                                        type="button"
-                                        disabled={isUploading}
-                                        onClick={() => fileInputRef.current?.click()}
-                                        className="min-h-[36px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:bg-[color:var(--card)] text-[12px] font-medium text-[color:var(--text)] inline-flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                        <Paperclip className="w-3.5 h-3.5" />
-                                        <span>{isUploading ? 'Uploading...' : 'Attach MOV'}</span>
-                                    </button>
-                                </>
-                            )}
-                        </div>
-
-                        {evidences.length > 0 && (
-                            <div className="space-y-1.5">
-                                {evidences.map((ev) => (
-                                    <div
-                                        key={ev.id}
-                                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[12.5px]"
-                                    >
-                                        <span className="inline-flex items-center gap-2 min-w-0 truncate font-medium">
-                                            <FileText className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
-                                            <span className="truncate">{ev.original_name}</span>
-                                        </span>
-                                        <a
-                                            href={`/projects/${projectId}/committees/${committeeId}/activities/${activityId}/tasks/${activeTask.id}/evidence/${ev.id}/download`}
-                                            className="min-h-[32px] px-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[color:var(--primary)] hover:underline shrink-0"
-                                        >
-                                            <Download className="w-3.5 h-3.5" />
-                                            <span>Download</span>
-                                        </a>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
-            </div>
-        </Modal>
+            assignableMembers={teamOptions}
+            onStatusChange={(_t, nextStatus: TaskStatus) =>
+                handlePatchTask(
+                    { status: nextStatus },
+                    nextStatus === 'In Progress' && status === 'Completed'
+                        ? 'Task reopened to In Progress.'
+                        : `Status set to ${nextStatus}.`
+                )
+            }
+            onAssigneeChange={(_t, userId) =>
+                handlePatchTask({ assigned_to: userId }, 'Assignee updated.')
+            }
+            onPriorityChange={(_t, nextPriority) =>
+                handlePatchTask({ priority: nextPriority }, `Priority set to ${nextPriority}.`)
+            }
+            onChecklistToggle={handleChecklistToggle}
+            onChecklistAdd={handleChecklistAdd}
+            onChecklistEdit={handleChecklistEdit}
+            onChecklistDelete={handleChecklistDelete}
+            onEvidenceUpload={handleEvidenceUpload}
+            onEvidenceDelete={handleEvidenceDelete}
+            onSubmitForReview={handleSubmitForReview}
+            onApproveTask={handleApprove}
+            onReturnTask={handleReturnTask}
+            useInlineReturnBox
+            onResubmitTask={handleResubmitTask}
+            statusUpdating={isSaving}
+            actionProcessing={isSaving}
+            errorMessage={errorMsg}
+            successMessage={successMsg}
+        />
     );
 };

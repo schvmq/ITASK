@@ -251,4 +251,57 @@ class TaskChecklistReopenAndChairViewOnlyTest extends TestCase
             'original_name' => 'blocked_mov.pdf',
         ]);
     }
+
+    public function test_committee_show_and_timeline_api_serialize_full_task_modal_payload(): void
+    {
+        ['project' => $project, 'committee' => $committee, 'activity' => $activity, 'member' => $member] = $this->seedCommitteeContext();
+
+        $task = Task::create([
+            'activity_id' => $activity->id,
+            'assigned_to' => $member->id,
+            'title' => 'Inspect Venue Lighting',
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => false,
+        ]);
+
+        ChecklistItem::create([
+            'task_id' => $task->id,
+            'content' => 'Test spotlights',
+            'is_completed' => true,
+            'order' => 0,
+        ]);
+
+        \App\Models\TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'lighting_check.pdf',
+            'file_path' => 'task_evidences/lighting_check.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
+
+        $committeePage = $this->actingAs($member)
+            ->get(route('projects.committees.show', [$project, $committee]))
+            ->assertOk();
+
+        $committeeTasks = $committeePage->original->getData()['page']['props']['tasks'];
+        $taskPayload = collect($committeeTasks)->firstWhere('id', (string) $task->id);
+
+        $this->assertNotNull($taskPayload['started_at_date']);
+        $this->assertCount(1, $taskPayload['checklist_items']);
+        $this->assertCount(1, $taskPayload['evidences']);
+
+        $timelineResp = $this->actingAs($member)
+            ->getJson("/api/projects/{$project->id}/timeline")
+            ->assertOk();
+
+        $timelineTask = collect($timelineResp->json('data.committees.0.activities.0.tasks'))
+            ->firstWhere('id', (string) $task->id);
+
+        $this->assertTrue($timelineTask['is_assigned_to_me']);
+        $this->assertCount(1, $timelineTask['checklist_items']);
+        $this->assertSame('Test spotlights', $timelineTask['checklist_items'][0]['content']);
+        $this->assertCount(1, $timelineTask['evidences']);
+        $this->assertSame('lighting_check.pdf', $timelineTask['evidences'][0]['original_name']);
+    }
 }

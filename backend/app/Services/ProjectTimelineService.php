@@ -94,6 +94,8 @@ class ProjectTimelineService
                 'committees.staffAssignment',
                 'committees.activities.tasks.assignee:id,name,email',
                 'committees.activities.tasks.assignees:id,name,email',
+                'committees.activities.tasks.checklistItems',
+                'committees.activities.tasks.evidences.uploader:id,name',
             ])
             ->latest()
             ->get();
@@ -150,6 +152,8 @@ class ProjectTimelineService
             'committees.staffAssignment',
             'committees.activities.tasks.assignee:id,name,email',
             'committees.activities.tasks.assignees:id,name,email',
+            'committees.activities.tasks.checklistItems',
+            'committees.activities.tasks.evidences.uploader:id,name',
         ]);
 
         $userId = $user->id;
@@ -342,6 +346,38 @@ class ProjectTimelineService
         $uniqueNames = $assigneeNames->filter()->unique()->values();
         $hasAssignee = $uniqueNames->isNotEmpty() || $task->assigned_to !== null;
 
+        $checklistItems = $task->checklistItems->sortBy('order')->values();
+        $evidences = $task->evidences->map(function ($ev) use ($user, $project, $committee, $activity, $task, $authService) {
+            $bytes = (int) $ev->file_size;
+            $sizeFormatted = $bytes >= 1048576
+                ? number_format($bytes / 1048576, 1) . ' MB'
+                : ($bytes >= 1024 ? number_format($bytes / 1024, 1) . ' KB' : $bytes . ' B');
+
+            return [
+                'id' => (string) $ev->id,
+                'original_name' => $ev->original_name,
+                'file_size' => $bytes,
+                'file_size_formatted' => $sizeFormatted,
+                'mime_type' => $ev->mime_type,
+                'remarks' => $ev->remarks,
+                'uploaded_at' => $ev->created_at?->format('M d, Y, g:i A'),
+                'uploader' => $ev->uploader ? [
+                    'id' => $ev->uploader->id,
+                    'name' => $ev->uploader->name,
+                ] : null,
+                'download_url' => route('projects.committees.activities.tasks.evidence.download', [
+                    'project' => $project->id,
+                    'committee' => $committee->id,
+                    'activity' => $activity->id,
+                    'task' => $task->id,
+                    'evidence' => $ev->id,
+                ]),
+                'can' => [
+                    'delete' => $authService->canDeleteEvidence($user, $task, $ev),
+                ],
+            ];
+        })->values()->all();
+
         return [
             'id' => (string) $task->id,
             'activity_id' => (string) $activity->id,
@@ -364,12 +400,25 @@ class ProjectTimelineService
             'requires_review' => (bool) $task->requires_review,
             'progress' => $taskProgress['progress'],
             'is_completed' => $taskProgress['is_completed'],
+            'is_assigned_to_me' => $authService->isUserAssignedToTask($user, $task),
+            'assignee' => $task->assignee ? [
+                'id' => $task->assignee->id,
+                'name' => $task->assignee->name,
+                'email' => $task->assignee->email,
+            ] : null,
             'assigned_user' => $task->assignee ? [
                 'id' => $task->assignee->id,
                 'name' => $task->assignee->name,
                 'email' => $task->assignee->email,
             ] : null,
             'assignee_name' => $uniqueNames->isNotEmpty() ? $uniqueNames->join(', ') : null,
+            'checklist_items' => $checklistItems->map(fn ($ci) => [
+                'id' => (string) $ci->id,
+                'content' => $ci->content,
+                'is_completed' => (bool) $ci->is_completed,
+                'order' => (int) $ci->order,
+            ])->all(),
+            'evidences' => $evidences,
             'can_remind' => $hasAssignee && $authService->canSendTaskReminder($user, $task),
             'remind_url' => route('projects.committees.activities.tasks.remind', [
                 'project' => $project->id,

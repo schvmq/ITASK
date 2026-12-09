@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { PageProps, type ProjectTimelineData } from '@/types';
@@ -16,6 +16,13 @@ import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
+import {
+    TaskDetailsModal,
+    type TaskChecklistItemData,
+    type TaskDetailsData,
+    type TaskEvidenceItemData,
+    type TaskStatus,
+} from '@/Components/Tasks/TaskDetailsModal';
 import { getProgressBarGradient } from '@/lib/progress';
 import { sortByStatusPriority, matchesMultiProgress } from '@/lib/filters';
 import {
@@ -207,6 +214,8 @@ export interface CommitteeTaskItem {
     status: 'To Do' | 'In Progress' | 'Under Review' | 'Completed' | 'Returned' | string;
     priority: string;
     requires_review: boolean;
+    started_at?: string | null;
+    started_at_date?: string | null;
     due_date: string | null;
     due_date_raw: string | null;
     is_overdue: boolean;
@@ -388,6 +397,22 @@ export default function CommitteeShow({
     const [reviewFeedback, setReviewFeedback] = useState('');
     const [reviewProcessing, setReviewProcessing] = useState(false);
     const [reviewError, setReviewError] = useState<string | null>(null);
+
+    // Unified Task Details Modal state (Tasks tab)
+    const [viewingTask, setViewingTask] = useState<CommitteeTaskItem | null>(null);
+    const [taskModalStatusUpdating, setTaskModalStatusUpdating] = useState(false);
+    const [taskModalActionProcessing, setTaskModalActionProcessing] = useState(false);
+    const [taskModalChecklistError, setTaskModalChecklistError] = useState<string | null>(null);
+    const [taskModalError, setTaskModalError] = useState<string | null>(null);
+    const [taskModalSuccess, setTaskModalSuccess] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!viewingTask) return;
+        const fresh = tasks.find((t) => String(t.id) === String(viewingTask.id));
+        if (fresh) {
+            setViewingTask(fresh);
+        }
+    }, [tasks]);
 
     // Event-Wide File Sharing Toggle (Section 4)
     const [togglingShareId, setTogglingShareId] = useState<string | null>(null);
@@ -1029,6 +1054,263 @@ export default function CommitteeShow({
         );
     };
 
+    const handleOpenTaskModal = (task: CommitteeTaskItem) => {
+        setTaskModalError(null);
+        setTaskModalSuccess(null);
+        setTaskModalChecklistError(null);
+        setViewingTask(task);
+    };
+
+    const reloadCommitteeTasks = () => {
+        router.reload({ only: ['tasks', 'committee', 'committeeFiles'] });
+    };
+
+    const handleCommitteeTaskStatusChange = (task: CommitteeTaskItem, nextStatus: TaskStatus) => {
+        setTaskModalStatusUpdating(true);
+        setTaskModalError(null);
+        setTaskModalSuccess(null);
+        router.patch(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}`,
+            { status: nextStatus },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setViewingTask((prev) => (prev && prev.id === task.id ? { ...prev, status: nextStatus } : prev));
+                    setTaskModalSuccess(`Status updated to ${nextStatus}.`);
+                },
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to update task status.'));
+                },
+                onFinish: () => setTaskModalStatusUpdating(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskChecklistToggle = async (
+        task: CommitteeTaskItem,
+        item: TaskChecklistItemData
+    ) => {
+        const nextVal = !item.is_completed;
+        setTaskModalChecklistError(null);
+        setViewingTask((prev) =>
+            prev && prev.id === task.id
+                ? {
+                      ...prev,
+                      checklist_items: (prev.checklist_items ?? []).map((ci) =>
+                          ci.id === item.id ? { ...ci, is_completed: nextVal } : ci
+                      ),
+                  }
+                : prev
+        );
+        try {
+            const res = await axios.patch(
+                `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist/${item.id}`,
+                { is_completed: nextVal }
+            );
+            if (res.data?.task_status && res.data.task_status !== task.status) {
+                setViewingTask((prev) =>
+                    prev && prev.id === task.id ? { ...prev, status: res.data.task_status } : prev
+                );
+            }
+            reloadCommitteeTasks();
+        } catch (err: any) {
+            setViewingTask((prev) =>
+                prev && prev.id === task.id
+                    ? {
+                          ...prev,
+                          checklist_items: (prev.checklist_items ?? []).map((ci) =>
+                              ci.id === item.id ? { ...ci, is_completed: item.is_completed } : ci
+                          ),
+                      }
+                    : prev
+            );
+            setTaskModalChecklistError(err?.response?.data?.message || 'Failed to update checklist item.');
+        }
+    };
+
+    const handleCommitteeTaskChecklistAdd = async (task: CommitteeTaskItem, content: string) => {
+        setTaskModalChecklistError(null);
+        const res = await axios.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist`,
+            { content, is_completed: false, order: (task.checklist_items ?? []).length }
+        );
+        const created = res.data?.item;
+        if (created) {
+            setViewingTask((prev) =>
+                prev && prev.id === task.id
+                    ? {
+                          ...prev,
+                          status: res.data?.task_status ?? prev.status,
+                          checklist_items: [...(prev.checklist_items ?? []), created],
+                      }
+                    : prev
+            );
+        }
+        reloadCommitteeTasks();
+    };
+
+    const handleCommitteeTaskChecklistEdit = async (
+        task: CommitteeTaskItem,
+        item: TaskChecklistItemData,
+        content: string
+    ) => {
+        setTaskModalChecklistError(null);
+        await axios.patch(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist/${item.id}`,
+            { content }
+        );
+        setViewingTask((prev) =>
+            prev && prev.id === task.id
+                ? {
+                      ...prev,
+                      checklist_items: (prev.checklist_items ?? []).map((ci) =>
+                          ci.id === item.id ? { ...ci, content } : ci
+                      ),
+                  }
+                : prev
+        );
+        reloadCommitteeTasks();
+    };
+
+    const handleCommitteeTaskChecklistDelete = async (
+        task: CommitteeTaskItem,
+        item: TaskChecklistItemData
+    ) => {
+        setTaskModalChecklistError(null);
+        await axios.delete(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist/${item.id}`
+        );
+        setViewingTask((prev) =>
+            prev && prev.id === task.id
+                ? {
+                      ...prev,
+                      checklist_items: (prev.checklist_items ?? []).filter((ci) => ci.id !== item.id),
+                  }
+                : prev
+        );
+        reloadCommitteeTasks();
+    };
+
+    const handleCommitteeTaskEvidenceUpload = (
+        task: CommitteeTaskItem,
+        file: File,
+        remarks: string
+    ): Promise<void> => {
+        setTaskModalError(null);
+        setTaskModalSuccess(null);
+        const formData = new FormData();
+        formData.append('file', file);
+        if (remarks.trim()) {
+            formData.append('remarks', remarks.trim());
+        }
+
+        return new Promise((resolve, reject) => {
+            router.post(
+                `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence`,
+                formData,
+                {
+                    preserveScroll: true,
+                    forceFormData: true,
+                    onSuccess: () => {
+                        setTaskModalSuccess('Evidence uploaded successfully.');
+                        resolve();
+                    },
+                    onError: (errs) => {
+                        const msg = String(
+                            errs.file || errs.remarks || Object.values(errs)[0] || 'Failed to upload evidence.'
+                        );
+                        setTaskModalError(msg);
+                        reject(new Error(msg));
+                    },
+                }
+            );
+        });
+    };
+
+    const handleCommitteeTaskEvidenceDelete = (
+        task: CommitteeTaskItem,
+        ev: TaskEvidenceItemData
+    ) => {
+        router.delete(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence/${ev.id}`,
+            {
+                preserveScroll: true,
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Failed to delete evidence.'));
+                },
+            }
+        );
+    };
+
+    const handleCommitteeTaskSubmitForReview = (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/submit`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task submitted for review.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to submit for review.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskApprove = (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/approve`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task approved and marked Completed.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to approve task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskReturn = async (task: CommitteeTaskItem, feedback?: string) => {
+        if (!feedback?.trim()) return;
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/return`,
+            { review_feedback: feedback.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task returned for revision.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to return task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskResubmit = async (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/resubmit`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task resubmitted to In Progress.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to resubmit task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
     const handleOpenReviewModal = (task: CommitteeTaskItem, mode: 'approve' | 'return' = 'approve') => {
         setReviewTargetTask(task);
         setReviewAction(mode);
@@ -1446,12 +1728,13 @@ export default function CommitteeShow({
                                             >
                                                 <div className="min-w-0 space-y-1.5 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <Link
-                                                            href={activityHref}
-                                                            className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate text-left cursor-pointer"
                                                         >
                                                             {task.title}
-                                                        </Link>
+                                                        </button>
                                                         <span
                                                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getActivityStatusBadge(
                                                                 task.status
@@ -1521,11 +1804,15 @@ export default function CommitteeShow({
                                                             Assign
                                                         </Button>
                                                     )}
-                                                    <Link href={activityHref}>
-                                                        <Button type="button" variant="secondary" size="sm" className="cursor-pointer">
-                                                            Open
-                                                        </Button>
-                                                    </Link>
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        onClick={() => handleOpenTaskModal(task)}
+                                                        className="cursor-pointer"
+                                                    >
+                                                        Open
+                                                    </Button>
                                                 </div>
                                             </div>
                                         );
@@ -3323,6 +3610,79 @@ export default function CommitteeShow({
                     </form>
                 )}
             </Modal>
+
+            {/* Unified Task Details Modal (Tasks Tab) */}
+            <TaskDetailsModal
+                isOpen={viewingTask !== null}
+                onClose={() => setViewingTask(null)}
+                task={viewingTask as unknown as TaskDetailsData | null}
+                contextLabel={
+                    viewingTask ? `${viewingTask.activity.title} · ${committee.name}` : committee.name
+                }
+                deliverableHref={
+                    viewingTask
+                        ? `/projects/${project.id}/committees/${committee.id}/activities/${viewingTask.activity.id}`
+                        : undefined
+                }
+                onNavigateDeliverable={() => setViewingTask(null)}
+                onStatusChange={(_t, nextStatus) => {
+                    if (viewingTask) {
+                        handleCommitteeTaskStatusChange(viewingTask, nextStatus);
+                    }
+                }}
+                onChecklistToggle={(_t, item) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistToggle(viewingTask, item)
+                        : Promise.resolve()
+                }
+                onChecklistAdd={(_t, content) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistAdd(viewingTask, content)
+                        : Promise.resolve()
+                }
+                onChecklistEdit={(_t, item, content) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistEdit(viewingTask, item, content)
+                        : Promise.resolve()
+                }
+                onChecklistDelete={(_t, item) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistDelete(viewingTask, item)
+                        : Promise.resolve()
+                }
+                onEvidenceUpload={(_t, file, remarks) =>
+                    viewingTask
+                        ? handleCommitteeTaskEvidenceUpload(viewingTask, file, remarks)
+                        : Promise.resolve()
+                }
+                onEvidenceDelete={(_t, ev) => {
+                    if (viewingTask) {
+                        handleCommitteeTaskEvidenceDelete(viewingTask, ev);
+                    }
+                }}
+                onSubmitForReview={() => {
+                    if (viewingTask) handleCommitteeTaskSubmitForReview(viewingTask);
+                }}
+                onApproveTask={() => {
+                    if (viewingTask) handleCommitteeTaskApprove(viewingTask);
+                }}
+                onReturnTask={(_t, feedback) =>
+                    viewingTask
+                        ? handleCommitteeTaskReturn(viewingTask, feedback)
+                        : Promise.resolve()
+                }
+                useInlineReturnBox
+                onResubmitTask={() =>
+                    viewingTask
+                        ? handleCommitteeTaskResubmit(viewingTask)
+                        : Promise.resolve()
+                }
+                statusUpdating={taskModalStatusUpdating}
+                actionProcessing={taskModalActionProcessing}
+                checklistError={taskModalChecklistError}
+                errorMessage={taskModalError}
+                successMessage={taskModalSuccess}
+            />
         </AppLayout>
     );
 }
