@@ -2065,10 +2065,8 @@ export default function CommitteeShow({
                                                         <span className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                             {file.original_name}
                                                         </span>
-                                                        {file.is_shared_event_wide ? (
+                                                        {file.is_shared_event_wide && (
                                                             <Badge variant="accent">Shared Event-Wide</Badge>
-                                                        ) : (
-                                                            <Badge variant="soft">Committee Only</Badge>
                                                         )}
                                                     </div>
                                                     <p className="text-xs text-[color:var(--muted)] mt-0.5">
