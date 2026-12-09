@@ -518,7 +518,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                                         className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[0.625rem] text-[color:var(--text)]"
                                                                     >
                                                                         {d.name}
-                                                                        {d.rating ? ` · ${d.rating}/5` : ''}
+                                                                        {d.rating !== null && d.rating !== undefined ? ` · ${d.rating}/4` : ''}
                                                                     </span>
                                                                 ))}
                                                         </div>
