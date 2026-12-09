@@ -26,6 +26,7 @@ import {
     BookOpen,
     CalendarDays,
     ShieldCheck,
+    ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
@@ -71,7 +72,9 @@ function formatDueRelativeChip(dueDate?: string | null, isOverdue?: boolean): st
     const due = new Date(`${dueDate.slice(0, 10)}T00:00:00`);
     if (Number.isNaN(due.getTime())) return dueDate;
     const diffDays = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    if (isOverdue || diffDays < 0) return `${Math.abs(diffDays)}d overdue`;
+    if (diffDays < -1) return `${Math.abs(diffDays)} days ago`;
+    if (diffDays === -1) return 'Yesterday';
+    if (isOverdue && diffDays <= 0) return 'Today';
     if (diffDays === 0) return 'Due today';
     if (diffDays === 1) return 'Tomorrow';
     return `in ${diffDays} days`;
@@ -402,10 +405,16 @@ export default function Welcome({
             description: (task as any).description ?? null,
             status: task.status,
             priority: (task as any).priority ?? 'Medium',
+            started_at: (task as any).started_at ?? null,
+            started_at_date: (task as any).started_at_date ?? null,
             due_date: task.due_date,
+            due_date_raw: task.due_date ? task.due_date.slice(0, 10) : null,
             due_date_formatted: task.due_date_formatted,
             requires_review: task.requires_review,
+            review_feedback: (task as any).review_feedback ?? null,
+            is_assigned_to_me: true,
             assignee: (task as any).assignee ?? null,
+            assignees: (task as any).assignees ?? undefined,
             checklist_items: (task as any).checklist_items ?? [],
             evidences: (task as any).evidences ?? [],
             project: task.project,
@@ -696,17 +705,26 @@ export default function Welcome({
 
                 {/* ══ 2. Priority Triage Row: Do this next (Left) + Needs attention (Right) ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4 items-start">
+                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 items-start">
                         {/* Left: Do this next */}
-                        <Card isAttention={Boolean(topPriorityTask)} padding="none">
-                            <div className="px-4 py-3 border-b border-[color:var(--border)] flex flex-col items-start sm:flex-row sm:items-center justify-between gap-1 sm:gap-3">
+                        <Card
+                            isAttention={Boolean(topPriorityTask)}
+                            padding="none"
+                            className="min-w-0 overflow-hidden"
+                        >
+                            <div className="px-4 py-2.5 border-b border-[color:var(--border)] flex items-center justify-between gap-3">
                                 <h2 className="text-sm font-bold text-[color:var(--text)] whitespace-nowrap shrink-0">
                                     Do this next
                                 </h2>
                                 {topPriorityTask && (
-                                    <span className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full">
+                                    <button
+                                        type="button"
+                                        onClick={() => openEventPopup(topPriorityTask.project.id)}
+                                        title={`${topPriorityTask.project.title} · ${topPriorityTask.committee.name}`}
+                                        className="text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] truncate min-w-0 cursor-pointer transition-colors"
+                                    >
                                         {topPriorityTask.project.title} · {topPriorityTask.committee.name}
-                                    </span>
+                                    </button>
                                 )}
                             </div>
 
@@ -728,14 +746,19 @@ export default function Welcome({
                                             <Button
                                                 variant="primary"
                                                 size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
                                                 onClick={() => openCreateProjectModal()}
-                                                leftIcon={<Plus className="w-4 h-4" />}
+                                                leftIcon={<Plus className="w-3.5 h-3.5" />}
                                             >
                                                 Create Event
                                             </Button>
                                         )}
                                         <Link href="/my-tasks" prefetch>
-                                            <Button variant="secondary" size="sm">
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                            >
                                                 View My Tasks
                                             </Button>
                                         </Link>
@@ -743,14 +766,30 @@ export default function Welcome({
                                 </div>
                             ) : (
                                 <div className="p-4 space-y-3">
-                                    <div className="space-y-2">
-                                        <h3 className="font-heading text-lg sm:text-xl font-bold text-[color:var(--text)] leading-snug">
-                                            {topPriorityTask.title}
-                                        </h3>
+                                    <div className="space-y-2 min-w-0">
+                                        <div className="flex items-start gap-2.5 min-w-0">
+                                            <div className="pt-0.5 shrink-0">
+                                                <Checkbox
+                                                    checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
+                                                    disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                    onChange={() => handleToggleAssignedTask(topPriorityTask)}
+                                                    aria-label={`Toggle completion for ${topPriorityTask.title}`}
+                                                />
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenTaskInPopup(topPriorityTask)}
+                                                className="text-left min-w-0 flex-1 cursor-pointer group"
+                                            >
+                                                <h3 className="font-heading text-base sm:text-[1.0625rem] font-bold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors leading-snug break-words">
+                                                    {topPriorityTask.title}
+                                                </h3>
+                                            </button>
+                                        </div>
 
-                                        <div className="flex items-center gap-2.5 flex-wrap text-[0.8125rem]">
+                                        <div className="flex items-center gap-2 flex-wrap text-xs pl-7">
                                             <span
-                                                className={`px-2.5 py-0.5 rounded-[6px] text-xs font-semibold ${
+                                                className={`px-2 py-0.5 rounded-[6px] text-[0.6875rem] font-semibold shrink-0 ${
                                                     topPriorityTask.is_overdue
                                                         ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                         : 'bg-[color:var(--soft-surface)] text-slate-700 dark:text-slate-200'
@@ -758,12 +797,17 @@ export default function Welcome({
                                             >
                                                 {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)}
                                             </span>
-                                            <span className="text-slate-600 dark:text-slate-300 font-medium truncate">
-                                                {topPriorityTask.status === 'Returned' ? 'Returned for revision' : topPriorityTask.activity.title}
-                                            </span>
+                                            <Link
+                                                href={topPriorityTask.action_url}
+                                                className="text-[color:var(--muted)] hover:text-[color:var(--accent)] font-medium truncate transition-colors"
+                                            >
+                                                {topPriorityTask.status === 'Returned'
+                                                    ? 'Returned for revision'
+                                                    : topPriorityTask.activity.title}
+                                            </Link>
                                         </div>
 
-                                        <div className="pt-0.5">
+                                        <div className="pt-0.5 pl-7">
                                             <StatusProgressBar
                                                 progress={calculateTaskCompletionPercentage({
                                                     status: isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)
@@ -783,39 +827,32 @@ export default function Welcome({
                                         </div>
                                     </div>
 
-                                    <div className="pt-3 border-t border-[color:var(--border)] flex flex-col gap-3">
-                                        <Checkbox
-                                            checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                            disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                            onChange={() => handleToggleAssignedTask(topPriorityTask)}
-                                            label={topPriorityTask.activity.title || topPriorityTask.title}
-                                        />
-
-                                        <div className="flex items-center gap-2.5 flex-wrap">
-                                            <Button
-                                                variant="primary"
-                                                size="sm"
-                                                isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                                onClick={() => handleToggleAssignedTask(topPriorityTask)}
-                                            >
-                                                {topPriorityTask.requires_review ? 'Submit for review' : 'Mark complete'}
-                                            </Button>
-                                            <Button
-                                                variant="secondary"
-                                                size="sm"
-                                                onClick={() => handleOpenTaskInPopup(topPriorityTask)}
-                                            >
-                                                Open details
-                                            </Button>
-                                        </div>
+                                    <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center gap-2 flex-wrap">
+                                        <Button
+                                            variant="primary"
+                                            size="sm"
+                                            className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                            isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                            onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                        >
+                                            {topPriorityTask.requires_review ? 'Submit for review' : 'Mark complete'}
+                                        </Button>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                            onClick={() => handleOpenTaskInPopup(topPriorityTask)}
+                                        >
+                                            Open details
+                                        </Button>
                                     </div>
                                 </div>
                             )}
                         </Card>
 
-                        {/* Right: Needs attention (Clean hairline rows, max 3) */}
-                        <Card padding="none">
-                            <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between">
+                        {/* Right: Needs attention (Clean hairline clickable rows) */}
+                        <Card padding="none" className="min-w-0 overflow-hidden">
+                            <div className="px-4 py-2.5 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
                                 <h2 className="text-sm font-bold text-[color:var(--text)]">
                                     Needs attention
                                 </h2>
@@ -833,21 +870,22 @@ export default function Welcome({
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
                                     {attentionItems.map((item) => (
-                                        <div
+                                        <button
                                             key={item.id}
-                                            className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/50 transition-colors"
+                                            type="button"
+                                            onClick={() => {
+                                                if (item.rawTask) {
+                                                    handleOpenTaskInPopup(item.rawTask);
+                                                } else {
+                                                    router.visit(item.actionUrl);
+                                                }
+                                            }}
+                                            title={`${item.title} — ${item.subtitle}`}
+                                            className="w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/55 transition-colors cursor-pointer group min-w-0"
                                         >
-                                            <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                                            <div className="min-w-0 flex-1 flex items-start gap-2.5 overflow-hidden">
                                                 <span
-                                                    title={
-                                                        item.urgency === 'approaching'
-                                                            ? 'Closing deadline (within 3 days)'
-                                                            : item.urgency === 'overdue'
-                                                                ? 'Urgent / Overdue'
-                                                                : item.urgency === 'review'
-                                                                    ? 'Awaiting review'
-                                                                    : 'Notification update'
-                                                    }
+                                                    aria-hidden="true"
                                                     className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
                                                         item.urgency === 'approaching'
                                                             ? 'bg-orange-500'
@@ -858,29 +896,20 @@ export default function Welcome({
                                                                     : 'bg-slate-400'
                                                     }`}
                                                 />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-sm font-semibold text-[color:var(--text)] truncate">
+                                                <div className="min-w-0 flex-1 overflow-hidden">
+                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate">
                                                         {item.title}
                                                     </p>
-                                                    <p className="text-[0.8125rem] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                                                    <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
                                                         {item.subtitle}
                                                     </p>
                                                 </div>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (item.rawTask) {
-                                                        handleOpenTaskInPopup(item.rawTask);
-                                                    } else {
-                                                        router.visit(item.actionUrl);
-                                                    }
-                                                }}
-                                                className="px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-xs font-semibold text-[color:var(--text)] shrink-0 cursor-pointer transition-colors"
-                                            >
-                                                {item.actionLabel}
-                                            </button>
-                                        </div>
+                                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[color:var(--muted)] group-hover:text-[color:var(--accent)] shrink-0 transition-colors">
+                                                <span>{item.actionLabel}</span>
+                                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                            </span>
+                                        </button>
                                     ))}
                                 </div>
                             )}
