@@ -585,9 +585,11 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                                         <span className="text-[12px] font-semibold text-[color:var(--text)] truncate">
                                                             {act.title}
                                                         </span>
-                                                        <span className="text-[11px] font-mono text-[color:var(--muted)] shrink-0">
-                                                            {act.status || 'Active'}
-                                                        </span>
+                                                        {act.status && act.status !== 'To Do' && (
+                                                            <span className="text-[11px] font-mono text-[color:var(--muted)] shrink-0">
+                                                                {act.status}
+                                                            </span>
+                                                        )}
                                                     </div>
 
                                                     {(act.tasks || []).length > 0 && (
@@ -639,9 +641,11 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                                                                 {getInitials(t.assigned_user.name)}
                                                                             </span>
                                                                         )}
-                                                                        <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[color:var(--muted)]">
-                                                                            {t.status}
-                                                                        </span>
+                                                                        {t.status && t.status !== 'To Do' && (
+                                                                            <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] text-[color:var(--muted)]">
+                                                                                {t.status}
+                                                                            </span>
+                                                                        )}
                                                                     </div>
                                                                 </button>
                                                             ))}

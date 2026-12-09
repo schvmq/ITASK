@@ -299,6 +299,7 @@ class ProjectController extends Controller
                 'eventCoChairDesignations.user',
                 'activities.creator',
                 'activities.tasks.assignee',
+                'activities.tasks.assignees',
                 'activities.tasks.checklistItems',
                 'activities.tasks.evidences.uploader',
             ])->findOrFail($project)
@@ -440,6 +441,7 @@ class ProjectController extends Controller
                 'createTask'      => false,
                 'createActivity'  => false,
                 'designateCoChair'=> $user ? $this->authService->canDesignateEventCoChair($user, $projectModel) : false,
+                'viewMembers'     => $hasEventWideVisibility,
             ],
             'committeesForDeliverable' => ($user && $projectModel)
                 ? $projectModel->committees
@@ -646,6 +648,9 @@ class ProjectController extends Controller
                     'committee_id' => $assignment->committee_id ? (string) $assignment->committee_id : null,
                     'is_co_chair' => in_array($assignment->user->id, $eventCoChairUserIds, true),
                 ])->values()->all(),
+            'memberOverview' => ($user && $hasEventWideVisibility)
+                ? $this->buildMemberOverview($projectModel)
+                : [],
             'eligibleCoChairs' => ($user && $isLeader)
                 ? $projectModel->roleAssignments
                     ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) !== \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
@@ -1059,5 +1064,173 @@ class ProjectController extends Controller
             return number_format($bytes / 1024, 2) . ' KB';
         }
         return $bytes . ' B';
+    }
+
+    /**
+     * Build Chairperson-level member overview with all assigned tasks and completion metrics across the event.
+     */
+    protected function buildMemberOverview(Project $projectModel): array
+    {
+        $usersById = [];
+        $rolesByUser = [];
+        $committeesByUser = [];
+        $tasksByUser = [];
+
+        $registerUser = function (?User $memberUser) use (&$usersById, &$rolesByUser, &$committeesByUser, &$tasksByUser): void {
+            if (! $memberUser) {
+                return;
+            }
+            $uid = (int) $memberUser->id;
+            if (! isset($usersById[$uid])) {
+                $usersById[$uid] = $memberUser;
+                $rolesByUser[$uid] = [];
+                $committeesByUser[$uid] = [];
+                $tasksByUser[$uid] = [];
+            }
+        };
+
+        $addRole = function (int $uid, string $label) use (&$rolesByUser): void {
+            if (! in_array($label, $rolesByUser[$uid], true)) {
+                $rolesByUser[$uid][] = $label;
+            }
+        };
+
+        $leaderUser = $projectModel->leaderAssignment?->user ?? $projectModel->creator;
+        if ($leaderUser) {
+            $registerUser($leaderUser);
+            $addRole((int) $leaderUser->id, 'Chairperson');
+        }
+
+        foreach ($projectModel->eventCoChairDesignations as $designation) {
+            if ($designation->user) {
+                $registerUser($designation->user);
+                $addRole((int) $designation->user->id, 'Event Co-Chair');
+            }
+        }
+
+        foreach ($projectModel->roleAssignments as $assignment) {
+            if (! $assignment->user) {
+                continue;
+            }
+            $registerUser($assignment->user);
+            $uid = (int) $assignment->user->id;
+            $normRole = \App\Services\Authorization\RoleRegistry::normalizeRole($assignment->role) ?? $assignment->role;
+            if (! $assignment->committee_id && $normRole === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON) {
+                $addRole($uid, 'Chairperson');
+            } elseif (! $assignment->committee_id && $normRole === \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR) {
+                $addRole($uid, 'Event Co-Chair');
+            }
+        }
+
+        foreach ($projectModel->committees as $comm) {
+            if ($comm->staffAssignment?->user) {
+                $registerUser($comm->staffAssignment->user);
+                $uid = (int) $comm->staffAssignment->user->id;
+                $committeesByUser[$uid][$comm->id] = $comm->name;
+                $addRole($uid, "Committee Chair · {$comm->name}");
+            }
+
+            foreach ($comm->coChairDesignations as $coChair) {
+                if ($coChair->user) {
+                    $registerUser($coChair->user);
+                    $uid = (int) $coChair->user->id;
+                    $committeesByUser[$uid][$comm->id] = $comm->name;
+                    $addRole($uid, "Committee Co-Chair · {$comm->name}");
+                }
+            }
+
+            foreach ($comm->memberAssignments as $memberAssignment) {
+                if ($memberAssignment->user) {
+                    $registerUser($memberAssignment->user);
+                    $uid = (int) $memberAssignment->user->id;
+                    $committeesByUser[$uid][$comm->id] = $comm->name;
+                    $addRole($uid, "Member · {$comm->name}");
+                }
+            }
+        }
+
+        $committeesById = $projectModel->committees->keyBy('id');
+
+        foreach ($projectModel->activities as $act) {
+            $comm = $committeesById->get($act->committee_id) ?? $act->committee;
+            $commName = $comm?->name ?? 'Committee';
+
+            foreach ($act->tasks as $task) {
+                $assigneeUsers = [];
+                if ($task->assignee) {
+                    $assigneeUsers[(int) $task->assignee->id] = $task->assignee;
+                }
+                foreach ($task->assignees as $extraAssignee) {
+                    $assigneeUsers[(int) $extraAssignee->id] = $extraAssignee;
+                }
+
+                if ($assigneeUsers === []) {
+                    continue;
+                }
+
+                $checklistTotal = $task->checklistItems->count();
+                $checklistCompleted = $task->checklistItems->where('is_completed', true)->count();
+                $isDone = $task->status === Task::STATUS_COMPLETED;
+                $taskProgress = $isDone
+                    ? 100
+                    : ($checklistTotal > 0 ? (int) round(($checklistCompleted / $checklistTotal) * 100) : 0);
+
+                $taskPayload = [
+                    'id' => (string) $task->id,
+                    'title' => $task->title,
+                    'status' => $task->status,
+                    'progress' => $taskProgress,
+                    'priority' => $task->priority ?? 'Medium',
+                    'due_date' => $task->due_date?->format('M d, Y'),
+                    'due_date_raw' => $task->due_date?->format('Y-m-d'),
+                    'checklist_total' => $checklistTotal,
+                    'checklist_completed' => $checklistCompleted,
+                    'committee_id' => (string) $act->committee_id,
+                    'committee_name' => $commName,
+                    'activity_id' => (string) $act->id,
+                    'activity_title' => $act->title,
+                    'url' => route('projects.committees.activities.show', [
+                        'project' => $projectModel->id,
+                        'committee' => $act->committee_id,
+                        'activity' => $act->id,
+                    ]),
+                ];
+
+                foreach ($assigneeUsers as $uid => $assignedUser) {
+                    $registerUser($assignedUser);
+                    $tasksByUser[$uid][] = $taskPayload;
+                }
+            }
+        }
+
+        return collect($usersById)
+            ->map(function (User $memberUser, int $uid) use ($rolesByUser, $committeesByUser, $tasksByUser) {
+                $assignedTasks = collect($tasksByUser[$uid] ?? [])
+                    ->sortBy(fn ($t) => ($t['due_date_raw'] ?? '9999-12-31') . '|' . $t['title'])
+                    ->values()
+                    ->all();
+
+                $totalTasks = count($assignedTasks);
+                $completedTasks = collect($assignedTasks)->where('status', Task::STATUS_COMPLETED)->count();
+                $progress = $totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : 0;
+
+                return [
+                    'id' => $uid,
+                    'name' => $memberUser->name,
+                    'email' => $memberUser->email,
+                    'avatar_url' => $memberUser->avatar_url,
+                    'position_title' => $memberUser->position_title,
+                    'department' => $memberUser->department,
+                    'roles' => $rolesByUser[$uid] ?? [],
+                    'committees' => array_values($committeesByUser[$uid] ?? []),
+                    'total_tasks' => $totalTasks,
+                    'completed_tasks' => $completedTasks,
+                    'progress' => $progress,
+                    'tasks' => $assignedTasks,
+                ];
+            })
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
     }
 }

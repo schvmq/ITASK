@@ -52,6 +52,9 @@ import {
     Check,
     Trash2,
     X,
+    Search,
+    ChevronDown,
+    ChevronRight,
 } from 'lucide-react';
 import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
@@ -118,6 +121,38 @@ export interface PersonnelItem {
     role?: string;
     committee_id?: string | null;
     is_co_chair?: boolean;
+}
+
+export interface MemberOverviewTask {
+    id: string;
+    title: string;
+    status: string;
+    progress: number;
+    priority: string;
+    due_date: string | null;
+    due_date_raw?: string | null;
+    checklist_total: number;
+    checklist_completed: number;
+    committee_id: string;
+    committee_name: string;
+    activity_id: string;
+    activity_title: string;
+    url: string;
+}
+
+export interface MemberOverviewItem {
+    id: number;
+    name: string;
+    email: string;
+    avatar_url?: string | null;
+    position_title?: string | null;
+    department?: string | null;
+    roles: string[];
+    committees: string[];
+    total_tasks: number;
+    completed_tasks: number;
+    progress: number;
+    tasks: MemberOverviewTask[];
 }
 
 export interface ProjectActivityItem {
@@ -236,6 +271,7 @@ export interface ProjectData {
         createTask?: boolean;
         createActivity?: boolean;
         designateCoChair?: boolean;
+        viewMembers?: boolean;
     };
     eventCoChairs?: Array<{
         id: number;
@@ -267,6 +303,7 @@ export interface ProjectData {
     committees?: CommitteeItem[];
     projectStaff?: PersonnelItem[];
     projectMembers?: PersonnelItem[];
+    memberOverview?: MemberOverviewItem[];
     availablePersonnel?: PersonnelItem[];
     documents?: DocumentItem[];
     sharedFiles?: SharedCommitteeFileItem[];
@@ -298,7 +335,7 @@ export interface ProjectShowProps {
     skillCatalog?: SkillCategoryOption[];
 }
 
-type TabKey = 'overview' | 'committees' | 'gantt' | 'calendar' | 'files' | 'chat';
+type TabKey = 'overview' | 'committees' | 'members' | 'gantt' | 'calendar' | 'files' | 'chat';
 
 function getInitials(name: string): string {
     if (!name) return '??';
@@ -327,7 +364,7 @@ export default function ProjectShow({
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         if (initialTab === 'deliverables' || initialTab === 'tasks') return 'committees';
         if (initialTab === 'timeline') return 'gantt';
-        const validTabs: TabKey[] = ['overview', 'committees', 'gantt', 'calendar', 'files', 'chat'];
+        const validTabs: TabKey[] = ['overview', 'committees', 'members', 'gantt', 'calendar', 'files', 'chat'];
         return validTabs.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'overview';
     });
 
@@ -343,6 +380,10 @@ export default function ProjectShow({
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
     const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+    const [memberSearch, setMemberSearch] = useState('');
+    const [memberProgressFilter, setMemberProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+    const [memberAssignmentFilter, setMemberAssignmentFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
+    const [collapsedMemberIds, setCollapsedMemberIds] = useState<Set<number>>(new Set());
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
     const [isInlineAttachingFile, setIsInlineAttachingFile] = useState(false);
@@ -474,10 +515,13 @@ export default function ProjectShow({
     const isLeader = normalizedRole === 'chairperson' || normalizedRole.includes('leader');
     const isStaff = normalizedRole === 'committee chair' || normalizedRole.includes('staff');
     const canCreateCommittee = Boolean(initialProject.can?.createCommittee || isLeader);
+    const canViewMembers = Boolean(initialProject.can?.viewMembers || isLeader || initialProject.is_event_co_chair);
+    const effectiveTab: TabKey = activeTab === 'members' && !canViewMembers ? 'overview' : activeTab;
     const allDeliverables = initialProject.activities || [];
     const allDocuments = initialProject.documents || [];
     const sharedFiles = initialProject.sharedFiles || [];
     const allCommittees = initialProject.committees || [];
+    const allMemberOverview = initialProject.memberOverview || [];
     const timelineData = propTimeline || initialProject.timeline || null;
 
     // Eligible committees for creating deliverables
@@ -624,6 +668,87 @@ export default function ProjectShow({
             return true;
         });
     }, [allCommittees, committeeProgressFilter]);
+
+    const memberProgressFilterGroup = useMemo(
+        () => ({
+            key: 'member-progress',
+            label: 'Task Completion',
+            value: memberProgressFilter,
+            onChange: (val: string) =>
+                setMemberProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+            options: [
+                { value: 'all', label: 'All Progress', count: allMemberOverview.length },
+                { value: '0', label: '0% (Not Started)', count: allMemberOverview.filter((m) => Math.round(m.progress) <= 0).length },
+                { value: '25', label: '25%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 25).length },
+                { value: '50', label: '50%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 50).length },
+                { value: '75', label: '75%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 75).length },
+                { value: '100', label: '100% (Completed)', count: allMemberOverview.filter((m) => m.total_tasks > 0 && Math.round(m.progress) >= 100).length },
+            ],
+        }),
+        [allMemberOverview, memberProgressFilter]
+    );
+
+    const memberAssignmentFilterGroup = useMemo(
+        () => ({
+            key: 'member-assignment',
+            label: 'Tasks',
+            value: memberAssignmentFilter,
+            onChange: (val: string) =>
+                setMemberAssignmentFilter(val as 'all' | 'assigned' | 'unassigned'),
+            options: [
+                { value: 'all', label: 'All Members', count: allMemberOverview.length },
+                { value: 'assigned', label: 'With Assigned Tasks', count: allMemberOverview.filter((m) => m.total_tasks > 0).length },
+                { value: 'unassigned', label: 'No Tasks Assigned', count: allMemberOverview.filter((m) => m.total_tasks === 0).length },
+            ],
+        }),
+        [allMemberOverview, memberAssignmentFilter]
+    );
+
+    const visibleMembers = useMemo(() => {
+        const query = memberSearch.trim().toLowerCase();
+        return allMemberOverview.filter((member) => {
+            if (memberAssignmentFilter === 'assigned' && member.total_tasks === 0) return false;
+            if (memberAssignmentFilter === 'unassigned' && member.total_tasks > 0) return false;
+
+            const pct = Math.round(member.progress);
+            if (memberProgressFilter === '0' && pct > 0) return false;
+            if (memberProgressFilter === '25' && pct < 25) return false;
+            if (memberProgressFilter === '50' && pct < 50) return false;
+            if (memberProgressFilter === '75' && pct < 75) return false;
+            if (memberProgressFilter === '100' && (member.total_tasks === 0 || pct < 100)) return false;
+
+            if (!query) return true;
+
+            const matchesMemberMeta =
+                member.name.toLowerCase().includes(query) ||
+                member.email.toLowerCase().includes(query) ||
+                (member.position_title || '').toLowerCase().includes(query) ||
+                (member.department || '').toLowerCase().includes(query) ||
+                member.roles.some((r) => r.toLowerCase().includes(query)) ||
+                member.committees.some((c) => c.toLowerCase().includes(query));
+
+            if (matchesMemberMeta) return true;
+
+            return member.tasks.some(
+                (t) =>
+                    t.title.toLowerCase().includes(query) ||
+                    t.activity_title.toLowerCase().includes(query) ||
+                    t.committee_name.toLowerCase().includes(query)
+            );
+        });
+    }, [allMemberOverview, memberSearch, memberProgressFilter, memberAssignmentFilter]);
+
+    const toggleMemberExpanded = (memberId: number) => {
+        setCollapsedMemberIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(memberId)) {
+                next.delete(memberId);
+            } else {
+                next.add(memberId);
+            }
+            return next;
+        });
+    };
 
     // Paginated documents & shared committee files
     const totalFiles = allDocuments.length;
@@ -933,10 +1058,13 @@ export default function ProjectShow({
         });
     };
 
-    // Horizontal Event Tabs: Overview | Committees | Gantt | Calendar | Files | Chat
+    // Horizontal Event Tabs: Overview | Committees | [Members (Chairperson-level)] | Gantt | Calendar | Files | Chat
     const tabs: { key: TabKey; label: string; count?: number }[] = [
         { key: 'overview', label: 'Overview' },
         { key: 'committees', label: 'Committees', count: allCommittees.length },
+        ...(canViewMembers
+            ? [{ key: 'members' as TabKey, label: 'Members', count: allMemberOverview.length }]
+            : []),
         { key: 'gantt', label: 'Gantt' },
         { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: allDocuments.length + sharedFiles.length },
@@ -1254,7 +1382,7 @@ export default function ProjectShow({
                         {/* Tier 3: Attached Navigation Tabs */}
                         <div className="flex items-center space-x-2 overflow-x-auto pt-1">
                             {tabs.map((tab) => {
-                                const isActive = activeTab === tab.key;
+                                const isActive = effectiveTab === tab.key;
                                 return (
                                     <button
                                         key={tab.key}
@@ -1282,7 +1410,7 @@ export default function ProjectShow({
                 {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
                     {/* ── TAB: OVERVIEW ── */}
-                    {activeTab === 'overview' && (
+                    {effectiveTab === 'overview' && (
                         <Card padding="none" className="border-[color:var(--border)]">
                             {/* Scannable Event Breakdown Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 rounded-t-[11px] border-b border-[color:var(--border)]">
@@ -1392,7 +1520,7 @@ export default function ProjectShow({
                     )}
 
                 {/* ── TAB: CHAT ── */}
-                {activeTab === 'chat' && (
+                {effectiveTab === 'chat' && (
                     <Card className="p-6 text-center space-y-4">
                         <div className="w-12 h-12 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] mx-auto">
                             <MessageSquare className="w-6 h-6 stroke-[2]" />
@@ -1432,7 +1560,7 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: FILES (Compact 2-Column Layout: Event Files + Shared Committee MOVs) ── */}
-                {activeTab === 'files' && (
+                {effectiveTab === 'files' && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
 
                         <Card padding="none" className="p-4 space-y-3">
@@ -1669,14 +1797,14 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: GANTT ── */}
-                {activeTab === 'gantt' && (
+                {effectiveTab === 'gantt' && (
                     <div className="space-y-4">
                         <GanttTimeline timeline={timelineData} />
                     </div>
                 )}
 
                 {/* ── TAB: CALENDAR ── */}
-                {activeTab === 'calendar' && (
+                {effectiveTab === 'calendar' && (
                     <WorkspaceCalendarPanel
                         events={calendarEvents}
                         emptyTitle="No event deadlines scheduled for this day."
@@ -1684,7 +1812,7 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: COMMITTEES ── */}
-                {activeTab === 'committees' && (() => {
+                {effectiveTab === 'committees' && (() => {
                     const inlineAddCommitteeCard = canCreateCommittee && (
                         isInlineAddingCommittee ? (
                             <form
@@ -1937,6 +2065,230 @@ export default function ProjectShow({
                         </div>
                     );
                 })()}
+
+                {/* ── TAB: MEMBERS (Chairperson-level task & progress tracker) ── */}
+                {effectiveTab === 'members' && canViewMembers && (
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                                <div className="relative flex-1 min-w-[220px] max-w-md">
+                                    <Search className="w-4 h-4 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={memberSearch}
+                                        onChange={(e) => setMemberSearch(e.target.value)}
+                                        placeholder="Search member, role, committee, or task..."
+                                        aria-label="Search members"
+                                        className="w-full h-9 pl-9 pr-8 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-sm text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:outline-none focus:border-[color:var(--primary)] transition-colors"
+                                    />
+                                    {memberSearch && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setMemberSearch('')}
+                                            aria-label="Clear member search"
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+
+                                {allMemberOverview.length > 0 && (
+                                    <FilterPopover
+                                        label="Filter"
+                                        onReset={() => {
+                                            setMemberProgressFilter('all');
+                                            setMemberAssignmentFilter('all');
+                                        }}
+                                        groups={[memberProgressFilterGroup, memberAssignmentFilterGroup]}
+                                    />
+                                )}
+                            </div>
+
+                            <span className="text-xs font-medium text-[color:var(--muted)] shrink-0">
+                                Showing {visibleMembers.length} of {allMemberOverview.length}{' '}
+                                {allMemberOverview.length === 1 ? 'member' : 'members'}
+                            </span>
+                        </div>
+
+                        {allMemberOverview.length === 0 ? (
+                            <EmptyState
+                                icon={<Users className="w-6 h-6" />}
+                                title="No members in this event yet"
+                                description="Assign Committee Chairs and members inside committees to track their assigned tasks and progress."
+                            />
+                        ) : visibleMembers.length === 0 ? (
+                            <Card padding="none" className="p-6 text-center space-y-2">
+                                <p className="text-sm font-semibold text-[color:var(--text)]">
+                                    No members match your search or progress filter
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMemberSearch('');
+                                        setMemberProgressFilter('all');
+                                        setMemberAssignmentFilter('all');
+                                    }}
+                                    className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                >
+                                    Reset filters
+                                </button>
+                            </Card>
+                        ) : (
+                            <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                {visibleMembers.map((member) => {
+                                    const hasTasks = member.tasks.length > 0;
+                                    const isExpanded = hasTasks && !collapsedMemberIds.has(member.id);
+                                    const mComplete = hasTasks && member.progress >= 100;
+                                    const mStyles = getProgressBarGradient(member.progress, mComplete);
+
+                                    return (
+                                        <div key={member.id}>
+                                            <div className="px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/35 transition-colors">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    {hasTasks ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleMemberExpanded(member.id)}
+                                                            aria-label={isExpanded ? `Collapse tasks for ${member.name}` : `Expand tasks for ${member.name}`}
+                                                            className="w-6 h-6 rounded-[6px] hover:bg-[color:var(--soft-surface)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors shrink-0 cursor-pointer"
+                                                        >
+                                                            {isExpanded ? (
+                                                                <ChevronDown className="w-4 h-4" />
+                                                            ) : (
+                                                                <ChevronRight className="w-4 h-4" />
+                                                            )}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="w-6 shrink-0" />
+                                                    )}
+
+                                                    {member.avatar_url ? (
+                                                        <img
+                                                            src={member.avatar_url}
+                                                            alt={member.name}
+                                                            className="w-9 h-9 rounded-full object-cover border border-[color:var(--border)] shrink-0"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-9 h-9 rounded-full bg-[color:var(--primary)]/12 text-[color:var(--primary)] border border-[color:var(--primary)]/20 flex items-center justify-center text-xs font-bold shrink-0">
+                                                            {getInitials(member.name)}
+                                                        </div>
+                                                    )}
+
+                                                    <div className="min-w-0 space-y-0.5">
+                                                        <Link
+                                                            href={`/users/${member.id}`}
+                                                            className="text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
+                                                        >
+                                                            {member.name}
+                                                        </Link>
+                                                        <p className="text-xs text-[color:var(--muted)] truncate">
+                                                            {member.roles.length > 0
+                                                                ? member.roles.join(' · ')
+                                                                : member.email}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center gap-3 sm:gap-4 pl-9 sm:pl-0 shrink-0">
+                                                    <span className="text-xs font-medium text-[color:var(--muted)] whitespace-nowrap">
+                                                        {hasTasks
+                                                            ? `${member.completed_tasks}/${member.total_tasks} ${member.total_tasks === 1 ? 'task' : 'tasks'}`
+                                                            : 'No tasks'}
+                                                    </span>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="w-24 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
+                                                            <div
+                                                                className={`h-full rounded-full transition-all duration-300 ${mStyles.barGradient}`}
+                                                                style={{ width: `${member.progress > 0 ? Math.max(4, member.progress) : 0}%` }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs font-bold text-[color:var(--text)] w-9 text-right shrink-0">
+                                                            {member.progress}%
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {isExpanded && (
+                                                <div className="divide-y divide-[color:var(--border)] bg-[color:var(--soft-surface)]/25 border-t border-[color:var(--border)] pl-14 pr-4 sm:pr-5">
+                                                    {member.tasks.map((task) => {
+                                                        const tComplete = task.status === 'Completed';
+                                                        const tStyles = getProgressBarGradient(task.progress, tComplete);
+                                                        return (
+                                                            <div
+                                                                key={`${member.id}-${task.id}`}
+                                                                className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                                            >
+                                                                <div className="min-w-0 space-y-0.5">
+                                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                                        <Link
+                                                                            href={task.url}
+                                                                            className="text-sm font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                        >
+                                                                            {task.title}
+                                                                        </Link>
+                                                                        {task.status && task.status !== 'To Do' && (
+                                                                            <Badge
+                                                                                variant={
+                                                                                    tComplete
+                                                                                        ? 'success'
+                                                                                        : task.status === 'Returned'
+                                                                                            ? 'danger'
+                                                                                            : task.status === 'Under Review'
+                                                                                                ? 'warning'
+                                                                                                : 'primary'
+                                                                                }
+                                                                            >
+                                                                                {task.status}
+                                                                            </Badge>
+                                                                        )}
+                                                                    </div>
+                                                                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[color:var(--muted)]">
+                                                                        <span>{task.committee_name}</span>
+                                                                        <span>·</span>
+                                                                        <span>Deliverable: {task.activity_title}</span>
+                                                                        {task.due_date && (
+                                                                            <>
+                                                                                <span>·</span>
+                                                                                <span>Due {task.due_date}</span>
+                                                                            </>
+                                                                        )}
+                                                                        {task.checklist_total > 0 && (
+                                                                            <>
+                                                                                <span>·</span>
+                                                                                <span>
+                                                                                    {task.checklist_completed}/{task.checklist_total} checklist
+                                                                                </span>
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                    <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
+                                                                        <div
+                                                                            className={`h-full rounded-full ${tStyles.barGradient}`}
+                                                                            style={{ width: `${task.progress > 0 ? Math.max(4, task.progress) : 0}%` }}
+                                                                        />
+                                                                    </div>
+                                                                    <span className="text-xs font-semibold text-[color:var(--muted)] w-9 text-right">
+                                                                        {task.progress}%
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </Card>
+                        )}
+                    </div>
+                )}
                 </div>
             </div>
 
