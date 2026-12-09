@@ -13,6 +13,7 @@ import {
     DashboardCommittee,
     DashboardTask,
     PendingReviewItem,
+    UpcomingDeliverableItem,
     DashboardStats,
     NotificationItem,
 } from '@/types';
@@ -50,6 +51,7 @@ interface DashboardPageProps {
     committees?: DashboardCommittee[];
     assignedTasks?: DashboardTask[];
     pendingReviews?: PendingReviewItem[];
+    upcomingDeliverables?: UpcomingDeliverableItem[];
     recentNotifications?: NotificationItem[];
     pendingLeadershipInvitations?: PendingLeadershipInvitation[];
     unreadNotificationsCount?: number;
@@ -81,6 +83,7 @@ export default function Welcome({
     projects = [],
     assignedTasks = [],
     pendingReviews = [],
+    upcomingDeliverables = [],
     pendingLeadershipInvitations = [],
     unreadNotificationsCount = 0,
 }: DashboardPageProps) {
@@ -103,14 +106,6 @@ export default function Welcome({
     const overdueTasks = useMemo(
         () => assignedTasks.filter((t) => t.is_overdue && t.status !== 'Completed'),
         [assignedTasks]
-    );
-
-    const dueTodayTasks = useMemo(
-        () =>
-            assignedTasks.filter(
-                (t) => !t.is_overdue && t.status !== 'Completed' && t.due_date === todayStr
-            ),
-        [assignedTasks, todayStr]
     );
 
     const overdueEventsCount = useMemo(
@@ -226,7 +221,21 @@ export default function Welcome({
     );
     const topPriorityTask = openAssignedTasks[0] || null;
 
-    // Max 3 compact attention items with clear action pill
+    // Approaching tasks (due today through 3 days before deadline)
+    const approachingTasks = useMemo(() => {
+        return assignedTasks
+            .filter((t) => {
+                if (t.is_overdue || t.status === 'Completed') return false;
+                if (t.is_approaching) return true;
+                if (typeof t.days_until_due === 'number') {
+                    return t.days_until_due >= 0 && t.days_until_due <= 3;
+                }
+                return t.due_date === todayStr;
+            })
+            .sort((a, b) => (a.due_date || '9999-99-99').localeCompare(b.due_date || '9999-99-99'));
+    }, [assignedTasks, todayStr]);
+
+    // Compact attention items (overdue, returned, 3-day closing deadlines, reviews, alerts)
     const attentionItems = useMemo(() => {
         const items: Array<{
             id: string;
@@ -234,17 +243,29 @@ export default function Welcome({
             subtitle: string;
             actionLabel: string;
             actionUrl: string;
+            urgency: 'overdue' | 'approaching' | 'review' | 'info';
             rawTask?: DashboardTask;
             projectId?: string;
         }> = [];
+
+        const describeClosingDeadline = (dueDate?: string | null, daysUntilDue?: number | null) => {
+            if (typeof daysUntilDue === 'number') {
+                if (daysUntilDue === 0) return 'is due today';
+                if (daysUntilDue === 1) return 'is due tomorrow';
+                return `is due in ${daysUntilDue} days`;
+            }
+            if (dueDate === todayStr) return 'is due today';
+            return 'deadline is within 3 days';
+        };
 
         overdueTasks.forEach((task) => {
             items.push({
                 id: `task-${task.id}`,
                 title: `${task.title} is past its deadline`,
                 subtitle: `${task.project.title} · ${task.committee.name}`,
-                actionLabel: 'Review',
+                actionLabel: 'Open',
                 actionUrl: task.action_url,
+                urgency: 'overdue',
                 rawTask: task,
             });
         });
@@ -258,22 +279,46 @@ export default function Welcome({
                     subtitle: `${task.project.title} · ${task.committee.name}`,
                     actionLabel: 'Revise',
                     actionUrl: task.action_url,
+                    urgency: 'overdue',
                     rawTask: task,
                 });
             });
 
-        dueTodayTasks
+        approachingTasks
             .filter((t) => !items.some((i) => i.rawTask?.id === t.id))
             .forEach((task) => {
                 items.push({
-                    id: `due-${task.id}`,
-                    title: `${task.title} is due today`,
+                    id: `closing-task-${task.id}`,
+                    title: `${task.title} ${describeClosingDeadline(task.due_date, task.days_until_due)}`,
                     subtitle: `${task.project.title} · ${task.committee.name}`,
                     actionLabel: 'Open',
                     actionUrl: task.action_url,
+                    urgency: 'approaching',
                     rawTask: task,
                 });
             });
+
+        upcomingDeliverables.forEach((deliv) => {
+            if (deliv.is_overdue) {
+                items.push({
+                    id: `deliv-overdue-${deliv.id}`,
+                    title: `Deliverable: ${deliv.title} is past its deadline`,
+                    subtitle: `${deliv.project.title} · ${deliv.committee.name}`,
+                    actionLabel: 'Open',
+                    actionUrl: deliv.action_url,
+                    urgency: 'overdue',
+                });
+            } else if (deliv.is_approaching) {
+                items.push({
+                    id: `deliv-closing-${deliv.id}`,
+                    title: `Deliverable: ${deliv.title} ${describeClosingDeadline(deliv.due_date, deliv.days_until_due)}`,
+                    subtitle: `${deliv.project.title} · ${deliv.committee.name}`,
+                    actionLabel: 'Open',
+                    actionUrl: deliv.action_url,
+                    urgency: 'approaching',
+                });
+            }
+        });
 
         pendingReviews.forEach((review) => {
             items.push({
@@ -282,21 +327,23 @@ export default function Welcome({
                 subtitle: `${review.project.title} · ${review.committee.name}`,
                 actionLabel: 'Review',
                 actionUrl: review.action_url,
+                urgency: 'review',
             });
         });
 
-        if (unreadNotificationsCount > 0 && items.length < 3) {
+        if (unreadNotificationsCount > 0 && items.length < 5) {
             items.push({
                 id: 'notif-unread',
                 title: `${unreadNotificationsCount} unread ${unreadNotificationsCount === 1 ? 'notification' : 'notifications'}`,
                 subtitle: 'Task, deliverable, and committee updates in your inbox.',
-                actionLabel: 'Open inbox',
+                actionLabel: 'View all',
                 actionUrl: '/notifications',
+                urgency: 'info',
             });
         }
 
-        return items.slice(0, 3);
-    }, [overdueTasks, assignedTasks, dueTodayTasks, pendingReviews, unreadNotificationsCount]);
+        return items.slice(0, 5);
+    }, [overdueTasks, assignedTasks, approachingTasks, upcomingDeliverables, pendingReviews, unreadNotificationsCount, todayStr]);
 
     const createProjectPerm = useMemo(() => {
         return can(
@@ -790,13 +837,35 @@ export default function Welcome({
                                             key={item.id}
                                             className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/50 transition-colors"
                                         >
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-sm font-semibold text-[color:var(--text)] truncate">
-                                                    {item.title}
-                                                </p>
-                                                <p className="text-[0.8125rem] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                                                    {item.subtitle}
-                                                </p>
+                                            <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                                                <span
+                                                    title={
+                                                        item.urgency === 'approaching'
+                                                            ? 'Closing deadline (within 3 days)'
+                                                            : item.urgency === 'overdue'
+                                                                ? 'Urgent / Overdue'
+                                                                : item.urgency === 'review'
+                                                                    ? 'Awaiting review'
+                                                                    : 'Notification update'
+                                                    }
+                                                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                                                        item.urgency === 'approaching'
+                                                            ? 'bg-orange-500'
+                                                            : item.urgency === 'overdue'
+                                                                ? 'bg-rose-500'
+                                                                : item.urgency === 'review'
+                                                                    ? 'bg-amber-500'
+                                                                    : 'bg-slate-400'
+                                                    }`}
+                                                />
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-semibold text-[color:var(--text)] truncate">
+                                                        {item.title}
+                                                    </p>
+                                                    <p className="text-[0.8125rem] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                                                        {item.subtitle}
+                                                    </p>
+                                                </div>
                                             </div>
                                             <button
                                                 type="button"

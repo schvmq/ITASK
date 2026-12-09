@@ -3,6 +3,7 @@
 namespace App\Services\Dashboard;
 
 use App\Models\Activity;
+use App\Models\CoChairDesignation;
 use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectLeaderTransfer;
@@ -75,6 +76,7 @@ class DashboardService
         $committees = $this->loadCommittees($userId, $leaderProjectIds);
         $assignedTasks = $this->loadAssignedTasks($user);
         $pendingReviews = $this->loadPendingReviews($user, $staffCommitteeIds);
+        $upcomingDeliverables = $this->loadUpcomingDeliverables($user, $leaderProjectIds, $staffCommitteeIds);
 
         $stats = [
             'activeProjectsCount' => $projects->where('status', '!=', Project::STATUS_ARCHIVED)->count(),
@@ -108,6 +110,7 @@ class DashboardService
             'committees' => $committees->values()->all(),
             'assignedTasks' => $assignedTasks->values()->all(),
             'pendingReviews' => $pendingReviews->values()->all(),
+            'upcomingDeliverables' => $upcomingDeliverables->values()->all(),
             'pendingLeadershipInvitations' => $pendingLeadershipInvitations,
         ];
     }
@@ -287,7 +290,8 @@ class DashboardService
             ->map(function (Task $task) use ($user, $today, $authService) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
                 $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
-                $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
+                $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(3)) && $task->status !== Task::STATUS_COMPLETED;
+                $daysUntilDue = $dueDate ? (int) $today->diffInDays($dueDate, false) : null;
 
                 return [
                     'id' => (string) $task->id,
@@ -297,6 +301,7 @@ class DashboardService
                     'priority' => $task->priority ?? 'Medium',
                     'due_date' => $task->due_date?->format('Y-m-d'),
                     'due_date_formatted' => $task->due_date ? $task->due_date->format('M d, Y') : 'No deadline',
+                    'days_until_due' => $daysUntilDue,
                     'requires_review' => (bool) $task->requires_review,
                     'is_overdue' => (bool) $isOverdue,
                     'is_approaching' => (bool) $isApproaching,
@@ -444,5 +449,78 @@ class DashboardService
             });
 
         return $pendingTasks->concat($pendingActivities)->values();
+    }
+
+    /**
+     * Deliverables (activities) overdue or within 3 days before deadline for leadership/creators.
+     */
+    private function loadUpcomingDeliverables(User $user, Collection $leaderProjectIds, Collection $staffCommitteeIds): Collection
+    {
+        $userId = $user->id;
+        $today = now()->startOfDay();
+        $windowEnd = $today->copy()->addDays(3)->toDateString();
+
+        $coChairDesignations = CoChairDesignation::query()
+            ->where('user_id', $userId)
+            ->get(['project_id', 'committee_id']);
+
+        $eventLeaderIds = $leaderProjectIds
+            ->merge($coChairDesignations->whereNull('committee_id')->pluck('project_id'))
+            ->unique()
+            ->values();
+
+        $committeeLeadIds = $staffCommitteeIds
+            ->merge($coChairDesignations->whereNotNull('committee_id')->pluck('committee_id'))
+            ->unique()
+            ->values();
+
+        return Activity::query()
+            ->where('status', '!=', Activity::STATUS_COMPLETED)
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<=', $windowEnd)
+            ->whereHas('project', fn ($q) => $q->where('status', '!=', Project::STATUS_ARCHIVED))
+            ->where(function ($q) use ($eventLeaderIds, $committeeLeadIds, $userId) {
+                $q->where('created_by', $userId);
+                if ($eventLeaderIds->isNotEmpty()) {
+                    $q->orWhereIn('project_id', $eventLeaderIds);
+                }
+                if ($committeeLeadIds->isNotEmpty()) {
+                    $q->orWhereIn('committee_id', $committeeLeadIds);
+                }
+            })
+            ->with(['project:id,title', 'committee:id,name'])
+            ->orderBy('due_date')
+            ->get()
+            ->map(function (Activity $activity) use ($today) {
+                $dueDate = Carbon::parse($activity->due_date)->startOfDay();
+                $daysUntilDue = (int) $today->diffInDays($dueDate, false);
+                $isOverdue = $daysUntilDue < 0;
+                $isApproaching = $daysUntilDue >= 0 && $daysUntilDue <= 3;
+
+                return [
+                    'id' => (string) $activity->id,
+                    'title' => $activity->title,
+                    'status' => $activity->status,
+                    'due_date' => $dueDate->format('Y-m-d'),
+                    'due_date_formatted' => $dueDate->format('M d, Y'),
+                    'days_until_due' => $daysUntilDue,
+                    'is_overdue' => $isOverdue,
+                    'is_approaching' => $isApproaching,
+                    'project' => [
+                        'id' => (string) $activity->project_id,
+                        'title' => $activity->project->title ?? 'Event',
+                    ],
+                    'committee' => [
+                        'id' => (string) $activity->committee_id,
+                        'name' => $activity->committee->name ?? 'Committee',
+                    ],
+                    'action_url' => route('projects.committees.activities.show', [
+                        'project' => $activity->project_id,
+                        'committee' => $activity->committee_id,
+                        'activity' => $activity->id,
+                    ]),
+                ];
+            })
+            ->values();
     }
 }

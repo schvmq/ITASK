@@ -437,4 +437,52 @@ class DashboardAndNotificationUITest extends TestCase
             ->has('assignedTasks')
         );
     }
+
+    public function test_dashboard_flags_tasks_and_deliverables_within_three_days_of_deadline(): void
+    {
+        $closingTask = Task::create([
+            'activity_id' => $this->activity->id,
+            'title' => 'Closing 3-Day Task',
+            'status' => Task::STATUS_IN_PROGRESS,
+            'assigned_to' => $this->member1->id,
+            'requires_review' => false,
+            'due_date' => now()->startOfDay()->addDays(3)->toDateString(),
+        ]);
+
+        $farTask = Task::create([
+            'activity_id' => $this->activity->id,
+            'title' => 'Far Future Task',
+            'status' => Task::STATUS_TO_DO,
+            'assigned_to' => $this->member1->id,
+            'requires_review' => false,
+            'due_date' => now()->startOfDay()->addDays(5)->toDateString(),
+        ]);
+
+        $this->activity->update([
+            'due_date' => now()->startOfDay()->addDays(3)->toDateString(),
+        ]);
+
+        $memberRes = $this->actingAs($this->member1)->get('/dashboard');
+        $memberRes->assertOk();
+        $memberRes->assertInertia(fn (Assert $page) => $page
+            ->component('Welcome')
+            ->has('assignedTasks', 2)
+            ->where('assignedTasks.0.id', (string) $closingTask->id)
+            ->where('assignedTasks.0.is_approaching', true)
+            ->where('assignedTasks.0.days_until_due', 3)
+            ->where('assignedTasks.1.id', (string) $farTask->id)
+            ->where('assignedTasks.1.is_approaching', false)
+            ->has('upcomingDeliverables', 0)
+        );
+
+        $staffRes = $this->actingAs($this->staff)->get('/dashboard');
+        $staffRes->assertOk();
+        $staffRes->assertInertia(fn (Assert $page) => $page
+            ->component('Welcome')
+            ->has('upcomingDeliverables', 1)
+            ->where('upcomingDeliverables.0.id', (string) $this->activity->id)
+            ->where('upcomingDeliverables.0.is_approaching', true)
+            ->where('upcomingDeliverables.0.days_until_due', 3)
+        );
+    }
 }
