@@ -60,6 +60,7 @@ import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
+import { matchesMultiProgress } from '@/lib/filters';
 
 // ─── Types & Definitions ──────────────────────────────────────────────────────
 
@@ -379,10 +380,10 @@ export default function ProjectShow({
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
-    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<string[]>([]);
     const [memberSearch, setMemberSearch] = useState('');
-    const [memberProgressFilter, setMemberProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
-    const [memberAssignmentFilter, setMemberAssignmentFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
+    const [memberProgressFilter, setMemberProgressFilter] = useState<string[]>([]);
+    const [memberAssignmentFilter, setMemberAssignmentFilter] = useState<string[]>([]);
     const [collapsedMemberIds, setCollapsedMemberIds] = useState<Set<number>>(new Set());
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
@@ -642,9 +643,8 @@ export default function ProjectShow({
         () => ({
             key: 'progress',
             label: 'Deliverable Progress',
-            value: committeeProgressFilter,
-            onChange: (val: string) =>
-                setCommitteeProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+            values: committeeProgressFilter,
+            onMultiChange: setCommitteeProgressFilter,
             options: [
                 { value: 'all', label: 'All Progress', count: allCommittees.length },
                 { value: '0', label: '0% (Not Started)', count: allCommittees.filter((c) => Math.round(c.progress) <= 0).length },
@@ -658,24 +658,15 @@ export default function ProjectShow({
     );
 
     const visibleCommittees = useMemo(() => {
-        return allCommittees.filter((comm) => {
-            const pct = Math.round(comm.progress);
-            if (committeeProgressFilter === '0') return pct <= 0;
-            if (committeeProgressFilter === '25') return pct >= 25;
-            if (committeeProgressFilter === '50') return pct >= 50;
-            if (committeeProgressFilter === '75') return pct >= 75;
-            if (committeeProgressFilter === '100') return pct >= 100;
-            return true;
-        });
+        return allCommittees.filter((comm) => matchesMultiProgress(comm.progress, committeeProgressFilter));
     }, [allCommittees, committeeProgressFilter]);
 
     const memberProgressFilterGroup = useMemo(
         () => ({
             key: 'member-progress',
             label: 'Task Completion',
-            value: memberProgressFilter,
-            onChange: (val: string) =>
-                setMemberProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+            values: memberProgressFilter,
+            onMultiChange: setMemberProgressFilter,
             options: [
                 { value: 'all', label: 'All Progress', count: allMemberOverview.length },
                 { value: '0', label: '0% (Not Started)', count: allMemberOverview.filter((m) => Math.round(m.progress) <= 0).length },
@@ -692,9 +683,8 @@ export default function ProjectShow({
         () => ({
             key: 'member-assignment',
             label: 'Tasks',
-            value: memberAssignmentFilter,
-            onChange: (val: string) =>
-                setMemberAssignmentFilter(val as 'all' | 'assigned' | 'unassigned'),
+            values: memberAssignmentFilter,
+            onMultiChange: setMemberAssignmentFilter,
             options: [
                 { value: 'all', label: 'All Members', count: allMemberOverview.length },
                 { value: 'assigned', label: 'With Assigned Tasks', count: allMemberOverview.filter((m) => m.total_tasks > 0).length },
@@ -707,15 +697,27 @@ export default function ProjectShow({
     const visibleMembers = useMemo(() => {
         const query = memberSearch.trim().toLowerCase();
         return allMemberOverview.filter((member) => {
-            if (memberAssignmentFilter === 'assigned' && member.total_tasks === 0) return false;
-            if (memberAssignmentFilter === 'unassigned' && member.total_tasks > 0) return false;
+            if (memberAssignmentFilter.length > 0) {
+                const wantsAssigned = memberAssignmentFilter.includes('assigned');
+                const wantsUnassigned = memberAssignmentFilter.includes('unassigned');
+                const matchesAssign =
+                    (wantsAssigned && member.total_tasks > 0) ||
+                    (wantsUnassigned && member.total_tasks === 0);
+                if (!matchesAssign) return false;
+            }
 
-            const pct = Math.round(member.progress);
-            if (memberProgressFilter === '0' && pct > 0) return false;
-            if (memberProgressFilter === '25' && pct < 25) return false;
-            if (memberProgressFilter === '50' && pct < 50) return false;
-            if (memberProgressFilter === '75' && pct < 75) return false;
-            if (memberProgressFilter === '100' && (member.total_tasks === 0 || pct < 100)) return false;
+            if (memberProgressFilter.length > 0) {
+                const pct = Math.round(member.progress);
+                const matchesProg = memberProgressFilter.some((f) => {
+                    if (f === '0') return pct <= 0;
+                    if (f === '25') return pct >= 25;
+                    if (f === '50') return pct >= 50;
+                    if (f === '75') return pct >= 75;
+                    if (f === '100') return member.total_tasks > 0 && pct >= 100;
+                    return true;
+                });
+                if (!matchesProg) return false;
+            }
 
             if (!query) return true;
 
@@ -1968,7 +1970,7 @@ export default function ProjectShow({
                                     <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this progress status</p>
                                     <button
                                         type="button"
-                                        onClick={() => setCommitteeProgressFilter('all')}
+                                        onClick={() => setCommitteeProgressFilter([])}
                                         className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                     >
                                         Show all committees
@@ -2097,8 +2099,8 @@ export default function ProjectShow({
                                     <FilterPopover
                                         label="Filter"
                                         onReset={() => {
-                                            setMemberProgressFilter('all');
-                                            setMemberAssignmentFilter('all');
+                                            setMemberProgressFilter([]);
+                                            setMemberAssignmentFilter([]);
                                         }}
                                         groups={[memberProgressFilterGroup, memberAssignmentFilterGroup]}
                                     />
@@ -2126,8 +2128,8 @@ export default function ProjectShow({
                                     type="button"
                                     onClick={() => {
                                         setMemberSearch('');
-                                        setMemberProgressFilter('all');
-                                        setMemberAssignmentFilter('all');
+                                        setMemberProgressFilter([]);
+                                        setMemberAssignmentFilter([]);
                                     }}
                                     className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                 >

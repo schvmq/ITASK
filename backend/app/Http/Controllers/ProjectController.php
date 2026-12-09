@@ -1206,7 +1206,12 @@ class ProjectController extends Controller
         return collect($usersById)
             ->map(function (User $memberUser, int $uid) use ($rolesByUser, $committeesByUser, $tasksByUser) {
                 $assignedTasks = collect($tasksByUser[$uid] ?? [])
-                    ->sortBy(fn ($t) => ($t['due_date_raw'] ?? '9999-12-31') . '|' . $t['title'])
+                    ->sortBy(fn ($t) => sprintf(
+                        '%d|%s|%s',
+                        Task::statusSortRank($t['status'] ?? null),
+                        $t['due_date_raw'] ?? '9999-12-31',
+                        $t['title'] ?? ''
+                    ))
                     ->values()
                     ->all();
 

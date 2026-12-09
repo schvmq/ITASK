@@ -15,6 +15,7 @@ import {
 import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { FilterPopover } from '@/Components/FilterPopover';
+import { matchesMultiProgress } from '@/lib/filters';
 
 export interface GanttTimelineProps {
     timeline?: ProjectTimelineData | null;
@@ -108,30 +109,21 @@ function getStatusTheme(status: string): StatusTheme {
     };
 }
 
-function matchesGanttStatus(itemStatus: string | undefined, filter: string): boolean {
-    if (filter === 'all') return true;
+function matchesGanttStatus(itemStatus: string | undefined, filters: string[]): boolean {
+    if (filters.length === 0) return true;
     const normalized = itemStatus || 'To Do';
-    if (filter === 'Under Review') {
-        return normalized === 'Under Review' || normalized === 'Submitted';
-    }
-    if (filter === 'To Do') {
-        return normalized === 'To Do' || normalized === 'Planning';
-    }
-    if (filter === 'Completed') {
-        return normalized === 'Completed' || normalized === 'Active';
-    }
-    return normalized === filter;
-}
-
-function matchesProgressFilter(progress: number | undefined, filter: string): boolean {
-    if (filter === 'all') return true;
-    const pct = Math.round(progress ?? 0);
-    if (filter === '0') return pct <= 0;
-    if (filter === '25') return pct >= 25;
-    if (filter === '50') return pct >= 50;
-    if (filter === '75') return pct >= 75;
-    if (filter === '100') return pct >= 100;
-    return true;
+    return filters.some((filter) => {
+        if (filter === 'Under Review') {
+            return normalized === 'Under Review' || normalized === 'Submitted';
+        }
+        if (filter === 'To Do') {
+            return normalized === 'To Do' || normalized === 'Planning';
+        }
+        if (filter === 'Completed') {
+            return normalized === 'Completed' || normalized === 'Active';
+        }
+        return normalized === filter;
+    });
 }
 
 // ─── Main Component ──────────────────────────────────────────────────────────
@@ -155,9 +147,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
     // 2. Filters & View State
     const showEventRow = isGlobal || allProjects.length > 1;
-    const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
-    const [selectedStatus, setSelectedStatus] = useState<string>('all');
-    const [selectedProgress, setSelectedProgress] = useState<string>('all');
+    const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
+    const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+    const [selectedProgresses, setSelectedProgresses] = useState<string[]>([]);
     const [scale, setScale] = useState<TimelineScale>('week');
 
     // 3. Expand / Collapse State by Hierarchy Level (Committees | Deliverables | Tasks)
@@ -223,10 +215,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
     // 4. Filtered dataset based on status & progress filters (prune non-matching committees/activities)
     const filteredProjects = useMemo(() => {
-        const hasItemFilters = selectedStatus !== 'all' || selectedProgress !== 'all';
+        const hasItemFilters = selectedStatuses.length > 0 || selectedProgresses.length > 0;
         return allProjects
             .filter((p) => {
-                if (selectedProjectId !== 'all' && String(p.id) !== selectedProjectId) {
+                if (selectedProjectIds.length > 0 && !selectedProjectIds.includes(String(p.id))) {
                     return false;
                 }
                 return true;
@@ -238,24 +230,24 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     .map((c) => {
                         const activities = c.activities || [];
                         if (activities.length === 0) {
-                            // Empty committee only passes when filtering by 0% with no status filter
-                            return selectedStatus === 'all' && matchesProgressFilter(c.progress, selectedProgress)
+                            // Empty committee only passes when no status filter and progress matches
+                            return selectedStatuses.length === 0 && matchesMultiProgress(c.progress, selectedProgresses)
                                 ? c
                                 : null;
                         }
 
                         const filteredActivities = activities
                             .map((a) => {
-                                if (!matchesProgressFilter(a.progress, selectedProgress)) {
+                                if (!matchesMultiProgress(a.progress, selectedProgresses)) {
                                     return null;
                                 }
-                                if (selectedStatus === 'all') {
+                                if (selectedStatuses.length === 0) {
                                     return a;
                                 }
                                 const matchingTasks = (a.tasks || []).filter((t) =>
-                                    matchesGanttStatus(t.status, selectedStatus)
+                                    matchesGanttStatus(t.status, selectedStatuses)
                                 );
-                                if (matchesGanttStatus(a.status, selectedStatus) || matchingTasks.length > 0) {
+                                if (matchesGanttStatus(a.status, selectedStatuses) || matchingTasks.length > 0) {
                                     return { ...a, tasks: matchingTasks };
                                 }
                                 return null;
@@ -271,7 +263,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                 return { ...p, committees: filteredCommittees };
             });
-    }, [allProjects, selectedProjectId, selectedStatus, selectedProgress]);
+    }, [allProjects, selectedProjectIds, selectedStatuses, selectedProgresses]);
 
     // 5. Timeline Date Range & Column Calculations adapting to Day / Week / Month
     const { gridStart, gridEnd, totalMs, timeColumns, timelineTotalWidthPx } = useMemo(() => {
@@ -470,9 +462,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         <FilterPopover
                             label="Filter"
                             onReset={() => {
-                                setSelectedProjectId('all');
-                                setSelectedStatus('all');
-                                setSelectedProgress('all');
+                                setSelectedProjectIds([]);
+                                setSelectedStatuses([]);
+                                setSelectedProgresses([]);
                             }}
                             groups={[
                                 ...(isGlobal || allProjects.length > 1
@@ -480,8 +472,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                           {
                                               key: 'event',
                                               label: 'Event',
-                                              value: selectedProjectId,
-                                              onChange: setSelectedProjectId,
+                                              values: selectedProjectIds,
+                                              onMultiChange: setSelectedProjectIds,
                                               searchable: true,
                                               options: [
                                                   { value: 'all', label: 'All Events' },
@@ -496,8 +488,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                 {
                                     key: 'status',
                                     label: 'Status',
-                                    value: selectedStatus,
-                                    onChange: setSelectedStatus,
+                                    values: selectedStatuses,
+                                    onMultiChange: setSelectedStatuses,
                                     options: [
                                         { value: 'all', label: 'All Status' },
                                         ...Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => ({
@@ -510,8 +502,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                 {
                                     key: 'progress',
                                     label: 'Progress',
-                                    value: selectedProgress,
-                                    onChange: setSelectedProgress,
+                                    values: selectedProgresses,
+                                    onMultiChange: setSelectedProgresses,
                                     options: [
                                         { value: 'all', label: 'All Progress' },
                                         { value: '0', label: '0% (Not Started)' },

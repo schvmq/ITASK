@@ -863,7 +863,7 @@ class TaskOwnershipAndIntegrityTest extends TestCase
             ]))
             ->assertOk();
 
-        // Committee Member download
+        // Unassigned peer Committee Member cannot view/download another member's task evidence
         $this->actingAs($this->member2)
             ->get(route('projects.committees.activities.tasks.evidence.download', [
                 'project' => $this->project->id,
@@ -872,7 +872,7 @@ class TaskOwnershipAndIntegrityTest extends TestCase
                 'task' => $task->id,
                 'evidence' => $evidence->id,
             ]))
-            ->assertOk();
+            ->assertForbidden();
     }
 
     // =========================================================================

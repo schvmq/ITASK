@@ -110,6 +110,7 @@ class ActivityController extends Controller
             'skillRequirements',
             'committee.staffAssignment.user',
             'tasks.assignee',
+            'tasks.assignees',
             'tasks.checklistItems',
             'tasks.evidences.uploader',
             'tasks.skillRequirements',
@@ -172,18 +173,21 @@ class ActivityController extends Controller
                 'review' => $user ? Gate::forUser($user)->allows('review', $activity) && $activity->status === Activity::STATUS_UNDER_REVIEW : false,
                 'sendReminder' => $user ? Gate::forUser($user)->allows('sendReminder', $activity) : false,
             ],
-            'tasks' => $activity->tasks->map(fn ($task) => [
-                'id'              => (string) $task->id,
-                'title'           => $task->title,
-                'description'     => $task->description,
-                'status'          => $task->status,
-                'progress'        => $task->status === Task::STATUS_COMPLETED ? 100 : 0,
-                'is_completed'    => $task->status === Task::STATUS_COMPLETED,
-                'requires_review' => (bool) $task->requires_review,
-                'due_date'        => $task->due_date?->format('M d, Y'),
-                'due_date_raw'    => $task->due_date?->format('Y-m-d'),
-                'is_assigned_to_me' => $user ? (int) $task->assigned_to === (int) $user->id : false,
-                'assignee'        => $task->assignee ? [
+            'tasks' => $activity->tasks
+                ->filter(fn ($task) => $user && $authService->canViewTask($user, $task))
+                ->sortBy(fn ($task) => Task::statusSortRank($task->status))
+                ->map(fn ($task) => [
+                    'id'              => (string) $task->id,
+                    'title'           => $task->title,
+                    'description'     => $task->description,
+                    'status'          => $task->status,
+                    'progress'        => $task->status === Task::STATUS_COMPLETED ? 100 : 0,
+                    'is_completed'    => $task->status === Task::STATUS_COMPLETED,
+                    'requires_review' => (bool) $task->requires_review,
+                    'due_date'        => $task->due_date?->format('M d, Y'),
+                    'due_date_raw'    => $task->due_date?->format('Y-m-d'),
+                    'is_assigned_to_me' => $user ? $authService->isUserAssignedToTask($user, $task) : false,
+                    'assignee'        => $task->assignee ? [
                     'id'    => $task->assignee->id,
                     'name'  => $task->assignee->name,
                     'email' => $task->assignee->email,

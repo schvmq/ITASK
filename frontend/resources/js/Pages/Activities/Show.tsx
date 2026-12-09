@@ -16,6 +16,7 @@ import { Button } from '@/Components/Button';
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
+import { sortByStatusPriority } from '@/lib/filters';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -965,8 +966,8 @@ export default function ActivityShow({
     const progressStyles = getProgressBarGradient(taskProgressPercent, deliverableDone, activity.status);
 
     const [taskSearchQuery, setTaskSearchQuery] = useState('');
-    const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
-    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
+    const [taskStatusFilter, setTaskStatusFilter] = useState<string[]>([]);
+    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string[]>([]);
 
     const tasksAwaitingReview = tasksList.filter((t) => t.status === 'Under Review');
 
@@ -996,23 +997,18 @@ export default function ActivityShow({
 
     const filteredTasks = useMemo(() => {
         const q = taskSearchQuery.trim().toLowerCase();
-        return tasksList.filter((task) => {
-            if (taskStatusFilter !== 'all' && task.status !== taskStatusFilter) {
+        const list = tasksList.filter((task) => {
+            if (taskStatusFilter.length > 0 && !taskStatusFilter.includes(task.status)) {
                 return false;
             }
-            if (taskAssigneeFilter === 'me' && !task.is_assigned_to_me) {
-                return false;
-            }
-            if (taskAssigneeFilter === 'unassigned' && task.assignee !== null) {
-                return false;
-            }
-            if (
-                taskAssigneeFilter !== 'all' &&
-                taskAssigneeFilter !== 'me' &&
-                taskAssigneeFilter !== 'unassigned' &&
-                String(task.assignee?.id ?? '') !== taskAssigneeFilter
-            ) {
-                return false;
+            if (taskAssigneeFilter.length > 0) {
+                const matchesMe = taskAssigneeFilter.includes('me') && task.is_assigned_to_me;
+                const matchesUnassigned = taskAssigneeFilter.includes('unassigned') && task.assignee === null;
+                const matchesSpecific =
+                    task.assignee !== null && taskAssigneeFilter.includes(String(task.assignee.id));
+                if (!matchesMe && !matchesUnassigned && !matchesSpecific) {
+                    return false;
+                }
             }
             if (q) {
                 const haystack = `${task.title} ${task.description ?? ''} ${task.assignee?.name ?? ''}`.toLowerCase();
@@ -1020,6 +1016,7 @@ export default function ActivityShow({
             }
             return true;
         });
+        return sortByStatusPriority(list);
     }, [tasksList, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
     const hasMyTasks = tasksList.some((t) => t.is_assigned_to_me);
@@ -1504,15 +1501,15 @@ export default function ActivityShow({
                                     align="right"
                                     label="Filter"
                                     onReset={() => {
-                                        setTaskStatusFilter('all');
-                                        setTaskAssigneeFilter('all');
+                                        setTaskStatusFilter([]);
+                                        setTaskAssigneeFilter([]);
                                     }}
                                     groups={[
                                         {
                                             key: 'status',
                                             label: 'Task Status',
-                                            value: taskStatusFilter,
-                                            onChange: setTaskStatusFilter,
+                                            values: taskStatusFilter,
+                                            onMultiChange: setTaskStatusFilter,
                                             options: taskFilterStatusOptions.map((opt) => ({
                                                 value: opt.key,
                                                 label: opt.label,
@@ -1523,8 +1520,8 @@ export default function ActivityShow({
                                         {
                                             key: 'assignee',
                                             label: 'Assignee',
-                                            value: taskAssigneeFilter,
-                                            onChange: setTaskAssigneeFilter,
+                                            values: taskAssigneeFilter,
+                                            onMultiChange: setTaskAssigneeFilter,
                                             searchable: taskAssigneeOptions.length > 5,
                                             options: [
                                                 { value: 'all', label: 'All Assignees' },
@@ -1767,8 +1764,8 @@ export default function ActivityShow({
                                     variant="outline"
                                     size="sm"
                                     onClick={() => {
-                                        setTaskStatusFilter('all');
-                                        setTaskAssigneeFilter('all');
+                                        setTaskStatusFilter([]);
+                                        setTaskAssigneeFilter([]);
                                         setTaskSearchQuery('');
                                     }}
                                     className="mt-2 cursor-pointer"

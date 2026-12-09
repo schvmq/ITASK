@@ -122,6 +122,7 @@ class CommitteeController extends Controller
         ]);
 
         $user = Auth::user();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
         $canManage = $user ? Gate::forUser($user)->allows('manageMembers', $committee) : false;
 
         $alreadyInCommitteeUserIds = ProjectRoleAssignment::where('project_id', $project->id)
@@ -320,8 +321,9 @@ class CommitteeController extends Controller
                 'createActivity' => $user ? Gate::forUser($user)->allows('create', [Activity::class, $committee]) : false,
                 'createTask' => $user && $committee->activities->contains(fn ($act) => Gate::forUser($user)->allows('create', [Task::class, $act])),
             ],
-            'activities' => $committee->activities->map(function ($act) {
+            'activities' => $committee->activities->map(function ($act) use ($user, $authService) {
                 $assigneeNames = $act->tasks
+                    ->filter(fn ($t) => $user && $authService->canViewTask($user, $t))
                     ->map(fn ($t) => $t->assignee?->name)
                     ->filter()
                     ->unique()
@@ -349,8 +351,6 @@ class CommitteeController extends Controller
                 ];
             })->values()->all(),
         ];
-
-        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         $committeeRole = \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
         if ($user) {
@@ -462,6 +462,7 @@ class CommitteeController extends Controller
         }
 
         usort($committeeFiles, fn ($a, $b) => ($b['uploaded_ts'] ?? 0) <=> ($a['uploaded_ts'] ?? 0));
+        usort($committeeTasks, fn ($a, $b) => Task::statusSortRank($a['status'] ?? null) <=> Task::statusSortRank($b['status'] ?? null));
 
         $eligibleAssignees = collect($membersData)
             ->map(fn ($m) => [

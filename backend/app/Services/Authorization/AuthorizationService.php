@@ -447,6 +447,8 @@ class AuthorizationService
 
     /**
      * Determine whether the user can view a task.
+     * Oversight roles (Event Chair/Co-Chair, owning Committee Chair/Co-Chair) can view all committee tasks;
+     * regular committee members can only view tasks assigned to them.
      */
     public function canViewTask(?User $user, Task $task): bool
     {
@@ -459,7 +461,22 @@ class AuthorizationService
             return false;
         }
 
-        return $this->canViewActivity($user, $activity);
+        if (! $this->canViewActivity($user, $activity)) {
+            return false;
+        }
+
+        $committee = $activity->committee ?? ($activity->committee_id ? Committee::find($activity->committee_id) : null);
+        $project = $activity->project ?? $committee?->project ?? ($activity->project_id ? Project::find($activity->project_id) : null);
+
+        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
+            return true;
+        }
+
+        if ($committee && ($this->isStaffInCommittee($user, $committee) || $this->isCommitteeCoChair($user, $committee))) {
+            return true;
+        }
+
+        return $this->isUserAssignedToTask($user, $task);
     }
 
     /**

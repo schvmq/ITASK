@@ -26,6 +26,22 @@ class Task extends Model
         self::STATUS_COMPLETED,
     ];
 
+    /**
+     * Display sort priority for task statuses:
+     * Completed > Under Review > In Progress > Returned > To Do.
+     */
+    public static function statusSortRank(?string $status): int
+    {
+        return match ($status) {
+            self::STATUS_COMPLETED => 0,
+            self::STATUS_UNDER_REVIEW => 1,
+            self::STATUS_IN_PROGRESS => 2,
+            self::STATUS_RETURNED => 3,
+            self::STATUS_TO_DO => 4,
+            default => 5,
+        };
+    }
+
     protected $fillable = [
         'activity_id',
         'assigned_to',

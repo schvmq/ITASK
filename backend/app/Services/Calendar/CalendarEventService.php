@@ -156,7 +156,10 @@ class CalendarEventService
             ->with([
                 'activity:id,project_id,committee_id,title',
                 'activity.project:id,title,created_by',
+                'activity.project.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.project.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
                 'activity.committee:id,project_id,name',
+                'activity.committee.staffAssignment',
                 'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
                 'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
                 'assignee:id,name',
@@ -180,7 +183,7 @@ class CalendarEventService
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         foreach ($tasks as $task) {
-            if (! $task->activity?->project || ! $task->activity?->committee) {
+            if (! $task->activity?->project || ! $task->activity?->committee || ! $authService->canViewTask($user, $task)) {
                 continue;
             }
 

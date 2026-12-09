@@ -17,6 +17,7 @@ import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Component
 import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
+import { sortByStatusPriority, matchesMultiProgress } from '@/lib/filters';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -340,26 +341,24 @@ export default function CommitteeShow({
         const valid: CommitteeTabKey[] = ['tasks', 'deliverables', 'gantt', 'calendar', 'files', 'chat', 'members'];
         return valid.includes(initialTab as CommitteeTabKey) ? (initialTab as CommitteeTabKey) : 'tasks';
     });
-    const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
+    const [taskStatusFilter, setTaskStatusFilter] = useState<string[]>([]);
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
-    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
+    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string[]>([]);
     const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
-    const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string>('all');
-    const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+    const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string[]>([]);
+    const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<string[]>([]);
 
     const filteredDeliverables = useMemo(() => {
-        return (committee?.activities || []).filter((act) => {
-            if (deliverableStatusFilter !== 'all' && act.status !== deliverableStatusFilter) {
+        const list = (committee?.activities || []).filter((act) => {
+            if (deliverableStatusFilter.length > 0 && !deliverableStatusFilter.includes(act.status)) {
                 return false;
             }
-            const pct = Math.round(act.progress ?? 0);
-            if (deliverableProgressFilter === '0' && pct > 0) return false;
-            if (deliverableProgressFilter === '25' && pct < 25) return false;
-            if (deliverableProgressFilter === '50' && pct < 50) return false;
-            if (deliverableProgressFilter === '75' && pct < 75) return false;
-            if (deliverableProgressFilter === '100' && pct < 100) return false;
+            if (!matchesMultiProgress(act.progress, deliverableProgressFilter)) {
+                return false;
+            }
             return true;
         });
+        return sortByStatusPriority(list);
     }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter]);
 
     // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
@@ -923,17 +922,23 @@ export default function CommitteeShow({
     }, [tasks]);
 
     const filteredTasks = useMemo(() => {
-        return tasks.filter((t) => {
-            if (taskStatusFilter !== 'all' && t.status !== taskStatusFilter) {
+        const list = tasks.filter((t) => {
+            if (taskStatusFilter.length > 0 && !taskStatusFilter.includes(t.status)) {
                 return false;
             }
-            if (taskAssigneeFilter === 'unassigned') {
-                if (t.assignee || (t.assignees && t.assignees.length > 0)) return false;
-            } else if (taskAssigneeFilter !== 'all') {
-                const targetId = Number(taskAssigneeFilter);
-                const matchesSingle = t.assignee?.id === targetId;
-                const matchesMulti = (t.assignees || []).some((u) => u.id === targetId);
-                if (!matchesSingle && !matchesMulti) return false;
+            if (taskAssigneeFilter.length > 0) {
+                const wantsUnassigned = taskAssigneeFilter.includes('unassigned');
+                const isUnassigned = !t.assignee && (!t.assignees || t.assignees.length === 0);
+                const selectedIds = taskAssigneeFilter
+                    .filter((v) => v !== 'unassigned')
+                    .map((v) => Number(v));
+                const matchesUser =
+                    selectedIds.length > 0 &&
+                    ((t.assignee && selectedIds.includes(t.assignee.id)) ||
+                        (t.assignees || []).some((u) => selectedIds.includes(u.id)));
+                if (!(wantsUnassigned && isUnassigned) && !matchesUser) {
+                    return false;
+                }
             }
             if (taskSearchQuery.trim() !== '') {
                 const q = taskSearchQuery.toLowerCase();
@@ -943,6 +948,7 @@ export default function CommitteeShow({
             }
             return true;
         });
+        return sortByStatusPriority(list);
     }, [tasks, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
     const handleOpenInlineCreateTask = () => {
@@ -1093,11 +1099,11 @@ export default function CommitteeShow({
 
     const committeeTaskFilterOptions = [
         { key: 'all', label: 'All', count: taskStatusCounts.all },
-        { key: 'To Do', label: 'To Do', count: taskStatusCounts['To Do'] },
-        { key: 'In Progress', label: 'In Progress', count: taskStatusCounts['In Progress'] },
-        { key: 'Under Review', label: 'Under Review', count: taskStatusCounts['Under Review'] },
-        { key: 'Returned', label: 'Returned', count: taskStatusCounts.Returned },
         { key: 'Completed', label: 'Completed', count: taskStatusCounts.Completed },
+        { key: 'Under Review', label: 'Under Review', count: taskStatusCounts['Under Review'] },
+        { key: 'In Progress', label: 'In Progress', count: taskStatusCounts['In Progress'] },
+        { key: 'Returned', label: 'Returned', count: taskStatusCounts.Returned },
+        { key: 'To Do', label: 'To Do', count: taskStatusCounts['To Do'] },
     ];
 
     return (
@@ -1340,15 +1346,15 @@ export default function CommitteeShow({
                                     align="right"
                                     label="Filter"
                                     onReset={() => {
-                                        setTaskStatusFilter('all');
-                                        setTaskAssigneeFilter('all');
+                                        setTaskStatusFilter([]);
+                                        setTaskAssigneeFilter([]);
                                     }}
                                     groups={[
                                         {
                                             key: 'status',
                                             label: 'Task Status',
-                                            value: taskStatusFilter,
-                                            onChange: setTaskStatusFilter,
+                                            values: taskStatusFilter,
+                                            onMultiChange: setTaskStatusFilter,
                                             options: committeeTaskFilterOptions.map((opt) => ({
                                                 value: opt.key,
                                                 label: opt.label,
@@ -1359,8 +1365,8 @@ export default function CommitteeShow({
                                         {
                                             key: 'assignee',
                                             label: 'Assignee',
-                                            value: taskAssigneeFilter,
-                                            onChange: setTaskAssigneeFilter,
+                                            values: taskAssigneeFilter,
+                                            onMultiChange: setTaskAssigneeFilter,
                                             searchable: true,
                                             options: [
                                                 { value: 'all', label: 'All Assignees' },
@@ -1415,9 +1421,9 @@ export default function CommitteeShow({
                                         variant="outline"
                                         size="sm"
                                         onClick={() => {
-                                            setTaskStatusFilter('all');
+                                            setTaskStatusFilter([]);
                                             setTaskSearchQuery('');
-                                            setTaskAssigneeFilter('all');
+                                            setTaskAssigneeFilter([]);
                                         }}
                                         className="mt-2 cursor-pointer"
                                     >
@@ -1785,15 +1791,15 @@ export default function CommitteeShow({
                                             <FilterPopover
                                                 label="Filter"
                                                 onReset={() => {
-                                                    setDeliverableStatusFilter('all');
-                                                    setDeliverableProgressFilter('all');
+                                                    setDeliverableStatusFilter([]);
+                                                    setDeliverableProgressFilter([]);
                                                 }}
                                                 groups={[
                                                     {
                                                         key: 'status',
                                                         label: 'Status',
-                                                        value: deliverableStatusFilter,
-                                                        onChange: setDeliverableStatusFilter,
+                                                        values: deliverableStatusFilter,
+                                                        onMultiChange: setDeliverableStatusFilter,
                                                         options: [
                                                             { value: 'all', label: 'All Status', count: (committee.activities || []).length },
                                                             ...(['Completed', 'Under Review', 'In Progress', 'To Do'] as const).map((st) => ({
@@ -1807,9 +1813,8 @@ export default function CommitteeShow({
                                                     {
                                                         key: 'progress',
                                                         label: 'Progress',
-                                                        value: deliverableProgressFilter,
-                                                        onChange: (val) =>
-                                                            setDeliverableProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+                                                        values: deliverableProgressFilter,
+                                                        onMultiChange: setDeliverableProgressFilter,
                                                         options: [
                                                             { value: 'all', label: 'All Progress', count: (committee.activities || []).length },
                                                             { value: '0', label: '0% (Not Started)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) <= 0).length },
@@ -1852,8 +1857,8 @@ export default function CommitteeShow({
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                setDeliverableStatusFilter('all');
-                                                setDeliverableProgressFilter('all');
+                                                setDeliverableStatusFilter([]);
+                                                setDeliverableProgressFilter([]);
                                             }}
                                             className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >

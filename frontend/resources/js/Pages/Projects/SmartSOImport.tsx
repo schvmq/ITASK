@@ -193,7 +193,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const [highlightedTrace, setHighlightedTrace] = useState<SourceTrace | null>(null);
     const [traceSearchQuery, setTraceSearchQuery] = useState('');
     const [committeeSortMode, setCommitteeSortMode] = useState<'all' | 'review_first' | 'name_asc' | 'size_desc' | 'document'>('all');
-    const [committeeStatusFilter, setCommitteeStatusFilter] = useState<'all' | 'needs_review' | 'ready'>('all');
+    const [committeeStatusFilter, setCommitteeStatusFilter] = useState<string[]>([]);
     const [committeeSearch, setCommitteeSearch] = useState('');
     const [committeeViewMode, setCommitteeViewMode] = useState<'focused' | 'list'>('focused');
     const [selectedCommitteeIndex, setSelectedCommitteeIndex] = useState<number>(0);
@@ -339,7 +339,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setSelectedCommitteeIndex(0);
         setRemovedCommitteeHistory([]);
         setCommitteeSearch('');
-        setCommitteeStatusFilter('all');
+        setCommitteeStatusFilter([]);
     };
 
     const renderRoleTranslationBadge = (person: MatchedPersonnel, defaultSystemRole: string) => {
@@ -988,8 +988,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
         const q = committeeSearch.trim().toLowerCase();
         const filtered = mapped.filter(entry => {
-            if (committeeStatusFilter === 'needs_review' && entry.isReady) return false;
-            if (committeeStatusFilter === 'ready' && !entry.isReady) return false;
+            if (committeeStatusFilter.length > 0) {
+                const wantsNeedsReview = committeeStatusFilter.includes('needs_review');
+                const wantsReady = committeeStatusFilter.includes('ready');
+                const matchesStatus =
+                    (wantsNeedsReview && !entry.isReady) ||
+                    (wantsReady && entry.isReady);
+                if (!matchesStatus) return false;
+            }
             if (!q) return true;
 
             const c = entry.committee;
@@ -2178,15 +2184,15 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                         align="right"
                                         label="Filter & Sort"
                                         onReset={() => {
-                                            setCommitteeStatusFilter('all');
+                                            setCommitteeStatusFilter([]);
                                             setCommitteeSortMode('all');
                                         }}
                                         groups={[
                                             {
                                                 key: 'status',
                                                 label: 'Review Status',
-                                                value: committeeStatusFilter,
-                                                onChange: (val) => setCommitteeStatusFilter(val as 'all' | 'needs_review' | 'ready'),
+                                                values: committeeStatusFilter,
+                                                onMultiChange: setCommitteeStatusFilter,
                                                 options: [
                                                     { value: 'all', label: 'All', count: sortedCommitteeMeta.allCount },
                                                     { value: 'needs_review', label: 'Needs Review', count: sortedCommitteeMeta.needsReviewCount },
@@ -2197,6 +2203,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                                 key: 'sort',
                                                 label: 'Sort Order',
                                                 value: committeeSortMode,
+                                                multiple: false,
                                                 onChange: (val) =>
                                                     setCommitteeSortMode(
                                                         val as 'all' | 'review_first' | 'name_asc' | 'size_desc' | 'document'
@@ -2287,7 +2294,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            setCommitteeStatusFilter('all');
+                                            setCommitteeStatusFilter([]);
                                             setCommitteeSearch('');
                                         }}
                                         className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"

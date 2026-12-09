@@ -701,8 +701,18 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             ]
         );
 
-        // 6: Unassigned Member in same committee -> strict read-only
-        $assertTaskCaps($unassignedMemberA, $readOnlyCaps, $readOnlyCaps);
+        // 6: Unassigned Member in same committee -> sees deliverables in committee, ONLY their own assigned tasks (0 here)
+        $unassignedActResp = $this->actingAs($unassignedMemberA)->get($activityUrl)->assertOk();
+        $this->assertSame([], $unassignedActResp->original->getData()['page']['props']['activity']['tasks']);
+
+        $unassignedCommResp = $this->actingAs($unassignedMemberA)
+            ->get(route('projects.committees.show', [$this->project, $this->committeeA]))
+            ->assertOk();
+        $this->assertSame([], $unassignedCommResp->original->getData()['page']['props']['tasks']);
+        $this->assertCount(1, $unassignedCommResp->original->getData()['page']['props']['committee']['activities']);
+
+        $this->assertFalse(app(\App\Services\Authorization\AuthorizationService::class)->canViewTask($unassignedMemberA, $inProgressTask));
+        $this->assertFalse(app(\App\Services\Authorization\AuthorizationService::class)->canViewTask($unassignedMemberA, $this->taskA));
 
         // 7: Other committee Chair B -> 403 on Committee A activity & hidden from Committee A API timeline
         $this->actingAs($this->committeeChairB)->get($activityUrl)->assertForbidden();
