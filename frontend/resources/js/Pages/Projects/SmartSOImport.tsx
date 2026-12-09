@@ -192,7 +192,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const [activeTracePage, setActiveTracePage] = useState(1);
     const [highlightedTrace, setHighlightedTrace] = useState<SourceTrace | null>(null);
     const [traceSearchQuery, setTraceSearchQuery] = useState('');
-    const [committeeSortMode, setCommitteeSortMode] = useState<'natural' | 'review_first' | 'name_asc' | 'size_desc' | 'document'>('natural');
+    const [committeeSortMode, setCommitteeSortMode] = useState<'all' | 'review_first' | 'name_asc' | 'size_desc' | 'document'>('all');
     const [committeeStatusFilter, setCommitteeStatusFilter] = useState<'all' | 'needs_review' | 'ready'>('all');
     const [committeeSearch, setCommitteeSearch] = useState('');
     const [committeeViewMode, setCommitteeViewMode] = useState<'focused' | 'list'>('focused');
@@ -2146,47 +2146,15 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         </Card>
 
                         {/* ── Sorted Committee Structures Workspace ── */}
-                        <div className="space-y-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <h2 className="text-lg font-bold text-[color:var(--text)] flex items-center gap-2">
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap lg:flex-nowrap items-center gap-3">
+                                <h2 className="text-base sm:text-lg font-bold text-[color:var(--text)] flex items-center gap-2 shrink-0 whitespace-nowrap">
                                     <Users className="w-5 h-5 text-[color:var(--primary)]" />
                                     <span>Sorted Committee Workspace ({parsedData.committees.length})</span>
                                 </h2>
 
-                                {/* View Switcher */}
-                                <div className="inline-flex items-center rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5" role="group" aria-label="Committee View Mode">
-                                    <button
-                                        type="button"
-                                        aria-pressed={committeeViewMode === 'focused'}
-                                        onClick={() => setCommitteeViewMode('focused')}
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                                            committeeViewMode === 'focused'
-                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs border border-[color:var(--border)]'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                        }`}
-                                    >
-                                        <Columns2 className="w-3.5 h-3.5" />
-                                        <span>Focused Panel</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-pressed={committeeViewMode === 'list'}
-                                        onClick={() => setCommitteeViewMode('list')}
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                                            committeeViewMode === 'list'
-                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs border border-[color:var(--border)]'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                        }`}
-                                    >
-                                        <LayoutList className="w-3.5 h-3.5" />
-                                        <span>All List</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Compact Single-Row Search + Filter Popover (replaces separate status pills & sort box) */}
-                            <div className="flex flex-wrap items-center justify-between gap-2.5">
-                                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                                {/* Expanding Search Bar (fills the center naturally without empty voids) */}
+                                <div className="relative flex-1 min-w-[200px]">
                                     <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                                     <input
                                         type="text"
@@ -2208,43 +2176,75 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     )}
                                 </div>
 
-                                <FilterPopover
-                                    align="right"
-                                    label="Filter & Sort"
-                                    onReset={() => {
-                                        setCommitteeStatusFilter('all');
-                                        setCommitteeSortMode('natural');
-                                    }}
-                                    groups={[
-                                        {
-                                            key: 'status',
-                                            label: 'Review Status',
-                                            value: committeeStatusFilter,
-                                            onChange: (val) => setCommitteeStatusFilter(val as 'all' | 'needs_review' | 'ready'),
-                                            options: [
-                                                { value: 'all', label: 'All', count: sortedCommitteeMeta.allCount },
-                                                { value: 'needs_review', label: 'Needs Review', count: sortedCommitteeMeta.needsReviewCount },
-                                                { value: 'ready', label: 'Ready', count: sortedCommitteeMeta.readyCount },
-                                            ],
-                                        },
-                                        {
-                                            key: 'sort',
-                                            label: 'Sort Order',
-                                            value: committeeSortMode,
-                                            onChange: (val) =>
-                                                setCommitteeSortMode(
-                                                    val as 'natural' | 'review_first' | 'name_asc' | 'size_desc' | 'document'
-                                                ),
-                                            options: [
-                                                { value: 'natural', label: 'Smart Natural Order' },
-                                                { value: 'review_first', label: 'Needs Review First' },
-                                                { value: 'name_asc', label: 'Name (A to Z)' },
-                                                { value: 'size_desc', label: 'Most Personnel' },
-                                                { value: 'document', label: 'Original S.O. Order' },
-                                            ],
-                                        },
-                                    ]}
-                                />
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <FilterPopover
+                                        align="right"
+                                        label="Filter & Sort"
+                                        onReset={() => {
+                                            setCommitteeStatusFilter('all');
+                                            setCommitteeSortMode('all');
+                                        }}
+                                        groups={[
+                                            {
+                                                key: 'status',
+                                                label: 'Review Status',
+                                                value: committeeStatusFilter,
+                                                onChange: (val) => setCommitteeStatusFilter(val as 'all' | 'needs_review' | 'ready'),
+                                                options: [
+                                                    { value: 'all', label: 'All', count: sortedCommitteeMeta.allCount },
+                                                    { value: 'needs_review', label: 'Needs Review', count: sortedCommitteeMeta.needsReviewCount },
+                                                    { value: 'ready', label: 'Ready', count: sortedCommitteeMeta.readyCount },
+                                                ],
+                                            },
+                                            {
+                                                key: 'sort',
+                                                label: 'Sort Order',
+                                                value: committeeSortMode,
+                                                onChange: (val) =>
+                                                    setCommitteeSortMode(
+                                                        val as 'all' | 'review_first' | 'name_asc' | 'size_desc' | 'document'
+                                                    ),
+                                                options: [
+                                                    { value: 'all', label: 'Smart Natural Order' },
+                                                    { value: 'review_first', label: 'Needs Review First' },
+                                                    { value: 'name_asc', label: 'Name (A to Z)' },
+                                                    { value: 'size_desc', label: 'Most Personnel' },
+                                                    { value: 'document', label: 'Original S.O. Order' },
+                                                ],
+                                            },
+                                        ]}
+                                    />
+
+                                    {/* View Switcher */}
+                                    <div className="inline-flex items-center rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5" role="group" aria-label="Committee View Mode">
+                                        <button
+                                            type="button"
+                                            aria-pressed={committeeViewMode === 'focused'}
+                                            onClick={() => setCommitteeViewMode('focused')}
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                                committeeViewMode === 'focused'
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs border border-[color:var(--border)]'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            <Columns2 className="w-3.5 h-3.5" />
+                                            <span>Focused Panel</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-pressed={committeeViewMode === 'list'}
+                                            onClick={() => setCommitteeViewMode('list')}
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                                committeeViewMode === 'list'
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs border border-[color:var(--border)]'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            <LayoutList className="w-3.5 h-3.5" />
+                                            <span>All List</span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
 
                             {removedCommitteeHistory.length > 0 && (() => {
@@ -2361,38 +2361,36 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                                     {/* Right Focused Active Committee Panel */}
                                     <div className="lg:col-span-8 space-y-3">
-                                        <div className="flex items-center justify-between gap-2 px-1">
-                                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                                        <div className="flex items-center justify-end gap-2">
+                                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
                                                 <strong className="text-[color:var(--text)]">{activeCommitteePos + 1}</strong> of{' '}
                                                 <strong className="text-[color:var(--text)]">{sortedCommitteeMeta.entries.length}</strong>
                                             </span>
 
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    disabled={activeCommitteePos <= 0}
-                                                    onClick={() => {
-                                                        const prev = sortedCommitteeMeta.entries[activeCommitteePos - 1];
-                                                        if (prev) setSelectedCommitteeIndex(prev.originalIndex);
-                                                    }}
-                                                    className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                                >
-                                                    <ChevronLeft className="w-4 h-4" />
-                                                    <span>Previous</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={activeCommitteePos >= sortedCommitteeMeta.entries.length - 1}
-                                                    onClick={() => {
-                                                        const next = sortedCommitteeMeta.entries[activeCommitteePos + 1];
-                                                        if (next) setSelectedCommitteeIndex(next.originalIndex);
-                                                    }}
-                                                    className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                                >
-                                                    <span>Next</span>
-                                                    <ChevronRight className="w-4 h-4" />
-                                                </button>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={activeCommitteePos <= 0}
+                                                onClick={() => {
+                                                    const prev = sortedCommitteeMeta.entries[activeCommitteePos - 1];
+                                                    if (prev) setSelectedCommitteeIndex(prev.originalIndex);
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                            >
+                                                <ChevronLeft className="w-3.5 h-3.5" />
+                                                <span>Previous</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={activeCommitteePos >= sortedCommitteeMeta.entries.length - 1}
+                                                onClick={() => {
+                                                    const next = sortedCommitteeMeta.entries[activeCommitteePos + 1];
+                                                    if (next) setSelectedCommitteeIndex(next.originalIndex);
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                            >
+                                                <span>Next</span>
+                                                <ChevronRight className="w-3.5 h-3.5" />
+                                            </button>
                                         </div>
 
                                         {renderCommitteeCard(
