@@ -996,8 +996,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 })}
                             </div>
 
-                            <div className="pt-2 flex justify-center">
+                            <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
                                 <Pagination
+                                    compact
                                     currentPage={safePage}
                                     totalPages={totalPages}
                                     totalItems={totalItems}

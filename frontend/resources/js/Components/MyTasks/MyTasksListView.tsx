@@ -351,8 +351,9 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                         </table>
                     </div>
 
-                    <div className="px-5 py-3 border-t border-[color:var(--border)] flex justify-between items-center">
+                    <div className="px-4 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/25">
                         <Pagination
+                            compact
                             currentPage={safePage}
                             totalPages={totalPages}
                             totalItems={totalItems}
