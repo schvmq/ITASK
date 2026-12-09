@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
@@ -10,6 +10,11 @@ import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { formatRole } from '@/Config/navigation';
 import {
+    getPinnedEvents,
+    PINNED_EVENTS_UPDATED_EVENT,
+    togglePinnedEvent,
+} from '@/lib/pinnedEvents';
+import {
     Plus,
     Search,
     X,
@@ -18,6 +23,7 @@ import {
     Sparkles,
     KeyRound,
     FileText,
+    Pin,
 } from 'lucide-react';
 
 export interface ProjectItem {
@@ -50,7 +56,19 @@ interface ProjectsIndexProps {
 export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     const { auth } = usePage<any>().props;
     const isAdmin = Boolean(auth?.user?.is_admin);
+    const currentUserId = auth?.user?.id;
     const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
+    const [pinnedEventIds, setPinnedEventIds] = useState<Set<string>>(
+        () => new Set(getPinnedEvents(currentUserId).map((e) => e.id))
+    );
+
+    useEffect(() => {
+        const sync = () =>
+            setPinnedEventIds(new Set(getPinnedEvents(currentUserId).map((e) => e.id)));
+        sync();
+        window.addEventListener(PINNED_EVENTS_UPDATED_EVENT, sync);
+        return () => window.removeEventListener(PINNED_EVENTS_UPDATED_EVENT, sync);
+    }, [currentUserId]);
 
     // ── URL Synchronization for Filters & Pagination ──
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -434,9 +452,9 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                         </div>
                                                     </td>
 
-                                                    {/* DEADLINE */}
+                                                    {/* DEADLINE + PIN ACTION */}
                                                     <td className="py-2.5 pl-3 pr-4 whitespace-nowrap text-right">
-                                                        <div className="inline-flex items-center gap-2 text-xs">
+                                                        <div className="inline-flex items-center justify-end gap-2 text-xs">
                                                             <span className="text-[color:var(--text)] font-medium">
                                                                 {dl.date}
                                                             </span>
@@ -451,6 +469,35 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                     {dl.chip}
                                                                 </span>
                                                             )}
+                                                            {!isAdmin && (() => {
+                                                                const isPinned = pinnedEventIds.has(project.id);
+                                                                return (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            togglePinnedEvent(
+                                                                                {
+                                                                                    id: project.id,
+                                                                                    title: project.title,
+                                                                                    endDate: dl.date !== '—' ? dl.date : undefined,
+                                                                                },
+                                                                                currentUserId
+                                                                            );
+                                                                        }}
+                                                                        title={isPinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
+                                                                        aria-label={isPinned ? `Unpin ${project.title}` : `Pin ${project.title} to sidebar`}
+                                                                        aria-pressed={isPinned}
+                                                                        className={`w-6 h-6 rounded-[6px] inline-flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                                                                            isPinned
+                                                                                ? 'opacity-100 text-[color:var(--accent)] bg-[color:var(--status-primary-bg)]'
+                                                                                : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[color:var(--muted)] hover:text-[color:var(--accent)] hover:bg-[color:var(--soft-surface)]'
+                                                                        }`}
+                                                                    >
+                                                                        <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                                                                    </button>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </td>
                                                 </tr>

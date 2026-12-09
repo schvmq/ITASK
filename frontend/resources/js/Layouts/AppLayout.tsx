@@ -20,6 +20,8 @@ import {
     Crown,
     Shield,
     Loader2,
+    Pin,
+    X,
 } from 'lucide-react';
 
 import { Alert } from '@/Components/Alert';
@@ -34,6 +36,12 @@ import { EventPopupModal } from '@/Components/Popups/EventPopupModal';
 import { TaskPopupModal, TaskPopupInput } from '@/Components/Popups/TaskPopupModal';
 import { ErrorBoundary } from '@/Components/ErrorBoundary';
 import { clearEventPopupCache } from '@/lib/popupCache';
+import {
+    getPinnedEvents,
+    PINNED_EVENTS_UPDATED_EVENT,
+    togglePinnedEvent,
+    type PinnedEventEntry,
+} from '@/lib/pinnedEvents';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -268,8 +276,8 @@ interface SidebarContentProps {
     userRole: ProjectRole;
     isAdmin?: boolean;
     isCollapsed?: boolean;
-    chairedEvents?: SidebarEventSummary[];
-    committeeChairedEvents?: SidebarEventSummary[];
+    pinnedEvents?: SidebarEventSummary[];
+    onTogglePinEvent?: (ev: SidebarEventSummary) => void;
     onOpenEventPopup?: (projectId: string) => void;
     onToggleCollapse?: () => void;
     onNavClick?: () => void;
@@ -286,17 +294,13 @@ function SidebarContent({
     userRole,
     isAdmin = false,
     isCollapsed = false,
-    chairedEvents = [],
-    committeeChairedEvents = [],
+    pinnedEvents = [],
+    onTogglePinEvent,
     onOpenEventPopup,
     onToggleCollapse,
     onNavClick,
 }: SidebarContentProps) {
-    const [showAllChairing, setShowAllChairing] = useState(false);
-
     const navItems = getNavigationForRole(userRole, isAdmin);
-    const visibleChairing = showAllChairing ? chairedEvents : chairedEvents.slice(0, 3);
-    const hiddenChairingCount = Math.max(0, chairedEvents.length - 3);
     const inboxUnreadCount = unreadMessagesCount || 0;
 
     return (
@@ -406,24 +410,24 @@ function SidebarContent({
                     })}
                 </nav>
 
-                {/* ── Secondary Lists: CHAIRING & COMMITTEE CHAIR ── */}
+                {/* ── Secondary List: PINNED EVENTS (user-pinned only) ── */}
                 {!isCollapsed && !isAdmin && (
-                    <div className="space-y-5 pt-4 border-t border-white/10">
-                        {/* Chairing (first 3 + inline toggle) */}
-                        <div className="space-y-1.5">
-                            <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400">
-                                Chairing
+                    <div className="space-y-1.5 pt-4 border-t border-white/10">
+                        <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400 inline-flex items-center gap-1.5">
+                            <Pin className="w-3 h-3" />
+                            <span>Pinned Events</span>
+                        </p>
+
+                        {pinnedEvents.length === 0 ? (
+                            <p className="px-3 py-1.5 text-xs text-slate-500">
+                                No pinned events yet
                             </p>
-
-                            {chairedEvents.length === 0 ? (
-                                <p className="px-3 py-1.5 text-xs text-slate-500">
-                                    No chaired events
-                                </p>
-                            ) : (
-                                <div className="space-y-1">
-                                    {visibleChairing.map((ev) => (
-                                        <Tooltip key={`chair-${ev.id}`}>
-                                            <TooltipTrigger asChild>
+                        ) : (
+                            <div className="space-y-1">
+                                {pinnedEvents.map((ev) => (
+                                    <Tooltip key={`pinned-${ev.id}`}>
+                                        <TooltipTrigger asChild>
+                                            <div className="group/pin relative flex items-center">
                                                 <button
                                                     type="button"
                                                     title={ev.title}
@@ -431,68 +435,36 @@ function SidebarContent({
                                                         onNavClick?.();
                                                         onOpenEventPopup?.(ev.id);
                                                     }}
-                                                    className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 pr-7 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
                                                 >
                                                     <span className="truncate min-w-0">{ev.title}</span>
                                                     {ev.endDate && (
-                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
+                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums group-hover/pin:opacity-0 transition-opacity">
                                                             {ev.endDate}
                                                         </span>
                                                     )}
                                                 </button>
-                                            </TooltipTrigger>
-                                            <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
-                                                <p className="font-medium text-xs leading-snug">{ev.title}</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    ))}
-                                    {hiddenChairingCount > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowAllChairing((prev) => !prev)}
-                                            className="w-full flex items-center px-3 min-h-[2rem] rounded-[7px] text-xs font-medium text-slate-400 hover:text-white transition-colors text-left cursor-pointer"
-                                        >
-                                            {showAllChairing ? 'Show fewer' : `${hiddenChairingCount} more`}
-                                        </button>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Committee chair */}
-                        {committeeChairedEvents.length > 0 && (
-                            <div className="space-y-1.5">
-                                <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400">
-                                    Committee Chair
-                                </p>
-
-                                <div className="space-y-1">
-                                    {committeeChairedEvents.slice(0, 4).map((ev) => (
-                                        <Tooltip key={`comm-${ev.id}`}>
-                                            <TooltipTrigger asChild>
-                                                <button
-                                                    type="button"
-                                                    title={ev.title}
-                                                    onClick={() => {
-                                                        onNavClick?.();
-                                                        onOpenEventPopup?.(ev.id);
-                                                    }}
-                                                    className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
-                                                >
-                                                    <span className="truncate min-w-0">{ev.title}</span>
-                                                    {ev.endDate && (
-                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
-                                                            {ev.endDate}
-                                                        </span>
-                                                    )}
-                                                </button>
-                                            </TooltipTrigger>
-                                            <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
-                                                <p className="font-medium text-xs leading-snug">{ev.title}</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    ))}
-                                </div>
+                                                {onTogglePinEvent && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onTogglePinEvent(ev);
+                                                        }}
+                                                        title="Unpin event"
+                                                        aria-label={`Unpin ${ev.title}`}
+                                                        className="absolute right-1.5 w-5 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                                                    >
+                                                        <X className="w-3 h-3" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                            <p className="font-medium text-xs leading-snug">{ev.title}</p>
+                                        </TooltipContent>
+                                    </Tooltip>
+                                ))}
                             </div>
                         )}
                     </div>
@@ -686,7 +658,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         refreshSidebarLists();
     }, [currentUserId, isAdmin]);
 
-    const { chairedEvents, committeeChairedEvents } = React.useMemo(() => {
+    const [rawPinnedEvents, setRawPinnedEvents] = useState<PinnedEventEntry[]>(() =>
+        getPinnedEvents(currentUserId)
+    );
+
+    useEffect(() => {
+        const syncPinned = () => setRawPinnedEvents(getPinnedEvents(currentUserId));
+        syncPinned();
+        window.addEventListener(PINNED_EVENTS_UPDATED_EVENT, syncPinned);
+        window.addEventListener('storage', syncPinned);
+        return () => {
+            window.removeEventListener(PINNED_EVENTS_UPDATED_EVENT, syncPinned);
+            window.removeEventListener('storage', syncPinned);
+        };
+    }, [currentUserId]);
+
+    const sidebarPinnedEvents = React.useMemo(() => {
         const sourceProjects =
             sidebarDashboardData.projects.length > 0
                 ? sidebarDashboardData.projects
@@ -694,47 +681,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     ? projects
                     : [];
 
-        const chairing: SidebarEventSummary[] = [];
-        const committeeChairing: SidebarEventSummary[] = [];
-        const seenChair = new Set<string>();
-        const seenCommittee = new Set<string>();
-
+        const liveById = new Map<string, any>();
         sourceProjects.forEach((p: any) => {
-            if (!p?.id) return;
-            const id = String(p.id);
-            const title = String(p.title || p.name || 'Untitled Event');
-            const rawRole = String(p.role || p.user_role || '');
-            const endDate = formatSidebarShortDate(p.end_date || p.deadline);
-            const norm = formatRole(rawRole).toLowerCase();
-
-            if (norm === 'chairperson' || norm === 'co-chair') {
-                if (!seenChair.has(id)) {
-                    seenChair.add(id);
-                    chairing.push({ id, title, role: rawRole, endDate });
-                }
-            } else if (norm === 'committee chair') {
-                if (!seenCommittee.has(id)) {
-                    seenCommittee.add(id);
-                    committeeChairing.push({ id, title, role: rawRole, endDate });
-                }
-            }
+            if (p?.id) liveById.set(String(p.id), p);
         });
 
-        sidebarDashboardData.committees.forEach((c: any) => {
-            if (!c?.project_id) return;
-            const pid = String(c.project_id);
-            if (!seenCommittee.has(pid) && !seenChair.has(pid)) {
-                seenCommittee.add(pid);
-                committeeChairing.push({
-                    id: pid,
-                    title: String(c.project_title || c.name || 'Committee Event'),
-                    role: 'Committee Chair',
-                });
-            }
+        return rawPinnedEvents.map((pinned): SidebarEventSummary => {
+            const live = liveById.get(pinned.id);
+            return {
+                id: pinned.id,
+                title: live ? String(live.title || live.name || pinned.title) : pinned.title,
+                role: live ? String(live.role || live.user_role || '') : '',
+                endDate: live
+                    ? formatSidebarShortDate(live.end_date || live.deadline) || pinned.endDate
+                    : pinned.endDate,
+            };
         });
-
-        return { chairedEvents: chairing, committeeChairedEvents: committeeChairing };
-    }, [sidebarDashboardData, projects]);
+    }, [rawPinnedEvents, sidebarDashboardData.projects, projects]);
 
     useEffect(() => {
         const handleOpenCreateProject = (e: Event) => {
@@ -886,8 +849,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     userRole={userRole}
                     isAdmin={isAdmin}
                     isCollapsed={effectiveCollapsed}
-                    chairedEvents={chairedEvents}
-                    committeeChairedEvents={committeeChairedEvents}
+                    pinnedEvents={sidebarPinnedEvents}
+                    onTogglePinEvent={(ev) =>
+                        togglePinnedEvent(
+                            { id: ev.id, title: ev.title, endDate: ev.endDate ?? undefined },
+                            currentUserId
+                        )
+                    }
                     onOpenEventPopup={(projectId) => setEventPopupProjectId(projectId)}
                     onToggleCollapse={toggleCollapse}
                 />
