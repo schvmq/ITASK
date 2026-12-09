@@ -109,22 +109,21 @@ class TaskController extends Controller
             $description = $description ? ($description . $guidelineBlock) : trim($deliverableGuidelines);
         }
 
-        $task = DB::transaction(function () use ($activity, $request, $description, $project, $committee) {
+        $assigneeIds = $this->resolveRequestedAssigneeIds($request);
+
+        $task = DB::transaction(function () use ($activity, $request, $description, $project, $committee, $assigneeIds) {
             $task = $activity->tasks()->create([
                 'title' => $request->validated('title'),
                 'description' => $description,
                 'due_date' => $request->validated('due_date'),
                 'status' => Task::STATUS_TO_DO,
-                'assigned_to' => $request->validated('assigned_to'),
+                'assigned_to' => $assigneeIds[0] ?? null,
                 'requires_review' => $request->boolean('requires_review', false),
                 'priority' => $request->input('priority', 'Medium'),
             ]);
 
-            if ($task->assigned_to) {
-                DB::table('task_assignees')->updateOrInsert(
-                    ['task_id' => $task->id, 'user_id' => $task->assigned_to],
-                    ['created_at' => now(), 'updated_at' => now()]
-                );
+            if (! empty($assigneeIds)) {
+                $task->assignees()->sync($assigneeIds);
             }
 
             if ($request->filled('required_skill_ids')) {
@@ -152,10 +151,8 @@ class TaskController extends Controller
             return $task;
         });
 
-        // Notify assigned member if assigned upon creation
-        if ($task->assigned_to && $task->assignee) {
-            $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-        }
+        // Notify assigned member(s) if assigned upon creation
+        $this->notifyTaskAssignees($task, $assigneeIds, $activity, $committee, $project);
 
         return redirect()->route('projects.show', [
             'project' => $project->id,
@@ -192,22 +189,21 @@ class TaskController extends Controller
                 ->with('duplicate_conflict', $e->conflict);
         }
 
-        $task = DB::transaction(function () use ($activity, $request, $project, $committee) {
+        $assigneeIds = $this->resolveRequestedAssigneeIds($request);
+
+        $task = DB::transaction(function () use ($activity, $request, $project, $committee, $assigneeIds) {
             $task = $activity->tasks()->create([
                 'title' => $request->validated('title'),
                 'description' => $request->validated('description'),
                 'due_date' => $request->validated('due_date'),
                 'status' => Task::STATUS_TO_DO,
-                'assigned_to' => $request->validated('assigned_to'),
+                'assigned_to' => $assigneeIds[0] ?? null,
                 'requires_review' => $request->boolean('requires_review', false),
                 'priority' => $request->input('priority', 'Medium'),
             ]);
 
-            if ($task->assigned_to) {
-                DB::table('task_assignees')->updateOrInsert(
-                    ['task_id' => $task->id, 'user_id' => $task->assigned_to],
-                    ['created_at' => now(), 'updated_at' => now()]
-                );
+            if (! empty($assigneeIds)) {
+                $task->assignees()->sync($assigneeIds);
             }
 
             if ($request->filled('required_skill_ids')) {
@@ -235,10 +231,8 @@ class TaskController extends Controller
             return $task;
         });
 
-        // Notify assigned member if assigned upon creation
-        if ($task->assigned_to && $task->assignee) {
-            $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-        }
+        // Notify assigned member(s) if assigned upon creation
+        $this->notifyTaskAssignees($task, $assigneeIds, $activity, $committee, $project);
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task created successfully.');
     }
@@ -279,7 +273,7 @@ class TaskController extends Controller
             }
         }
 
-        if (! $canAssistAssign && array_key_exists('assigned_to', $validated)) {
+        if (! $canAssistAssign && (array_key_exists('assigned_to', $validated) || array_key_exists('assignee_ids', $validated))) {
             abort(403, 'Members cannot assign tasks to others.');
         }
 
@@ -296,8 +290,26 @@ class TaskController extends Controller
             }
         }
 
-        $oldAssigneeId = $task->assigned_to;
+        $oldAssigneeIds = $task->assignees()->pluck('users.id')
+            ->when($task->assigned_to, fn ($c) => $c->push($task->assigned_to))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $hasAssignmentChange = $request->has('assignee_ids') || array_key_exists('assigned_to', $validated);
+        $newAssigneeIds = $hasAssignmentChange ? $this->resolveRequestedAssigneeIds($request) : $oldAssigneeIds;
+
+        if ($hasAssignmentChange) {
+            $validated['assigned_to'] = $newAssigneeIds[0] ?? null;
+        }
+        unset($validated['assignee_ids']);
+
         $task->update($validated);
+
+        if ($hasAssignmentChange) {
+            $task->assignees()->sync($newAssigneeIds);
+        }
 
         if ($request->has('required_skill_ids') && $canManageConfig) {
             app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
@@ -306,12 +318,10 @@ class TaskController extends Controller
             );
         }
 
-        // Notify newly assigned member if assignment changed (no indirect committee enrollment)
-        if ($request->has('assigned_to')) {
-            $newAssigneeId = $task->assigned_to;
-            if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
-                $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-            }
+        // Notify newly assigned members (no indirect committee enrollment)
+        if ($hasAssignmentChange) {
+            $newlyAddedIds = array_values(array_diff($newAssigneeIds, $oldAssigneeIds));
+            $this->notifyTaskAssignees($task, $newlyAddedIds, $activity, $committee, $project);
         }
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task updated successfully.');
@@ -435,6 +445,125 @@ class TaskController extends Controller
         }
 
         return back()->with('status', $statusMsg);
+    }
+
+    /**
+     * Send manual reminders to all assignees of To Do and In Progress tasks in a committee.
+     */
+    public function remindCommitteeIncomplete(
+        Request $request,
+        Project $project,
+        Committee $committee,
+        AuthorizationService $authService
+    ): RedirectResponse|JsonResponse {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        $sender = $request->user();
+        $authorized = $sender
+            && ! $authService->isAdmin($sender)
+            && ($authService->isStaffInCommittee($sender, $committee) || $authService->isCommitteeCoChair($sender, $committee));
+
+        if (! $authorized) {
+            abort(403, 'Only the Committee Chair or Committee Co-Chair may send committee task reminders.');
+        }
+
+        $tasks = Task::query()
+            ->whereHas('activity', fn ($q) => $q->where('committee_id', $committee->id)->where('project_id', $project->id))
+            ->whereIn('status', [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS])
+            ->with(['activity', 'assignee', 'assignees'])
+            ->get();
+
+        $tasksReminded = 0;
+        $notifiedUserIds = [];
+
+        foreach ($tasks as $task) {
+            $recipients = collect();
+            if ($task->assignee) {
+                $recipients->push($task->assignee);
+            }
+            foreach ($task->assignees as $extra) {
+                $recipients->push($extra);
+            }
+
+            $recipients = $recipients
+                ->filter()
+                ->unique('id')
+                ->reject(fn (User $u) => (int) $u->id === (int) $sender->id)
+                ->values();
+
+            if ($recipients->isEmpty()) {
+                continue;
+            }
+
+            $tasksReminded++;
+            foreach ($recipients as $recipient) {
+                $recipient->notify(new TaskReminderNotification(
+                    $task,
+                    $task->activity,
+                    $committee,
+                    $project,
+                    $sender
+                ));
+                $notifiedUserIds[$recipient->id] = true;
+                TabCache::forgetUser(TabCache::NOTIFICATIONS, $recipient->id);
+            }
+        }
+
+        $recipientCount = count($notifiedUserIds);
+        $message = $tasksReminded > 0
+            ? "Sent reminders for {$tasksReminded} To Do / In Progress task(s) to {$recipientCount} assignee(s)."
+            : 'No assigned To Do or In Progress tasks found to remind.';
+
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'tasks_reminded' => $tasksReminded,
+                'recipients_notified' => $recipientCount,
+            ]);
+        }
+
+        return back()->with('status', $message);
+    }
+
+    /**
+     * Normalize requested assignee_ids or single assigned_to into unique user IDs.
+     *
+     * @return array<int, int>
+     */
+    protected function resolveRequestedAssigneeIds(Request $request): array
+    {
+        if ($request->has('assignee_ids')) {
+            return collect($request->input('assignee_ids', []))
+                ->filter(fn ($id) => $id !== null && $id !== '')
+                ->map(fn ($id) => (int) $id)
+                ->filter(fn (int $id) => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        $single = $request->input('assigned_to');
+        return $single ? [(int) $single] : [];
+    }
+
+    /**
+     * Send TaskAssignedNotification to newly assigned user IDs.
+     *
+     * @param  array<int, int>  $userIds
+     */
+    protected function notifyTaskAssignees(Task $task, array $userIds, Activity $activity, Committee $committee, Project $project): void
+    {
+        if (empty($userIds)) {
+            return;
+        }
+
+        $users = User::whereIn('id', $userIds)->get();
+        foreach ($users as $assigneeUser) {
+            $assigneeUser->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+        }
     }
 
     /**

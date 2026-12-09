@@ -73,7 +73,7 @@ export interface TaskAssigneeDeliberationPanelProps {
     className?: string;
 }
 
-function normalizeRecommendation(raw: any): DeliberationRecommendation {
+export function normalizeRecommendation(raw: any): DeliberationRecommendation {
     const rawScore = raw?.suitability_score ?? raw?.score;
     const parsedScore = rawScore === null || rawScore === undefined ? null : Number(rawScore);
     return {

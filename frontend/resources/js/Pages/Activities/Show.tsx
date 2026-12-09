@@ -14,7 +14,7 @@ import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
 import { TaskDetailsModal, type TaskDetailsData } from '@/Components/Tasks/TaskDetailsModal';
-import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { InlineAssigneePopover } from '@/Components/Tasks/InlineAssigneePopover';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
 import { sortByStatusPriority } from '@/lib/filters';
@@ -97,6 +97,7 @@ export interface TaskItem {
     due_date: string | null;
     due_date_raw: string | null;
     assignee: AssigneeItem | null;
+    assignees?: AssigneeItem[];
     is_assigned_to_me?: boolean;
     required_skill_ids?: number[];
     checklist_items: ChecklistItemData[];
@@ -288,6 +289,7 @@ export default function ActivityShow({
         status: 'To Do' as TaskStatus,
         requires_review: false,
         assigned_to: '',
+        assignee_ids: [] as number[],
         required_skill_ids: [] as number[],
     });
 
@@ -307,6 +309,7 @@ export default function ActivityShow({
         status: 'To Do' as TaskStatus,
         requires_review: false,
         assigned_to: '',
+        assignee_ids: [] as number[],
         required_skill_ids: [] as number[],
     });
 
@@ -409,13 +412,15 @@ export default function ActivityShow({
     const handleOpenCreateTask = () => {
         resetTaskForm();
         clearTaskErrors();
+        const defaultIds = eligibleAssignees[0] ? [eligibleAssignees[0].id] : [];
         setTaskData({
             title: '',
             description: '',
             due_date: '',
             status: 'To Do',
             requires_review: false,
-            assigned_to: eligibleAssignees[0] ? String(eligibleAssignees[0].id) : '',
+            assigned_to: defaultIds[0] ? String(defaultIds[0]) : '',
+            assignee_ids: defaultIds,
             required_skill_ids: [],
         });
         setShowInlineTaskExtras(false);
@@ -424,8 +429,8 @@ export default function ActivityShow({
 
     const handleCreateTaskSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!taskData.assigned_to) {
-            setTaskErrors('assigned_to', 'Please select an assigned member for this task.');
+        if (!taskData.assigned_to && (!taskData.assignee_ids || taskData.assignee_ids.length === 0)) {
+            setTaskErrors('assigned_to', 'Please select at least one assigned member for this task.');
             return;
         }
         submitCreateTask(
@@ -444,13 +449,20 @@ export default function ActivityShow({
     const handleOpenEditTask = (task: TaskItem) => {
         clearEditTaskErrors();
         setEditingTask(task);
+        const currentIds =
+            task.assignees && task.assignees.length > 0
+                ? task.assignees.map((u) => u.id)
+                : task.assignee
+                    ? [task.assignee.id]
+                    : [];
         setEditTaskData({
             title: task.title,
             description: task.description ?? '',
             due_date: task.due_date_raw ?? '',
             status: task.status,
             requires_review: task.requires_review ?? false,
-            assigned_to: task.assignee ? String(task.assignee.id) : '',
+            assigned_to: currentIds[0] ? String(currentIds[0]) : '',
+            assignee_ids: currentIds,
             required_skill_ids: task.required_skill_ids ?? [],
         });
     };
@@ -458,8 +470,11 @@ export default function ActivityShow({
     const handleEditTaskSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingTask) return;
-        if (!editTaskData.assigned_to) {
-            setEditTaskErrors('assigned_to', 'Please select an assigned member for this task.');
+        if (
+            !editTaskData.assigned_to &&
+            (!editTaskData.assignee_ids || editTaskData.assignee_ids.length === 0)
+        ) {
+            setEditTaskErrors('assigned_to', 'Please select at least one assigned member for this task.');
             return;
         }
 
@@ -471,6 +486,26 @@ export default function ActivityShow({
                 },
             }
         );
+    };
+
+    const handleInlineTaskAssigneesChange = (task: TaskItem, nextIds: number[]): Promise<void> => {
+        setStatusUpdatingTaskId(task.id);
+        return new Promise((resolve) => {
+            router.patch(
+                `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${task.id}`,
+                {
+                    assigned_to: nextIds[0] ?? null,
+                    assignee_ids: nextIds,
+                },
+                {
+                    preserveScroll: true,
+                    onFinish: () => {
+                        setStatusUpdatingTaskId(null);
+                        resolve();
+                    },
+                }
+            );
+        });
     };
 
     const handleDeleteTaskConfirm = () => {
@@ -1021,6 +1056,7 @@ export default function ActivityShow({
         eligibleAssignees.forEach((u) => map.set(u.id, u.name));
         tasksList.forEach((t) => {
             if (t.assignee) map.set(t.assignee.id, t.assignee.name);
+            (t.assignees || []).forEach((u) => map.set(u.id, u.name));
         });
         return Array.from(map.entries()).map(([id, name]) => ({
             value: String(id),
@@ -1036,15 +1072,21 @@ export default function ActivityShow({
             }
             if (taskAssigneeFilter.length > 0) {
                 const matchesMe = taskAssigneeFilter.includes('me') && task.is_assigned_to_me;
-                const matchesUnassigned = taskAssigneeFilter.includes('unassigned') && task.assignee === null;
+                const isUnassigned = !task.assignee && (!task.assignees || task.assignees.length === 0);
+                const matchesUnassigned = taskAssigneeFilter.includes('unassigned') && isUnassigned;
                 const matchesSpecific =
-                    task.assignee !== null && taskAssigneeFilter.includes(String(task.assignee.id));
+                    (task.assignee !== null && taskAssigneeFilter.includes(String(task.assignee.id))) ||
+                    (task.assignees || []).some((u) => taskAssigneeFilter.includes(String(u.id)));
                 if (!matchesMe && !matchesUnassigned && !matchesSpecific) {
                     return false;
                 }
             }
             if (q) {
-                const haystack = `${task.title} ${task.description ?? ''} ${task.assignee?.name ?? ''}`.toLowerCase();
+                const assigneeNames =
+                    task.assignees && task.assignees.length > 0
+                        ? task.assignees.map((u) => u.name).join(' ')
+                        : task.assignee?.name ?? '';
+                const haystack = `${task.title} ${task.description ?? ''} ${assigneeNames}`.toLowerCase();
                 if (!haystack.includes(q)) return false;
             }
             return true;
@@ -1624,9 +1666,15 @@ export default function ActivityShow({
 
                                                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[color:var(--muted)]">
                                                             <span>
-                                                                Assignee:{' '}
+                                                                {task.assignees && task.assignees.length > 1
+                                                                    ? 'Assignees: '
+                                                                    : 'Assignee: '}
                                                                 <strong className="font-medium text-[color:var(--text)]">
-                                                                    {task.assignee ? task.assignee.name : 'Unassigned'}
+                                                                    {task.assignees && task.assignees.length > 0
+                                                                        ? task.assignees.map((u) => u.name).join(', ')
+                                                                        : task.assignee
+                                                                            ? task.assignee.name
+                                                                            : 'Unassigned'}
                                                                     {task.is_assigned_to_me ? ' (You)' : ''}
                                                                 </strong>
                                                             </span>
@@ -1661,6 +1709,38 @@ export default function ActivityShow({
 
                                                     {/* Concise Row Actions */}
                                                     <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                        {task.can.editDetails && task.status !== 'Completed' && (
+                                                            <InlineAssigneePopover
+                                                                members={eligibleAssignees.map((a) => ({
+                                                                    id: a.id,
+                                                                    name: a.name,
+                                                                    email: a.email,
+                                                                    is_co_chair: a.role.toLowerCase().includes('co-chair'),
+                                                                }))}
+                                                                selectedIds={
+                                                                    task.assignees && task.assignees.length > 0
+                                                                        ? task.assignees.map((u) => u.id)
+                                                                        : task.assignee
+                                                                            ? [task.assignee.id]
+                                                                            : []
+                                                                }
+                                                                isSaving={statusUpdatingTaskId === task.id}
+                                                                onCommit={(nextIds) =>
+                                                                    handleInlineTaskAssigneesChange(task, nextIds)
+                                                                }
+                                                                skillContext={{
+                                                                    projectId: project.id,
+                                                                    committeeId: committee.id,
+                                                                    activityId: activity.id,
+                                                                    taskId: task.id,
+                                                                    taskTitle: task.title,
+                                                                    taskDescription: task.description,
+                                                                    requiredSkillIds: task.required_skill_ids,
+                                                                }}
+                                                                placeholder="Assign"
+                                                                ariaLabel={`Assign members to ${task.title}`}
+                                                            />
+                                                        )}
                                                         {task.requires_review &&
                                                             task.status === 'Returned' &&
                                                             (task.can.resubmit || task.is_assigned_to_me) && (
@@ -1868,21 +1948,34 @@ export default function ActivityShow({
                                 {/* Inline Metadata Row */}
                                 <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
                                     <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
-                                        <User className="w-3.5 h-3.5 shrink-0" />
-                                        <select
-                                            aria-label="Assignee"
-                                            value={taskData.assigned_to}
-                                            onChange={(e) => setTaskData('assigned_to', e.target.value)}
-                                            required
-                                            className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] cursor-pointer"
-                                        >
-                                            <option value="" disabled>Select assignee...</option>
-                                            {eligibleAssignees.map((a) => (
-                                                <option key={a.id} value={a.id}>
-                                                    {a.name} ({a.role})
-                                                </option>
-                                            ))}
-                                        </select>
+                                        <InlineAssigneePopover
+                                            members={eligibleAssignees.map((a) => ({
+                                                id: a.id,
+                                                name: a.name,
+                                                email: a.email,
+                                                is_co_chair: a.role.toLowerCase().includes('co-chair'),
+                                            }))}
+                                            selectedIds={taskData.assignee_ids}
+                                            onChange={(nextIds) =>
+                                                setTaskData((prev) => ({
+                                                    ...prev,
+                                                    assignee_ids: nextIds,
+                                                    assigned_to: nextIds[0] ? String(nextIds[0]) : '',
+                                                }))
+                                            }
+                                            triggerVariant="compact"
+                                            align="start"
+                                            placeholder="Add assignees"
+                                            skillContext={{
+                                                projectId: project.id,
+                                                committeeId: committee.id,
+                                                activityId: activity.id,
+                                                taskTitle: taskData.title,
+                                                taskDescription: taskData.description,
+                                                requiredSkillIds: taskData.required_skill_ids,
+                                            }}
+                                            ariaLabel="Select task assignees"
+                                        />
                                     </div>
 
                                     <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
@@ -1933,18 +2026,6 @@ export default function ActivityShow({
                                             disabled={taskProcessing}
                                             label="Relevant Task Competencies (Optional)"
                                         />
-                                        <TaskAssigneeDeliberationPanel
-                                            projectId={project.id}
-                                            committeeId={committee.id}
-                                            activityId={activity.id}
-                                            taskTitle={taskData.title}
-                                            taskDescription={taskData.description}
-                                            requiredSkillIds={taskData.required_skill_ids}
-                                            selectedUserId={taskData.assigned_to}
-                                            onSelectAssignee={(userId) => {
-                                                setTaskData('assigned_to', userId);
-                                            }}
-                                        />
                                     </div>
                                 )}
                             </form>
@@ -1969,6 +2050,22 @@ export default function ActivityShow({
                     }}
                     task={viewingTask as unknown as TaskDetailsData | null}
                     contextLabel={`${activity.title} · ${committee.name}`}
+                    assignableMembers={eligibleAssignees.map((a) => ({
+                        id: a.id,
+                        name: a.name,
+                        email: a.email,
+                        is_co_chair: a.role.toLowerCase().includes('co-chair'),
+                    }))}
+                    skillDeliberationContext={{
+                        projectId: project.id,
+                        committeeId: committee.id,
+                        activityId: activity.id,
+                    }}
+                    onAssigneesChange={(_t, nextIds) =>
+                        viewingTask
+                            ? handleInlineTaskAssigneesChange(viewingTask, nextIds)
+                            : Promise.resolve()
+                    }
                     onStatusChange={(_t, nextStatus) => {
                         if (viewingTask) {
                             handleTaskStatusChange(viewingTask, nextStatus, true);
@@ -2259,28 +2356,37 @@ export default function ActivityShow({
                         />
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="edit-task-assignee">Assignee *</Label>
-                            <select
-                                id="edit-task-assignee"
-                                name="assigned_to"
-                                value={editTaskData.assigned_to}
-                                onChange={(e) => setEditTaskData('assigned_to', e.target.value)}
-                                required
-                                className="w-full px-3 py-2 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
-                            >
-                                <option value="" disabled>-- Select an Assignee --</option>
-                                {editingTask?.assignee && !eligibleAssignees.some((a) => String(a.id) === String(editingTask.assignee?.id)) && (
-                                    <option value={editingTask.assignee.id}>
-                                        {editingTask.assignee.name}
-                                    </option>
-                                )}
-                                {eligibleAssignees.map((assignee) => (
-                                    <option key={assignee.id} value={assignee.id}>
-                                        {assignee.name} ({assignee.role})
-                                    </option>
-                                ))}
-                            </select>
-                            <InputError message={editTaskErrors.assigned_to} />
+                            <Label>Assignees *</Label>
+                            <InlineAssigneePopover
+                                members={eligibleAssignees.map((assignee) => ({
+                                    id: assignee.id,
+                                    name: assignee.name,
+                                    email: assignee.email,
+                                    is_co_chair: assignee.role.toLowerCase().includes('co-chair'),
+                                }))}
+                                selectedIds={editTaskData.assignee_ids}
+                                onChange={(nextIds) =>
+                                    setEditTaskData((prev) => ({
+                                        ...prev,
+                                        assignee_ids: nextIds,
+                                        assigned_to: nextIds[0] ? String(nextIds[0]) : '',
+                                    }))
+                                }
+                                triggerVariant="field"
+                                align="start"
+                                placeholder="Select task assignees..."
+                                skillContext={{
+                                    projectId: project.id,
+                                    committeeId: committee.id,
+                                    activityId: activity.id,
+                                    taskId: editingTask?.id,
+                                    taskTitle: editTaskData.title,
+                                    taskDescription: editTaskData.description,
+                                    requiredSkillIds: editTaskData.required_skill_ids,
+                                }}
+                                ariaLabel="Select task assignees"
+                            />
+                            <InputError message={editTaskErrors.assigned_to || editTaskErrors.assignee_ids} />
                         </div>
 
                         {/* Requires Staff Review (Staff / Leader only) */}

@@ -195,6 +195,9 @@ class ActivityController extends Controller
                     'name'  => $task->assignee->name,
                     'email' => $task->assignee->email,
                 ] : null,
+                'assignees' => ($task->assignees->isNotEmpty()
+                    ? $task->assignees->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values()->all()
+                    : ($task->assignee ? [['id' => $task->assignee->id, 'name' => $task->assignee->name, 'email' => $task->assignee->email]] : [])),
                 'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                 'checklist_items' => $task->checklistItems->map(fn ($item) => [
                     'id'           => (string) $item->id,

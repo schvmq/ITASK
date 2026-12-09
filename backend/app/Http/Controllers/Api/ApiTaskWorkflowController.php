@@ -56,14 +56,22 @@ class ApiTaskWorkflowController extends Controller
             ], 422);
         }
 
+        $assigneeIds = $request->has('assignee_ids')
+            ? collect($request->input('assignee_ids', []))->filter()->map(fn ($id) => (int) $id)->unique()->values()->all()
+            : ($request->validated('assigned_to') ? [(int) $request->validated('assigned_to')] : []);
+
         $task = $activity->tasks()->create([
             'title' => $request->validated('title'),
             'description' => $request->validated('description'),
             'due_date' => $request->validated('due_date'),
             'status' => Task::STATUS_TO_DO,
-            'assigned_to' => $request->validated('assigned_to'),
+            'assigned_to' => $assigneeIds[0] ?? null,
             'requires_review' => $request->boolean('requires_review', false),
         ]);
+
+        if (! empty($assigneeIds)) {
+            $task->assignees()->sync($assigneeIds);
+        }
 
         if ($request->filled('required_skill_ids')) {
             app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
@@ -72,11 +80,14 @@ class ApiTaskWorkflowController extends Controller
             );
         }
 
-        if ($task->assigned_to && $task->assignee) {
-            try {
-                $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-            } catch (\Throwable $e) {
-                report($e);
+        if (! empty($assigneeIds)) {
+            $assignedUsers = \App\Models\User::whereIn('id', $assigneeIds)->get();
+            foreach ($assignedUsers as $assigneeUser) {
+                try {
+                    $assigneeUser->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
             }
         }
 
@@ -102,8 +113,31 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('update', $task);
 
-        $oldAssigneeId = $task->assigned_to;
-        $task->update($request->validated());
+        $oldAssigneeIds = $task->assignees()->pluck('users.id')
+            ->when($task->assigned_to, fn ($c) => $c->push($task->assigned_to))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $validated = $request->validated();
+        $hasAssignmentChange = $request->has('assignee_ids') || array_key_exists('assigned_to', $validated);
+        $newAssigneeIds = $hasAssignmentChange
+            ? ($request->has('assignee_ids')
+                ? collect($request->input('assignee_ids', []))->filter()->map(fn ($id) => (int) $id)->unique()->values()->all()
+                : ($validated['assigned_to'] ? [(int) $validated['assigned_to']] : []))
+            : $oldAssigneeIds;
+
+        if ($hasAssignmentChange) {
+            $validated['assigned_to'] = $newAssigneeIds[0] ?? null;
+        }
+        unset($validated['assignee_ids']);
+
+        $task->update($validated);
+
+        if ($hasAssignmentChange) {
+            $task->assignees()->sync($newAssigneeIds);
+        }
 
         if ($request->has('required_skill_ids') && $this->authService->canManageTaskConfiguration($request->user(), $task)) {
             app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
@@ -112,13 +146,16 @@ class ApiTaskWorkflowController extends Controller
             );
         }
 
-        if ($request->has('assigned_to')) {
-            $newAssigneeId = $task->assigned_to;
-            if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
-                try {
-                    $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-                } catch (\Throwable $e) {
-                    report($e);
+        if ($hasAssignmentChange) {
+            $newlyAdded = array_values(array_diff($newAssigneeIds, $oldAssigneeIds));
+            if (! empty($newlyAdded)) {
+                $assignedUsers = \App\Models\User::whereIn('id', $newlyAdded)->get();
+                foreach ($assignedUsers as $assigneeUser) {
+                    try {
+                        $assigneeUser->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
                 }
             }
         }

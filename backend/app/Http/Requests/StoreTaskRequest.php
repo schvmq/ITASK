@@ -54,6 +54,27 @@ class StoreTaskRequest extends FormRequest
             $committee = Committee::find($committee);
         }
 
+        $validateAssignableMember = function ($attribute, $value, $fail) use ($committee) {
+            if (! $value || ! $committee) {
+                return;
+            }
+
+            $user = User::find($value);
+            if (! $user || ! $user->hasVerifiedEmail()) {
+                $fail('The assigned user must have a verified institutional email address.');
+                return;
+            }
+
+            if ($user->isAdmin()) {
+                $fail('System Administrators cannot be assigned to committee tasks.');
+                return;
+            }
+
+            if (! app(\App\Services\Authorization\AuthorizationService::class)->isCommitteeMemberAssignable((int) $value, $committee)) {
+                $fail('The assigned user must already be enrolled as a Member of this committee.');
+            }
+        };
+
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -69,26 +90,13 @@ class StoreTaskRequest extends FormRequest
                 'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($committee) {
-                    if (! $value || ! $committee) {
-                        return;
-                    }
-
-                    $user = User::find($value);
-                    if (! $user || ! $user->hasVerifiedEmail()) {
-                        $fail('The assigned user must have a verified institutional email address.');
-                        return;
-                    }
-
-                    if ($user->isAdmin()) {
-                        $fail('System Administrators cannot be assigned to committee tasks.');
-                        return;
-                    }
-
-                    if (! app(\App\Services\Authorization\AuthorizationService::class)->isCommitteeMemberAssignable((int) $value, $committee)) {
-                        $fail('The assigned user must already be enrolled as a Member of this committee.');
-                    }
-                },
+                $validateAssignableMember,
+            ],
+            'assignee_ids' => ['sometimes', 'array'],
+            'assignee_ids.*' => [
+                'integer',
+                'exists:users,id',
+                $validateAssignableMember,
             ],
         ];
     }

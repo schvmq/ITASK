@@ -9,12 +9,18 @@ import {
     Palette,
     ShieldCheck,
     Sun,
+    Type,
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Input } from '@/Components/Input';
 import { InputError } from '@/Components/InputError';
 import { Label } from '@/Components/Label';
-import { ThemeOption, useThemePreference } from '@/Components/ThemeToggle';
+import {
+    FontSizeOption,
+    ThemeOption,
+    useFontSizePreference,
+    useThemePreference,
+} from '@/Components/ThemeToggle';
 import { AccountInfo } from '@/Components/Profile/AccountProfilePanel';
 import { PageProps } from '@/types';
 
@@ -26,7 +32,21 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
     const { props } = usePage<PageProps>();
     const user = account ?? props.auth?.user;
     const { theme, applyTheme } = useThemePreference();
+    const { fontSize, applyFontSize } = useFontSizePreference();
     const [passwordSaved, setPasswordSaved] = useState(false);
+
+    const fontSizeChoices: {
+        value: FontSizeOption;
+        label: string;
+        scaleLabel: string;
+        samplePx: number;
+    }[] = [
+        { value: 'very-small', label: 'Very Small', scaleLabel: '81%', samplePx: 12 },
+        { value: 'small', label: 'Small', scaleLabel: '91%', samplePx: 14 },
+        { value: 'normal', label: 'Normal', scaleLabel: '100%', samplePx: 16 },
+        { value: 'large', label: 'Large', scaleLabel: '109%', samplePx: 18 },
+        { value: 'very-large', label: 'Very Large', scaleLabel: '119%', samplePx: 20 },
+    ];
 
     const passwordForm = useForm({
         current_password: '',
@@ -129,7 +149,68 @@ export function SettingsPanel({ account }: { account?: AccountInfo }) {
                 </div>
             </section>
 
-            {/* 2. Password & Account Security */}
+            {/* 2. Accessibility (Font Size) */}
+            <section className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-start gap-3">
+                    <Type className="w-5 h-5 text-[color:var(--primary)] mt-0.5 shrink-0" />
+                    <div>
+                        <h3 className="text-sm font-bold text-[color:var(--text)]">Accessibility</h3>
+                        <p className="text-xs text-[color:var(--muted)]">
+                            Adjust the text size across ITASK on this device. Changes apply immediately.
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    role="radiogroup"
+                    aria-label="Font size preference"
+                    className="grid grid-cols-2 sm:grid-cols-5 gap-2.5"
+                >
+                    {fontSizeChoices.map((choice) => {
+                        const isActive = fontSize === choice.value;
+                        return (
+                            <button
+                                key={choice.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={isActive}
+                                onClick={() => applyFontSize(choice.value)}
+                                className={`flex flex-col items-start justify-between gap-2 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                    isActive
+                                        ? 'border-[color:var(--primary)] bg-[color:var(--primary)]/5 ring-1 ring-[color:var(--primary)]/30'
+                                        : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 hover:bg-[color:var(--soft-surface)]'
+                                }`}
+                            >
+                                <div className="w-full flex items-center justify-between gap-1.5">
+                                    <span
+                                        className={`inline-flex items-center justify-center w-8 h-8 rounded-lg font-bold leading-none ${
+                                            isActive
+                                                ? 'bg-[color:var(--primary)] text-white'
+                                                : 'bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]'
+                                        }`}
+                                        style={{ fontSize: `${choice.samplePx}px` }}
+                                    >
+                                        Aa
+                                    </span>
+                                    {isActive && (
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                    )}
+                                </div>
+                                <div className="min-w-0 w-full">
+                                    <div className="text-xs font-semibold text-[color:var(--text)] truncate">
+                                        {choice.label}
+                                    </div>
+                                    <div className="text-[11px] text-[color:var(--muted)]">
+                                        {choice.scaleLabel}
+                                    </div>
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+            </section>
+
+            {/* 3. Password & Account Security */}
             <form onSubmit={handlePasswordSubmit} className="p-5 sm:p-6 space-y-4">
                 <div className="flex items-start gap-3">
                     <KeyRound className="w-5 h-5 text-[color:var(--primary)] mt-0.5 shrink-0" />

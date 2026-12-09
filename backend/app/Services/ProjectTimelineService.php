@@ -406,6 +406,9 @@ class ProjectTimelineService
                 'name' => $task->assignee->name,
                 'email' => $task->assignee->email,
             ] : null,
+            'assignees' => $task->relationLoaded('assignees') && $task->assignees->isNotEmpty()
+                ? $task->assignees->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values()->all()
+                : ($task->assignee ? [['id' => $task->assignee->id, 'name' => $task->assignee->name, 'email' => $task->assignee->email]] : []),
             'assigned_user' => $task->assignee ? [
                 'id' => $task->assignee->id,
                 'name' => $task->assignee->name,

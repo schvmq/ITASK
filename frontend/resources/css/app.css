@@ -11,6 +11,28 @@
 @source '../**/*.tsx';
 @source '../**/*.ts';
 
+/* Accessibility Root Font Scale */
+:root,
+:root[data-font-size="normal"] {
+    font-size: 16px;
+}
+
+:root[data-font-size="very-small"] {
+    font-size: 13px;
+}
+
+:root[data-font-size="small"] {
+    font-size: 14.5px;
+}
+
+:root[data-font-size="large"] {
+    font-size: 17.5px;
+}
+
+:root[data-font-size="very-large"] {
+    font-size: 19px;
+}
+
 /* ==========================================================================
    DESIGN TOKENS (Brutalist-Refined Architecture Blueprint)
    ========================================================================== */

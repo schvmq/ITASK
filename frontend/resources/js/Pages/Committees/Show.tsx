@@ -14,7 +14,7 @@ import { Button } from '@/Components/Button';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
-import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { InlineAssigneePopover } from '@/Components/Tasks/InlineAssigneePopover';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import {
     TaskDetailsModal,
@@ -68,6 +68,7 @@ import {
     MessageSquare,
     Send,
     RotateCcw,
+    Bell,
 } from 'lucide-react';
 
 interface MemberResumeData {
@@ -180,6 +181,7 @@ export interface CommitteeData {
         createActivity?: boolean;
         createTask?: boolean;
         designateCoChair?: boolean;
+        remindIncompleteTasks?: boolean;
     };
 }
 
@@ -378,18 +380,19 @@ export default function CommitteeShow({
     const [createTaskDescription, setCreateTaskDescription] = useState('');
     const [createTaskDueDate, setCreateTaskDueDate] = useState('');
     const [createTaskPriority, setCreateTaskPriority] = useState<'Low' | 'Medium' | 'High'>('Medium');
-    const [createTaskAssigneeId, setCreateTaskAssigneeId] = useState('');
+    const [createTaskAssigneeIds, setCreateTaskAssigneeIds] = useState<number[]>([]);
     const [createTaskRequiresReview, setCreateTaskRequiresReview] = useState(false);
     const [createTaskSkillIds, setCreateTaskSkillIds] = useState<number[]>([]);
-    const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(false);
     const [createTaskProcessing, setCreateTaskProcessing] = useState(false);
     const [createTaskErrors, setCreateTaskErrors] = useState<Record<string, string>>({});
 
-    // Reassign Task Modal (Committee Chair & Co-Chair)
-    const [reassignTargetTask, setReassignTargetTask] = useState<CommitteeTaskItem | null>(null);
-    const [reassignUserId, setReassignUserId] = useState<string>('');
-    const [reassignProcessing, setReassignProcessing] = useState(false);
-    const [reassignError, setReassignError] = useState<string | null>(null);
+    // Inline Task Multi-Assignee Popover & Bulk Reminder State
+    const [updatingAssigneeTaskId, setUpdatingAssigneeTaskId] = useState<string | null>(null);
+    const [bulkRemindProcessing, setBulkRemindProcessing] = useState(false);
+    const [bulkReminderFeedback, setBulkReminderFeedback] = useState<{
+        type: 'success' | 'info' | 'error';
+        message: string;
+    } | null>(null);
 
     // Exclusive Committee Chair Review Modal (Approve / Return)
     const [reviewTargetTask, setReviewTargetTask] = useState<CommitteeTaskItem | null>(null);
@@ -983,10 +986,9 @@ export default function CommitteeShow({
         setCreateTaskDescription('');
         setCreateTaskDueDate('');
         setCreateTaskPriority('Medium');
-        setCreateTaskAssigneeId('');
+        setCreateTaskAssigneeIds([]);
         setCreateTaskRequiresReview(false);
         setCreateTaskSkillIds([]);
-        setShowTaskSkillSuggestion(false);
         setShowInlineTaskExtras(false);
         setCreateTaskErrors({});
         setIsInlineAddingTask(true);
@@ -1005,7 +1007,8 @@ export default function CommitteeShow({
                 description: createTaskDescription || null,
                 due_date: createTaskDueDate || null,
                 priority: createTaskPriority,
-                assigned_to: createTaskAssigneeId ? Number(createTaskAssigneeId) : null,
+                assigned_to: createTaskAssigneeIds[0] ?? null,
+                assignee_ids: createTaskAssigneeIds,
                 requires_review: createTaskRequiresReview,
                 required_skill_ids: createTaskSkillIds,
             },
@@ -1015,6 +1018,7 @@ export default function CommitteeShow({
                     setIsInlineAddingTask(false);
                     setShowInlineTaskExtras(false);
                     setCreateTaskTitle('');
+                    setCreateTaskAssigneeIds([]);
                 },
                 onError: (errs) => {
                     setCreateTaskErrors(errs as Record<string, string>);
@@ -1024,32 +1028,75 @@ export default function CommitteeShow({
         );
     };
 
-    const handleOpenReassignModal = (task: CommitteeTaskItem) => {
-        setReassignTargetTask(task);
-        setReassignUserId(task.assignee?.id ? String(task.assignee.id) : '');
-        setReassignError(null);
+    const incompleteRemindableCount = useMemo(
+        () =>
+            tasks.filter(
+                (t) =>
+                    (t.status === 'To Do' || t.status === 'In Progress') &&
+                    ((t.assignees && t.assignees.length > 0) || Boolean(t.assignee))
+            ).length,
+        [tasks]
+    );
+
+    const handleInlineAssignTask = (
+        task: Pick<CommitteeTaskItem, 'id' | 'activity'>,
+        nextAssigneeIds: number[]
+    ): Promise<void> => {
+        setUpdatingAssigneeTaskId(String(task.id));
+        return new Promise((resolve) => {
+            router.patch(
+                `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}`,
+                {
+                    assigned_to: nextAssigneeIds[0] ?? null,
+                    assignee_ids: nextAssigneeIds,
+                },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        setBulkReminderFeedback(null);
+                    },
+                    onError: (errs) => {
+                        setTaskModalError(
+                            (Object.values(errs)[0] as string) || 'Failed to update task assignees.'
+                        );
+                    },
+                    onFinish: () => {
+                        setUpdatingAssigneeTaskId(null);
+                        resolve();
+                    },
+                }
+            );
+        });
     };
 
-    const handleReassignSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!reassignTargetTask || reassignProcessing) return;
-        setReassignProcessing(true);
-        setReassignError(null);
+    const handleRemindIncompleteTasks = () => {
+        if (bulkRemindProcessing) return;
+        setBulkRemindProcessing(true);
+        setBulkReminderFeedback(null);
 
-        router.patch(
-            `/projects/${project.id}/committees/${committee.id}/activities/${reassignTargetTask.activity.id}/tasks/${reassignTargetTask.id}`,
-            {
-                assigned_to: reassignUserId ? Number(reassignUserId) : null,
-            },
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/remind-incomplete`,
+            {},
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    setReassignTargetTask(null);
+                onSuccess: (page) => {
+                    const flashMsg = (page.props as any)?.flash?.success;
+                    setBulkReminderFeedback({
+                        type: incompleteRemindableCount > 0 ? 'success' : 'info',
+                        message:
+                            flashMsg ||
+                            (incompleteRemindableCount > 0
+                                ? `Sent reminders for ${incompleteRemindableCount} To Do / In Progress task(s).`
+                                : 'No assigned To Do or In Progress tasks needed reminders.'),
+                    });
                 },
-                onError: (errs) => {
-                    setReassignError((Object.values(errs)[0] as string) || 'Failed to update task assignee.');
+                onError: () => {
+                    setBulkReminderFeedback({
+                        type: 'error',
+                        message: 'Unable to send committee reminders right now.',
+                    });
                 },
-                onFinish: () => setReassignProcessing(false),
+                onFinish: () => setBulkRemindProcessing(false),
             }
         );
     };
@@ -1464,7 +1511,7 @@ export default function CommitteeShow({
                                     </Button>
                                 ) : null}
 
-                                {(committee.can.update || committee.can.delete || canManageCommitteeMembers || committee.can.createActivity || committee.can.designateCoChair) && (
+                                {(committee.can.update || committee.can.delete || canManageCommitteeMembers || committee.can.createActivity || committee.can.designateCoChair || committee.can.remindIncompleteTasks) && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <button
@@ -1509,6 +1556,25 @@ export default function CommitteeShow({
                                                 >
                                                     <UserCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                                     <span>Committee Co-Chairs ({(committee.coChairs || []).length})</span>
+                                                </DropdownMenuItem>
+                                            )}
+                                            {committee.can.remindIncompleteTasks && (
+                                                <DropdownMenuItem
+                                                    disabled={bulkRemindProcessing || incompleteRemindableCount === 0}
+                                                    onClick={handleRemindIncompleteTasks}
+                                                    className="cursor-pointer text-xs font-medium rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 disabled:opacity-50"
+                                                >
+                                                    <span className="flex items-center gap-2">
+                                                        <Bell className="w-3.5 h-3.5 text-[color:var(--primary)]" />
+                                                        <span>
+                                                            {bulkRemindProcessing
+                                                                ? 'Sending Reminders...'
+                                                                : 'Send Task Reminders'}
+                                                        </span>
+                                                    </span>
+                                                    <span className="text-[11px] font-mono text-[color:var(--muted)] tabular-nums">
+                                                        {incompleteRemindableCount}
+                                                    </span>
                                                 </DropdownMenuItem>
                                             )}
                                             {committee.can.update && (
@@ -1598,6 +1664,30 @@ export default function CommitteeShow({
 
                 {/* ── Workspace Body Tabs ── */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-10 space-y-4">
+                    {bulkReminderFeedback && (
+                        <div
+                            className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                                bulkReminderFeedback.type === 'error'
+                                    ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-200'
+                                    : bulkReminderFeedback.type === 'info'
+                                        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-200'
+                                        : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-200'
+                            }`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <Bell className="w-3.5 h-3.5 shrink-0" />
+                                <span>{bulkReminderFeedback.message}</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setBulkReminderFeedback(null)}
+                                className="opacity-70 hover:opacity-100 cursor-pointer"
+                                aria-label="Dismiss reminder notice"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    )}
                     {/* ══ TAB 1: TASKS (with Committee Chair Task-Status Filter Bar — Comment #2) ══ */}
                     {activeTab === 'tasks' && (
                         <div className="space-y-4">
@@ -1794,15 +1884,28 @@ export default function CommitteeShow({
                                                         </Button>
                                                     )}
                                                     {(task.can.assistAssignment || task.can.editDetails) && task.status !== 'Completed' && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
-                                                            size="sm"
-                                                            onClick={() => handleOpenReassignModal(task)}
-                                                            className="cursor-pointer"
-                                                        >
-                                                            Assign
-                                                        </Button>
+                                                        <InlineAssigneePopover
+                                                            members={eligibleAssignees}
+                                                            selectedIds={
+                                                                task.assignees && task.assignees.length > 0
+                                                                    ? task.assignees.map((u) => u.id)
+                                                                    : task.assignee
+                                                                        ? [task.assignee.id]
+                                                                        : []
+                                                            }
+                                                            isSaving={updatingAssigneeTaskId === String(task.id)}
+                                                            onCommit={(nextIds) => handleInlineAssignTask(task, nextIds)}
+                                                            skillContext={{
+                                                                projectId: project.id,
+                                                                committeeId: committee.id,
+                                                                activityId: task.activity.id,
+                                                                taskId: task.id,
+                                                                taskTitle: task.title,
+                                                                taskDescription: task.description,
+                                                            }}
+                                                            placeholder="Assign"
+                                                            ariaLabel={`Assign members to ${task.title}`}
+                                                        />
                                                     )}
                                                     <Button
                                                         type="button"
@@ -1896,32 +1999,28 @@ export default function CommitteeShow({
                                                 </select>
                                             </div>
 
-                                            {/* Add assignee + Skill suggestions */}
+                                            {/* Add assignees (ClickUp multi-select popover + integrated skill match) */}
                                             <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
                                                 <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                                                <select
-                                                    aria-label="Assign To"
-                                                    value={createTaskAssigneeId}
-                                                    onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
-                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
-                                                >
-                                                    <option value="" className="bg-[color:var(--card)] text-[color:var(--muted)]">Add assignee</option>
-                                                    {eligibleAssignees.map((u) => (
-                                                        <option key={u.id} value={u.id} className="bg-[color:var(--card)] text-[color:var(--text)]">
-                                                            {u.name}{u.is_co_chair ? ' (Co-Chair)' : ''}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowTaskSkillSuggestion((prev) => !prev)}
-                                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-1"
-                                                >
-                                                    <Sparkles className="w-3 h-3" />
-                                                    <span>{showTaskSkillSuggestion ? 'Hide skill match' : 'Suggest by skills'}</span>
-                                                </button>
+                                                <InlineAssigneePopover
+                                                    members={eligibleAssignees}
+                                                    selectedIds={createTaskAssigneeIds}
+                                                    onChange={setCreateTaskAssigneeIds}
+                                                    triggerVariant="compact"
+                                                    align="start"
+                                                    placeholder="Add assignees"
+                                                    skillContext={{
+                                                        projectId: project.id,
+                                                        committeeId: committee.id,
+                                                        activityId: createTaskActivityId,
+                                                        taskTitle: createTaskTitle,
+                                                        taskDescription: createTaskDescription,
+                                                        requiredSkillIds: createTaskSkillIds,
+                                                    }}
+                                                    ariaLabel="Select task assignees"
+                                                />
                                             </div>
-                                            <InputError message={createTaskErrors.assigned_to} />
+                                            <InputError message={createTaskErrors.assigned_to || createTaskErrors.assignee_ids} />
 
                                             {/* Add dates */}
                                             <div className="flex items-center gap-2 text-[color:var(--muted)]">
@@ -1971,21 +2070,6 @@ export default function CommitteeShow({
                                                 />
                                             </div>
                                         </div>
-
-                                        {showTaskSkillSuggestion && (
-                                            <div className="pt-1">
-                                                <TaskAssigneeDeliberationPanel
-                                                    projectId={project.id}
-                                                    committeeId={committee.id}
-                                                    activityId={createTaskActivityId}
-                                                    taskTitle={createTaskTitle}
-                                                    taskDescription={createTaskDescription}
-                                                    requiredSkillIds={createTaskSkillIds}
-                                                    selectedUserId={createTaskAssigneeId}
-                                                    onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
-                                                />
-                                            </div>
-                                        )}
 
                                         {/* Progressive Disclosure for Competencies & Chair Review */}
                                         <div className="pt-2 border-t border-[color:var(--border)]">
@@ -3476,61 +3560,6 @@ export default function CommitteeShow({
                 </div>
             </Modal>
 
-            {/* ── Reassign Task Modal (Committee Chair & Co-Chair) ── */}
-            <Modal
-                isOpen={Boolean(reassignTargetTask)}
-                onClose={() => !reassignProcessing && setReassignTargetTask(null)}
-                title="Assign Committee Task"
-                description={reassignTargetTask ? `Update assignee for "${reassignTargetTask.title}"` : undefined}
-                maxWidth="md"
-            >
-                {reassignTargetTask && (
-                    <form onSubmit={handleReassignSubmit} className="space-y-4 pt-1">
-                        <div>
-                            <Label htmlFor="reassign-member-select">Committee Assignee</Label>
-                            <select
-                                id="reassign-member-select"
-                                value={reassignUserId}
-                                onChange={(e) => setReassignUserId(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
-                            >
-                                <option value="">-- Unassigned --</option>
-                                {eligibleAssignees.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name} ({u.email}){u.is_co_chair ? ' — Co-Chair' : ''}
-                                    </option>
-                                ))}
-                            </select>
-                            {reassignError && <InputError message={reassignError} />}
-                        </div>
-
-                        <TaskAssigneeDeliberationPanel
-                            projectId={project.id}
-                            committeeId={committee.id}
-                            taskId={reassignTargetTask.id}
-                            taskTitle={reassignTargetTask.title}
-                            taskDescription={reassignTargetTask.description || ''}
-                            selectedUserId={reassignUserId}
-                            onSelectAssignee={(uid) => setReassignUserId(uid)}
-                        />
-
-                        <div className="pt-3 border-t border-[color:var(--border)] flex justify-end gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setReassignTargetTask(null)}
-                                disabled={reassignProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary" isLoading={reassignProcessing}>
-                                Save Assignee
-                            </Button>
-                        </div>
-                    </form>
-                )}
-            </Modal>
-
             {/* ── Committee Chair Task Review Modal (Approve / Return) ── */}
             <Modal
                 isOpen={Boolean(reviewTargetTask)}
@@ -3625,6 +3654,21 @@ export default function CommitteeShow({
                         : undefined
                 }
                 onNavigateDeliverable={() => setViewingTask(null)}
+                assignableMembers={eligibleAssignees}
+                skillDeliberationContext={
+                    viewingTask
+                        ? {
+                              projectId: project.id,
+                              committeeId: committee.id,
+                              activityId: viewingTask.activity.id,
+                          }
+                        : undefined
+                }
+                onAssigneesChange={(_t, nextIds) =>
+                    viewingTask
+                        ? handleInlineAssignTask(viewingTask, nextIds)
+                        : Promise.resolve()
+                }
                 onStatusChange={(_t, nextStatus) => {
                     if (viewingTask) {
                         handleCommitteeTaskStatusChange(viewingTask, nextStatus);

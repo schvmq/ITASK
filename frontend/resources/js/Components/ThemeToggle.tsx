@@ -9,6 +9,64 @@ import {
 
 export type ThemeOption = 'light' | 'dark' | 'system';
 
+export type FontSizeOption = 'very-small' | 'small' | 'normal' | 'large' | 'very-large';
+
+const VALID_FONT_SIZES: readonly FontSizeOption[] = [
+    'very-small',
+    'small',
+    'normal',
+    'large',
+    'very-large',
+];
+
+export function useFontSizePreference() {
+    const [fontSize, setFontSize] = useState<FontSizeOption>(() => {
+        if (typeof window === 'undefined') return 'normal';
+        try {
+            const saved = localStorage.getItem('itask_font_size') as FontSizeOption | null;
+            if (saved && VALID_FONT_SIZES.includes(saved)) {
+                return saved;
+            }
+        } catch {
+            // ignore localStorage failure
+        }
+        return 'normal';
+    });
+
+    const applyFontSize = (targetSize: FontSizeOption) => {
+        try {
+            document.documentElement.setAttribute('data-font-size', targetSize);
+            setFontSize(targetSize);
+            try {
+                localStorage.setItem('itask_font_size', targetSize);
+                window.dispatchEvent(
+                    new CustomEvent('itask-font-size-change', { detail: targetSize })
+                );
+            } catch {
+                // ignore
+            }
+        } catch {
+            // ignore
+        }
+    };
+
+    useEffect(() => {
+        document.documentElement.setAttribute('data-font-size', fontSize);
+        const handleSync = (e: Event) => {
+            const custom = e as CustomEvent<FontSizeOption>;
+            if (custom.detail && VALID_FONT_SIZES.includes(custom.detail)) {
+                setFontSize(custom.detail);
+            }
+        };
+        window.addEventListener('itask-font-size-change', handleSync);
+        return () => {
+            window.removeEventListener('itask-font-size-change', handleSync);
+        };
+    }, []);
+
+    return { fontSize, applyFontSize };
+}
+
 export interface ThemeToggleProps {
     darkSurface?: boolean;
     variant?: 'dropdown' | 'segmented';

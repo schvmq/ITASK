@@ -27,6 +27,11 @@ import {
 import { Modal } from '@/Components/Modal';
 import { Button } from '@/Components/Button';
 import { staggerContainer, rowVariant } from '@/animations';
+import {
+    InlineAssigneePopover,
+    type AssignableMember,
+    type SkillMatchContext,
+} from '@/Components/Tasks/InlineAssigneePopover';
 
 export type TaskStatus = 'To Do' | 'In Progress' | 'Under Review' | 'Completed' | 'Returned';
 
@@ -73,6 +78,11 @@ export interface TaskDetailsData {
         name: string;
         email?: string;
     } | null;
+    assignees?: Array<{
+        id: number;
+        name: string;
+        email?: string;
+    }>;
     assigned_user?: {
         id: number;
         name: string;
@@ -106,9 +116,11 @@ export interface TaskDetailsModalProps {
     onNavigateDeliverable?: () => void;
     eventLabel?: string;
     onOpenEvent?: () => void;
-    assignableMembers?: Array<{ id: number; name: string }>;
+    assignableMembers?: AssignableMember[];
+    skillDeliberationContext?: Omit<SkillMatchContext, 'taskId' | 'taskTitle' | 'taskDescription'>;
     onStatusChange?: (task: TaskDetailsData, newStatus: TaskStatus) => Promise<void> | void;
     onAssigneeChange?: (task: TaskDetailsData, userId: number | null) => Promise<void> | void;
+    onAssigneesChange?: (task: TaskDetailsData, userIds: number[]) => Promise<void> | void;
     onPriorityChange?: (task: TaskDetailsData, priority: string) => Promise<void> | void;
     onChecklistToggle?: (task: TaskDetailsData, item: TaskChecklistItemData) => Promise<void>;
     onChecklistAdd?: (task: TaskDetailsData, content: string) => Promise<void>;
@@ -181,8 +193,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     eventLabel,
     onOpenEvent,
     assignableMembers = [],
+    skillDeliberationContext,
     onStatusChange,
     onAssigneeChange,
+    onAssigneesChange,
     onPriorityChange,
     onChecklistToggle,
     onChecklistAdd,
@@ -243,6 +257,13 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     if (!task) return null;
 
     const resolvedAssignee = task.assignee || task.assigned_user || null;
+    const resolvedAssignees =
+        task.assignees && task.assignees.length > 0
+            ? task.assignees
+            : resolvedAssignee
+                ? [resolvedAssignee]
+                : [];
+    const resolvedAssigneeIds = resolvedAssignees.map((u) => u.id);
     const isCompleted = task.status === 'Completed';
     const isUnderReview = task.status === 'Under Review';
     const isReturned = task.status === 'Returned';
@@ -250,8 +271,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
     const canUpdateStatus = Boolean(task.can?.updateStatus);
     const isAssignedToViewer =
-        Boolean(task.is_assigned_to_me) || (canUpdateStatus && Boolean(resolvedAssignee));
-    const isAssignedToAnotherMember = Boolean(resolvedAssignee) && !isAssignedToViewer;
+        Boolean(task.is_assigned_to_me) || (canUpdateStatus && resolvedAssignees.length > 0);
+    const isAssignedToAnotherMember = resolvedAssignees.length > 0 && !isAssignedToViewer;
     const isChecklistLockedForReview = isUnderReview || (requiresReview && isCompleted);
     const canInteractChecklist =
         Boolean(task.can?.manageChecklist) &&
@@ -262,7 +283,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         Boolean(task.can?.uploadEvidence) &&
         !isUnderReview &&
         !(requiresReview && isCompleted);
-    const canAssign = Boolean(task.can?.assign ?? task.can?.assistAssignment) && !isUnderReview;
+    const canAssign =
+        Boolean((task.can?.assign ?? false) || task.can?.assistAssignment || task.can?.editDetails) &&
+        !isUnderReview &&
+        !isCompleted;
     const canManageConfig = Boolean(task.can?.manageConfig ?? task.can?.editDetails) && !isUnderReview;
     const canReview = Boolean(task.can?.review) && isUnderReview;
     const canSubmitReview =
@@ -452,30 +476,43 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     <div className="flex items-center gap-3 min-h-[32px]">
                         <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
                             <User className="w-3.5 h-3.5" />
-                            <span>Assignee</span>
+                            <span>Assignees</span>
                         </span>
-                        {onAssigneeChange && canAssign && assignableMembers.length > 0 ? (
-                            <select
-                                value={resolvedAssignee?.id ? String(resolvedAssignee.id) : ''}
-                                onChange={(e) =>
-                                    onAssigneeChange(task, e.target.value ? Number(e.target.value) : null)
+                        {(onAssigneesChange || onAssigneeChange) && canAssign && assignableMembers.length > 0 ? (
+                            <InlineAssigneePopover
+                                members={assignableMembers}
+                                selectedIds={resolvedAssigneeIds}
+                                isSaving={actionProcessing || statusUpdating}
+                                align="start"
+                                triggerVariant="compact"
+                                placeholder="Assign members"
+                                onCommit={async (nextIds) => {
+                                    if (onAssigneesChange) {
+                                        await onAssigneesChange(task, nextIds);
+                                    } else if (onAssigneeChange) {
+                                        await onAssigneeChange(task, nextIds[0] ?? null);
+                                    }
+                                }}
+                                skillContext={
+                                    skillDeliberationContext
+                                        ? {
+                                              ...skillDeliberationContext,
+                                              taskId: task.id,
+                                              taskTitle: task.title,
+                                              taskDescription: task.description,
+                                          }
+                                        : undefined
                                 }
-                                disabled={actionProcessing || statusUpdating}
-                                className="text-sm font-medium text-[color:var(--text)] bg-transparent border border-[color:var(--border)] rounded-md px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[color:var(--primary)]"
-                            >
-                                <option value="">Unassigned</option>
-                                {assignableMembers.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name}
-                                    </option>
-                                ))}
-                            </select>
+                                ariaLabel={`Assign members for ${task.title}`}
+                            />
                         ) : (
                             <span
                                 data-testid="popup-readonly-assignee"
                                 className="text-sm font-medium text-[color:var(--text)] truncate"
                             >
-                                {resolvedAssignee ? resolvedAssignee.name : 'Unassigned'}
+                                {resolvedAssignees.length > 0
+                                    ? resolvedAssignees.map((u) => u.name).join(', ')
+                                    : 'Unassigned'}
                                 {isAssignedToViewer ? ' (You)' : ''}
                             </span>
                         )}

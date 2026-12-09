@@ -54,6 +54,7 @@ export interface TaskPopupInput {
     activity_title?: string;
     activity?: { id: string | number; title: string };
     assignee?: { id: number; name: string; email?: string } | null;
+    assignees?: Array<{ id: number; name: string; email?: string }>;
     assigned_user?: { id: number; name: string; email?: string } | null;
     checklist_items?: TaskPopupChecklistItem[];
     evidences?: TaskPopupEvidenceItem[];
@@ -95,6 +96,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
     const [status, setStatus] = useState('To Do');
     const [priority, setPriority] = useState('Medium');
     const [assigneeObj, setAssigneeObj] = useState<{ id: number; name: string; email?: string } | null>(null);
+    const [assigneesList, setAssigneesList] = useState<Array<{ id: number; name: string; email?: string }>>([]);
     const [checklist, setChecklist] = useState<TaskChecklistItemData[]>([]);
     const [evidences, setEvidences] = useState<TaskEvidenceItemData[]>([]);
 
@@ -118,6 +120,13 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         setStatus(src.status || 'To Do');
         setPriority(src.priority || 'Medium');
         setAssigneeObj(src.assignee || src.assigned_user || null);
+        setAssigneesList(
+            Array.isArray(src.assignees) && src.assignees.length > 0
+                ? src.assignees
+                : src.assignee || src.assigned_user
+                    ? [src.assignee || src.assigned_user!]
+                    : []
+        );
         setChecklist(
             (Array.isArray(src.checklist_items) ? src.checklist_items : []).map((c) => ({
                 id: String(c.id),
@@ -221,9 +230,17 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             await axios.patch(baseTaskUrl, patch);
             if (patch.status) setStatus(patch.status);
             if (patch.priority) setPriority(patch.priority);
-            if ('assigned_to' in patch) {
+            if ('assignee_ids' in patch && Array.isArray(patch.assignee_ids)) {
+                const nextList = patch.assignee_ids
+                    .map((id: number) => teamOptions.find((m) => Number(m.id) === Number(id)))
+                    .filter((m): m is { id: number; name: string } => Boolean(m))
+                    .map((m) => ({ id: m.id, name: m.name }));
+                setAssigneesList(nextList);
+                setAssigneeObj(nextList[0] ?? null);
+            } else if ('assigned_to' in patch) {
                 const matched = teamOptions.find((m) => Number(m.id) === Number(patch.assigned_to));
                 setAssigneeObj(matched ? { id: matched.id, name: matched.name } : null);
+                setAssigneesList(matched ? [{ id: matched.id, name: matched.name }] : []);
             }
             setSuccessMsg(label);
             reloadPopupCaches();
@@ -432,6 +449,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         due_date_raw: activeTask.due_date_raw,
         is_assigned_to_me: activeTask.is_assigned_to_me,
         assignee: assigneeObj,
+        assignees: assigneesList,
         checklist_items: checklist,
         evidences,
         can: activeTask.can,
@@ -468,6 +486,15 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                     : undefined
             }
             assignableMembers={teamOptions}
+            skillDeliberationContext={
+                projectId
+                    ? {
+                          projectId,
+                          committeeId,
+                          activityId,
+                      }
+                    : undefined
+            }
             onStatusChange={(_t, nextStatus: TaskStatus) =>
                 handlePatchTask(
                     { status: nextStatus },
@@ -477,7 +504,16 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                 )
             }
             onAssigneeChange={(_t, userId) =>
-                handlePatchTask({ assigned_to: userId }, 'Assignee updated.')
+                handlePatchTask(
+                    { assigned_to: userId, assignee_ids: userId ? [userId] : [] },
+                    'Assignee updated.'
+                )
+            }
+            onAssigneesChange={(_t, userIds) =>
+                handlePatchTask(
+                    { assigned_to: userIds[0] ?? null, assignee_ids: userIds },
+                    'Assignees updated.'
+                )
             }
             onPriorityChange={(_t, nextPriority) =>
                 handlePatchTask({ priority: nextPriority }, `Priority set to ${nextPriority}.`)

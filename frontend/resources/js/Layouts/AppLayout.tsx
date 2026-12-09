@@ -174,7 +174,7 @@ function SidebarNavItem({
 
     const baseClass = isCollapsed
         ? 'group relative flex items-center justify-center w-11 h-11 mx-auto rounded-[8px] transition-colors duration-150 cursor-pointer'
-        : 'group relative flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-[8px] text-[14px] transition-colors duration-150 w-full cursor-pointer';
+        : 'group relative flex items-center gap-3.5 px-3.5 py-2.5 min-h-[2.625rem] rounded-[8px] text-[0.9375rem] leading-snug transition-colors duration-150 w-full cursor-pointer';
 
     const linkContent = (
         <Link
@@ -187,7 +187,7 @@ function SidebarNavItem({
         >
             <div className="relative shrink-0 flex items-center justify-center">
                 <Icon
-                    className={`w-[18px] h-[18px] shrink-0 stroke-[2px] transition-colors ${isActive
+                    className={`w-[1.125rem] h-[1.125rem] shrink-0 stroke-[2px] transition-colors ${isActive
                         ? 'text-[color:var(--accent)]'
                         : 'text-slate-400 group-hover:text-white'
                         }`}
@@ -198,14 +198,14 @@ function SidebarNavItem({
             </div>
 
             {!isCollapsed && (
-                <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
+                <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
                     <span className="truncate">{item.name}</span>
                 </div>
             )}
 
             {!isCollapsed && badgeCount !== undefined && badgeCount > 0 && (
                 <span
-                    className={`px-2 py-0.5 text-[11px] font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
+                    className={`px-2 py-0.5 text-xs font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
                         ? 'bg-[color:var(--accent)] text-white'
                         : 'bg-white/10 text-slate-200 border border-white/10'
                         }`}
@@ -311,23 +311,23 @@ function SidebarContent({
         <div className="flex flex-col h-full bg-[color:var(--ink)] text-slate-100 select-none">
             {/* ── Brand Header ── */}
             <div
-                className={`h-16 flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'}`}
+                className={`h-[4.25rem] flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'}`}
             >
                 {!isCollapsed ? (
                     <>
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             onClick={onNavClick}
-                            className="flex items-center gap-2.5 min-h-[44px] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[6px]"
+                            className="flex items-center gap-3 min-h-[2.75rem] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[6px]"
                         >
-                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
+                            <div className="w-8.5 h-8.5 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
                                 <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                             </div>
                             <div className="min-w-0">
-                                <span className="font-heading font-bold text-[15px] tracking-tight text-white block leading-none">
+                                <span className="font-heading font-bold text-base tracking-tight text-white block leading-none">
                                     ITASK
                                 </span>
-                                <span className="text-[11px] text-slate-400 block mt-0.5 leading-none truncate">
+                                <span className="text-xs text-slate-400 block mt-1 leading-none truncate">
                                     CCIS · Caraga State Univ.
                                 </span>
                             </div>
@@ -371,9 +371,9 @@ function SidebarContent({
             </div>
 
             {/* ── Navigation List ── */}
-            <div className={`flex-1 overflow-y-auto ${isCollapsed ? 'px-2 py-2 space-y-2' : 'px-3 py-2 space-y-5'}`}>
+            <div className={`flex-1 overflow-y-auto ${isCollapsed ? 'px-2 py-3 space-y-2.5' : 'px-3.5 py-3 space-y-6'}`}>
                 {/* Main 5 Links */}
-                <nav className="space-y-0.5" aria-label="Main Navigation">
+                <nav className="space-y-1" aria-label="Main Navigation">
                     {navItems.map((item) => {
                         const isActive = isNavItemActive(item, currentPage);
 
@@ -416,19 +416,19 @@ function SidebarContent({
 
                 {/* ── Secondary Lists: CHAIRING & COMMITTEE CHAIR ── */}
                 {!isCollapsed && !isAdmin && (
-                    <div className="space-y-4 pt-3 border-t border-white/10">
+                    <div className="space-y-5 pt-4 border-t border-white/10">
                         {/* Chairing (first 3 + inline toggle) */}
-                        <div className="space-y-1">
-                            <p className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-400">
+                        <div className="space-y-1.5">
+                            <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400">
                                 Chairing
                             </p>
 
                             {chairedEvents.length === 0 ? (
-                                <p className="px-2.5 py-1 text-[12px] text-slate-500">
+                                <p className="px-3 py-1.5 text-xs text-slate-500">
                                     No chaired events
                                 </p>
                             ) : (
-                                <div className="space-y-0.5">
+                                <div className="space-y-1">
                                     {visibleChairing.map((ev, idx) => (
                                         <button
                                             key={`chair-${ev.id}`}
@@ -437,16 +437,16 @@ function SidebarContent({
                                                 onNavClick?.();
                                                 onOpenEventPopup?.(ev.id);
                                             }}
-                                            className="w-full flex items-center justify-between gap-2 px-2.5 min-h-[36px] rounded-[6px] text-[12.5px] text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                            className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
                                         >
-                                            <span className="flex items-center gap-2 min-w-0">
+                                            <span className="flex items-center gap-2.5 min-w-0">
                                                 <span
-                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[idx % SIDEBAR_DOT_COLORS.length]}`}
+                                                    className={`w-2 h-2 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[idx % SIDEBAR_DOT_COLORS.length]}`}
                                                 />
                                                 <span className="truncate">{ev.title}</span>
                                             </span>
                                             {ev.endDate && (
-                                                <span className="font-mono text-[11px] text-slate-400 shrink-0 tabular-nums">
+                                                <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
                                                     {ev.endDate}
                                                 </span>
                                             )}
@@ -456,7 +456,7 @@ function SidebarContent({
                                         <button
                                             type="button"
                                             onClick={() => setShowAllChairing((prev) => !prev)}
-                                            className="w-full flex items-center px-2.5 min-h-[32px] rounded-[6px] text-[11.5px] font-medium text-slate-400 hover:text-white transition-colors text-left cursor-pointer"
+                                            className="w-full flex items-center px-3 min-h-[2rem] rounded-[7px] text-xs font-medium text-slate-400 hover:text-white transition-colors text-left cursor-pointer"
                                         >
                                             {showAllChairing ? 'Show fewer' : `${hiddenChairingCount} more`}
                                         </button>
@@ -467,12 +467,12 @@ function SidebarContent({
 
                         {/* Committee chair */}
                         {committeeChairedEvents.length > 0 && (
-                            <div className="space-y-1">
-                                <p className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-400">
+                            <div className="space-y-1.5">
+                                <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400">
                                     Committee Chair
                                 </p>
 
-                                <div className="space-y-0.5">
+                                <div className="space-y-1">
                                     {committeeChairedEvents.slice(0, 4).map((ev, idx) => (
                                         <button
                                             key={`comm-${ev.id}`}
@@ -481,16 +481,16 @@ function SidebarContent({
                                                 onNavClick?.();
                                                 onOpenEventPopup?.(ev.id);
                                             }}
-                                            className="w-full flex items-center justify-between gap-2 px-2.5 min-h-[36px] rounded-[6px] text-[12.5px] text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                            className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
                                         >
-                                            <span className="flex items-center gap-2 min-w-0">
+                                            <span className="flex items-center gap-2.5 min-w-0">
                                                 <span
-                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[(idx + 1) % SIDEBAR_DOT_COLORS.length]}`}
+                                                    className={`w-2 h-2 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[(idx + 1) % SIDEBAR_DOT_COLORS.length]}`}
                                                 />
                                                 <span className="truncate">{ev.title}</span>
                                             </span>
                                             {ev.endDate && (
-                                                <span className="font-mono text-[11px] text-slate-400 shrink-0 tabular-nums">
+                                                <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums">
                                                     {ev.endDate}
                                                 </span>
                                             )}
@@ -876,7 +876,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             {/* ══ Desktop / Tablet Dark Ink Sidebar (Auto-compressed inside workspaces, hidden on < 768px) ════════ */}
             <aside
                 aria-label="Primary sidebar"
-                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[72px]' : 'w-60'
+                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'
                     }`}
             >
                 <SidebarContent
@@ -900,7 +900,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             {/* ══ Main Shell Area (Offset for sidebar on >= 768px) ═════════ */}
             <div
                 className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${
-                    effectiveCollapsed ? 'md:pl-[72px]' : 'md:pl-60'
+                    effectiveCollapsed ? 'md:pl-[4.5rem]' : 'md:pl-64'
                 }`}
             >
                 {/* ── Sticky Top Bar ── */}

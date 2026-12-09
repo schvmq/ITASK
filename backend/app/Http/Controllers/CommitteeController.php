@@ -247,7 +247,9 @@ class CommitteeController extends Controller
         $headData = null;
         if ($committee->staffAssignment?->user) {
             $headUser = $committee->staffAssignment->user;
-            $headTasks = $allCommitteeTasks->where('assigned_to', $headUser->id);
+            $headTasks = $allCommitteeTasks->filter(
+                fn ($t) => (int) $t->assigned_to === (int) $headUser->id || $t->assignees->contains('id', $headUser->id)
+            );
             $headTasksCount = $headTasks->count();
             $headCompletedCount = $headTasks->where('status', Task::STATUS_COMPLETED)->count();
             $headProgress = $headTasksCount > 0 ? (int) round(($headCompletedCount / $headTasksCount) * 100) : 0;
@@ -271,7 +273,9 @@ class CommitteeController extends Controller
         $committeeCoChairUserIds = $committee->coChairDesignations->pluck('user_id')->all();
 
         $membersData = $committee->memberAssignments->map(function ($assignment) use ($allCommitteeTasks, $committeeCoChairUserIds) {
-            $memberTasks = $allCommitteeTasks->where('assigned_to', $assignment->user->id);
+            $memberTasks = $allCommitteeTasks->filter(
+                fn ($t) => (int) $t->assigned_to === (int) $assignment->user->id || $t->assignees->contains('id', $assignment->user->id)
+            );
             $tasksCount = $memberTasks->count();
             $completedCount = $memberTasks->where('status', Task::STATUS_COMPLETED)->count();
             $progress = $tasksCount > 0 ? (int) round(($completedCount / $tasksCount) * 100) : 0;
@@ -320,11 +324,17 @@ class CommitteeController extends Controller
                 'designateCoChair' => $canDesignateCoChair,
                 'createActivity' => $user ? Gate::forUser($user)->allows('create', [Activity::class, $committee]) : false,
                 'createTask' => $user && $committee->activities->contains(fn ($act) => Gate::forUser($user)->allows('create', [Task::class, $act])),
+                'remindIncompleteTasks' => $user && ! $authService->isAdmin($user) && ($authService->isStaffInCommittee($user, $committee) || $authService->isCommitteeCoChair($user, $committee)),
             ],
             'activities' => $committee->activities->map(function ($act) use ($user, $authService) {
                 $assigneeNames = $act->tasks
                     ->filter(fn ($t) => $user && $authService->canViewTask($user, $t))
-                    ->map(fn ($t) => $t->assignee?->name)
+                    ->flatMap(function ($t) {
+                        if ($t->assignees->isNotEmpty()) {
+                            return $t->assignees->pluck('name');
+                        }
+                        return $t->assignee ? [$t->assignee->name] : [];
+                    })
                     ->filter()
                     ->unique()
                     ->values()
