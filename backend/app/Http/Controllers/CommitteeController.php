@@ -133,18 +133,27 @@ class CommitteeController extends Controller
             ->pluck('user_id')
             ->all();
 
-        // Retrieve available participants in this project who are not yet in this committee
+        // Retrieve available participants in this project who are not yet in this committee (including Event Chairperson)
         $availableMembers = $canManage
             ? (function () use ($project, $committee, $alreadyInCommitteeUserIds, $eventCoChairUserIds, $user) {
+                $leaderUserIds = ProjectRoleAssignment::where('project_id', $project->id)
+                    ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
+                    ->pluck('user_id')
+                    ->push($project->created_by)
+                    ->filter()
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->all();
+
                 $candidateAssignments = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->whereNotIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Leader', 'Project Committee', 'Project Staff'])
-                    ->where('user_id', '!=', $project->created_by)
+                    ->whereNotIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                     ->whereNotIn('user_id', $alreadyInCommitteeUserIds)
                     ->whereHas('user', function ($q) {
                         $q->whereNotNull('email_verified_at')->where('is_admin', false);
                     })
                     ->with(['user.resume', 'user.skillRatings.skill'])
                     ->get()
+                    ->sortBy(fn ($a) => in_array((int) $a->user_id, $leaderUserIds, true) ? 1 : 0)
                     ->unique('user_id');
 
                 $candidateUserIds = $candidateAssignments->pluck('user_id')->unique()->values();
@@ -158,7 +167,7 @@ class CommitteeController extends Controller
                     ->get(['user_id', 'committee_id'])
                     ->groupBy('user_id');
 
-                return $candidateAssignments->map(function ($assignment) use ($otherCommitteeAssignments, $eventCoChairUserIds, $canSeeOtherCommitteeNames) {
+                return $candidateAssignments->map(function ($assignment) use ($otherCommitteeAssignments, $eventCoChairUserIds, $leaderUserIds, $canSeeOtherCommitteeNames) {
                     $otherRows = $otherCommitteeAssignments->get($assignment->user_id) ?? collect();
                     $otherCount = $otherRows->count();
 
@@ -174,8 +183,11 @@ class CommitteeController extends Controller
                         }
                     }
 
-                    $isEventCoChair = in_array($assignment->user_id, $eventCoChairUserIds, true);
-                    if ($isEventCoChair) {
+                    $isEventChairperson = in_array((int) $assignment->user_id, $leaderUserIds, true);
+                    $isEventCoChair = in_array((int) $assignment->user_id, array_map('intval', $eventCoChairUserIds), true);
+                    if ($isEventChairperson) {
+                        $context = $context ? "Event Chairperson • {$context}" : 'Event Chairperson';
+                    } elseif ($isEventCoChair) {
                         $context = $context ? "Event Co-Chair • {$context}" : 'Event Co-Chair';
                     }
 
@@ -184,6 +196,7 @@ class CommitteeController extends Controller
                         'name'                   => $assignment->user->name,
                         'email'                  => $assignment->user->email,
                         'context'                => $context,
+                        'is_event_chairperson'   => $isEventChairperson,
                         'is_event_co_chair'      => $isEventCoChair,
                         'is_event_participant'   => true,
                         'other_committees_count' => $otherCount,
@@ -541,10 +554,13 @@ class CommitteeController extends Controller
         $allowedTabs = ['tasks', 'deliverables', 'gantt', 'calendar', 'files', 'chat', 'members'];
         $initialTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'tasks';
 
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
         $userRole = ($user && $project)
-            ? \App\Services\Authorization\RoleRegistry::normalizeRole(
-                $project->roleAssignments()->where('user_id', $user->id)->value('role')
-            )
+            ? ($authService->isProjectLeader($user, $project)
+                ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                : \App\Services\Authorization\RoleRegistry::normalizeRole(
+                    $project->roleAssignments()->where('user_id', $user->id)->value('role')
+                ))
             : null;
 
         return Inertia::render('Committees/Show', [
@@ -656,8 +672,12 @@ class CommitteeController extends Controller
     /**
      * Assign a Project Member to this committee.
      */
-    public function assignMember(AssignCommitteeMemberRequest $request, Project $project, Committee $committee): RedirectResponse
-    {
+    public function assignMember(
+        AssignCommitteeMemberRequest $request,
+        Project $project,
+        Committee $committee,
+        \App\Services\Committees\CommitteeMembershipService $membershipService
+    ): RedirectResponse {
         if ((int) $committee->project_id !== (int) $project->id) {
             abort(404, 'Committee not found in this project.');
         }
@@ -665,32 +685,7 @@ class CommitteeController extends Controller
         Gate::authorize('manageMembers', $committee);
 
         $userIds = $request->validatedUserIds();
-
-        DB::transaction(function () use ($project, $committee, $userIds) {
-            foreach ($userIds as $userId) {
-                $nullAssignment = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->where('user_id', $userId)
-                    ->whereNull('committee_id')
-                    ->first();
-
-                if ($nullAssignment) {
-                    $nullAssignment->update([
-                        'committee_id' => $committee->id,
-                        'role' => $nullAssignment->role === ProjectRoleAssignment::ROLE_PROJECT_STAFF
-                            ? ProjectRoleAssignment::ROLE_PROJECT_STAFF
-                            : ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]);
-                } else {
-                    ProjectRoleAssignment::firstOrCreate([
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $userId,
-                    ], [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]);
-                }
-            }
-        });
+        $membershipService->assignMembers($project, $committee, $userIds);
 
         $message = count($userIds) > 1
             ? 'Members assigned to committee successfully.'
@@ -748,11 +743,10 @@ class CommitteeController extends Controller
             ->pluck('user_id');
 
         $candidateAssignments = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-            ->where('user_id', '!=', $project->created_by)
+            ->whereNotIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
             ->whereNotIn('user_id', $alreadyInCommitteeUserIds)
             ->whereHas('user', function ($q) {
-                $q->whereNotNull('email_verified_at');
+                $q->whereNotNull('email_verified_at')->where('is_admin', false);
             })
             ->with(['user.resume', 'user.skillRatings.skill'])
             ->get()

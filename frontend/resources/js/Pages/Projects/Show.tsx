@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { staggerContainer, cardVariant, rowVariant } from '@/animations';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { type ProjectRole } from '@/Config/navigation';
@@ -15,9 +15,7 @@ import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
-import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
-import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
-import { SkillCatalogItem } from '@/types/skills';
+import { FilterPopover } from '@/Components/FilterPopover';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -35,9 +33,7 @@ import {
     MoreHorizontal,
     CheckSquare,
     FileText,
-    ChevronRight,
     ArrowRight,
-    MessageSquare,
     AlertCircle,
     Archive,
     Download,
@@ -54,9 +50,12 @@ import {
     Copy,
     Check,
     Trash2,
+    X,
 } from 'lucide-react';
 import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
+import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
+import { SkillCatalogItem } from '@/types/skills';
 import { getProgressBarGradient } from '@/lib/progress';
 
 // ─── Types & Definitions ──────────────────────────────────────────────────────
@@ -299,7 +298,7 @@ export interface ProjectShowProps {
     allSkills?: SkillCatalogItem[];
 }
 
-type TabKey = 'overview' | 'committees' | 'gantt' | 'calendar' | 'files' | 'chat';
+type TabKey = 'overview' | 'committees' | 'gantt' | 'calendar' | 'files';
 
 function getInitials(name: string): string {
     if (!name) return '??';
@@ -328,22 +327,25 @@ export default function ProjectShow({
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         if (initialTab === 'deliverables' || initialTab === 'tasks') return 'committees';
         if (initialTab === 'timeline') return 'gantt';
-        const validTabs: TabKey[] = ['overview', 'committees', 'gantt', 'calendar', 'files', 'chat'];
+        const validTabs: TabKey[] = ['overview', 'committees', 'gantt', 'calendar', 'files'];
         return validTabs.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'overview';
     });
 
-    // Pagination for Files tab
+    // Pagination for Files tab (Event documents + Shared committee MOVs)
     const [filesPage, setFilesPage] = useState(1);
-    const [filesPageSize, setFilesPageSize] = useState(10);
+    const [filesPageSize, setFilesPageSize] = useState(5);
+    const [sharedFilesPage, setSharedFilesPage] = useState(1);
+    const [sharedFilesPageSize, setSharedFilesPageSize] = useState(5);
 
-    // Modals
+    // Modals & Inline Flows
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    const [isCreateCommitteeModalOpen, setIsCreateCommitteeModalOpen] = useState(false);
+    const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
+    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
-    const [isUploadDocumentModalOpen, setIsUploadDocumentModalOpen] = useState(false);
+    const [isInlineAttachingFile, setIsInlineAttachingFile] = useState(false);
     const [archiveProcessing, setArchiveProcessing] = useState(false);
     const [isCreateDeliverableModalOpen, setIsCreateDeliverableModalOpen] = useState(false);
     const [isCoChairModalOpen, setIsCoChairModalOpen] = useState(false);
@@ -509,62 +511,51 @@ export default function ProjectShow({
         );
     };
 
-    // Eligible candidates involved in this event for Committee Chairperson & Co-Chair (Overall Chair is excluded)
-    const { committeeChairCandidates, committeeCoChairCandidates } = useMemo(() => {
+    const pageProps = usePage().props as any;
+    const globalAvailableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
+
+    // Eligible candidates for Committee Chairperson and Co-Chair (Overall Chair is excluded)
+    const committeeCandidates = useMemo(() => {
         const leaderId = initialProject?.leader?.id || initialProject?.creator?.id;
+        const seen = new Set<number>();
+        if (leaderId) seen.add(Number(leaderId));
 
-        const chairSeen = new Set<number>();
-        if (leaderId) chairSeen.add(Number(leaderId));
-        const chairs: Array<{ id: number; name: string; email: string; label: string }> = [];
+        const list: Array<{ id: number; name: string; email: string; label: string }> = [];
 
-        const coChairSeen = new Set<number>();
-        if (leaderId) coChairSeen.add(Number(leaderId));
-        const coChairs: Array<{ id: number; name: string; email: string; label: string }> = [];
-
-        // 0. Event Co-Chairs (eligible for both Committee Chairperson and Committee Co-Chair)
+        // 0. Existing Event Co-Chairs
         (initialProject?.eventCoChairs || []).forEach((u) => {
             const uid = Number(u.id);
-            const item = {
-                id: uid,
-                name: u.name,
-                email: u.email,
-                label: `${u.name} (${u.email}) — Event Co-Chair`,
-            };
-            if (!chairSeen.has(uid)) {
-                chairSeen.add(uid);
-                chairs.push(item);
-            }
-            if (!coChairSeen.has(uid)) {
-                coChairSeen.add(uid);
-                coChairs.push(item);
+            if (!seen.has(uid)) {
+                seen.add(uid);
+                list.push({
+                    id: uid,
+                    name: u.name,
+                    email: u.email,
+                    label: `${u.name} (${u.email}) — Event Co-Chair`,
+                });
             }
         });
 
-        // 1. Event Committee Chairs (eligible for both Committee Chairperson and Committee Co-Chair)
+        // 1. Existing Committee Chairs
         (initialProject?.projectStaff || []).forEach((u) => {
             const uid = Number(u.id);
-            const item = {
-                id: uid,
-                name: u.name,
-                email: u.email,
-                label: `${u.name} (${u.email}) — Committee Chair`,
-            };
-            if (!chairSeen.has(uid)) {
-                chairSeen.add(uid);
-                chairs.push(item);
-            }
-            if (!coChairSeen.has(uid)) {
-                coChairSeen.add(uid);
-                coChairs.push(item);
+            if (!seen.has(uid)) {
+                seen.add(uid);
+                list.push({
+                    id: uid,
+                    name: u.name,
+                    email: u.email,
+                    label: `${u.name} (${u.email}) — Committee Chair`,
+                });
             }
         });
 
-        // 2. Event Members (eligible for Committee Co-Chair within this event)
+        // 2. Existing Project Members
         (initialProject?.projectMembers || []).forEach((u) => {
             const uid = Number(u.id);
-            if (!coChairSeen.has(uid)) {
-                coChairSeen.add(uid);
-                coChairs.push({
+            if (!seen.has(uid)) {
+                seen.add(uid);
+                list.push({
                     id: uid,
                     name: u.name,
                     email: u.email,
@@ -573,13 +564,68 @@ export default function ProjectShow({
             }
         });
 
-        return {
-            committeeChairCandidates: chairs.sort((a, b) => a.name.localeCompare(b.name)),
-            committeeCoChairCandidates: coChairs.sort((a, b) => a.name.localeCompare(b.name)),
-        };
-    }, [initialProject]);
+        // 3. Available Personnel / Institutional Users
+        (initialProject?.availablePersonnel || []).forEach((u) => {
+            const uid = Number(u.id);
+            if (!seen.has(uid)) {
+                seen.add(uid);
+                list.push({
+                    id: uid,
+                    name: u.name,
+                    email: u.email,
+                    label: `${u.name} (${u.email})`,
+                });
+            }
+        });
 
-    // Paginated documents
+        (globalAvailableUsers || []).forEach((u) => {
+            const uid = Number(u.id);
+            if (!seen.has(uid)) {
+                seen.add(uid);
+                list.push({
+                    id: uid,
+                    name: u.name,
+                    email: u.email,
+                    label: `${u.name} (${u.email})`,
+                });
+            }
+        });
+
+        return list.sort((a, b) => a.name.localeCompare(b.name));
+    }, [initialProject, globalAvailableUsers]);
+
+    const committeeProgressFilterGroup = useMemo(
+        () => ({
+            key: 'progress',
+            label: 'Deliverable Progress',
+            value: committeeProgressFilter,
+            onChange: (val: string) =>
+                setCommitteeProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+            options: [
+                { value: 'all', label: 'All Progress', count: allCommittees.length },
+                { value: '0', label: '0% (Not Started)', count: allCommittees.filter((c) => Math.round(c.progress) <= 0).length },
+                { value: '25', label: '25%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 25).length },
+                { value: '50', label: '50%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 50).length },
+                { value: '75', label: '75%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 75).length },
+                { value: '100', label: '100% (Completed)', count: allCommittees.filter((c) => Math.round(c.progress) >= 100).length },
+            ],
+        }),
+        [allCommittees, committeeProgressFilter]
+    );
+
+    const visibleCommittees = useMemo(() => {
+        return allCommittees.filter((comm) => {
+            const pct = Math.round(comm.progress);
+            if (committeeProgressFilter === '0') return pct <= 0;
+            if (committeeProgressFilter === '25') return pct >= 25;
+            if (committeeProgressFilter === '50') return pct >= 50;
+            if (committeeProgressFilter === '75') return pct >= 75;
+            if (committeeProgressFilter === '100') return pct >= 100;
+            return true;
+        });
+    }, [allCommittees, committeeProgressFilter]);
+
+    // Paginated documents & shared committee files
     const totalFiles = allDocuments.length;
     const totalFilesPages = Math.max(1, Math.ceil(totalFiles / filesPageSize));
     const safeFilesPage = Math.min(filesPage, Math.max(1, totalFilesPages));
@@ -587,6 +633,14 @@ export default function ProjectShow({
         const start = (safeFilesPage - 1) * filesPageSize;
         return allDocuments.slice(start, start + filesPageSize);
     }, [allDocuments, safeFilesPage, filesPageSize]);
+
+    const totalSharedFiles = sharedFiles.length;
+    const totalSharedFilesPages = Math.max(1, Math.ceil(totalSharedFiles / sharedFilesPageSize));
+    const safeSharedFilesPage = Math.min(sharedFilesPage, Math.max(1, totalSharedFilesPages));
+    const paginatedSharedFiles = useMemo(() => {
+        const start = (safeSharedFilesPage - 1) * sharedFilesPageSize;
+        return sharedFiles.slice(start, start + sharedFilesPageSize);
+    }, [sharedFiles, safeSharedFilesPage, sharedFilesPageSize]);
 
     // Handlers
     const handleEditSubmit = (e: React.FormEvent) => {
@@ -679,8 +733,9 @@ export default function ProjectShow({
     const handleCreateCommitteeSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         submitCommittee(`/projects/${initialProject.id}/committees`, {
+            preserveScroll: true,
             onSuccess: () => {
-                setIsCreateCommitteeModalOpen(false);
+                setIsInlineAddingCommittee(false);
                 resetCommitteeForm();
             },
         });
@@ -698,13 +753,22 @@ export default function ProjectShow({
         });
     };
 
+    const handleTriggerAttachFile = () => {
+        setActiveTab('files');
+        resetDocForm();
+        clearDocErrors();
+        setIsInlineAttachingFile(true);
+        docFileInputRef.current?.click();
+    };
+
     const handleUploadDocumentSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!docData.document || docProcessing) return;
         submitDocument(`/projects/${initialProject.id}/documents`, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
-                setIsUploadDocumentModalOpen(false);
+                setIsInlineAttachingFile(false);
                 resetDocForm();
                 if (docFileInputRef.current) docFileInputRef.current.value = '';
             },
@@ -869,19 +933,19 @@ export default function ProjectShow({
         });
     };
 
-    // Horizontal Event Tabs: Overview | Committees | Gantt | Calendar | Files | Chat
+    // Horizontal Event Tabs: Overview | Committees | Gantt | Calendar | Files
     const tabs: { key: TabKey; label: string; count?: number }[] = [
         { key: 'overview', label: 'Overview' },
         { key: 'committees', label: 'Committees', count: allCommittees.length },
         { key: 'gantt', label: 'Gantt' },
         { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: allDocuments.length + sharedFiles.length },
-        { key: 'chat', label: 'Chat' },
     ];
 
     return (
         <AppLayout
             hidePageHeadingBanner={true}
+            hideNavigationChrome={true}
             currentProject={{
                 id: String(initialProject.id),
                 title: initialProject.title,
@@ -895,438 +959,412 @@ export default function ProjectShow({
         >
             <Head title={initialProject.title} />
 
-            <div className="space-y-6">
-                {/* ══ Pending Overall Chair Transfer Banners (FR15) ══ */}
-                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
-                    <motion.div variants={cardVariant} className="p-4 sm:p-5 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                        <div className="flex items-start gap-3.5">
-                            <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
-                                <ArrowRightLeft className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
-                                        Event Chairperson Leadership Invitation
-                                    </span>
-                                    <Badge variant="accent">Action Required</Badge>
+            <div className="-mx-4 sm:-mx-6 -mt-6">
+                {/* ── Edge-to-Edge Compact Workspace Header ── */}
+                <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-3">
+                        {/* Pending Overall Chair Transfer Banners (FR15) */}
+                        {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
+                            <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                                <div className="flex items-start gap-3.5">
+                                    <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
+                                        <ArrowRightLeft className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                                Event Chairperson Leadership Invitation
+                                            </span>
+                                            <Badge variant="accent">Action Required</Badge>
+                                        </div>
+                                        <p className="text-sm text-blue-900/80 dark:text-blue-200 mt-1">
+                                            <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for this event.
+                                        </p>
+                                        {initialProject.pendingTransfer.reason && (
+                                            <p className="text-[13px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                                Note: "{initialProject.pendingTransfer.reason}"
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
-                                <p className="text-[13px] text-blue-900/80 dark:text-blue-200 mt-1">
-                                    <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for this event.
-                                </p>
-                                {initialProject.pendingTransfer.reason && (
-                                    <p className="text-[12px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
-                                        Note: "{initialProject.pendingTransfer.reason}"
-                                    </p>
-                                )}
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <Button
+                                        size="sm"
+                                        variant="primary"
+                                        className="bg-blue-600 hover:bg-blue-700 text-white text-sm"
+                                        disabled={isTransferResponding}
+                                        onClick={handleAcceptTransfer}
+                                    >
+                                        Accept Leadership
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        className="text-sm"
+                                        disabled={isTransferResponding}
+                                        onClick={handleDeclineTransfer}
+                                    >
+                                        Decline
+                                    </Button>
+                                </div>
                             </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                className="bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
-                                disabled={isTransferResponding}
-                                onClick={handleAcceptTransfer}
-                            >
-                                Accept Leadership
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                className="text-[13px]"
-                                disabled={isTransferResponding}
-                                onClick={handleDeclineTransfer}
-                            >
-                                Decline
-                            </Button>
-                        </div>
-                    </motion.div>
-                )}
+                        )}
 
-                {initialProject.pendingTransfer && initialProject.pendingTransfer.can_cancel && (
-                    <motion.div variants={cardVariant} className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 text-[13px] text-amber-900 dark:text-amber-200">
-                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span>
-                                Pending Leadership Transfer invitation to <strong>{initialProject.pendingTransfer.recipient_name}</strong> ({initialProject.pendingTransfer.recipient_email}). Awaiting acceptance.
-                            </span>
-                        </div>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-[12px] h-8 shrink-0"
-                            disabled={isTransferResponding}
-                            onClick={handleCancelTransfer}
-                        >
-                            Cancel Invitation
-                        </Button>
-                    </motion.div>
-                )}
+                        {initialProject.pendingTransfer && initialProject.pendingTransfer.can_cancel && (
+                            <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 text-sm text-amber-900 dark:text-amber-200">
+                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                    <span>
+                                        Pending Leadership Transfer invitation to <strong>{initialProject.pendingTransfer.recipient_name}</strong> ({initialProject.pendingTransfer.recipient_email}). Awaiting acceptance.
+                                    </span>
+                                </div>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-xs h-8 shrink-0"
+                                    disabled={isTransferResponding}
+                                    onClick={handleCancelTransfer}
+                                >
+                                    Cancel Invitation
+                                </Button>
+                            </div>
+                        )}
 
-                {/* ══ Project Header (with progress and members) ══ */}
-                <motion.div variants={cardVariant} whileHover={{ y: -2 }}>
-                    <Card className="p-5 sm:p-6 space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="space-y-1.5 min-w-0 flex-1">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                                <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                        {/* Tier 2: Compact Title + Inline Metadata + Right Actions */}
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
                                     {initialProject.title}
                                 </h1>
-                                {initialProject.so_number && (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                        {initialProject.so_number}
-                                    </span>
+
+                                {initialProject.description && (
+                                    <p className="text-[15px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
+                                        {initialProject.description}
+                                    </p>
                                 )}
-                                {initialProject.role && <ProjectRoleBadge role={initialProject.role} />}
-                            </div>
 
-                            {initialProject.description && (
-                                <p className="text-[13px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
-                                    {initialProject.description}
-                                </p>
-                            )}
-
-                            <div className="text-[13px] text-[color:var(--muted)]">
-                                <span>Chairperson: </span>
-                                <span className="font-semibold text-[color:var(--text)]">
-                                    {initialProject.leader?.name || 'Unassigned'}
-                                </span>
-                            </div>
-
-                            {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
-                                <div className="text-[13px] text-[color:var(--muted)]">
-                                    <span>Co-Chair(s): </span>
-                                    <span className="font-semibold text-[color:var(--text)]">
-                                        {initialProject.eventCoChairs.map((cc) => cc.name).join(', ')}
-                                    </span>
-                                </div>
-                            )}
-
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[color:var(--muted)] pb-2">
-                                {initialProject.end_date && (
-                                    <div className="flex items-center gap-1.5">
-                                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                                        <span>Deadline: </span>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400 pt-0.5">
+                                    <div>
+                                        <span>Chairperson: </span>
                                         <span className="font-semibold text-[color:var(--text)]">
-                                            {initialProject.end_date}
+                                            {initialProject.leader?.name || 'Unassigned'}
                                         </span>
                                     </div>
-                                )}
-                                <div>
-                                    <span>Committees: </span>
-                                    <span className="font-semibold text-[color:var(--text)]">
-                                        {allCommittees.length}
-                                    </span>
+
+                                    {initialProject.eventCoChairs && initialProject.eventCoChairs.length > 0 && (
+                                        <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <div>
+                                                <span>Co-Chair(s): </span>
+                                                <span className="font-semibold text-[color:var(--text)]">
+                                                    {initialProject.eventCoChairs.map((cc) => cc.name).join(', ')}
+                                                </span>
+                                            </div>
+                                        </>
+                                    )}
+
+                                    <span className="text-slate-300 dark:text-slate-600">•</span>
+                                    <div>
+                                        <span>Committees: </span>
+                                        <span className="font-semibold text-[color:var(--text)]">
+                                            {allCommittees.length}
+                                        </span>
+                                    </div>
+
+                                    {initialProject.end_date && (
+                                        <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <div className="inline-flex items-center gap-1.5">
+                                                <Clock className="w-4 h-4 shrink-0" />
+                                                <span>Deadline: </span>
+                                                <span className="font-semibold text-[color:var(--text)]">
+                                                    {initialProject.end_date}
+                                                </span>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                             </div>
-                        </div>
 
-                        {/* Tier 1 Right Actions: At most 1 Primary CTA + 1 Overflow Menu (•••) */}
-                        <div className="flex items-center gap-2 shrink-0 self-start pt-0.5">
-                            {canCreateCommittee ? (
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    onClick={() => {
-                                        resetCommitteeForm();
-                                        clearCommitteeErrors();
-                                        setIsCreateCommitteeModalOpen(true);
-                                    }}
-                                    className="cursor-pointer"
-                                >
-                                    <Plus className="w-4 h-4 mr-1.5" />
-                                    <span>Add committee</span>
-                                </Button>
-                            ) : initialProject.can?.uploadDocument ? (
-                                <Button
-                                    variant="primary"
-                                    size="md"
-                                    onClick={() => {
-                                        resetDocForm();
-                                        clearDocErrors();
-                                        setIsUploadDocumentModalOpen(true);
-                                    }}
-                                    className="cursor-pointer"
-                                >
-                                    <Upload className="w-4 h-4 mr-1.5" />
-                                    <span>Attach file</span>
-                                </Button>
-                            ) : null}
-
-                            {/* Three Dots Menu for Secondary Event Options */}
-                            {(isLeader || canCreateCommittee || initialProject.can?.uploadDocument || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More event options">
-                                            <MoreHorizontal className="w-4 h-4" />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
-                                        {initialProject.join_code && (
-                                            <>
-                                                <DropdownMenuItem
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        navigator.clipboard?.writeText(initialProject.join_code!);
-                                                        setCopiedJoinCode(true);
-                                                        setTimeout(() => setCopiedJoinCode(false), 1800);
-                                                    }}
-                                                    className="text-[13px] cursor-pointer flex items-center justify-between gap-2"
-                                                >
-                                                    <span className="inline-flex items-center gap-2 min-w-0">
-                                                        <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
-                                                        <span className="font-mono font-semibold truncate">{initialProject.join_code}</span>
-                                                    </span>
-                                                    {copiedJoinCode ? (
-                                                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                                    ) : (
-                                                        <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                                    )}
-                                                </DropdownMenuItem>
-                                                <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                            </>
-                                        )}
-                                        {canCreateCommittee && initialProject.can?.uploadDocument && (
-                                            <DropdownMenuItem
-                                                onClick={() => {
-                                                    resetDocForm();
-                                                    clearDocErrors();
-                                                    setIsUploadDocumentModalOpen(true);
-                                                }}
-                                                className="text-[13px] cursor-pointer"
-                                            >
-                                                <Upload className="w-3.5 h-3.5 mr-2" />
-                                                Attach Special Order / file
-                                            </DropdownMenuItem>
-                                        )}
-                                        <DropdownMenuItem
-                                            onClick={() => {
-                                                setMemberError(null);
-                                                setNewMemberUserId('');
-                                                setIsMembersModalOpen(true);
-                                            }}
-                                            className="text-[13px] cursor-pointer"
-                                        >
-                                            <Users className="w-3.5 h-3.5 mr-2" />
-                                            Event Members ({allEventParticipants.length})
-                                        </DropdownMenuItem>
-                                        {initialProject.can?.designateCoChair && (
-                                            <DropdownMenuItem
-                                                onClick={() => {
-                                                    setCoChairError(null);
-                                                    setSelectedCoChairUserId('');
-                                                    setIsCoChairModalOpen(true);
-                                                }}
-                                                className="text-[13px] cursor-pointer text-amber-700 dark:text-amber-400"
-                                            >
-                                                <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600 dark:text-amber-400" />
-                                                Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
-                                            </DropdownMenuItem>
-                                        )}
-                                        {isLeader && (
-                                            <>
-                                                <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                                <DropdownMenuItem
-                                                    onClick={() => {
-                                                        setTransferRecipientId('');
-                                                        setTransferReason('');
-                                                        setTransferError(null);
-                                                        setIsTransferModalOpen(true);
-                                                    }}
-                                                    className="text-[13px] text-blue-600 dark:text-blue-400 cursor-pointer"
-                                                >
-                                                    <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
-                                                    Transfer Chairperson
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    onClick={() => {
-                                                        setEditData({
-                                                            title: initialProject.title,
-                                                            description: initialProject.description ?? '',
-                                                            start_date: initialProject.start_date_raw ?? '',
-                                                            end_date: initialProject.end_date_raw ?? '',
-                                                            status: initialProject.status,
-                                                        });
-                                                        setIsEditModalOpen(true);
-                                                    }}
-                                                    className="text-[13px] cursor-pointer"
-                                                >
-                                                    <Edit3 className="w-3.5 h-3.5 mr-2" />
-                                                    Edit event
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    onClick={() => setIsArchiveModalOpen(true)}
-                                                    className="text-[13px] text-rose-600 dark:text-rose-400 cursor-pointer"
-                                                >
-                                                    <Archive className="w-3.5 h-3.5 mr-2" />
-                                                    Archive event
-                                                </DropdownMenuItem>
-                                                {initialProject.can?.delete && (
-                                                    <DropdownMenuItem
-                                                        onClick={() => setIsDeleteModalOpen(true)}
-                                                        className="text-[13px] text-rose-600 dark:text-rose-400 cursor-pointer"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5 mr-2" />
-                                                        Delete event
-                                                    </DropdownMenuItem>
-                                                )}
-                                            </>
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Highlighted Overall Progress Bar */}
-                    <div className="pt-2 border-t border-[color:var(--border)] space-y-2">
-                        <div className="flex items-center justify-between text-[13px]">
-                            <div className="flex items-center gap-2">
-                                <span
-                                    className={`w-2 h-2 rounded-full ${
-                                        (initialProject.progress ?? 0) >= 100
-                                            ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
-                                            : 'bg-[color:var(--primary)] animate-pulse ring-2 ring-[color:var(--primary)]/20'
-                                    }`}
-                                />
-                                <span className="font-semibold text-[color:var(--muted)]">Overall Deliverable Progress</span>
-                            </div>
-                            {(() => {
-                                const progVal = Math.round(initialProject.progress ?? 0);
-                                const isComplete = initialProject.status === 'Completed' || progVal >= 100;
-                                const pStyles = getProgressBarGradient(progVal, isComplete);
-                                return (
-                                    <motion.span
-                                        key={progVal}
-                                        initial={{ scale: 1.15 }}
-                                        animate={{ scale: 1 }}
-                                        transition={{ type: 'spring', damping: 15 }}
-                                        className={`px-2.5 py-0.5 rounded-full font-bold text-[12px] border tabular-nums shadow-2xs inline-block ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}
+                            {/* Tier 1 Right Actions: Attach file (when non-creator) + Overflow Menu (•••); Add Committee lives inline inside Committees tab */}
+                            <div className="flex items-center gap-2 shrink-0 self-start">
+                                {!canCreateCommittee && initialProject.can?.uploadDocument && (
+                                    <Button
+                                        variant="primary"
+                                        size="md"
+                                        onClick={handleTriggerAttachFile}
+                                        className="cursor-pointer"
                                     >
-                                        {isComplete ? 'Complete' : `${progVal}%`}
-                                    </motion.span>
-                                );
-                            })()}
+                                        <Upload className="w-4 h-4 mr-1.5" />
+                                        <span>Attach file</span>
+                                    </Button>
+                                )}
+
+                                {/* Three Dots Menu for Secondary Event Options */}
+                                {(isLeader || canCreateCommittee || initialProject.can?.uploadDocument || initialProject.can?.designateCoChair || Boolean(initialProject.join_code)) && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More event options">
+                                                <MoreHorizontal className="w-4 h-4" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                            {initialProject.join_code && (
+                                                <>
+                                                    <DropdownMenuItem
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            navigator.clipboard?.writeText(initialProject.join_code!);
+                                                            setCopiedJoinCode(true);
+                                                            setTimeout(() => setCopiedJoinCode(false), 1800);
+                                                        }}
+                                                        className="text-sm cursor-pointer flex items-center justify-between gap-2"
+                                                    >
+                                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                                            <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
+                                                            <span className="font-mono font-semibold truncate">{initialProject.join_code}</span>
+                                                        </span>
+                                                        {copiedJoinCode ? (
+                                                            <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                                        ) : (
+                                                            <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                                        )}
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                </>
+                                            )}
+                                            {canCreateCommittee && initialProject.can?.uploadDocument && (
+                                                <DropdownMenuItem
+                                                    onClick={handleTriggerAttachFile}
+                                                    className="text-sm cursor-pointer"
+                                                >
+                                                    <Upload className="w-3.5 h-3.5 mr-2" />
+                                                    Attach Special Order / file
+                                                </DropdownMenuItem>
+                                            )}
+                                            <DropdownMenuItem
+                                                onClick={() => {
+                                                    setMemberError(null);
+                                                    setNewMemberUserId('');
+                                                    setIsMembersModalOpen(true);
+                                                }}
+                                                className="text-sm cursor-pointer"
+                                            >
+                                                <Users className="w-3.5 h-3.5 mr-2" />
+                                                Event Members ({allEventParticipants.length})
+                                            </DropdownMenuItem>
+                                            {initialProject.can?.designateCoChair && (
+                                                <DropdownMenuItem
+                                                    onClick={() => {
+                                                        setCoChairError(null);
+                                                        setSelectedCoChairUserId('');
+                                                        setIsCoChairModalOpen(true);
+                                                    }}
+                                                    className="text-sm cursor-pointer text-amber-700 dark:text-amber-400"
+                                                >
+                                                    <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600 dark:text-amber-400" />
+                                                    Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
+                                                </DropdownMenuItem>
+                                            )}
+                                            {isLeader && (
+                                                <>
+                                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                                    <DropdownMenuItem
+                                                        onClick={() => {
+                                                            setTransferRecipientId('');
+                                                            setTransferReason('');
+                                                            setTransferError(null);
+                                                            setIsTransferModalOpen(true);
+                                                        }}
+                                                        className="text-sm text-blue-600 dark:text-blue-400 cursor-pointer"
+                                                    >
+                                                        <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
+                                                        Transfer Chairperson
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        onClick={() => {
+                                                            setEditData({
+                                                                title: initialProject.title,
+                                                                description: initialProject.description ?? '',
+                                                                start_date: initialProject.start_date_raw ?? '',
+                                                                end_date: initialProject.end_date_raw ?? '',
+                                                                status: initialProject.status,
+                                                            });
+                                                            setIsEditModalOpen(true);
+                                                        }}
+                                                        className="text-sm cursor-pointer"
+                                                    >
+                                                        <Edit3 className="w-3.5 h-3.5 mr-2" />
+                                                        Edit event
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        onClick={() => setIsArchiveModalOpen(true)}
+                                                        className="text-sm text-rose-600 dark:text-rose-400 cursor-pointer"
+                                                    >
+                                                        <Archive className="w-3.5 h-3.5 mr-2" />
+                                                        Archive event
+                                                    </DropdownMenuItem>
+                                                    {initialProject.can?.delete && (
+                                                        <DropdownMenuItem
+                                                            onClick={() => setIsDeleteModalOpen(true)}
+                                                            className="text-sm text-rose-600 dark:text-rose-400 cursor-pointer"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5 mr-2" />
+                                                            Delete event
+                                                        </DropdownMenuItem>
+                                                    )}
+                                                </>
+                                            )}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
+                            </div>
                         </div>
+
+                        {/* Slim Inline Overall Deliverable Progress */}
                         {(() => {
                             const progVal = Math.round(initialProject.progress ?? 0);
                             const isComplete = initialProject.status === 'Completed' || progVal >= 100;
                             const pStyles = getProgressBarGradient(progVal, isComplete);
                             return (
-                                <div className="w-full h-3 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden shadow-inner p-[1px]">
-                                    <motion.div
-                                        className={`h-full rounded-full transition-all ${pStyles.barGradient} ${pStyles.shadow}`}
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${progVal > 0 ? Math.max(2, progVal) : 0}%` }}
-                                        transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-                                        role="progressbar"
-                                        aria-valuenow={progVal}
-                                        aria-valuemin={0}
-                                        aria-valuemax={100}
-                                    />
+                                <div className="flex items-center gap-3 pt-0.5">
+                                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                                        Overall Deliverable Progress
+                                    </span>
+                                    <div className="flex-1 max-w-md h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
+                                        <motion.div
+                                            className={`h-full rounded-full transition-all ${pStyles.barGradient} ${pStyles.shadow}`}
+                                            initial={{ width: 0 }}
+                                            animate={{ width: `${progVal > 0 ? Math.max(2, progVal) : 0}%` }}
+                                            transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+                                            role="progressbar"
+                                            aria-valuenow={progVal}
+                                            aria-valuemin={0}
+                                            aria-valuemax={100}
+                                        />
+                                    </div>
+                                    <span className={`px-2.5 py-0.5 rounded-full font-bold text-xs border tabular-nums shadow-2xs shrink-0 ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}>
+                                        {isComplete ? 'Complete' : `${progVal}%`}
+                                    </span>
                                 </div>
                             );
                         })()}
-                    </div>
-                </Card>
-            </motion.div>
 
-                {/* ══ Navigation Tabs (Tasks, Chat, Files, Timeline, Overview, Committees) ══ */}
-                <div className="border-b border-[color:var(--border)] flex space-x-2 overflow-x-auto">
-                    {tabs.map((tab) => {
-                        const isActive = activeTab === tab.key;
-                        return (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                onClick={() => setActiveTab(tab.key)}
-                                className={`pb-3 px-3 text-[14px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                                    isActive
-                                        ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
-                                        : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                <span>{tab.label}</span>
-                                {tab.count !== undefined && (
-                                    <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                        {tab.count}
-                                    </span>
-                                )}
-                            </button>
-                        );
-                    })}
+                        {/* Tier 3: Attached Navigation Tabs */}
+                        <div className="flex items-center space-x-2 overflow-x-auto pt-1">
+                            {tabs.map((tab) => {
+                                const isActive = activeTab === tab.key;
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.key)}
+                                        className={`pb-3 px-3 text-[15px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                            isActive
+                                                ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
+                                                : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                        }`}
+                                    >
+                                        <span>{tab.label}</span>
+                                        {tab.count !== undefined && (
+                                            <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                                {tab.count}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
                 </div>
 
-                {/* ══ TAB CONTENTS ══ */}
-                <AnimatePresence mode="wait">
-                    <motion.div
-                        key={activeTab}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ type: 'spring', damping: 24, stiffness: 360 }}
-                    >
-                        {/* ── TAB: OVERVIEW ── */}
-                        {activeTab === 'overview' && (
-                            <div className="space-y-5">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                                    <Card className="p-5 space-y-2">
-                                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
-                                            Committees
+                {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
+                    {/* ── TAB: OVERVIEW ── */}
+                    {activeTab === 'overview' && (
+                        <Card padding="none" className="border-[color:var(--border)]">
+                            {/* Scannable Event Breakdown Strip */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 rounded-t-[11px] border-b border-[color:var(--border)]">
+                                <div className="px-5 py-4">
+                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Deliverables Completed
+                                    </span>
+                                    <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                        {allDeliverables.filter((d) => d.status === 'Completed').length}
+                                        <span className="text-base font-medium text-slate-500 dark:text-slate-400">
+                                            {' '}/ {allDeliverables.length}
                                         </span>
-                                        <p className="text-[28px] font-bold text-[color:var(--text)] tabular-nums">
-                                            {allCommittees.length}
-                                        </p>
-                                        <p className="text-[12px] text-[color:var(--muted)]">
-                                            Functional teams inside this event
-                                        </p>
-                                    </Card>
-
-                                    <Card className="p-5 space-y-2">
-                                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
-                                            Overall deliverable progress
-                                        </span>
-                                        <p className="text-[28px] font-bold text-[color:var(--text)] tabular-nums">
-                                            {Math.round(initialProject.progress ?? 0)}%
-                                        </p>
-                                        <p className="text-[12px] text-[color:var(--muted)]">
-                                            {allDeliverables.filter((d) => d.status === 'Completed').length} of {allDeliverables.length} visible deliverables completed
-                                        </p>
-                                    </Card>
-
-                                    <Card className="p-5 space-y-2">
-                                        <span className="text-[12px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
-                                            Documents & shared MOVs
-                                        </span>
-                                        <p className="text-[28px] font-bold text-[color:var(--text)] tabular-nums">
-                                            {allDocuments.length + sharedFiles.length}
-                                        </p>
-                                        <p className="text-[12px] text-[color:var(--muted)]">
-                                            {allDocuments.length} official · {sharedFiles.length} shared event-wide
-                                        </p>
-                                    </Card>
+                                    </p>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                                        Visible deliverables across teams
+                                    </p>
                                 </div>
 
-                                {allCommittees.length > 0 && (
-                                    <Card className="p-5 space-y-3">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <h2 className="text-[15px] font-bold text-[color:var(--text)]">
+                                <div className="px-5 py-4">
+                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Documents &amp; Shared MOVs
+                                    </span>
+                                    <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                        {allDocuments.length + sharedFiles.length}
+                                    </p>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {allDocuments.length} official · {sharedFiles.length} shared event-wide
+                                    </p>
+                                </div>
+
+                                <div className="px-5 py-4">
+                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Functional Committees
+                                    </span>
+                                    <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
+                                        {allCommittees.length}
+                                    </p>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {allCommittees.filter((c) => c.progress >= 100).length} completed
+                                    </p>
+                                </div>
+                            </div>
+
+                                {/* Committees Summary List inside the same card */}
+                                <div className="px-5 py-4 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-2.5">
+                                            <h2 className="text-base font-bold text-[color:var(--text)]">
                                                 Committees summary
                                             </h2>
+                                            {allCommittees.length > 0 && (
+                                                <FilterPopover
+                                                    label="Filter"
+                                                    groups={[committeeProgressFilterGroup]}
+                                                />
+                                            )}
+                                        </div>
+                                        {allCommittees.length > 0 && (
                                             <button
                                                 type="button"
                                                 onClick={() => setActiveTab('committees')}
-                                                className="text-[12px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                                className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                             >
                                                 View all committees
                                             </button>
-                                        </div>
+                                        )}
+                                    </div>
+
+                                    {allCommittees.length === 0 ? (
+                                        <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                                            No committees have been added to this event yet.
+                                        </p>
+                                    ) : visibleCommittees.length === 0 ? (
+                                        <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                                            No committees match this deliverable progress status.
+                                        </p>
+                                    ) : (
                                         <div className="divide-y divide-[color:var(--border)]">
-                                            {allCommittees.map((comm) => (
-                                                <div key={comm.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
-                                                    <div className="min-w-0 flex items-center gap-2">
+                                            {visibleCommittees.map((comm) => (
+                                                <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
+                                                    <div className="min-w-0 flex items-center gap-2.5">
                                                         {comm.can?.view === false ? (
-                                                            <span className="font-medium text-[color:var(--muted)] truncate">{comm.name}</span>
+                                                            <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
                                                         ) : (
                                                             <Link
                                                                 href={`/projects/${initialProject.id}/committees/${comm.id}`}
@@ -1335,94 +1373,157 @@ export default function ProjectShow({
                                                                 {comm.name}
                                                             </Link>
                                                         )}
-                                                        {comm.generalStatus && (
+                                                        {comm.generalStatus && comm.generalStatus !== 'To Do' && (
                                                             <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
                                                                 {comm.generalStatus}
                                                             </Badge>
                                                         )}
                                                     </div>
-                                                    <span className="text-[12px] font-bold tabular-nums text-[color:var(--muted)] shrink-0">
+                                                    <span className="text-sm font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                                                         {comm.progress}%
                                                     </span>
                                                 </div>
                                             ))}
                                         </div>
-                                    </Card>
-                                )}
+                                    )}
                             </div>
-                        )}
+                        </Card>
+                    )}
 
-                {/* ── TAB: CHAT ── */}
-                {activeTab === 'chat' && (
-                    <Card className="p-6 text-center space-y-4">
-                        <div className="w-12 h-12 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] mx-auto">
-                            <MessageSquare className="w-6 h-6 stroke-[2]" />
-                        </div>
-                        <div className="max-w-md mx-auto space-y-1">
-                            <h2 className="text-[18px] font-bold text-[color:var(--text)]">Event & Committee Conversations</h2>
-                            <p className="text-[14px] text-[color:var(--muted)]">
-                                Open your authorized event leadership or committee chats to coordinate deliverables cleanly.
-                            </p>
-                        </div>
-                        <div className="pt-2">
-                            <Link href={isLeader || isStaff ? `/chat/${initialProject.id}` : '/chat'}>
-                                <Button variant="primary" size="md">
-                                    <span>Open chat workspace</span>
-                                    <ArrowRight className="w-4 h-4 ml-1.5" />
-                                </Button>
-                            </Link>
-                        </div>
-                    </Card>
+                {initialProject.can?.uploadDocument && (
+                    <input
+                        type="file"
+                        ref={docFileInputRef}
+                        className="hidden"
+                        onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            if (!f) return;
+                            setDocData('document', f);
+                            if (!docData.original_name) {
+                                setDocData('original_name', f.name.replace(/\.[^/.]+$/, ''));
+                            }
+                            setIsInlineAttachingFile(true);
+                        }}
+                    />
                 )}
 
-                {/* ── TAB: FILES (Documents + Event-Wide Shared MOVs) ── */}
+                {/* ── TAB: FILES (Compact 2-Column Layout: Event Files + Shared Committee MOVs) ── */}
                 {activeTab === 'files' && (
-                    <div className="space-y-5">
-                        <Card className="p-5 space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[color:var(--border)]">
-                                <div>
-                                    <h2 className="text-[16px] font-bold text-[color:var(--text)]">Event files and Special Order documents</h2>
-                                    <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                        Official Special Orders, activity designs, approval letters, and charters
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+
+                        <Card padding="none" className="p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
+                                <div className="min-w-0">
+                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                        Appointment letters, activity designs, and charters
                                     </p>
                                 </div>
                                 {initialProject.can?.uploadDocument && (
                                     <Button
                                         variant="primary"
                                         size="sm"
-                                        onClick={() => {
-                                            resetDocForm();
-                                            clearDocErrors();
-                                            setIsUploadDocumentModalOpen(true);
-                                        }}
+                                        onClick={handleTriggerAttachFile}
+                                        className="shrink-0 cursor-pointer"
                                     >
-                                        <Upload className="w-4 h-4 mr-1.5" strokeWidth={2} />
+                                        <Upload className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
                                         <span>Attach file</span>
                                     </Button>
                                 )}
                             </div>
 
-                            {allDocuments.length === 0 ? (
-                                <EmptyState
-                                    title="No documents attached"
-                                    description="Special Order documents such as official appointment letters or event charters will appear here."
-                                    actionLabel={initialProject.can?.uploadDocument ? "Attach first document" : undefined}
-                                    onAction={initialProject.can?.uploadDocument ? () => setIsUploadDocumentModalOpen(true) : undefined}
-                                />
-                            ) : (
+                            {isInlineAttachingFile && initialProject.can?.uploadDocument && (
+                                <form
+                                    onSubmit={handleUploadDocumentSubmit}
+                                    className="rounded-[10px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--soft-surface)]/40 p-3 space-y-2"
+                                >
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={docData.original_name}
+                                            onChange={(e) => setDocData('original_name', e.target.value)}
+                                            placeholder="Document title..."
+                                            required
+                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-slate-400"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={docProcessing || !docData.document || !docData.original_name.trim()}
+                                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+                                                docData.document && docData.original_name.trim() && !docProcessing
+                                                    ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
+                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            {docProcessing ? 'Uploading...' : 'Upload ↵'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={docProcessing}
+                                            onClick={() => {
+                                                setIsInlineAttachingFile(false);
+                                                resetDocForm();
+                                                clearDocErrors();
+                                                if (docFileInputRef.current) docFileInputRef.current.value = '';
+                                            }}
+                                            aria-label="Cancel file attachment"
+                                            className="p-1 rounded text-slate-400 hover:text-[color:var(--text)] cursor-pointer shrink-0"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                    <InputError message={docErrors.original_name} />
+
+                                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                        <button
+                                            type="button"
+                                            onClick={() => docFileInputRef.current?.click()}
+                                            className="inline-flex items-center gap-1.5 font-medium text-[color:var(--primary)] hover:underline cursor-pointer truncate"
+                                        >
+                                            <Upload className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="truncate">
+                                                {docData.document
+                                                    ? `${docData.document.name} (${formatFileSize(docData.document.size)})`
+                                                    : 'Choose file (PDF, DOCX, or Image, max 10MB)...'}
+                                            </span>
+                                        </button>
+                                    </div>
+                                    <InputError message={docErrors.document} />
+                                </form>
+                            )}
+
+                            {allDocuments.length === 0 && !isInlineAttachingFile ? (
+                                <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-2">
+                                    <FileText className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No documents attached</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                        Special Order letters and event charters appear here.
+                                    </p>
+                                    {initialProject.can?.uploadDocument && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={handleTriggerAttachFile}
+                                            className="mt-1 cursor-pointer"
+                                        >
+                                            Attach first document
+                                        </Button>
+                                    )}
+                                </div>
+                            ) : allDocuments.length > 0 ? (
                                 <div className="divide-y divide-[color:var(--border)]">
                                     {paginatedDocuments.map((doc) => (
-                                        <div key={doc.id} className="py-3.5 flex items-center justify-between gap-4">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-9 h-9 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] shrink-0">
+                                        <div key={doc.id} className="py-2.5 flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="w-8 h-8 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--primary)] shrink-0">
                                                     <FileText className="w-4 h-4" />
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <p className="text-[14px] font-semibold text-[color:var(--text)] truncate">
+                                                    <p className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                         {doc.original_name}
                                                     </p>
-                                                    <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
-                                                        {formatFileSize(doc.file_size)} · Uploaded {doc.uploaded_at || 'upon creation'}
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                                        {formatFileSize(doc.file_size)} · {doc.uploaded_at || 'upon creation'}
                                                     </p>
                                                 </div>
                                             </div>
@@ -1433,69 +1534,75 @@ export default function ProjectShow({
                                                     download={doc.original_name}
                                                     className="shrink-0"
                                                 >
-                                                    <Button variant="outline" size="sm">
-                                                        <Download className="w-3.5 h-3.5 mr-1.5" />
-                                                        <span>Download</span>
+                                                    <Button variant="outline" size="sm" className="cursor-pointer">
+                                                        <Download className="w-3.5 h-3.5" />
                                                     </Button>
                                                 </a>
                                             )}
                                         </div>
                                     ))}
                                 </div>
-                            )}
+                            ) : null}
 
                             {totalFiles > 0 && (
-                                <div className="pt-2 border-t border-[color:var(--border)] flex justify-center w-full">
+                                <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
                                     <Pagination
+                                        compact
                                         currentPage={safeFilesPage}
                                         totalPages={totalFilesPages}
                                         totalItems={totalFiles}
                                         pageSize={filesPageSize}
                                         onPageChange={setFilesPage}
-                                        onPageSizeChange={setFilesPageSize}
+                                        onPageSizeChange={(newSize) => {
+                                            setFilesPageSize(newSize);
+                                            setFilesPage(1);
+                                        }}
                                         pageSizeOptions={[5, 10, 25]}
                                     />
                                 </div>
                             )}
                         </Card>
 
-                        <Card className="p-5 space-y-4">
-                            <div className="pb-3 border-b border-[color:var(--border)]">
-                                <h2 className="text-[16px] font-bold text-[color:var(--text)]">Shared Committee Files (Read-Only)</h2>
-                                <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                                    Individual committee evidence files explicitly shared event-wide by their owning Committee Chair
+                        <Card padding="none" className="p-4 space-y-3">
+                            <div className="pb-2.5 border-b border-[color:var(--border)]">
+                                <h2 className="text-[15px] font-bold text-[color:var(--text)]">Shared committee files</h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Read-only MOVs shared event-wide by Committee Chairs
                                 </p>
                             </div>
 
                             {sharedFiles.length === 0 ? (
-                                <EmptyState
-                                    title="No committee files shared event-wide"
-                                    description="When a Committee Chair shares an individual committee file event-wide from their Files tab, it appears here read-only."
-                                />
+                                <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 space-y-1.5">
+                                    <Paperclip className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No shared committee files</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                        Files shared event-wide from a committee workspace appear here.
+                                    </p>
+                                </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
-                                    {sharedFiles.map((file) => (
-                                        <div key={file.id} className="py-3.5 flex items-center justify-between gap-4">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-9 h-9 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-emerald-600 shrink-0">
+                                    {paginatedSharedFiles.map((file) => (
+                                        <div key={file.id} className="py-2.5 flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="w-8 h-8 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-emerald-600 shrink-0">
                                                     <Paperclip className="w-4 h-4" />
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <p className="text-[14px] font-semibold text-[color:var(--text)] truncate">
+                                                        <p className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                             {file.original_name}
                                                         </p>
                                                         {file.committee_name && (
                                                             <Badge variant="soft">{file.committee_name}</Badge>
                                                         )}
                                                     </div>
-                                                    <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                                         {file.file_size_formatted || formatFileSize(file.file_size)}
-                                                        {file.uploader_name ? ` · By ${file.uploader_name}` : ''}
-                                                        {file.shared_at ? ` · Shared ${file.shared_at}` : ''}
+                                                        {file.uploader_name ? ` · ${file.uploader_name}` : ''}
+                                                        {file.shared_at ? ` · ${file.shared_at}` : ''}
                                                     </p>
                                                     {file.remarks && (
-                                                        <p className="text-[11px] text-[color:var(--muted)] italic mt-0.5">
+                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5">
                                                             {file.remarks}
                                                         </p>
                                                     )}
@@ -1507,13 +1614,30 @@ export default function ProjectShow({
                                                 download={file.original_name}
                                                 className="shrink-0"
                                             >
-                                                <Button variant="outline" size="sm">
-                                                    <Download className="w-3.5 h-3.5 mr-1.5" />
-                                                    <span>Download</span>
+                                                <Button variant="outline" size="sm" className="cursor-pointer">
+                                                    <Download className="w-3.5 h-3.5" />
                                                 </Button>
                                             </a>
                                         </div>
                                     ))}
+                                </div>
+                            )}
+
+                            {totalSharedFiles > 0 && (
+                                <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
+                                    <Pagination
+                                        compact
+                                        currentPage={safeSharedFilesPage}
+                                        totalPages={totalSharedFilesPages}
+                                        totalItems={totalSharedFiles}
+                                        pageSize={sharedFilesPageSize}
+                                        onPageChange={setSharedFilesPage}
+                                        onPageSizeChange={(newSize) => {
+                                            setSharedFilesPageSize(newSize);
+                                            setSharedFilesPage(1);
+                                        }}
+                                        pageSizeOptions={[5, 10, 25]}
+                                    />
                                 </div>
                             )}
                         </Card>
@@ -1536,96 +1660,267 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: COMMITTEES ── */}
-                {activeTab === 'committees' && (
-                    <div className="space-y-5">
-                        {allCommittees.length === 0 ? (
-                            <EmptyState
-                                title="No committees established"
-                                description="Organize your event into functional committees headed by designated Committee Chairs."
-                                actionLabel={canCreateCommittee ? "+ Add committee" : undefined}
-                                onAction={canCreateCommittee ? () => setIsCreateCommitteeModalOpen(true) : undefined}
-                            />
+                {activeTab === 'committees' && (() => {
+                    const inlineAddCommitteeCard = canCreateCommittee && (
+                        isInlineAddingCommittee ? (
+                            <form
+                                onSubmit={handleCreateCommitteeSubmit}
+                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 space-y-2.5 shadow-sm flex flex-col justify-between self-start"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={committeeData.name}
+                                            onChange={(e) => setCommitteeData('name', e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Escape') {
+                                                    setIsInlineAddingCommittee(false);
+                                                    resetCommitteeForm();
+                                                    clearCommitteeErrors();
+                                                }
+                                            }}
+                                            placeholder="Committee Name..."
+                                            autoFocus
+                                            required
+                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={committeeProcessing || !committeeData.name.trim()}
+                                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+                                                committeeData.name.trim()
+                                                    ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
+                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            {committeeProcessing ? 'Saving...' : 'Save ↵'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsInlineAddingCommittee(false);
+                                                resetCommitteeForm();
+                                                clearCommitteeErrors();
+                                            }}
+                                            aria-label="Cancel add committee"
+                                            className="p-1 rounded text-slate-400 hover:text-[color:var(--text)] cursor-pointer shrink-0"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                    <InputError message={committeeErrors.name} />
+
+                                    <div className="space-y-1.5 text-sm">
+                                        {isLeader && (
+                                            <>
+                                                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                    <UserCheck className="w-4 h-4 shrink-0" />
+                                                    <select
+                                                        aria-label="Committee Chairperson"
+                                                        value={committeeData.user_id}
+                                                        onChange={(e) => setCommitteeData('user_id', e.target.value)}
+                                                        className="itask-borderless-input w-full bg-transparent text-sm text-[color:var(--text)] cursor-pointer truncate"
+                                                    >
+                                                        <option value="">Add chairperson</option>
+                                                        {committeeCandidates.map((c) => (
+                                                            <option
+                                                                key={c.id}
+                                                                value={c.id}
+                                                                disabled={String(c.id) === String(committeeData.co_chair_id)}
+                                                            >
+                                                                {c.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <InputError message={committeeErrors.user_id} />
+
+                                                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                    <Users className="w-4 h-4 shrink-0" />
+                                                    <select
+                                                        aria-label="Committee Co-Chair"
+                                                        value={committeeData.co_chair_id}
+                                                        onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
+                                                        className="itask-borderless-input w-full bg-transparent text-sm text-[color:var(--text)] cursor-pointer truncate"
+                                                    >
+                                                        <option value="">Add co-chair</option>
+                                                        {committeeCandidates.map((c) => (
+                                                            <option
+                                                                key={c.id}
+                                                                value={c.id}
+                                                                disabled={String(c.id) === String(committeeData.user_id)}
+                                                            >
+                                                                {c.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <InputError message={committeeErrors.co_chair_id} />
+                                            </>
+                                        )}
+
+                                        <div className="flex items-start gap-2 text-slate-500 dark:text-slate-400 pt-0.5">
+                                            <FileText className="w-4 h-4 shrink-0 mt-0.5" />
+                                            <textarea
+                                                rows={1}
+                                                value={committeeData.description}
+                                                onChange={(e) => {
+                                                    setCommitteeData('description', e.target.value);
+                                                    e.currentTarget.style.height = 'auto';
+                                                    e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                                                }}
+                                                placeholder="Add scope or description..."
+                                                className="itask-borderless-input w-full bg-transparent text-sm text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none overflow-hidden leading-relaxed"
+                                            />
+                                        </div>
+                                        <InputError message={committeeErrors.description} />
+                                    </div>
+                                </div>
+                            </form>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                                {allCommittees.map((comm) => {
-                                    const canViewComm = comm.can?.view !== false;
-                                    const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    resetCommitteeForm();
+                                    clearCommitteeErrors();
+                                    setIsInlineAddingCommittee(true);
+                                }}
+                                className="rounded-[12px] border border-dashed border-[color:var(--border-strong)] hover:border-[color:var(--primary)] bg-[color:var(--card)]/40 hover:bg-[color:var(--card)] p-4 flex items-center justify-center gap-2 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-[color:var(--primary)] transition-colors cursor-pointer min-h-[124px]"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>Add Committee</span>
+                            </button>
+                        )
+                    );
 
-                                    return (
-                                        <Card key={comm.id} className="p-5 space-y-3 flex flex-col justify-between hover:border-[color:var(--primary)] transition-colors">
-                                            <div className="space-y-2.5">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <h3 className="text-[16px] font-bold text-[color:var(--text)] truncate">
-                                                        {comm.name}
-                                                    </h3>
-                                                    <span className="text-[12px] font-bold text-[color:var(--text)] tabular-nums shrink-0">
-                                                        {comm.progress}%
-                                                    </span>
-                                                </div>
+                    return (
+                        <div className="space-y-4">
+                            {/* Compact ClickUp-style Progress Filter Bar */}
+                            {allCommittees.length > 0 && (
+                                <div className="flex items-center justify-between gap-2">
+                                    <FilterPopover
+                                        label="Filter"
+                                        groups={[committeeProgressFilterGroup]}
+                                    />
+                                </div>
+                            )}
 
-                                                <div className="w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-0">
-                                                    <div
-                                                        className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient}`}
-                                                        style={{ width: `${comm.progress > 0 ? Math.max(3, comm.progress) : 0}%` }}
-                                                    />
-                                                </div>
+                            {allCommittees.length === 0 && !canCreateCommittee ? (
+                                <EmptyState
+                                    title="No committees established"
+                                    description="Organize your event into functional committees headed by designated Committee Chairs."
+                                />
+                            ) : visibleCommittees.length === 0 && !canCreateCommittee ? (
+                                <Card padding="none" className="p-6 text-center space-y-2">
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this progress status</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCommitteeProgressFilter('all')}
+                                        className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                    >
+                                        Show all committees
+                                    </button>
+                                </Card>
+                            ) : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {inlineAddCommitteeCard}
 
-                                                {canViewComm ? (
-                                                    <>
-                                                        {comm.description && (
-                                                            <p className="text-[13px] text-[color:var(--muted)] line-clamp-2">
-                                                                {comm.description}
-                                                            </p>
-                                                        )}
-
-                                                        <div className="text-[12px] text-[color:var(--muted)] space-y-1 pt-1">
-                                                            <p>Committee Chair: <span className="font-medium text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
-                                                            <p>{comm.membersCount} members · {comm.activitiesCount} deliverables</p>
-                                                        </div>
-                                                    </>
-                                                ) : (
-                                                    <div className="flex items-center justify-between gap-2 pt-1">
-                                                        <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
-                                                            {comm.generalStatus || 'In Progress'}
-                                                        </Badge>
-                                                        <span className="inline-flex items-center gap-1 text-[11px] text-[color:var(--muted)]">
-                                                            <Lock className="w-3 h-3 shrink-0" />
-                                                            Summary only
+                                    {visibleCommittees.map((comm) => {
+                                        const canViewComm = comm.can?.view !== false;
+                                        const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
+                                        const cardInner = (
+                                            <Card
+                                                padding="none"
+                                                className={`p-4 space-y-2.5 h-full flex flex-col justify-between transition-colors ${
+                                                    canViewComm
+                                                        ? 'hover:border-[color:var(--primary)] cursor-pointer'
+                                                        : 'opacity-90'
+                                                }`}
+                                            >
+                                                <div className="space-y-2">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <h3
+                                                            className={`text-base font-bold text-[color:var(--text)] truncate transition-colors ${
+                                                                canViewComm ? 'group-hover:text-[color:var(--primary)]' : ''
+                                                            }`}
+                                                        >
+                                                            {comm.name}
+                                                        </h3>
+                                                        <span className="text-sm font-bold text-[color:var(--text)] tabular-nums shrink-0">
+                                                            {comm.progress}%
                                                         </span>
                                                     </div>
-                                                )}
-                                            </div>
 
-                                            <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-between">
-                                                {canViewComm ? (
-                                                    <Link href={`/projects/${initialProject.id}/committees/${comm.id}`}>
-                                                        <Button variant="outline" size="sm">
-                                                            Open workspace
-                                                        </Button>
-                                                    </Link>
-                                                ) : (
-                                                    <span className="text-[11px] text-[color:var(--muted)] italic">
-                                                        Restricted to assigned committee members
-                                                    </span>
-                                                )}
+                                                    <div className="w-full h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-0">
+                                                        <div
+                                                            className={`h-full rounded-full transition-all duration-300 ${cStyles.barGradient}`}
+                                                            style={{ width: `${comm.progress > 0 ? Math.max(3, comm.progress) : 0}%` }}
+                                                        />
+                                                    </div>
+
+                                                    {canViewComm ? (
+                                                        <>
+                                                            {comm.description && (
+                                                                <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2">
+                                                                    {comm.description}
+                                                                </p>
+                                                            )}
+
+                                                            <div className="text-sm text-slate-500 dark:text-slate-400 space-y-0.5">
+                                                                <p>Committee Chair: <span className="font-semibold text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
+                                                                <p>
+                                                                    {comm.membersCount} {comm.membersCount === 1 ? 'member' : 'members'} · {comm.activitiesCount} {comm.activitiesCount === 1 ? 'deliverable' : 'deliverables'}
+                                                                </p>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="space-y-2 pt-1">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <Badge variant={comm.generalStatus === 'Completed' ? 'accent' : 'soft'}>
+                                                                    {comm.generalStatus === 'To Do' ? 'Not Started' : comm.generalStatus || 'In Progress'}
+                                                                </Badge>
+                                                                <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                                                                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                                                                    Summary only
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+                                                                Restricted to assigned committee members
+                                                            </p>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </Card>
+                                        );
+
+                                        return canViewComm ? (
+                                            <Link
+                                                key={comm.id}
+                                                href={`/projects/${initialProject.id}/committees/${comm.id}`}
+                                                className="group block rounded-[12px] h-full"
+                                            >
+                                                {cardInner}
+                                            </Link>
+                                        ) : (
+                                            <div key={comm.id} className="h-full">
+                                                {cardInner}
                                             </div>
-                                        </Card>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                )}
-                    </motion.div>
-                </AnimatePresence>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
+                </div>
             </div>
 
-            {/* ══ POP-UP MODALS ══ */}
+            {/* ══ MODALS (Edit Project, Archive, Create Committee, Upload Document) ══ */}
             <Modal
                 isOpen={isEditModalOpen}
                 onClose={() => !editProcessing && setIsEditModalOpen(false)}
                 title="Edit event details"
-                icon={<Edit3 className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 <form onSubmit={handleEditSubmit} className="space-y-4">
@@ -1637,247 +1932,32 @@ export default function ProjectShow({
                         error={editErrors.title}
                         required
                     />
+
                     <div>
                         <Label>Description</Label>
                         <textarea
                             rows={3}
                             value={editData.description}
                             onChange={(e) => setEditData('description', e.target.value)}
-                            className="w-full mt-1 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
+                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
                         />
                         <InputError message={editErrors.description} />
                     </div>
-                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
-                        <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)} disabled={editProcessing}>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setIsEditModalOpen(false)}
+                        >
                             Cancel
                         </Button>
-                        <Button type="submit" variant="primary" isLoading={editProcessing}>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            isLoading={editProcessing}
+                        >
                             Save changes
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            <Modal
-                isOpen={isCreateCommitteeModalOpen}
-                onClose={() => !committeeProcessing && setIsCreateCommitteeModalOpen(false)}
-                title="Create committee"
-                description={`Add a functional committee to ${initialProject.title}.`}
-                icon={<Users className="w-4 h-4 stroke-[2px]" />}
-                maxWidth="md"
-            >
-                <form onSubmit={handleCreateCommitteeSubmit} className="space-y-4">
-                    <FormField
-                        label="Committee name"
-                        name="name"
-                        value={committeeData.name}
-                        onChange={(e) => setCommitteeData('name', e.target.value)}
-                        error={committeeErrors.name}
-                        required
-                    />
-                    <div>
-                        <Label>Description</Label>
-                        <textarea
-                            rows={3}
-                            value={committeeData.description}
-                            onChange={(e) => setCommitteeData('description', e.target.value)}
-                            placeholder="Brief overview of committee scope and responsibilities"
-                            className="w-full mt-1 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
-                        />
-                        <InputError message={committeeErrors.description} />
-                    </div>
-                    {isLeader && (
-                        <div className="space-y-4 pt-2 border-t border-[color:var(--border)]">
-                            <div>
-                                <Label htmlFor="create-committee-chair">Chairperson (Optional)</Label>
-                                <select
-                                    id="create-committee-chair"
-                                    value={committeeData.user_id}
-                                    onChange={(e) => setCommitteeData('user_id', e.target.value)}
-                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
-                                >
-                                    <option value="">-- None (Assign later) --</option>
-                                    {committeeChairCandidates.map((c) => (
-                                        <option key={c.id} value={c.id} disabled={String(c.id) === String(committeeData.co_chair_id)}>
-                                            {c.label} {String(c.id) === String(committeeData.co_chair_id) ? '(Selected as Co-Chair)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                                {committeeChairCandidates.length === 0 && (
-                                    <p className="text-[11px] text-[color:var(--muted)] mt-1">
-                                        No Committee Chairs or Event Co-Chairs added to this event yet. Add personnel under Event Members or assign later.
-                                    </p>
-                                )}
-                                <InputError message={committeeErrors.user_id} />
-                            </div>
-                            <div>
-                                <Label htmlFor="create-committee-cochair">Co-Chair (Optional)</Label>
-                                <select
-                                    id="create-committee-cochair"
-                                    value={committeeData.co_chair_id}
-                                    onChange={(e) => setCommitteeData('co_chair_id', e.target.value)}
-                                    className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
-                                >
-                                    <option value="">-- None (Assign later) --</option>
-                                    {committeeCoChairCandidates.map((c) => (
-                                        <option key={c.id} value={c.id} disabled={String(c.id) === String(committeeData.user_id)}>
-                                            {c.label} {String(c.id) === String(committeeData.user_id) ? '(Selected as Chairperson)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                                {committeeCoChairCandidates.length === 0 && (
-                                    <p className="text-[11px] text-[color:var(--muted)] mt-1">
-                                        No event members added yet. Add personnel under Event Members or assign later.
-                                    </p>
-                                )}
-                                <InputError message={committeeErrors.co_chair_id} />
-                            </div>
-                        </div>
-                    )}
-                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
-                        <Button type="button" variant="secondary" onClick={() => setIsCreateCommitteeModalOpen(false)} disabled={committeeProcessing}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" variant="primary" isLoading={committeeProcessing}>
-                            Create committee
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            <Modal
-                isOpen={isUploadDocumentModalOpen}
-                onClose={() => !docProcessing && setIsUploadDocumentModalOpen(false)}
-                title="Attach Special Order / event document"
-                description="PDF, Docx, or Image (max 10MB)."
-                icon={<Upload className="w-4 h-4 stroke-[2px]" />}
-                maxWidth="md"
-            >
-                <form onSubmit={handleUploadDocumentSubmit} className="space-y-4">
-                    <FormField
-                        label="Document title"
-                        name="original_name"
-                        value={docData.original_name}
-                        onChange={(e) => setDocData('original_name', e.target.value)}
-                        error={docErrors.original_name}
-                        placeholder="e.g. Dean Approval Letter"
-                        required
-                    />
-                    <div>
-                        <Label>File (PDF, Docx, or Image, max 10MB)</Label>
-                        <input
-                            type="file"
-                            ref={docFileInputRef}
-                            onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setDocData('document', f);
-                                if (f && !docData.original_name) {
-                                    setDocData('original_name', f.name.replace(/\.[^/.]+$/, ''));
-                                }
-                            }}
-                            className="w-full mt-1 p-2 text-[13px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
-                            required
-                        />
-                        <InputError message={docErrors.document} />
-                    </div>
-                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
-                        <Button type="button" variant="secondary" onClick={() => setIsUploadDocumentModalOpen(false)} disabled={docProcessing}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" variant="primary" isLoading={docProcessing}>
-                            Upload file
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
-
-            <Modal
-                isOpen={isCreateDeliverableModalOpen}
-                onClose={() => !deliverableProcessing && setIsCreateDeliverableModalOpen(false)}
-                title="Create Event Deliverable"
-                description={`Establish a key deliverable under a committee for ${initialProject.title}.`}
-                icon={<CheckSquare className="w-4 h-4 stroke-[2px]" />}
-                maxWidth="md"
-            >
-                <form onSubmit={handleCreateDeliverableSubmit} className="space-y-4">
-                    <div>
-                        <Label htmlFor="create-deliverable-committee" required>Target Committee</Label>
-                        {eligibleCommitteesForDeliverable.length === 0 ? (
-                            <div className="p-3 text-[13px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
-                                No active committees available where you have permission to create deliverables.
-                            </div>
-                        ) : (
-                            <select
-                                id="create-deliverable-committee"
-                                value={deliverableData.committee_id || eligibleCommitteesForDeliverable[0]?.id || ''}
-                                onChange={(e) => setDeliverableData('committee_id', e.target.value)}
-                                className="w-full mt-1.5 py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px] cursor-pointer"
-                                required
-                            >
-                                {eligibleCommitteesForDeliverable.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                            </select>
-                        )}
-                        <InputError message={deliverableErrors.committee_id} />
-                    </div>
-                    <FormField
-                        label="Deliverable Title"
-                        id="create-deliverable-title"
-                        name="title"
-                        value={deliverableData.title}
-                        onChange={(e) => setDeliverableData('title', e.target.value)}
-                        error={deliverableErrors.title}
-                        required
-                        placeholder="e.g. Program Schedule & Venue Layout"
-                        disabled={deliverableProcessing}
-                    />
-                    <div>
-                        <Label htmlFor="create-deliverable-description">Description (Optional)</Label>
-                        <textarea
-                            id="create-deliverable-description"
-                            name="description"
-                            rows={3}
-                            value={deliverableData.description}
-                            onChange={(e) => setDeliverableData('description', e.target.value)}
-                            className="w-full mt-1.5 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[10px]"
-                            placeholder="Describe the scope, objectives, or key outputs of this deliverable..."
-                            disabled={deliverableProcessing}
-                        />
-                        <InputError message={deliverableErrors.description} />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField
-                            label="Start Date (Optional)"
-                            id="create-deliverable-start-date"
-                            type="date"
-                            value={deliverableData.start_date}
-                            onChange={(e) => setDeliverableData('start_date', e.target.value)}
-                            error={deliverableErrors.start_date}
-                            disabled={deliverableProcessing}
-                        />
-                        <FormField
-                            label="Target Due Date (Optional)"
-                            id="create-deliverable-due-date"
-                            type="date"
-                            value={deliverableData.due_date}
-                            onChange={(e) => setDeliverableData('due_date', e.target.value)}
-                            error={deliverableErrors.due_date}
-                            disabled={deliverableProcessing}
-                        />
-                    </div>
-                    <SkillRequirementPicker
-                        skills={allSkills}
-                        selectedSkillIds={deliverableData.required_skill_ids}
-                        onChange={(ids) => setDeliverableData('required_skill_ids', ids)}
-                        disabled={deliverableProcessing}
-                    />
-                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
-                        <Button type="button" variant="secondary" onClick={() => setIsCreateDeliverableModalOpen(false)} disabled={deliverableProcessing}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" variant="primary" isLoading={deliverableProcessing} disabled={deliverableProcessing || eligibleCommitteesForDeliverable.length === 0}>
-                            Create Deliverable
                         </Button>
                     </div>
                 </form>
@@ -1921,31 +2001,31 @@ export default function ProjectShow({
                 event={initialProject}
             />
 
-            {/* ── Transfer Chairperson Pop-up Modal (FR15) ── */}
+            {/* ── Transfer Chairperson Modal (FR15) ── */}
             <Modal
                 isOpen={isTransferModalOpen}
                 onClose={() => !isTransferSubmitting && setIsTransferModalOpen(false)}
                 title="Transfer Chairperson Designation"
-                description="Transfer event leadership to an eligible registered user."
-                icon={<ArrowRightLeft className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
-                <form onSubmit={handleInitiateTransfer} className="space-y-4">
+                <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
                     <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
-                        You will retain full Chairperson authority until the recipient explicitly accepts the invitation.
+                        Transfer event leadership to an eligible registered user. You will retain full Chairperson authority until the recipient explicitly accepts the invitation.
                     </p>
+
                     {transferError && (
                         <div className="p-3 text-[13px] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
                             {transferError}
                         </div>
                     )}
+
                     <div className="space-y-1">
                         <Label htmlFor="transfer-recipient-select">Select New Chairperson</Label>
                         <select
                             id="transfer-recipient-select"
                             value={transferRecipientId}
                             onChange={(e) => setTransferRecipientId(e.target.value)}
-                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                             required
                         >
                             <option value="">-- Choose a registered user --</option>
@@ -1959,6 +2039,7 @@ export default function ProjectShow({
                             Only registered accounts with verified institutional emails are eligible.
                         </p>
                     </div>
+
                     <div className="space-y-1">
                         <Label htmlFor="transfer-reason-input">Reason / Remarks (Optional)</Label>
                         <textarea
@@ -1967,36 +2048,168 @@ export default function ProjectShow({
                             onChange={(e) => setTransferReason(e.target.value)}
                             placeholder="e.g. As appointed in University Special Order No. 755, s. 2025..."
                             rows={3}
-                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] resize-none"
+                            className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] resize-none"
                         />
                     </div>
+
                     <div className="p-3 text-[12px] rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
-                        <p className="font-semibold text-[color:var(--text)]">Governance &amp; Access Note:</p>
+                        <p className="font-semibold text-[color:var(--text)]">Governance & Access Note:</p>
                         <p>• You retain all Chairperson permissions until the recipient accepts.</p>
                         <p>• Any specific committee roles you hold (Committee Chair, Co-Chair, Member) remain preserved.</p>
                         <p>• The transfer does not alter historical audit logs or accreditation records.</p>
                     </div>
-                    <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
-                        <Button type="button" variant="secondary" disabled={isTransferSubmitting} onClick={() => setIsTransferModalOpen(false)}>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={isTransferSubmitting}
+                            onClick={() => setIsTransferModalOpen(false)}
+                        >
                             Cancel
                         </Button>
-                        <Button type="submit" variant="primary" disabled={isTransferSubmitting || !transferRecipientId} isLoading={isTransferSubmitting}>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            disabled={isTransferSubmitting || !transferRecipientId}
+                            isLoading={isTransferSubmitting}
+                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                        >
                             Send Transfer Invitation
                         </Button>
                     </div>
                 </form>
             </Modal>
 
-            {/* ── Manage Event Co-Chairs Pop-up Modal ── */}
+            {/* ── Create Deliverable Modal ── */}
+            <Modal
+                isOpen={isCreateDeliverableModalOpen}
+                onClose={() => !deliverableProcessing && setIsCreateDeliverableModalOpen(false)}
+                title="Create Event Deliverable"
+                description={`Establish a key deliverable under a committee for ${initialProject.title}.`}
+                maxWidth="md"
+            >
+                <form onSubmit={handleCreateDeliverableSubmit} className="space-y-4 pt-1">
+                    {/* Committee Selection */}
+                    <div>
+                        <Label htmlFor="create-deliverable-committee" required>Target Committee</Label>
+                        {eligibleCommitteesForDeliverable.length === 0 ? (
+                            <div className="p-3 text-[13px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                                No active committees available where you have permission to create deliverables.
+                            </div>
+                        ) : (
+                            <select
+                                id="create-deliverable-committee"
+                                value={deliverableData.committee_id || eligibleCommitteesForDeliverable[0]?.id || ''}
+                                onChange={(e) => setDeliverableData('committee_id', e.target.value)}
+                                className="w-full mt-1.5 py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                                required
+                            >
+                                {eligibleCommitteesForDeliverable.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                        <InputError message={deliverableErrors.committee_id} />
+                    </div>
+
+                    {/* Title */}
+                    <FormField
+                        label="Deliverable Title"
+                        id="create-deliverable-title"
+                        name="title"
+                        value={deliverableData.title}
+                        onChange={(e) => setDeliverableData('title', e.target.value)}
+                        error={deliverableErrors.title}
+                        required
+                        placeholder="e.g. Program Schedule & Venue Layout"
+                        disabled={deliverableProcessing}
+                        autoFocus
+                    />
+
+                    {/* Description */}
+                    <div>
+                        <Label htmlFor="create-deliverable-description">Description (Optional)</Label>
+                        <textarea
+                            id="create-deliverable-description"
+                            name="description"
+                            rows={3}
+                            value={deliverableData.description}
+                            onChange={(e) => setDeliverableData('description', e.target.value)}
+                            className="w-full mt-1.5 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)]"
+                            placeholder="Describe the scope, objectives, or key outputs of this deliverable..."
+                            disabled={deliverableProcessing}
+                        />
+                        <InputError message={deliverableErrors.description} />
+                    </div>
+
+                    {/* Dates */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <FormField
+                            label="Start Date (Optional)"
+                            id="create-deliverable-start-date"
+                            type="date"
+                            value={deliverableData.start_date}
+                            onChange={(e) => setDeliverableData('start_date', e.target.value)}
+                            error={deliverableErrors.start_date}
+                            disabled={deliverableProcessing}
+                        />
+
+                        <FormField
+                            label="Target Due Date (Optional)"
+                            id="create-deliverable-due-date"
+                            type="date"
+                            value={deliverableData.due_date}
+                            onChange={(e) => setDeliverableData('due_date', e.target.value)}
+                            error={deliverableErrors.due_date}
+                            disabled={deliverableProcessing}
+                        />
+                    </div>
+
+                    <SkillRequirementPicker
+                        skills={allSkills}
+                        selectedSkillIds={deliverableData.required_skill_ids}
+                        onChange={(ids) => setDeliverableData('required_skill_ids', ids)}
+                        disabled={deliverableProcessing}
+                        label="Relevant Deliverable Competencies (Optional)"
+                    />
+
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setIsCreateDeliverableModalOpen(false)}
+                            disabled={deliverableProcessing}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            isLoading={deliverableProcessing}
+                            disabled={deliverableProcessing || eligibleCommitteesForDeliverable.length === 0}
+                        >
+                            Create Deliverable
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* ── Manage Event Co-Chairs Modal ── */}
             <Modal
                 isOpen={isCoChairModalOpen}
                 onClose={() => !coChairProcessing && setIsCoChairModalOpen(false)}
                 title="Event Co-Chair Designations"
-                description="Support the Chairperson with event-wide coordination and deliverable tracking."
-                icon={<UserCheck className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="md"
             >
                 <div className="space-y-5">
+                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                        Designate existing event participants as Event-level Co-Chairs to support the Chairperson with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
+                    </p>
+
+                    {/* Current Event Co-Chairs */}
                     <div className="space-y-2">
                         <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
@@ -2008,7 +2221,10 @@ export default function ProjectShow({
                         ) : (
                             <div className="space-y-2">
                                 {(initialProject.eventCoChairs || []).map((cc) => (
-                                    <div key={cc.id} className="flex items-center justify-between p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs">
+                                    <div
+                                        key={cc.id}
+                                        className="flex items-center justify-between p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs"
+                                    >
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-bold text-[color:var(--text)]">{cc.name}</span>
@@ -2018,7 +2234,14 @@ export default function ProjectShow({
                                             </div>
                                             <span className="text-[11px] text-[color:var(--muted)]">{cc.email}</span>
                                         </div>
-                                        <Button type="button" variant="outline" size="sm" disabled={coChairProcessing} onClick={() => handleRemoveCoChair(cc.id)} className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={coChairProcessing}
+                                            onClick={() => handleRemoveCoChair(cc.id)}
+                                            className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
+                                        >
                                             Remove
                                         </Button>
                                     </div>
@@ -2026,10 +2249,13 @@ export default function ProjectShow({
                             </div>
                         )}
                     </div>
+
+                    {/* Form to designate new Event Co-Chair */}
                     <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
                         <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Designate New Event Co-Chair
                         </h4>
+
                         {(initialProject.eligibleCoChairs || []).length === 0 ? (
                             <p className="text-[12px] text-[color:var(--muted)] italic">
                                 No eligible participants available to designate. All event participants are already designated or not eligible.
@@ -2042,7 +2268,7 @@ export default function ProjectShow({
                                         id="designate-event-cochair-select"
                                         value={selectedCoChairUserId}
                                         onChange={(e) => setSelectedCoChairUserId(e.target.value)}
-                                        className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                        className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                     >
                                         <option value="">-- Choose an event participant --</option>
                                         {(initialProject.eligibleCoChairs || []).map((m) => (
@@ -2054,10 +2280,21 @@ export default function ProjectShow({
                                     {coChairError && <InputError message={coChairError} />}
                                 </div>
                                 <div className="flex justify-end gap-2 pt-2">
-                                    <Button type="button" variant="outline" onClick={() => setIsCoChairModalOpen(false)} disabled={coChairProcessing}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => setIsCoChairModalOpen(false)}
+                                        disabled={coChairProcessing}
+                                    >
                                         Close
                                     </Button>
-                                    <Button type="submit" variant="primary" disabled={!selectedCoChairUserId || coChairProcessing} isLoading={coChairProcessing}>
+                                    <Button
+                                        type="submit"
+                                        variant="primary"
+                                        disabled={!selectedCoChairUserId || coChairProcessing}
+                                        isLoading={coChairProcessing}
+                                        className="bg-amber-600 hover:bg-amber-700 text-white"
+                                    >
                                         Designate as Event Co-Chair
                                     </Button>
                                 </div>
@@ -2067,20 +2304,24 @@ export default function ProjectShow({
                 </div>
             </Modal>
 
-            {/* ── Manage Event Members Pop-up Modal ── */}
+            {/* ── Manage Event Members Modal ── */}
             <Modal
                 isOpen={isMembersModalOpen}
                 onClose={() => !memberProcessing && setIsMembersModalOpen(false)}
                 title="Event Members & Personnel"
-                description="View and manage designated leaders, staff, committee members, and participants."
-                icon={<Users className="w-4 h-4 stroke-[2px]" />}
                 maxWidth="lg"
             >
                 <div className="space-y-5">
+                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                        View and manage designated leaders, staff, committee members, and participants for this event.
+                    </p>
+
+                    {/* Current Event Participants */}
                     <div className="space-y-2">
                         <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Participants ({allEventParticipants.length})
                         </h4>
+
                         {allEventParticipants.length === 0 ? (
                             <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-[12px] text-[color:var(--muted)]">
                                 No members assigned to this event yet.
@@ -2088,10 +2329,16 @@ export default function ProjectShow({
                         ) : (
                             <div className="max-h-72 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-lg">
                                 {allEventParticipants.map((p) => (
-                                    <div key={p.id} className="p-3 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs">
+                                    <div
+                                        key={p.id}
+                                        className="p-3 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs"
+                                    >
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <Link href={`/users/${p.id}`} className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline">
+                                                <Link
+                                                    href={`/users/${p.id}`}
+                                                    className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline"
+                                                >
                                                     {p.name}
                                                 </Link>
                                                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
@@ -2100,8 +2347,16 @@ export default function ProjectShow({
                                             </div>
                                             <p className="text-[11px] text-[color:var(--muted)] truncate">{p.email}</p>
                                         </div>
+
                                         {p.canRemove && (
-                                            <Button type="button" variant="outline" size="sm" disabled={memberProcessing} onClick={() => handleRemoveMember(p.id)} className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs shrink-0">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={memberProcessing}
+                                                onClick={() => handleRemoveMember(p.id)}
+                                                className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs shrink-0"
+                                            >
                                                 Remove
                                             </Button>
                                         )}
@@ -2110,11 +2365,14 @@ export default function ProjectShow({
                             </div>
                         )}
                     </div>
+
+                    {/* Add Member Form (for Overall Chair) */}
                     {isLeader && (
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
                             <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
                                 Add Participant to Event
                             </h4>
+
                             {assignablePersonnel.length === 0 ? (
                                 <p className="text-[12px] text-[color:var(--muted)] italic">
                                     All available institutional personnel have already been added to this event.
@@ -2128,33 +2386,48 @@ export default function ProjectShow({
                                                 id="add-event-member-select"
                                                 value={newMemberUserId}
                                                 onChange={(e) => setNewMemberUserId(e.target.value)}
-                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                             >
                                                 <option value="">-- Choose faculty or personnel --</option>
                                                 {assignablePersonnel.map((u) => (
-                                                    <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+                                                    <option key={u.id} value={u.id}>
+                                                        {u.name} ({u.email})
+                                                    </option>
                                                 ))}
                                             </select>
                                         </div>
+
                                         <div className="space-y-1">
                                             <Label htmlFor="add-event-member-role">Event Role</Label>
                                             <select
                                                 id="add-event-member-role"
                                                 value={newMemberRole}
                                                 onChange={(e) => setNewMemberRole(e.target.value as 'Member' | 'Committee Chair')}
-                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
                                             >
                                                 <option value="Member">Member</option>
                                                 <option value="Committee Chair">Committee Chair</option>
                                             </select>
                                         </div>
                                     </div>
+
                                     {memberError && <InputError message={memberError} />}
+
                                     <div className="flex justify-end gap-2 pt-2">
-                                        <Button type="button" variant="outline" onClick={() => setIsMembersModalOpen(false)} disabled={memberProcessing}>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => setIsMembersModalOpen(false)}
+                                            disabled={memberProcessing}
+                                        >
                                             Close
                                         </Button>
-                                        <Button type="submit" variant="primary" disabled={!newMemberUserId || memberProcessing} isLoading={memberProcessing}>
+                                        <Button
+                                            type="submit"
+                                            variant="primary"
+                                            disabled={!newMemberUserId || memberProcessing}
+                                            isLoading={memberProcessing}
+                                        >
                                             Add to Event
                                         </Button>
                                     </div>

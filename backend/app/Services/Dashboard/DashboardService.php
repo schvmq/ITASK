@@ -268,7 +268,10 @@ class DashboardService
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         return Task::query()
-            ->where('assigned_to', $userId)
+            ->where(function ($q) use ($userId) {
+                $q->where('assigned_to', $userId)
+                    ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $userId));
+            })
             ->whereHas('activity.project')
             ->whereHas('activity.committee')
             ->with([

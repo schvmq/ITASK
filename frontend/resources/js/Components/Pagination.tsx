@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface PaginationProps {
@@ -11,6 +11,7 @@ export interface PaginationProps {
     pageSizeOptions?: number[];
     className?: string;
     itemLabel?: string;
+    compact?: boolean;
 }
 
 export const Pagination: React.FC<PaginationProps> = ({
@@ -23,7 +24,9 @@ export const Pagination: React.FC<PaginationProps> = ({
     pageSizeOptions = [5, 10, 25],
     className = '',
     itemLabel = 'items',
+    compact = false,
 }) => {
+    const selectId = useId();
     const totalPages = Math.max(1, propTotalPages ?? Math.ceil(totalItems / pageSize));
     // Clamped active page bounded by actual total pages with data
     const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -46,6 +49,100 @@ export const Pagination: React.FC<PaginationProps> = ({
         }
     };
 
+    if (compact) {
+        return (
+            <div
+                className={`flex flex-wrap items-center justify-between gap-2 text-xs text-[color:var(--muted)] w-full ${className}`}
+            >
+                <div className="flex items-center gap-2 text-[11px] tabular-nums">
+                    <span>
+                        {totalItems === 0 || !hasItemsOnPage ? (
+                            <>0 of {totalItems}</>
+                        ) : (
+                            <>
+                                <span className="font-semibold text-[color:var(--text)]">{startIndex}–{endIndex}</span> of{' '}
+                                <span className="font-semibold text-[color:var(--text)]">{totalItems}</span>
+                            </>
+                        )}
+                    </span>
+
+                    {onPageSizeChange && (
+                        <div className="flex items-center gap-1 pl-2 border-l border-[color:var(--border)]">
+                            <label htmlFor={selectId} className="text-[11px] text-[color:var(--muted)]">
+                                Show
+                            </label>
+                            <select
+                                id={selectId}
+                                value={pageSize}
+                                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                                className="h-6 bg-transparent text-[color:var(--text)] border border-[color:var(--border)] rounded px-1.5 text-[11px] font-medium tabular-nums cursor-pointer focus:outline-none focus:border-[color:var(--primary)]"
+                            >
+                                {pageSizeOptions.map((opt) => (
+                                    <option key={opt} value={opt} className="bg-[color:var(--card)] text-[color:var(--text)]">
+                                        {opt}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+                </div>
+
+                <div className="inline-flex items-center gap-0.5">
+                    <button
+                        type="button"
+                        onClick={() => onPageChange(Math.max(1, safeCurrentPage - 1))}
+                        disabled={safeCurrentPage <= 1}
+                        className="w-6 h-6 inline-flex items-center justify-center rounded text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        aria-label="Previous page"
+                    >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+
+                    {getPageNumbers().map((p, idx) => {
+                        if (typeof p === 'string') {
+                            return (
+                                <span key={`ellipsis-${idx}`} className="px-1 text-[11px] text-[color:var(--muted)] select-none">
+                                    …
+                                </span>
+                            );
+                        }
+                        const isPageValid = p <= totalPages && totalItems > 0;
+                        const isActive = p === safeCurrentPage;
+                        return (
+                            <button
+                                key={`page-${p}`}
+                                type="button"
+                                onClick={isPageValid ? () => onPageChange(p) : undefined}
+                                disabled={!isPageValid}
+                                className={`min-w-[24px] h-6 px-1.5 rounded text-[11px] font-semibold tabular-nums transition-colors ${
+                                    isActive
+                                        ? 'bg-[color:var(--primary)] text-white'
+                                        : isPageValid
+                                        ? 'text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer'
+                                        : 'text-[color:var(--muted)] opacity-40 cursor-not-allowed'
+                                }`}
+                                aria-current={isActive ? 'page' : undefined}
+                                aria-label={`Page ${p}`}
+                            >
+                                {p}
+                            </button>
+                        );
+                    })}
+
+                    <button
+                        type="button"
+                        onClick={() => onPageChange(safeCurrentPage + 1)}
+                        disabled={safeCurrentPage >= totalPages}
+                        className="w-6 h-6 inline-flex items-center justify-center rounded text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        aria-label="Next page"
+                    >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div
             className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 text-[13px] text-[color:var(--muted)] w-full ${className}`}
@@ -65,11 +162,11 @@ export const Pagination: React.FC<PaginationProps> = ({
 
                 {onPageSizeChange && (
                     <div className="flex items-center gap-2 pl-2 border-l border-[color:var(--border)] font-sans">
-                        <label htmlFor="pagination-page-size" className="text-[12px] text-[color:var(--muted)] shrink-0">
+                        <label htmlFor={selectId} className="text-[12px] text-[color:var(--muted)] shrink-0">
                             Per page:
                         </label>
                         <select
-                            id="pagination-page-size"
+                            id={selectId}
                             value={pageSize}
                             onChange={(e) => {
                                 const newSize = Number(e.target.value);

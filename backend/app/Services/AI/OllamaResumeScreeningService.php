@@ -123,10 +123,10 @@ class OllamaResumeScreeningService
 
     public function __construct()
     {
-        $this->host = rtrim(env('OLLAMA_HOST', 'http://127.0.0.1:11434'), '/');
-        $this->model = env('OLLAMA_MODEL', 'llama3.2');
-        $this->visionModel = env('OLLAMA_VISION_MODEL', 'llama3.2-vision');
-        $this->timeout = (int) env('OLLAMA_TIMEOUT', 15);
+        $this->host = rtrim((string) config('services.ollama.host', 'http://127.0.0.1:11434'), '/');
+        $this->model = (string) config('services.ollama.model', 'llama3.2');
+        $this->visionModel = (string) config('services.ollama.vision_model', 'llama3.2-vision');
+        $this->timeout = (int) config('services.ollama.timeout', 15);
     }
 
     /**

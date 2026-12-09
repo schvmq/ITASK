@@ -50,9 +50,10 @@ class CommitteeWorkspaceRegressionTest extends TestCase
             ->has('committee')
             ->where('committee.id', (string) $committee->id)
             ->where('committee.name', 'Test Committee')
-            ->has('availableMembers', 1)
+            ->has('availableMembers', 2)
             ->where('availableMembers.0.id', $member->id)
             ->where('availableMembers.0.has_resume', false)
+            ->where('availableMembers.1.id', $leader->id)
         );
     }
 

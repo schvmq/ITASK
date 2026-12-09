@@ -442,9 +442,10 @@ class ProjectInformationDisplayTest extends TestCase
             // Available staff must contain Project B staff and NOT Project A staff
             ->has('availableStaff', 1)
             ->where('availableStaff.0.id', $staffB->id)
-            // Available members must contain Project B member and NOT Project A member
-            ->has('availableMembers', 1)
+            // Available members must contain Project B member + Project B Event Chairperson and NOT Project A member
+            ->has('availableMembers', 2)
             ->where('availableMembers.0.id', $memberB->id)
+            ->where('availableMembers.1.id', $leader->id)
         );
     }
 }

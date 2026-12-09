@@ -14,6 +14,7 @@ import {
 } from '@/types';
 import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
+import { FilterPopover } from '@/Components/FilterPopover';
 
 export interface GanttTimelineProps {
     timeline?: ProjectTimelineData | null;
@@ -52,7 +53,7 @@ interface StatusTheme {
     textColor: string;
 }
 
-const STATUS_THEMES: Record<string, StatusTheme> = {
+const CORE_STATUS_THEMES: Record<string, StatusTheme> = {
     Completed: {
         label: 'Completed',
         dotColor: 'bg-[color:var(--status-success)]',
@@ -71,36 +72,66 @@ const STATUS_THEMES: Record<string, StatusTheme> = {
         barFill: 'bg-blue-500',
         textColor: 'text-blue-600 dark:text-blue-400',
     },
-    Returned: {
-        label: 'Returned',
-        dotColor: 'bg-[color:var(--status-danger)]',
-        barFill: 'bg-[color:var(--status-danger)]',
-        textColor: 'text-[color:var(--status-danger-text)]',
-    },
     'To Do': {
         label: 'To Do',
         dotColor: 'bg-[color:var(--muted)]',
         barFill: 'bg-[color:var(--muted)]',
         textColor: 'text-[color:var(--muted)]',
     },
+};
+
+const EXTRA_STATUS_THEMES: Record<string, StatusTheme> = {
+    Returned: {
+        label: 'Returned',
+        dotColor: 'bg-[color:var(--status-danger)]',
+        barFill: 'bg-[color:var(--status-danger)]',
+        textColor: 'text-[color:var(--status-danger-text)]',
+    },
     Submitted: {
-        label: 'Submitted',
-        dotColor: 'bg-purple-500',
-        barFill: 'bg-purple-500',
-        textColor: 'text-purple-600 dark:text-purple-400',
+        label: 'Under Review',
+        dotColor: 'bg-amber-500',
+        barFill: 'bg-amber-500',
+        textColor: 'text-amber-600 dark:text-amber-400',
     },
 };
 
 function getStatusTheme(status: string): StatusTheme {
-    if (STATUS_THEMES[status]) return STATUS_THEMES[status];
-    if (status === 'Active') return STATUS_THEMES['Completed'];
-    if (status === 'Planning') return STATUS_THEMES['To Do'];
+    if (CORE_STATUS_THEMES[status]) return CORE_STATUS_THEMES[status];
+    if (EXTRA_STATUS_THEMES[status]) return EXTRA_STATUS_THEMES[status];
+    if (status === 'Active') return CORE_STATUS_THEMES['Completed'];
+    if (status === 'Planning') return CORE_STATUS_THEMES['To Do'];
     return {
         label: status || 'To Do',
         dotColor: 'bg-[color:var(--muted)]',
         barFill: 'bg-[color:var(--muted)]',
         textColor: 'text-[color:var(--muted)]',
     };
+}
+
+function matchesGanttStatus(itemStatus: string | undefined, filter: string): boolean {
+    if (filter === 'all') return true;
+    const normalized = itemStatus || 'To Do';
+    if (filter === 'Under Review') {
+        return normalized === 'Under Review' || normalized === 'Submitted';
+    }
+    if (filter === 'To Do') {
+        return normalized === 'To Do' || normalized === 'Planning';
+    }
+    if (filter === 'Completed') {
+        return normalized === 'Completed' || normalized === 'Active';
+    }
+    return normalized === filter;
+}
+
+function matchesProgressFilter(progress: number | undefined, filter: string): boolean {
+    if (filter === 'all') return true;
+    const pct = Math.round(progress ?? 0);
+    if (filter === '0') return pct <= 0;
+    if (filter === '25') return pct >= 25;
+    if (filter === '50') return pct >= 50;
+    if (filter === '75') return pct >= 75;
+    if (filter === '100') return pct >= 100;
+    return true;
 }
 
 // ─── Main Component ──────────────────────────────────────────────────────────
@@ -123,11 +154,15 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     }, [timeline, timelines]);
 
     // 2. Filters & View State
+    const showEventRow = isGlobal || allProjects.length > 1;
     const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
     const [selectedStatus, setSelectedStatus] = useState<string>('all');
+    const [selectedProgress, setSelectedProgress] = useState<string>('all');
     const [scale, setScale] = useState<TimelineScale>('week');
 
-    // 3. Expand / Collapse State
+    // 3. Expand / Collapse State by Hierarchy Level (Committees | Deliverables | Tasks)
+    type ExpandDepth = 'events' | 'committees' | 'deliverables' | 'tasks';
+    const [activeExpandDepth, setActiveExpandDepth] = useState<ExpandDepth | null>('deliverables');
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
         const initial = new Set<string>();
         allProjects.forEach((proj) => {
@@ -140,6 +175,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     });
 
     const toggleExpand = (id: string) => {
+        setActiveExpandDepth(null);
         setExpandedIds((prev) => {
             const next = new Set(prev);
             if (next.has(id)) {
@@ -151,26 +187,43 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
         });
     };
 
-    const handleExpandAll = () => {
-        const all = new Set<string>();
-        allProjects.forEach((proj) => {
-            all.add(`project-${proj.id}`);
-            (proj.committees || []).forEach((c) => {
-                all.add(`committee-${c.id}`);
-                (c.activities || []).forEach((a) => {
-                    all.add(`activity-${a.id}`);
-                });
+    const handleSetExpandDepth = (depth: ExpandDepth) => {
+        const next = new Set<string>();
+        if (depth !== 'events') {
+            allProjects.forEach((proj) => {
+                next.add(`project-${proj.id}`);
+                if (depth === 'deliverables' || depth === 'tasks') {
+                    (proj.committees || []).forEach((c) => {
+                        next.add(`committee-${c.id}`);
+                        if (depth === 'tasks') {
+                            (c.activities || []).forEach((a) => {
+                                next.add(`activity-${a.id}`);
+                            });
+                        }
+                    });
+                }
             });
-        });
-        setExpandedIds(all);
+        }
+        setExpandedIds(next);
+        setActiveExpandDepth(depth);
     };
 
-    const handleCollapseAll = () => {
-        setExpandedIds(new Set());
-    };
+    const expandDepthOptions: { key: ExpandDepth; label: string }[] = showEventRow
+        ? [
+              { key: 'events', label: 'Events' },
+              { key: 'committees', label: 'Committees' },
+              { key: 'deliverables', label: 'Deliverables' },
+              { key: 'tasks', label: 'Tasks' },
+          ]
+        : [
+              { key: 'committees', label: 'Committees' },
+              { key: 'deliverables', label: 'Deliverables' },
+              { key: 'tasks', label: 'Tasks' },
+          ];
 
-    // 4. Filtered dataset based on dropdowns (prune empty filtered committees)
+    // 4. Filtered dataset based on status & progress filters (prune non-matching committees/activities)
     const filteredProjects = useMemo(() => {
+        const hasItemFilters = selectedStatus !== 'all' || selectedProgress !== 'all';
         return allProjects
             .filter((p) => {
                 if (selectedProjectId !== 'all' && String(p.id) !== selectedProjectId) {
@@ -179,19 +232,30 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 return true;
             })
             .map((p) => {
-                if (selectedStatus === 'all') return p;
+                if (!hasItemFilters) return p;
 
                 const filteredCommittees = (p.committees || [])
                     .map((c) => {
-                        const filteredActivities = (c.activities || [])
+                        const activities = c.activities || [];
+                        if (activities.length === 0) {
+                            // Empty committee only passes when filtering by 0% with no status filter
+                            return selectedStatus === 'all' && matchesProgressFilter(c.progress, selectedProgress)
+                                ? c
+                                : null;
+                        }
+
+                        const filteredActivities = activities
                             .map((a) => {
-                                const matchingTasks = (a.tasks || []).filter(
-                                    (t) => t.status === selectedStatus
-                                );
-                                if (a.status === selectedStatus) {
+                                if (!matchesProgressFilter(a.progress, selectedProgress)) {
+                                    return null;
+                                }
+                                if (selectedStatus === 'all') {
                                     return a;
                                 }
-                                if (matchingTasks.length > 0) {
+                                const matchingTasks = (a.tasks || []).filter((t) =>
+                                    matchesGanttStatus(t.status, selectedStatus)
+                                );
+                                if (matchesGanttStatus(a.status, selectedStatus) || matchingTasks.length > 0) {
                                     return { ...a, tasks: matchingTasks };
                                 }
                                 return null;
@@ -207,7 +271,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                 return { ...p, committees: filteredCommittees };
             });
-    }, [allProjects, selectedProjectId, selectedStatus]);
+    }, [allProjects, selectedProjectId, selectedStatus, selectedProgress]);
 
     // 5. Timeline Date Range & Column Calculations adapting to Day / Week / Month
     const { gridStart, gridEnd, totalMs, timeColumns, timelineTotalWidthPx } = useMemo(() => {
@@ -397,130 +461,138 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     }
 
     return (
-        <div className={`space-y-4 ${className}`}>
-            {/* ── Controls Row (Filters, Scale Selector, & Expand/Collapse) ── */}
-            <Card className="p-4 sm:p-5 space-y-3.5">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    {/* Left Dropdown Filters & Day/Week/Month Scale Selector */}
-                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-                        {/* Project Selector (only in global or multi-project mode) */}
-                        {(isGlobal || allProjects.length > 1) && (
-                            <div className="relative w-full sm:w-56 md:w-64">
-                                <select
-                                    id="gantt-project-filter"
-                                    value={selectedProjectId}
-                                    onChange={(e) => setSelectedProjectId(e.target.value)}
-                                    className="w-full appearance-none truncate bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
-                                >
-                                    <option value="all">All Events</option>
-                                    {allProjects.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.title || p.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            </div>
-                        )}
-
-                        {/* Status Filter */}
-                        <div className="relative">
-                            <select
-                                id="gantt-status-filter"
-                                value={selectedStatus}
-                                onChange={(e) => setSelectedStatus(e.target.value)}
-                                className="appearance-none bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] pl-3 pr-8 py-1.5 text-[13px] font-medium hover:border-[color:var(--primary)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
-                            >
-                                <option value="all">All Status</option>
-                                <option value="Completed">Completed</option>
-                                <option value="In Progress">In Progress</option>
-                                <option value="Under Review">Under Review</option>
-                                <option value="Returned">Returned</option>
-                                <option value="To Do">To Do</option>
-                                <option value="Submitted">Submitted</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
+        <div className={className}>
+            {/* ── Unified Gantt Chart Container (Toolbar + Legend + Timeline Grid in 1 card) ── */}
+            <div className="itask-card">
+                {/* Compact Single-Strip Controls & Inline Legend */}
+                <div className="px-4 py-2.5 bg-[color:var(--card)] rounded-t-[12px] border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <FilterPopover
+                            label="Filter"
+                            onReset={() => {
+                                setSelectedProjectId('all');
+                                setSelectedStatus('all');
+                                setSelectedProgress('all');
+                            }}
+                            groups={[
+                                ...(isGlobal || allProjects.length > 1
+                                    ? [
+                                          {
+                                              key: 'event',
+                                              label: 'Event',
+                                              value: selectedProjectId,
+                                              onChange: setSelectedProjectId,
+                                              searchable: true,
+                                              options: [
+                                                  { value: 'all', label: 'All Events' },
+                                                  ...allProjects.map((p) => ({
+                                                      value: String(p.id),
+                                                      label: p.title || p.name || 'Untitled Event',
+                                                  })),
+                                              ],
+                                          },
+                                      ]
+                                    : []),
+                                {
+                                    key: 'status',
+                                    label: 'Status',
+                                    value: selectedStatus,
+                                    onChange: setSelectedStatus,
+                                    options: [
+                                        { value: 'all', label: 'All Status' },
+                                        ...Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => ({
+                                            value: statusKey,
+                                            label: theme.label,
+                                            dotClassName: theme.dotColor,
+                                        })),
+                                    ],
+                                },
+                                {
+                                    key: 'progress',
+                                    label: 'Progress',
+                                    value: selectedProgress,
+                                    onChange: setSelectedProgress,
+                                    options: [
+                                        { value: 'all', label: 'All Progress' },
+                                        { value: '0', label: '0% (Not Started)' },
+                                        { value: '25', label: '25%+ Progress' },
+                                        { value: '50', label: '50%+ Progress' },
+                                        { value: '75', label: '75%+ Progress' },
+                                        { value: '100', label: '100% (Completed)' },
+                                    ],
+                                },
+                            ]}
+                        />
 
                         {/* Scale Selector: Day | Week | Month */}
                         <div className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setScale('day')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    scale === 'day'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                Day
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setScale('week')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    scale === 'week'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                Week
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setScale('month')}
-                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    scale === 'month'
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                Month
-                            </button>
+                            {(['day', 'week', 'month'] as TimelineScale[]).map((s) => (
+                                <button
+                                    key={s}
+                                    type="button"
+                                    onClick={() => setScale(s)}
+                                    className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold capitalize transition-colors cursor-pointer whitespace-nowrap ${
+                                        scale === s
+                                            ? 'bg-[color:var(--primary)] text-white'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                    }`}
+                                >
+                                    {s}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
-                    {/* Right Expand / Collapse Buttons */}
-                    <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={handleExpandAll}
-                            className="whitespace-nowrap shrink-0"
+                    {/* Inline Compact Legend & Hierarchy Depth Toggle (Committees | Deliverables | Tasks) */}
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <div className="hidden xl:flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                            {Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => (
+                                <span key={statusKey} className="inline-flex items-center gap-1.5">
+                                    <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
+                                    <span>{theme.label}</span>
+                                </span>
+                            ))}
+                        </div>
+
+                        <div
+                            role="group"
+                            aria-label="Expand or collapse timeline level"
+                            className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0"
                         >
-                            Expand all
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={handleCollapseAll}
-                            className="whitespace-nowrap shrink-0"
-                        >
-                            Collapse all
-                        </Button>
+                            {expandDepthOptions.map((opt) => (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => handleSetExpandDepth(opt.key)}
+                                    className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                        activeExpandDepth === opt.key
+                                            ? 'bg-[color:var(--primary)] text-white'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
-                {/* ── Status Legend Row ── */}
-                <div className="pt-3 border-t border-[color:var(--border)] flex items-center gap-x-5 gap-y-2 flex-wrap text-[12px] text-[color:var(--muted)]">
-                    {Object.entries(STATUS_THEMES).map(([statusKey, theme]) => (
-                        <div key={statusKey} className="flex items-center gap-1.5">
-                            <span className={`w-2.5 h-2.5 rounded-full ${theme.dotColor} shrink-0`} />
-                            <span className="text-[12px] font-medium text-[color:var(--muted)]">{theme.label}</span>
-                        </div>
+                {/* Compact Legend strip on smaller screens */}
+                <div className="xl:hidden px-4 py-2 bg-[color:var(--soft-surface)]/40 border-b border-[color:var(--border)] flex items-center gap-x-4 gap-y-1.5 flex-wrap text-xs text-slate-500 dark:text-slate-400">
+                    {Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => (
+                        <span key={statusKey} className="inline-flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full ${theme.dotColor} shrink-0`} />
+                            <span>{theme.label}</span>
+                        </span>
                     ))}
                 </div>
-            </Card>
-
-            {/* ── Main Gantt Chart Container (Flat, Theme-Harmonious Card) ── */}
-            <div className="itask-card overflow-hidden">
-                <div className="overflow-x-auto relative [scrollbar-width:thin] pb-0.5">
+                <div className="overflow-x-auto relative rounded-b-[12px]">
                     <div className="flex w-max min-w-full divide-x divide-[color:var(--border)]">
                         {/* ── LEFT COLUMN: Projects & Hierarchy ── */}
                         <div className="w-[280px] sm:w-[340px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
                             {/* Column Header */}
                             <div className="h-[48px] px-3.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
-                                <span>Events & Workflows</span>
+                                <span>{showEventRow ? 'Events & Workflows' : 'Committees & Workflows'}</span>
                             </div>
 
                             {/* Left Rows */}
@@ -531,39 +603,41 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     </div>
                                 ) : (
                                     filteredProjects.map((project) => {
-                                        const isProjectExpanded = expandedIds.has(`project-${project.id}`);
+                                        const isProjectExpanded = showEventRow ? expandedIds.has(`project-${project.id}`) : true;
                                         const hasCommittees = (project.committees || []).length > 0;
 
                                         return (
                                             <React.Fragment key={`left-proj-${project.id}`}>
-                                                {/* Project Left Row */}
-                                                <div className="h-[46px] px-3 bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-between gap-1.5 border-l-4 border-l-[color:var(--primary)]">
-                                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                                        {hasCommittees ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => toggleExpand(`project-${project.id}`)}
-                                                                className="w-5 h-5 rounded-[4px] hover:bg-[color:var(--border)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors shrink-0 cursor-pointer"
-                                                                aria-label={isProjectExpanded ? 'Collapse' : 'Expand'}
+                                                {/* Project Left Row (hidden in single-event workspace since event header already names it) */}
+                                                {showEventRow && (
+                                                    <div className="h-[46px] px-3 bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-between gap-1.5 border-l-4 border-l-[color:var(--primary)]">
+                                                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                                            {hasCommittees ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => toggleExpand(`project-${project.id}`)}
+                                                                    className="w-5 h-5 rounded-[4px] hover:bg-[color:var(--border)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors shrink-0 cursor-pointer"
+                                                                    aria-label={isProjectExpanded ? 'Collapse' : 'Expand'}
+                                                                >
+                                                                    {isProjectExpanded ? (
+                                                                        <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
+                                                                    ) : (
+                                                                        <ChevronRight className="w-3.5 h-3.5 stroke-[2]" />
+                                                                    )}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="w-5 shrink-0" />
+                                                            )}
+                                                            <Link
+                                                                href={`/projects/${project.id}`}
+                                                                className="font-bold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                title={project.title || project.name}
                                                             >
-                                                                {isProjectExpanded ? (
-                                                                    <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
-                                                                ) : (
-                                                                    <ChevronRight className="w-3.5 h-3.5 stroke-[2]" />
-                                                                )}
-                                                            </button>
-                                                        ) : (
-                                                            <span className="w-5 shrink-0" />
-                                                        )}
-                                                        <Link
-                                                            href={`/projects/${project.id}`}
-                                                            className="font-bold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
-                                                            title={project.title || project.name}
-                                                        >
-                                                            {project.title || project.name}
-                                                        </Link>
+                                                                {project.title || project.name}
+                                                            </Link>
+                                                        </div>
                                                     </div>
-                                                </div>
+                                                )}
 
                                                 {/* Committee Left Rows */}
                                                 {isProjectExpanded && (
@@ -574,7 +648,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                             return (
                                                                 <React.Fragment key={`left-comm-${committee.id}`}>
-                                                                    <div className="h-[44px] pl-6 pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors">
+                                                                    <div className={`h-[44px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
                                                                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                             {hasActivities ? (
                                                                                 <button
@@ -616,7 +690,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                                                 return (
                                                                                     <React.Fragment key={`left-act-${activity.id}`}>
-                                                                                        <div className="h-[42px] pl-11 pr-3 bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors">
+                                                                                        <div className={`h-[42px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
                                                                                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                                                 {hasTasks ? (
                                                                                                     <button
@@ -656,7 +730,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                 return (
                                                                                                     <div
                                                                                                         key={`left-task-${task.id}`}
-                                                                                                        className="h-[38px] pl-16 pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors"
+                                                                                                        className={`h-[38px] ${showEventRow ? 'pl-16' : 'pl-13'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}
                                                                                                     >
                                                                                                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                                                             <span
@@ -678,7 +752,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                 );
                                                                             })
                                                                         ) : (
-                                                                            <div className="h-[38px] pl-11 pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic">
+                                                                            <div className={`h-[38px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic`}>
                                                                                 No deliverables
                                                                             </div>
                                                                         )
@@ -687,7 +761,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                             );
                                                         })
                                                     ) : (
-                                                        <div className="h-[38px] pl-6 pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic">
+                                                        <div className={`h-[38px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic`}>
                                                             No committees
                                                         </div>
                                                     )
@@ -750,50 +824,52 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     </div>
                                 ) : (
                                     filteredProjects.map((project) => {
-                                        const isProjectExpanded = expandedIds.has(`project-${project.id}`);
+                                        const isProjectExpanded = showEventRow ? expandedIds.has(`project-${project.id}`) : true;
                                         const projectBarStyle = calculateBarStyle(project.start_date_raw, project.end_date_raw);
                                         const hasCommittees = (project.committees || []).length > 0;
 
                                         return (
                                             <React.Fragment key={`right-proj-${project.id}`}>
-                                                {/* ── PROJECT BAR ROW ── */}
-                                                <div className="h-[46px] bg-[color:var(--soft-surface)] relative flex items-center">
-                                                    {/* Background grid lines */}
-                                                    <div className="absolute inset-0 flex pointer-events-none">
-                                                        {timeColumns.map((col) => (
-                                                            <div
-                                                                key={`grid-proj-${col.id}`}
-                                                                className="border-r border-[color:var(--border)]/50 h-full shrink-0"
-                                                                style={{ width: `${col.widthPx}px` }}
-                                                            />
-                                                        ))}
-                                                    </div>
-
-                                                    {/* Today vertical line */}
-                                                    {todayPct !== null && (
-                                                        <div
-                                                            className="absolute top-0 bottom-0 pointer-events-none z-10 border-r-2 border-[color:var(--primary)]/60 border-dashed"
-                                                            style={{ left: `${todayPct}%` }}
-                                                        />
-                                                    )}
-
-                                                    {/* Project Parent Bar */}
-                                                    {projectBarStyle ? (
-                                                        <div
-                                                            className="absolute h-5.5 rounded-[6px] bg-[color:var(--primary)] text-white border border-[color:var(--primary)] flex items-center px-2 transition-all pointer-events-auto shadow-none"
-                                                            style={projectBarStyle}
-                                                            title={`${project.title || project.name}: ${project.start_date || ''} → ${project.end_date || ''}`}
-                                                        >
-                                                            <span className="text-[11px] font-bold truncate text-white">
-                                                                {project.title || project.name}
-                                                            </span>
+                                                {/* ── PROJECT BAR ROW (hidden in single-event workspace) ── */}
+                                                {showEventRow && (
+                                                    <div className="h-[46px] bg-[color:var(--soft-surface)] relative flex items-center">
+                                                        {/* Background grid lines */}
+                                                        <div className="absolute inset-0 flex pointer-events-none">
+                                                            {timeColumns.map((col) => (
+                                                                <div
+                                                                    key={`grid-proj-${col.id}`}
+                                                                    className="border-r border-[color:var(--border)]/50 h-full shrink-0"
+                                                                    style={{ width: `${col.widthPx}px` }}
+                                                                />
+                                                            ))}
                                                         </div>
-                                                    ) : (
-                                                        <span className="text-[11px] text-[color:var(--muted)] italic pl-3 select-none">
-                                                            No dates scheduled
-                                                        </span>
-                                                    )}
-                                                </div>
+
+                                                        {/* Today vertical line */}
+                                                        {todayPct !== null && (
+                                                            <div
+                                                                className="absolute top-0 bottom-0 pointer-events-none z-10 border-r-2 border-[color:var(--primary)]/60 border-dashed"
+                                                                style={{ left: `${todayPct}%` }}
+                                                            />
+                                                        )}
+
+                                                        {/* Project Parent Bar */}
+                                                        {projectBarStyle ? (
+                                                            <div
+                                                                className="absolute h-5.5 rounded-[6px] bg-[color:var(--primary)] text-white border border-[color:var(--primary)] flex items-center px-2 transition-all pointer-events-auto shadow-none"
+                                                                style={projectBarStyle}
+                                                                title={`${project.title || project.name}: ${project.start_date || ''} → ${project.end_date || ''}`}
+                                                            >
+                                                                <span className="text-[11px] font-bold truncate text-white">
+                                                                    {project.title || project.name}
+                                                                </span>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[11px] text-[color:var(--muted)] italic pl-3 select-none">
+                                                                No dates scheduled
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
 
                                                 {/* ── COMMITTEES BAR ROWS ── */}
                                                 {isProjectExpanded && (

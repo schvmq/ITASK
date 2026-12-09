@@ -17,6 +17,58 @@ use Illuminate\Support\Facades\DB;
 class CommitteeMembershipService
 {
     /**
+     * Enroll validated event participants as Members of the target committee.
+     *
+     * @param  array<int>  $userIds
+     */
+    public function assignMembers(Project $project, Committee $committee, array $userIds): void
+    {
+        DB::transaction(function () use ($project, $committee, $userIds) {
+            foreach ($userIds as $userId) {
+                $nullAssignment = ProjectRoleAssignment::where('project_id', $project->id)
+                    ->where('user_id', $userId)
+                    ->whereNull('committee_id')
+                    ->first();
+
+                $isEventCoChair = CoChairDesignation::eventLevel()
+                    ->where('project_id', $project->id)
+                    ->where('user_id', $userId)
+                    ->exists();
+
+                $normalizedNullRole = $nullAssignment
+                    ? RoleRegistry::normalizeRole($nullAssignment->role)
+                    : null;
+
+                $preserveNullLeadershipRow = $normalizedNullRole === RoleRegistry::ROLE_CHAIRPERSON
+                    || $normalizedNullRole === RoleRegistry::ROLE_CO_CHAIR
+                    || $normalizedNullRole === RoleRegistry::ROLE_COMMITTEE_CHAIR
+                    || $isEventCoChair;
+
+                if ($nullAssignment && ! $preserveNullLeadershipRow) {
+                    $nullAssignment->update([
+                        'committee_id' => $committee->id,
+                        'role' => RoleRegistry::ROLE_MEMBER,
+                    ]);
+                } else {
+                    ProjectRoleAssignment::firstOrCreate([
+                        'project_id' => $project->id,
+                        'committee_id' => $committee->id,
+                        'user_id' => $userId,
+                    ], [
+                        'role' => RoleRegistry::ROLE_MEMBER,
+                    ]);
+                }
+            }
+
+            TabCache::forgetForProject($project, $userIds);
+            foreach ($userIds as $uid) {
+                TabCache::forgetUserTabs((int) $uid, [TabCache::HOME, TabCache::HOME_API, TabCache::EVENTS, TabCache::MY_TASKS, TabCache::CALENDAR]);
+                SharedPropsService::forgetWorkCountsCache((int) $uid);
+            }
+        });
+    }
+
+    /**
      * Remove a member from a committee cleanly without destroying review/submission history.
      *
      * Clears any Co-Chair designation in the target committee and unassigns only open
@@ -44,7 +96,7 @@ class CommitteeMembershipService
                 ->where('id', '!=', $assignment->id)
                 ->exists();
 
-            if ($otherAssignments) {
+            if ($otherAssignments || (int) $project->created_by === (int) $user->id) {
                 $assignment->delete();
             } else {
                 $assignment->update(['committee_id' => null]);

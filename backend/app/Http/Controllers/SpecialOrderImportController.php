@@ -61,16 +61,24 @@ class SpecialOrderImportController extends Controller
             abort(403, 'System Administrators cannot access Special Order imports.');
         }
 
-        @set_time_limit(180);
+        @set_time_limit(240);
 
         try {
-            if ($request->boolean('sample') || ! $request->hasFile('file')) {
+            if ($request->boolean('sample')) {
                 $parsedData = $this->parserService->getSampleSO755Data();
                 return response()->json([
                     'success' => true,
                     'data' => $parsedData,
                     'temp_file_token' => null,
                 ]);
+            }
+
+            $rawUploadError = $_FILES['file']['error'] ?? null;
+            if ($rawUploadError === UPLOAD_ERR_INI_SIZE || $rawUploadError === UPLOAD_ERR_FORM_SIZE) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Uploaded Special Order exceeds the maximum upload limit (20MB).',
+                ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
             }
 
             $request->validate([

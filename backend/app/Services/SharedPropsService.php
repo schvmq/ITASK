@@ -7,8 +7,10 @@ use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
+use App\Notifications\TaskDeadlineApproachingNotification;
 use App\Services\Authorization\AuthorizationService;
 use App\Services\Chat\ChatAuthorizationService;
+use App\Support\SafeNotifier;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -56,26 +58,109 @@ class SharedPropsService
      */
     private function getNotificationSummary(User $user): array
     {
-        return once(fn () => Cache::remember(
-            "shared_notifs_user_{$user->id}",
-            900,
-            fn () => [
-                'unread_count' => $user->unreadNotifications()->count(),
-                'recent' => $user->notifications()
-                    ->latest()
-                    ->take(5)
-                    ->get()
-                    ->map(fn ($notif) => [
-                        'id'               => $notif->id,
-                        'type'             => $notif->type,
-                        'data'             => $notif->data,
-                        'read_at'          => $notif->read_at?->toISOString(),
-                        'created_at'       => $notif->created_at?->toISOString(),
-                        'created_at_human' => $notif->created_at?->diffForHumans(),
-                    ])
-                    ->all(),
-            ]
-        ));
+        return once(function () use ($user) {
+            if (! app()->runningUnitTests() && Cache::add("deadline_sync_user_{$user->id}", true, 120)) {
+                $this->ensureClosingDeadlineNotifications($user);
+            }
+
+            return Cache::remember(
+                "shared_notifs_user_{$user->id}",
+                900,
+                fn () => [
+                    'unread_count' => $user->unreadNotifications()->count(),
+                    'recent' => $user->notifications()
+                        ->latest()
+                        ->take(5)
+                        ->get()
+                        ->map(fn ($notif) => [
+                            'id'               => $notif->id,
+                            'type'             => $notif->type,
+                            'data'             => $notif->data,
+                            'read_at'          => $notif->read_at?->toISOString(),
+                            'created_at'       => $notif->created_at?->toISOString(),
+                            'created_at_human' => $notif->created_at?->diffForHumans(),
+                        ])
+                        ->all(),
+                ]
+            );
+        });
+    }
+
+    /**
+     * Ensure tasks due within 0–3 days for the given user have an idempotent deadline notification.
+     * Supports both localhost presentation servers (without cron) and production schedules.
+     */
+    public function ensureClosingDeadlineNotifications(User $user): int
+    {
+        if ($user->isAdmin()) {
+            return 0;
+        }
+
+        $today = now()->startOfDay();
+        $windowEnd = $today->copy()->addDays(3)->endOfDay();
+
+        $closingTasks = Task::query()
+            ->where('status', '!=', Task::STATUS_COMPLETED)
+            ->whereNotNull('due_date')
+            ->whereBetween('due_date', [$today->toDateString(), $windowEnd->toDateString()])
+            ->where(function ($q) use ($user) {
+                $q->where('assigned_to', $user->id)
+                    ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $user->id));
+            })
+            ->whereHas('activity.project')
+            ->whereHas('activity.committee')
+            ->with(['activity.project', 'activity.committee'])
+            ->get();
+
+        if ($closingTasks->isEmpty()) {
+            return 0;
+        }
+
+        $existingNotifs = $user->notifications()
+            ->where('type', TaskDeadlineApproachingNotification::class)
+            ->get(['id', 'data']);
+
+        $sentCount = 0;
+
+        foreach ($closingTasks as $task) {
+            $activity = $task->activity;
+            if (! $activity || ! $activity->committee || ! $activity->project || ! $task->due_date) {
+                continue;
+            }
+
+            $daysRemaining = (int) $today->diffInDays($task->due_date->copy()->startOfDay(), false);
+            if ($daysRemaining < 0 || $daysRemaining > 3) {
+                continue;
+            }
+
+            $alreadyNotified = $existingNotifs->contains(function ($notification) use ($task, $daysRemaining) {
+                $data = $notification->data;
+                $taskId = $data['task_id'] ?? null;
+                $interval = $data['reminder_interval'] ?? ($data['days_remaining'] ?? null);
+
+                return (int) $taskId === (int) $task->id && (int) $interval === $daysRemaining;
+            });
+
+            if ($alreadyNotified) {
+                continue;
+            }
+
+            SafeNotifier::send($user, new TaskDeadlineApproachingNotification(
+                $task,
+                $activity,
+                $activity->committee,
+                $activity->project,
+                $daysRemaining
+            ));
+
+            $sentCount++;
+        }
+
+        if ($sentCount > 0) {
+            self::forgetNotificationCache($user->id);
+        }
+
+        return $sentCount;
     }
 
     /**

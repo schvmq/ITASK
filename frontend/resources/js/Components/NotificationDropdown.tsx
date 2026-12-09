@@ -21,7 +21,7 @@ function getNotificationIcon(type?: string, status?: string) {
     if (type === 'task_assigned') {
         return <CheckSquare className="w-4 h-4 text-[color:var(--accent)] stroke-[2px]" />;
     }
-    if (type === 'task_deadline_approaching') {
+    if (type === 'task_deadline_approaching' || type === 'activity_reminder') {
         return <Clock className="w-4 h-4 text-[color:var(--primary)] stroke-[2px]" />;
     }
     if (type === 'task_submitted_for_review') {
@@ -91,15 +91,19 @@ export function NotificationDropdown() {
             <DropdownMenuTrigger asChild>
                 <button
                     type="button"
-                    className="relative p-2 rounded-[8px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                    data-testid="topbar-notifications-button"
+                    className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+                    title="Notifications & deadline reminders"
                 >
                     <Bell className="w-[18px] h-[18px] stroke-[2px]" />
                     {unreadCount > 0 && (
                         <span
-                            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[color:var(--primary)] ring-2 ring-[color:var(--card)]"
+                            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[color:var(--primary)] text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-[color:var(--card)] tabular-nums"
                             title={`${unreadCount} unread`}
-                        />
+                        >
+                            {unreadCount > 9 ? '9+' : unreadCount}
+                        </span>
                     )}
                 </button>
             </DropdownMenuTrigger>

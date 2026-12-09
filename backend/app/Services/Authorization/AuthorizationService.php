@@ -320,6 +320,34 @@ class AuthorizationService
     }
 
     /**
+     * Determine whether a user is an existing assignable Member within the given committee.
+     * Task assignment must not indirectly enroll non-members or assign excluded platform admins.
+     */
+    public function isCommitteeMemberAssignable(int $userId, Committee $committee): bool
+    {
+        $user = User::find($userId);
+        if (! $user || $this->isAdmin($user) || ! $user->hasVerifiedEmail()) {
+            return false;
+        }
+
+        if ($this->isCommitteeCoChair($user, $committee)) {
+            return true;
+        }
+
+        if ($committee->relationLoaded('roleAssignments')) {
+            return $committee->roleAssignments
+                ->where('user_id', $userId)
+                ->whereIn('role', self::MEMBER_ROLES)
+                ->isNotEmpty();
+        }
+
+        return $committee->roleAssignments()
+            ->where('user_id', $userId)
+            ->whereIn('role', self::MEMBER_ROLES)
+            ->exists();
+    }
+
+    /**
      * Determine whether the user can view an activity (deliverable).
      * Strictly enforced per committee (only Event Chairperson, Event Co-Chair, or designated personnel of that committee).
      */
