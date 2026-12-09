@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { openTaskPopup } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
 import { Checkbox } from '@/Components/Checkbox';
 import { Pagination } from '@/Components/Pagination';
 import { MyTask } from './types';
-import { InlineTaskPanel, TaskQuickActionsBar } from './InlineTaskPanel';
+import { InlineTaskPanel } from './InlineTaskPanel';
 
 interface MyTasksListViewProps {
     tasks: MyTask[];
@@ -39,9 +40,11 @@ function formatDueChip(dueDate?: string | null, isOverdue?: boolean): string {
     const due = new Date(`${dueDate.slice(0, 10)}T00:00:00`);
     if (Number.isNaN(due.getTime())) return '';
     const diff = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    if (isOverdue || diff < 0) return `${Math.abs(diff)}d overdue`;
+    if (diff < -1) return `${Math.abs(diff)} days ago`;
+    if (diff === -1) return 'Yesterday';
     if (diff === 0) return 'Today';
     if (diff === 1) return 'Tomorrow';
+    if (isOverdue) return 'Today';
     return `in ${diff} days`;
 }
 
@@ -85,10 +88,6 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
         onPageSizeChange,
     }) => {
         const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
-
-        const [subtaskFocusMap, setSubtaskFocusMap] = useState<Record<string, number>>({});
-        const [attachMap, setAttachMap] = useState<Record<string, number>>({});
-        const [quickDoneMap, setQuickDoneMap] = useState<Record<string, number>>({});
 
         const listRef = useRef<HTMLDivElement>(null);
 
@@ -208,15 +207,27 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                             type="button"
                                                             onClick={() => toggleRowExpand(task.id)}
                                                             aria-expanded={isExpanded}
-                                                            className="text-left min-w-0 flex-1 cursor-pointer flex items-center gap-2"
+                                                            aria-label={isExpanded ? `Collapse ${task.title}` : `Expand ${task.title}`}
+                                                            className="p-0.5 rounded text-[color:var(--muted)] hover:text-[color:var(--accent)] cursor-pointer shrink-0"
                                                         >
                                                             {isExpanded ? (
                                                                 <ChevronDown className="w-3.5 h-3.5 text-[color:var(--accent)] shrink-0" />
                                                             ) : (
                                                                 <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                                             )}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                openTaskPopup({
+                                                                    ...task,
+                                                                    is_assigned_to_me: task.is_mine,
+                                                                })
+                                                            }
+                                                            className="text-left min-w-0 flex-1 cursor-pointer"
+                                                        >
                                                             <span
-                                                                className={`font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate ${
+                                                                className={`font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors truncate block ${
                                                                     isCompleted ? 'line-through text-[color:var(--muted)]' : ''
                                                                 }`}
                                                             >
@@ -276,33 +287,18 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                     <div className="inline-flex items-center justify-end gap-2">
                                                         {isExpanded ? (
                                                             <div className="inline-flex items-center gap-1">
-                                                                <TaskQuickActionsBar
-                                                                    task={task}
-                                                                    isDone={isCompleted}
-                                                                    visible
-                                                                    onQuickComplete={() => {
-                                                                        ensureRowExpanded(task.id);
-                                                                        setQuickDoneMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        router.visit(deliverableUrl);
                                                                     }}
-                                                                    onQuickSubtask={() => {
-                                                                        ensureRowExpanded(task.id);
-                                                                        setSubtaskFocusMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
-                                                                    }}
-                                                                    onQuickAttach={() => {
-                                                                        ensureRowExpanded(task.id);
-                                                                        setAttachMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
-                                                                    }}
-                                                                    onOpenDeliverable={() => router.visit(deliverableUrl)}
-                                                                />
+                                                                    title="Open Deliverable Page"
+                                                                    aria-label={`Open Deliverable Page for ${task.title}`}
+                                                                    className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--accent)] cursor-pointer"
+                                                                >
+                                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                                </button>
                                                                 <button
                                                                     type="button"
                                                                     onClick={(e) => {
@@ -344,12 +340,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                     className="bg-[color:var(--surface)]"
                                                 >
                                                     <td colSpan={5} className="px-5 pb-4 pt-1">
-                                                        <InlineTaskPanel
-                                                            task={task}
-                                                            focusSubtaskNonce={subtaskFocusMap[task.id] || 0}
-                                                            attachTriggerNonce={attachMap[task.id] || 0}
-                                                            quickCompleteNonce={quickDoneMap[task.id] || 0}
-                                                        />
+                                                        <InlineTaskPanel task={task} />
                                                     </td>
                                                 </tr>
                                             )}

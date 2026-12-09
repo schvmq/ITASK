@@ -89,25 +89,42 @@ class MyTasksService
             $committeeId = $task->activity->committee_id;
             $activityId = $task->activity->id;
 
+            $assigneeList = collect();
+            if ($task->assignee) {
+                $assigneeList->push($task->assignee);
+            }
+            foreach ($task->assignees as $assignedUser) {
+                if (! $assigneeList->contains('id', $assignedUser->id)) {
+                    $assigneeList->push($assignedUser);
+                }
+            }
+            $primaryAssignee = $assigneeList->first();
+
             return [
                 'id' => (string) $task->id,
                 'title' => $task->title,
                 'description' => $task->description,
                 'status' => $task->status,
                 'priority' => $task->priority ?? 'Medium',
+                'started_at' => $task->started_at?->toIso8601String(),
+                'started_at_date' => $task->started_at?->format('M d, Y'),
                 'due_date' => $task->due_date?->format('Y-m-d'),
+                'due_date_raw' => $task->due_date?->format('Y-m-d'),
                 'due_date_formatted' => $task->due_date ? $task->due_date->format('M d, Y') : null,
                 'requires_review' => (bool) $task->requires_review,
+                'review_feedback' => $task->review_feedback,
                 'is_overdue' => (bool) $isOverdue,
                 'is_approaching' => (bool) $isApproaching,
                 'is_mine' => $isMine,
-                'assignee' => $task->assignee ? [
-                    'id' => $task->assignee->id,
-                    'name' => $task->assignee->name,
-                ] : ($task->assignees->first() ? [
-                    'id' => $task->assignees->first()->id,
-                    'name' => $task->assignees->first()->name,
-                ] : null),
+                'is_assigned_to_me' => $isMine,
+                'assignee' => $primaryAssignee ? [
+                    'id' => $primaryAssignee->id,
+                    'name' => $primaryAssignee->name,
+                ] : null,
+                'assignees' => $assigneeList->map(fn ($u) => [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                ])->values(),
                 'project' => [
                     'id' => (string) $projectId,
                     'title' => $task->activity->project->title,
