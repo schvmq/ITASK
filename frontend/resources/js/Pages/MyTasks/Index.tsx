@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import axios from 'axios';
 import { Head, router } from '@inertiajs/react';
 import { AppLayout, openCreateTaskModal } from '@/Layouts/AppLayout';
-import { Search, X, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { Search, X, ChevronLeft, ChevronRight, ChevronDown, Calendar } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
@@ -16,6 +16,7 @@ import { InlineTaskPanel } from '@/Components/MyTasks/InlineTaskPanel';
 
 type ViewMode = 'board' | 'list' | 'calendar';
 type ScopeMode = 'all' | 'mine';
+type DueFilterMode = 'ALL' | 'WITHIN' | 'OVERDUE';
 
 export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexProps) {
     const searchParams =
@@ -24,6 +25,12 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             : new URLSearchParams();
     const initialStatus = searchParams.get('status') || 'ALL';
     const initialProject = searchParams.get('project') || 'ALL';
+    const rawDue = searchParams.get('due');
+    const initialDueMode: DueFilterMode =
+        rawDue === 'WITHIN' || rawDue === 'OVERDUE' ? rawDue : 'ALL';
+    const rawDays = searchParams.get('days');
+    const initialDueDays =
+        rawDays !== null && /^\d+$/.test(rawDays) ? rawDays : '3';
     const rawView = searchParams.get('view');
     const initialView: ViewMode =
         rawView === 'board' || rawView === 'calendar' || rawView === 'list' ? rawView : 'board';
@@ -37,6 +44,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const [scopeMode, setScopeMode] = useState<ScopeMode>(initialScope);
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [projectFilter, setProjectFilter] = useState<string>(initialProject);
+    const [dueMode, setDueMode] = useState<DueFilterMode>(initialDueMode);
+    const [dueDaysInput, setDueDaysInput] = useState<string>(initialDueDays);
     const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
     const [currentPage, setCurrentPage] = useState<number>(
         Number.isInteger(initialPage) && initialPage > 0 ? initialPage : 1
@@ -140,7 +149,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             newProject: string,
             newQuery: string,
             newPage: number,
-            newSize: number
+            newSize: number,
+            newDueMode: DueFilterMode = 'ALL',
+            newDueDays: string = '3'
         ) => {
             if (typeof window === 'undefined') return;
             const url = new URL(window.location.href);
@@ -152,6 +163,17 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             else url.searchParams.delete('status');
             if (newProject !== 'ALL') url.searchParams.set('project', newProject);
             else url.searchParams.delete('project');
+            if (newDueMode !== 'ALL') {
+                url.searchParams.set('due', newDueMode);
+                if (newDueMode === 'WITHIN' && newDueDays !== '') {
+                    url.searchParams.set('days', newDueDays);
+                } else {
+                    url.searchParams.delete('days');
+                }
+            } else {
+                url.searchParams.delete('due');
+                url.searchParams.delete('days');
+            }
             if (newQuery) url.searchParams.set('q', newQuery);
             else url.searchParams.delete('q');
             url.searchParams.set('page', String(newPage));
@@ -164,42 +186,57 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const handleViewToggle = (mode: ViewMode) => {
         setViewMode(mode);
         setCurrentPage(1);
-        updateUrlParams(mode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize);
+        updateUrlParams(mode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleScopeToggle = (scope: ScopeMode) => {
         setScopeMode(scope);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scope, statusFilter, projectFilter, searchTerm, 1, pageSize);
+        updateUrlParams(viewMode, scope, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleStatusFilterChange = (status: string) => {
         setStatusFilter(status);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, status, projectFilter, searchTerm, 1, pageSize);
+        updateUrlParams(viewMode, scopeMode, status, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleProjectFilterChange = (proj: string) => {
         setProjectFilter(proj);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, proj, searchTerm, 1, pageSize);
+        updateUrlParams(viewMode, scopeMode, statusFilter, proj, searchTerm, 1, pageSize, dueMode, dueDaysInput);
+    };
+
+    const handleDueModeChange = (nextMode: DueFilterMode) => {
+        setDueMode(nextMode);
+        setCurrentPage(1);
+        const nextDays = nextMode === 'WITHIN' && dueDaysInput.trim() === '' ? '3' : dueDaysInput;
+        if (nextDays !== dueDaysInput) setDueDaysInput(nextDays);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, nextMode, nextDays);
+    };
+
+    const handleDueDaysChange = (raw: string) => {
+        const cleaned = raw.replace(/[^\d]/g, '').slice(0, 3);
+        setDueDaysInput(cleaned);
+        setCurrentPage(1);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, cleaned);
     };
 
     const handleSearchChange = (query: string) => {
         setSearchTerm(query);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, query, 1, pageSize);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, query, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, page, pageSize);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, page, pageSize, dueMode, dueDaysInput);
     };
 
     const handlePageSizeChange = (size: number) => {
         setPageSize(size);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, size);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, size, dueMode, dueDaysInput);
     };
 
     const handleMoveTaskStatus = useCallback(
@@ -376,7 +413,16 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         }
     };
 
+    const parsedDueDays = useMemo(() => {
+        if (dueDaysInput.trim() === '') return null;
+        const n = Number.parseInt(dueDaysInput, 10);
+        return Number.isFinite(n) && n >= 0 ? n : null;
+    }, [dueDaysInput]);
+
     const filteredTasks = useMemo(() => {
+        const todayMidnight = new Date();
+        todayMidnight.setHours(0, 0, 0, 0);
+
         return effectiveTasks.filter((task) => {
             if (scopeMode === 'mine' && !task.is_mine) {
                 return false;
@@ -398,6 +444,21 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 }
             }
 
+            if (dueMode !== 'ALL') {
+                if (!task.due_date) return false;
+                const dueDate = new Date(`${task.due_date.slice(0, 10)}T00:00:00`);
+                if (Number.isNaN(dueDate.getTime())) return false;
+                const diffDays = Math.round(
+                    (dueDate.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+                );
+
+                if (dueMode === 'OVERDUE') {
+                    if (diffDays >= 0 || isDone) return false;
+                } else if (dueMode === 'WITHIN' && parsedDueDays !== null) {
+                    if (diffDays < 0 || diffDays > parsedDueDays) return false;
+                }
+            }
+
             if (searchTerm.trim() !== '') {
                 const query = searchTerm.toLowerCase();
                 const matchesTask = task.title.toLowerCase().includes(query);
@@ -408,7 +469,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
 
             return true;
         });
-    }, [effectiveTasks, scopeMode, projectFilter, statusFilter, searchTerm, isTaskCompleted]);
+    }, [effectiveTasks, scopeMode, projectFilter, statusFilter, dueMode, parsedDueDays, searchTerm, isTaskCompleted]);
 
     const scopedStats = useMemo(() => {
         const scoped = scopeMode === 'mine' ? effectiveTasks.filter((t) => t.is_mine) : effectiveTasks;
@@ -591,6 +652,41 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             <option value="Returned">Returned</option>
                             <option value="Completed">Completed</option>
                         </select>
+
+                        {/* Due-within N days filter */}
+                        <div className="inline-flex items-center min-h-[38px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] px-2.5 gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                            <select
+                                value={dueMode}
+                                onChange={(e) => handleDueModeChange(e.target.value as DueFilterMode)}
+                                className="py-1 bg-transparent text-[0.78125rem] text-[color:var(--text)] focus:outline-none cursor-pointer"
+                                aria-label="Filter by due window"
+                            >
+                                <option value="ALL">Any due date</option>
+                                <option value="WITHIN">Due within N days</option>
+                                <option value="OVERDUE">Overdue</option>
+                            </select>
+
+                            {dueMode === 'WITHIN' && (
+                                <div className="inline-flex items-center gap-1 pl-2 border-l border-[color:var(--border)]">
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={365}
+                                        inputMode="numeric"
+                                        value={dueDaysInput}
+                                        onChange={(e) => handleDueDaysChange(e.target.value)}
+                                        placeholder="3"
+                                        aria-label="Days away"
+                                        data-testid="due-days-input"
+                                        className="w-12 h-7 px-1.5 text-center font-mono text-[0.78125rem] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[6px] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                                    />
+                                    <span className="text-[0.71875rem] text-[color:var(--muted)] whitespace-nowrap">
+                                        {parsedDueDays === 1 ? 'day' : 'days'}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     {/* Compact ClickUp Completion Pill */}
@@ -626,7 +722,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             }
                             actionLabel={
                                 tasks.length > 0 &&
-                                (searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL')
+                                (searchTerm ||
+                                    projectFilter !== 'ALL' ||
+                                    statusFilter !== 'ALL' ||
+                                    dueMode !== 'ALL')
                                     ? 'Reset filters'
                                     : undefined
                             }
@@ -634,8 +733,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 setScopeMode('all');
                                 setStatusFilter('ALL');
                                 setProjectFilter('ALL');
+                                setDueMode('ALL');
+                                setDueDaysInput('3');
                                 setSearchTerm('');
-                                updateUrlParams(viewMode, 'all', 'ALL', 'ALL', '', 1, pageSize);
+                                updateUrlParams(viewMode, 'all', 'ALL', 'ALL', '', 1, pageSize, 'ALL', '3');
                             }}
                         />
                     </Card>
