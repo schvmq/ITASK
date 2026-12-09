@@ -446,6 +446,25 @@ class AuthorizationService
     }
 
     /**
+     * Determine whether the user can send a manual reminder for a specific incomplete task.
+     * Scoped strictly to owning Committee Chair or Committee Co-Chair, and disabled for Completed tasks.
+     */
+    public function canSendTaskReminder(?User $user, Task $task): bool
+    {
+        if (! $user || $this->isAdmin($user) || $task->status === Task::STATUS_COMPLETED) {
+            return false;
+        }
+
+        $committee = $task->activity?->committee;
+        if (! $committee) {
+            return false;
+        }
+
+        return $this->isStaffInCommittee($user, $committee)
+            || $this->isCommitteeCoChair($user, $committee);
+    }
+
+    /**
      * Determine whether the user can view a task.
      * Oversight roles (Event Chair/Co-Chair, owning Committee Chair/Co-Chair) can view all committee tasks;
      * regular committee members can only view tasks assigned to them.

@@ -209,6 +209,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/complete', [\App\Http\Controllers\TaskController::class, 'approve'])->name('projects.committees.activities.tasks.complete');
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/return', [\App\Http\Controllers\TaskController::class, 'returnForRevision'])->name('projects.committees.activities.tasks.return');
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/resubmit', [\App\Http\Controllers\TaskController::class, 'resubmit'])->name('projects.committees.activities.tasks.resubmit');
+    Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/remind', [\App\Http\Controllers\TaskController::class, 'remind'])->name('projects.committees.activities.tasks.remind');
 
     // Checklist Items
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/checklist', [ChecklistItemController::class, 'store'])->name('projects.committees.activities.tasks.checklist.store');

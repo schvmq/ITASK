@@ -49,6 +49,7 @@ class Task extends Model
         'normalized_title',
         'description',
         'status',
+        'started_at',
         'priority',
         'due_date',
         'requires_review',
@@ -70,6 +71,7 @@ class Task extends Model
     {
         return [
             'due_date' => 'date',
+            'started_at' => 'datetime',
             'requires_review' => 'boolean',
         ];
     }
@@ -113,6 +115,9 @@ class Task extends Model
     {
         static::saving(function (Task $task) {
             $task->normalized_title = self::normalizeTitle($task->title);
+            if ($task->started_at === null && $task->status !== self::STATUS_TO_DO) {
+                $task->started_at = now();
+            }
         });
 
         static::saved(function (Task $task) {

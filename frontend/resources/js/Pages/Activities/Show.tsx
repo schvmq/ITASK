@@ -30,10 +30,12 @@ import {
     Check,
     CheckCircle2,
     CheckSquare,
+    CircleDot,
     Clock,
     Download,
     Edit3,
     FileText,
+    Flag,
     ListTodo,
     MoreHorizontal,
     Paperclip,
@@ -87,7 +89,10 @@ export interface TaskItem {
     title: string;
     description: string | null;
     status: TaskStatus;
+    priority?: string;
     requires_review?: boolean;
+    started_at?: string | null;
+    started_at_date?: string | null;
     due_date: string | null;
     due_date_raw: string | null;
     assignee: AssigneeItem | null;
@@ -176,8 +181,9 @@ export default function ActivityShow({
     eligibleAssignees = [],
     skillCatalog = [],
 }: ActivityShowProps) {
-    // Modals state
-    const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
+    // Inline Add Task + Modals state
+    const [isInlineAddingTask, setIsInlineAddingTask] = useState(false);
+    const [showInlineTaskExtras, setShowInlineTaskExtras] = useState(false);
     const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
     const [deletingTask, setDeletingTask] = useState<TaskItem | null>(null);
     const [viewingTask, setViewingTask] = useState<TaskItem | null>(null);
@@ -402,10 +408,11 @@ export default function ActivityShow({
             due_date: '',
             status: 'To Do',
             requires_review: false,
-            assigned_to: '',
+            assigned_to: eligibleAssignees[0] ? String(eligibleAssignees[0].id) : '',
             required_skill_ids: [],
         });
-        setIsCreateTaskModalOpen(true);
+        setShowInlineTaskExtras(false);
+        setIsInlineAddingTask(true);
     };
 
     const handleCreateTaskSubmit = (e: React.FormEvent) => {
@@ -417,8 +424,10 @@ export default function ActivityShow({
         submitCreateTask(
             `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks`,
             {
+                preserveScroll: true,
                 onSuccess: () => {
-                    setIsCreateTaskModalOpen(false);
+                    setIsInlineAddingTask(false);
+                    setShowInlineTaskExtras(false);
                     resetTaskForm();
                 },
             }
@@ -1020,10 +1029,9 @@ export default function ActivityShow({
     }, [tasksList, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
     const hasMyTasks = tasksList.some((t) => t.is_assigned_to_me);
-    const hasPrimarySubmitAction = Boolean(activity.can.submit && activity.status !== 'Returned for Revision');
+    const hasReviewRequiredTasks = tasksList.some((t) => Boolean(t.requires_review));
     const showOverflowMenu = Boolean(
         activity.can.createTask ||
-            activity.can.submit ||
             activity.can.sendReminder ||
             activity.can.update ||
             activity.can.delete
@@ -1119,32 +1127,8 @@ export default function ActivityShow({
                                 )}
                             </div>
 
-                            {/* Contextual Primary Action + Overflow Menu (•••) */}
+                            {/* Contextual Overflow Menu (•••) */}
                             <div className="flex items-center gap-2 shrink-0 self-start">
-                                {hasPrimarySubmitAction ? (
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={handleOpenSubmitModal}
-                                        className="font-semibold cursor-pointer"
-                                    >
-                                        <Send className="w-3.5 h-3.5 mr-1.5" />
-                                        <span>Submit Deliverable</span>
-                                    </Button>
-                                ) : activity.can.createTask ? (
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={handleOpenCreateTask}
-                                        className="font-semibold cursor-pointer"
-                                    >
-                                        <Plus className="w-4 h-4 mr-1" />
-                                        <span>Add Task</span>
-                                    </Button>
-                                ) : null}
-
                                 {(showOverflowMenu || true) && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
@@ -1160,7 +1144,7 @@ export default function ActivityShow({
                                             align="end"
                                             className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg rounded-xl p-1 z-50"
                                         >
-                                            {hasPrimarySubmitAction && activity.can.createTask && (
+                                            {activity.can.createTask && (
                                                 <DropdownMenuItem
                                                     onClick={handleOpenCreateTask}
                                                     className="cursor-pointer text-xs font-medium rounded-lg px-2.5 py-2 flex items-center gap-2"
@@ -1341,7 +1325,7 @@ export default function ActivityShow({
                         </div>
                     )}
 
-                    {allTasksCompleted && activity.status === 'In Progress' && activity.can.submit && (
+                    {allTasksCompleted && activity.status === 'In Progress' && activity.can.submit && hasReviewRequiredTasks && (
                         <div className="p-4 rounded-[12px] bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div className="flex items-start gap-2.5">
                                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
@@ -1715,6 +1699,32 @@ export default function ActivityShow({
                                                                 </Button>
                                                             )}
 
+                                                        {(task.status === 'To Do' || task.status === 'In Progress') &&
+                                                            task.requires_review &&
+                                                            (task.can.submitReview || task.is_assigned_to_me) && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="primary"
+                                                                    size="sm"
+                                                                    onClick={() => {
+                                                                        if ((task.evidences?.length ?? 0) === 0) {
+                                                                            setViewingTask(task);
+                                                                        } else {
+                                                                            handleOpenSubmitTaskReview(task);
+                                                                        }
+                                                                    }}
+                                                                    title={
+                                                                        (task.evidences?.length ?? 0) === 0
+                                                                            ? 'Open task to attach Evidence / MOV before submitting'
+                                                                            : 'Submit task for Committee Chair review'
+                                                                    }
+                                                                    className="cursor-pointer"
+                                                                >
+                                                                    <Send className="w-3.5 h-3.5 mr-1" />
+                                                                    <span>Submit for Review</span>
+                                                                </Button>
+                                                            )}
+
                                                         <Button
                                                             type="button"
                                                             variant="secondary"
@@ -1774,16 +1784,159 @@ export default function ActivityShow({
                                 </Button>
                             </Card>
                         )
-                    ) : (
+                    ) : !isInlineAddingTask ? (
                         <EmptyState
                             title="No tasks created yet"
                             description="Break down this deliverable into actionable tasks and assign them to committee members."
-                            actionLabel={activity.can.createTask ? '+ Add Task' : undefined}
-                            onAction={activity.can.createTask ? handleOpenCreateTask : undefined}
                         />
+                    ) : null}
+
+                    {/* ClickUp-style Inline Task Creation Card (consistent with Add Committee) */}
+                    {activity.can.createTask && (
+                        isInlineAddingTask ? (
+                            <form
+                                onSubmit={handleCreateTaskSubmit}
+                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
+                            >
+                                {/* Title + Save ↵ + Cancel */}
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={taskData.title}
+                                        onChange={(e) => setTaskData('title', e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Escape' && !taskProcessing) {
+                                                setIsInlineAddingTask(false);
+                                            }
+                                        }}
+                                        placeholder="Task Name..."
+                                        autoFocus
+                                        required
+                                        className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={taskProcessing || !taskData.title.trim()}
+                                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                                            taskData.title.trim() && !taskProcessing
+                                                ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
+                                                : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
+                                        }`}
+                                    >
+                                        <span>{taskProcessing ? 'Saving...' : 'Save ↵'}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={taskProcessing}
+                                        onClick={() => {
+                                            setIsInlineAddingTask(false);
+                                            setShowInlineTaskExtras(false);
+                                            clearTaskErrors();
+                                        }}
+                                        aria-label="Cancel adding task"
+                                        className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer shrink-0"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                </div>
+                                <InputError message={taskErrors.title} />
+
+                                {/* Inline Metadata Row */}
+                                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
+                                        <User className="w-3.5 h-3.5 shrink-0" />
+                                        <select
+                                            aria-label="Assignee"
+                                            value={taskData.assigned_to}
+                                            onChange={(e) => setTaskData('assigned_to', e.target.value)}
+                                            required
+                                            className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] cursor-pointer"
+                                        >
+                                            <option value="" disabled>Select assignee...</option>
+                                            {eligibleAssignees.map((a) => (
+                                                <option key={a.id} value={a.id}>
+                                                    {a.name} ({a.role})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
+                                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                        <input
+                                            type="date"
+                                            aria-label="Target due date"
+                                            value={taskData.due_date}
+                                            onChange={(e) => setTaskData('due_date', e.target.value)}
+                                            className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)]"
+                                        />
+                                    </div>
+
+                                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--text)] cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={taskData.requires_review}
+                                            onChange={(e) => setTaskData('requires_review', e.target.checked)}
+                                            className="h-3.5 w-3.5 rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer"
+                                        />
+                                        <span>Requires Chair Review</span>
+                                    </label>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowInlineTaskExtras((prev) => !prev)}
+                                        className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-auto"
+                                    >
+                                        {showInlineTaskExtras ? 'Hide details' : '+ Description & Skills'}
+                                    </button>
+                                </div>
+                                <InputError message={taskErrors.assigned_to} />
+                                <InputError message={taskErrors.due_date} />
+
+                                {showInlineTaskExtras && (
+                                    <div className="pt-2 border-t border-[color:var(--border)] space-y-3">
+                                        <textarea
+                                            rows={2}
+                                            value={taskData.description}
+                                            onChange={(e) => setTaskData('description', e.target.value)}
+                                            placeholder="Add description or instructions (optional)..."
+                                            className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none"
+                                        />
+                                        <SkillRequirementPicker
+                                            skillCatalog={skillCatalog}
+                                            selectedIds={taskData.required_skill_ids}
+                                            onChange={(ids) => setTaskData('required_skill_ids', ids)}
+                                            disabled={taskProcessing}
+                                            label="Relevant Task Competencies (Optional)"
+                                        />
+                                        <TaskAssigneeDeliberationPanel
+                                            projectId={project.id}
+                                            committeeId={committee.id}
+                                            activityId={activity.id}
+                                            taskTitle={taskData.title}
+                                            taskDescription={taskData.description}
+                                            requiredSkillIds={taskData.required_skill_ids}
+                                            selectedUserId={taskData.assigned_to}
+                                            onSelectAssignee={(userId) => {
+                                                setTaskData('assigned_to', userId);
+                                            }}
+                                        />
+                                    </div>
+                                )}
+                            </form>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleOpenCreateTask}
+                                className="w-full rounded-[12px] border border-dashed border-[color:var(--border-strong)] hover:border-[color:var(--primary)] bg-[color:var(--card)]/40 hover:bg-[color:var(--card)] px-4 py-3 flex items-center justify-center gap-2 text-sm font-semibold text-[color:var(--muted)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>Add Task</span>
+                            </button>
+                        )
                     )}
 
-                {/* ── Task Details & Checklist Modal ── */}
+                {/* ── Task Details & Checklist Modal (Wide ClickUp-inspired Clean Layout) ── */}
                 <Modal
                     isOpen={viewingTask !== null}
                     onClose={() => {
@@ -1792,16 +1945,17 @@ export default function ActivityShow({
                         setChecklistError(null);
                     }}
                     title={viewingTask?.title ?? 'Task Details'}
-                    description={`Deliverable: ${activity.title} • Committee: ${committee.name}`}
-                    maxWidth="2xl"
+                    description={`${activity.title} · ${committee.name}`}
+                    maxWidth="4xl"
                 >
                     {viewingTask && (
-                        <div className="space-y-6 pt-2">
-                            {/* Meta Grid */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 sm:p-5 bg-[color:var(--soft-surface)]/55 rounded-xl border border-[color:var(--border)]">
-                                <div className="space-y-1">
-                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                        Status
+                        <div className="space-y-5 pt-1">
+                            {/* ClickUp-style Borderless 2-Column Property Grid */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3 py-3 border-y border-[color:var(--border)] text-sm">
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
+                                        <CircleDot className="w-3.5 h-3.5" />
+                                        <span>Status</span>
                                     </span>
                                     {viewingTask.can.updateStatus &&
                                     getAvailableStatusOptions(viewingTask).length > 1 &&
@@ -1813,12 +1967,12 @@ export default function ActivityShow({
                                                 handleTaskStatusChange(viewingTask, e.target.value as TaskStatus)
                                             }
                                             disabled={statusUpdatingTaskId === viewingTask.id}
-                                            className={`text-xs font-semibold px-2.5 py-1 rounded-md border cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 transition-colors ${getTaskStatusBadge(
+                                            className={`text-xs font-semibold px-2.5 py-1 rounded-md border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[color:var(--primary)] transition-colors ${getTaskStatusBadge(
                                                 viewingTask.status
                                             )}`}
                                         >
                                             {getAvailableStatusOptions(viewingTask).map((opt) => (
-                                                <option key={opt} value={opt} className="bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100">
+                                                <option key={opt} value={opt} className="bg-[color:var(--card)] text-[color:var(--text)]">
                                                     {opt}
                                                 </option>
                                             ))}
@@ -1834,43 +1988,55 @@ export default function ActivityShow({
                                     )}
                                 </div>
 
-                                <div className="space-y-1">
-                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                        Review Requirement
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
+                                        <User className="w-3.5 h-3.5" />
+                                        <span>Assignee</span>
+                                    </span>
+                                    <span className="text-sm font-medium text-[color:var(--text)] truncate">
+                                        {viewingTask.assignee ? viewingTask.assignee.name : 'Unassigned'}
+                                        {viewingTask.is_assigned_to_me ? ' (You)' : ''}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
+                                        <Calendar className="w-3.5 h-3.5" />
+                                        <span>Dates</span>
+                                    </span>
+                                    <span className="text-sm text-[color:var(--text)]">
+                                        {viewingTask.started_at_date
+                                            ? `Started ${viewingTask.started_at_date}`
+                                            : 'Not started'}
+                                        {' → '}
+                                        {viewingTask.due_date ? `Due ${viewingTask.due_date}` : 'No due date'}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
+                                        <Flag className="w-3.5 h-3.5" />
+                                        <span>Priority</span>
+                                    </span>
+                                    <span className="text-sm font-medium text-[color:var(--text)]">
+                                        {viewingTask.priority || 'Medium'}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center gap-3 min-h-[32px] md:col-span-2">
+                                    <span className="w-28 shrink-0 inline-flex items-center gap-2 text-xs font-medium text-[color:var(--muted)]">
+                                        <Shield className="w-3.5 h-3.5" />
+                                        <span>Review</span>
                                     </span>
                                     {viewingTask.requires_review ? (
-                                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/50 px-2.5 py-1 rounded-md">
-                                            <Shield className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-                                            <span>Staff Review Required</span>
+                                        <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">
+                                            Committee Chair Review Required
                                         </span>
                                     ) : (
-                                        <span className="inline-flex items-center text-xs font-medium text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-md">
-                                            <span>Standard (No Review)</span>
+                                        <span className="text-sm text-[color:var(--muted)]">
+                                            Standard (No Review)
                                         </span>
                                     )}
-                                </div>
-
-                                <div className="space-y-1">
-                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                        Assignee
-                                    </span>
-                                    <span className="text-xs font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5 py-1">
-                                        <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
-                                        <span className="truncate">
-                                            {viewingTask.assignee ? viewingTask.assignee.name : 'Unassigned'}
-                                            {viewingTask.is_assigned_to_me ? ' (You)' : ''}
-                                        </span>
-                                    </span>
-                                </div>
-
-                                <div className="space-y-1">
-                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                        Target Due Date
-                                    </span>
-                                    <span className="text-xs font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5 py-1">
-                                        <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
-                                        <span>{viewingTask.due_date ?? 'No deadline set'}</span>
-                                    </span>
                                 </div>
                             </div>
 
@@ -1960,25 +2126,22 @@ export default function ActivityShow({
 
                             {/* Task Description */}
                             {viewingTask.description && (
-                                <div className="space-y-1">
-                                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Description</span>
-                                    <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800 leading-relaxed whitespace-pre-line">
+                                <div className="space-y-1.5">
+                                    <h4 className="text-xs font-semibold uppercase tracking-wider text-[color:var(--muted)]">Description</h4>
+                                    <p className="text-sm text-[color:var(--text)] leading-relaxed whitespace-pre-line">
                                         {viewingTask.description}
                                     </p>
                                 </div>
                             )}
 
                             {/* Checklist Section */}
-                            <div className="space-y-3 pt-3 border-t border-[color:var(--border)]">
+                            <div className="space-y-3 pt-4 border-t border-[color:var(--border)]">
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                    <div>
-                                        <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                                            <CheckSquare className="w-4 h-4 text-[color:var(--primary)]" />
-                                            <span>Task Checklist</span>
+                                    <div className="flex items-center gap-2">
+                                        <CheckSquare className="w-4 h-4 text-[color:var(--primary)] shrink-0" />
+                                        <h4 className="text-sm font-bold text-[color:var(--text)]">
+                                            Task Checklist
                                         </h4>
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                            Actionable items and deliverables to complete for this task
-                                        </p>
                                     </div>
                                     {/* Progress indicator */}
                                     <div className="text-left sm:text-right">
@@ -2103,10 +2266,10 @@ export default function ActivityShow({
                                                                 </div>
                                                             ) : (
                                                                 <span
-                                                                    className={`text-xs leading-relaxed break-words flex-1 ${
+                                                                    className={`text-sm leading-relaxed break-words flex-1 ${
                                                                         item.is_completed
-                                                                            ? 'line-through text-slate-400 dark:text-slate-500'
-                                                                            : 'text-slate-800 dark:text-slate-200'
+                                                                            ? 'line-through text-[color:var(--muted)]'
+                                                                            : 'text-[color:var(--text)] font-medium'
                                                                     }`}
                                                                 >
                                                                     {item.content}
@@ -2573,157 +2736,6 @@ export default function ActivityShow({
                             >
                                 <AlertTriangle className="w-3.5 h-3.5 mr-1" />
                                 <span>Return for Revision</span>
-                            </Button>
-                        </div>
-                    </form>
-                </Modal>
-
-                {/* ── Create Task Modal ── */}
-                <Modal
-                    isOpen={isCreateTaskModalOpen}
-                    onClose={() => !taskProcessing && setIsCreateTaskModalOpen(false)}
-                    title="Add Task"
-                    description={`Create a new task under "${activity.title}".`}
-                    maxWidth="xl"
-                >
-                    <form onSubmit={handleCreateTaskSubmit} className="space-y-4 pt-1">
-                        <FormField
-                            label="Task Title"
-                            id="create-task-title"
-                            name="title"
-                            value={taskData.title}
-                            onChange={(e) => setTaskData('title', e.target.value)}
-                            error={taskErrors.title}
-                            required
-                            placeholder="e.g., Draft event schedule"
-                            autoFocus
-                        />
-
-                        <div className="space-y-1">
-                            <Label htmlFor="create-task-description">Description (Optional)</Label>
-                            <textarea
-                                id="create-task-description"
-                                name="description"
-                                rows={3}
-                                value={taskData.description}
-                                onChange={(e) => setTaskData('description', e.target.value)}
-                                className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                                placeholder="Details or instructions for the assignee..."
-                            />
-                            <InputError message={taskErrors.description} />
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField
-                                label="Target Due Date"
-                                id="create-task-due-date"
-                                type="date"
-                                value={taskData.due_date}
-                                onChange={(e) => setTaskData('due_date', e.target.value)}
-                                error={taskErrors.due_date}
-                            />
-
-                            <div className="space-y-1">
-                                <Label htmlFor="create-task-status">Status</Label>
-                                <select
-                                    id="create-task-status"
-                                    name="status"
-                                    value={taskData.status}
-                                    onChange={(e) =>
-                                        setTaskData(
-                                            'status',
-                                            e.target.value as TaskStatus
-                                        )
-                                    }
-                                    className="w-full px-3 py-2 text-sm bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
-                                >
-                                    <option value="To Do">To Do</option>
-                                    <option value="In Progress">In Progress</option>
-                                    <option value="Under Review">Under Review</option>
-                                    <option value="Completed">Completed</option>
-                                    <option value="Returned">Returned</option>
-                                </select>
-                                <InputError message={taskErrors.status} />
-                            </div>
-                        </div>
-
-                        <SkillRequirementPicker
-                            skillCatalog={skillCatalog}
-                            selectedIds={taskData.required_skill_ids}
-                            onChange={(ids) => setTaskData('required_skill_ids', ids)}
-                            disabled={taskProcessing}
-                            label="Relevant Task Competencies (Optional)"
-                        />
-
-                        <TaskAssigneeDeliberationPanel
-                            projectId={project.id}
-                            committeeId={committee.id}
-                            activityId={activity.id}
-                            taskTitle={taskData.title}
-                            taskDescription={taskData.description}
-                            requiredSkillIds={taskData.required_skill_ids}
-                            selectedUserId={taskData.assigned_to}
-                            onSelectAssignee={(userId) => {
-                                setTaskData('assigned_to', userId);
-                            }}
-                        />
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="create-task-assignee">Assignee *</Label>
-                            <select
-                                id="create-task-assignee"
-                                name="assigned_to"
-                                value={taskData.assigned_to}
-                                onChange={(e) => setTaskData('assigned_to', e.target.value)}
-                                required
-                                className="w-full px-3 py-2 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--primary)] transition-colors cursor-pointer"
-                            >
-                                <option value="" disabled>-- Select an Assignee --</option>
-                                {eligibleAssignees.map((assignee) => (
-                                    <option key={assignee.id} value={assignee.id}>
-                                        {assignee.name} ({assignee.role})
-                                    </option>
-                                ))}
-                            </select>
-                            <InputError message={taskErrors.assigned_to} />
-                        </div>
-
-                        {/* Requires Staff Review */}
-                        <div className="flex items-start gap-2.5 p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40">
-                            <input
-                                id="create-task-requires-review"
-                                name="requires_review"
-                                type="checkbox"
-                                checked={taskData.requires_review}
-                                onChange={(e) => setTaskData('requires_review', e.target.checked)}
-                                className="mt-0.5 h-4 w-4 rounded border-[color:var(--border)] text-[color:var(--primary)] focus:ring-[color:var(--primary)] cursor-pointer"
-                            />
-                            <div className="space-y-0.5">
-                                <Label htmlFor="create-task-requires-review" className="cursor-pointer font-medium text-slate-900 dark:text-slate-100">
-                                    Requires Committee Chair Review
-                                </Label>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
-                                    When enabled, this task must be submitted to the Committee Chair for review before it can be completed.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsCreateTaskModalOpen(false)}
-                                disabled={taskProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                isLoading={taskProcessing}
-                                disabled={taskProcessing}
-                            >
-                                Add Task
                             </Button>
                         </div>
                     </form>

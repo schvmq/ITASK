@@ -91,6 +91,7 @@ class ProjectTimelineService
                 'coChairDesignations',
                 'committees.roleAssignments',
                 'committees.coChairDesignations',
+                'committees.staffAssignment',
                 'committees.activities.tasks.assignee:id,name,email',
                 'committees.activities.tasks.assignees:id,name,email',
             ])
@@ -146,6 +147,7 @@ class ProjectTimelineService
             'coChairDesignations',
             'committees.roleAssignments',
             'committees.coChairDesignations',
+            'committees.staffAssignment',
             'committees.activities.tasks.assignee:id,name,email',
             'committees.activities.tasks.assignees:id,name,email',
         ]);
@@ -322,8 +324,23 @@ class ProjectTimelineService
         $taskProgress = $this->progressService->calculateTaskProgress($task);
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
-        // A task with a due date is represented on its due date; duration is 1 day milestone if due_date is present
-        $durationDays = $task->due_date ? 1 : null;
+        $startedDate = $task->started_at;
+        $endDate = $task->due_date ?? $startedDate;
+        $durationDays = ($startedDate && $task->due_date)
+            ? $this->calculateDuration($startedDate, $task->due_date)
+            : ($endDate ? 1 : null);
+
+        $assigneeNames = collect();
+        if ($task->assignee) {
+            $assigneeNames->push($task->assignee->name);
+        }
+        if ($task->relationLoaded('assignees')) {
+            foreach ($task->assignees as $extra) {
+                $assigneeNames->push($extra->name);
+            }
+        }
+        $uniqueNames = $assigneeNames->filter()->unique()->values();
+        $hasAssignee = $uniqueNames->isNotEmpty() || $task->assigned_to !== null;
 
         return [
             'id' => (string) $task->id,
@@ -339,8 +356,10 @@ class ProjectTimelineService
             'due_date_raw' => $task->due_date?->format('Y-m-d'),
             'end_date' => $task->due_date?->format('M d, Y'),
             'end_date_raw' => $task->due_date?->format('Y-m-d'),
-            'start_date' => null,
-            'start_date_raw' => null,
+            'started_at' => $startedDate?->format('M d, Y g:i A'),
+            'started_at_date' => $startedDate?->format('M d, Y'),
+            'start_date' => $startedDate?->format('M d, Y'),
+            'start_date_raw' => $startedDate?->format('Y-m-d'),
             'duration_days' => $durationDays,
             'requires_review' => (bool) $task->requires_review,
             'progress' => $taskProgress['progress'],
@@ -350,6 +369,14 @@ class ProjectTimelineService
                 'name' => $task->assignee->name,
                 'email' => $task->assignee->email,
             ] : null,
+            'assignee_name' => $uniqueNames->isNotEmpty() ? $uniqueNames->join(', ') : null,
+            'can_remind' => $hasAssignee && $authService->canSendTaskReminder($user, $task),
+            'remind_url' => route('projects.committees.activities.tasks.remind', [
+                'project' => $project->id,
+                'committee' => $committee->id,
+                'activity' => $activity->id,
+                'task' => $task->id,
+            ]),
             'can' => $authService->getTaskCapabilities($user, $task),
             'parent_id' => (string) $activity->id,
             'type' => 'task',

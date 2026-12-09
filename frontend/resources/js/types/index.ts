@@ -218,6 +218,8 @@ export interface TaskTimelineItem {
     end_date_raw: string | null;
     start_date: string | null;
     start_date_raw: string | null;
+    started_at?: string | null;
+    started_at_date?: string | null;
     duration_days: number | null;
     requires_review: boolean;
     progress: number;
@@ -227,6 +229,9 @@ export interface TaskTimelineItem {
         name: string;
         email: string;
     } | null;
+    assignee_name?: string | null;
+    can_remind?: boolean;
+    remind_url?: string;
     parent_id: string;
     type: 'task';
 }

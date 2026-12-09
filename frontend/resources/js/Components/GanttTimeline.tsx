@@ -1,6 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from '@inertiajs/react';
+import axios from 'axios';
 import {
+    Bell,
+    Check,
     ChevronRight,
     ChevronDown,
     Layers,
@@ -151,6 +154,27 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
     const [selectedProgresses, setSelectedProgresses] = useState<string[]>([]);
     const [scale, setScale] = useState<TimelineScale>('week');
+    const [remindingTaskId, setRemindingTaskId] = useState<string | null>(null);
+    const [remindedTaskIds, setRemindedTaskIds] = useState<Record<string, boolean>>({});
+    const [reminderNotice, setReminderNotice] = useState<string | null>(null);
+
+    const handleSendTaskReminder = async (task: TaskTimelineItem) => {
+        if (!task.remind_url || remindingTaskId === task.id) return;
+        setRemindingTaskId(task.id);
+        setReminderNotice(null);
+        try {
+            const response = await axios.post(task.remind_url, {}, {
+                headers: { Accept: 'application/json' },
+            });
+            setRemindedTaskIds((prev) => ({ ...prev, [task.id]: true }));
+            setReminderNotice(response.data?.message || `Reminder sent for "${task.title}".`);
+        } catch (err: any) {
+            const msg = err?.response?.data?.message || 'Unable to send reminder right now.';
+            setReminderNotice(msg);
+        } finally {
+            setRemindingTaskId(null);
+        }
+    };
 
     // 3. Expand / Collapse State by Hierarchy Level (Committees | Deliverables | Tasks)
     type ExpandDepth = 'events' | 'committees' | 'deliverables' | 'tasks';
@@ -288,6 +312,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     considerDate(a.start_date_raw);
                     considerDate(a.due_date_raw);
                     (a.tasks || []).forEach((t) => {
+                        considerDate(t.start_date_raw);
                         considerDate(t.due_date_raw);
                     });
                 });
@@ -537,6 +562,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                     {/* Inline Compact Legend & Hierarchy Depth Toggle (Committees | Deliverables | Tasks) */}
                     <div className="flex items-center gap-3 flex-wrap">
+                        {reminderNotice && (
+                            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 px-2.5 py-1 rounded-full">
+                                {reminderNotice}
+                            </span>
+                        )}
                         <div className="hidden xl:flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                             {Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => (
                                 <span key={statusKey} className="inline-flex items-center gap-1.5">
@@ -581,7 +611,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 <div className="overflow-x-auto relative rounded-b-[12px]">
                     <div className="flex w-max min-w-full divide-x divide-[color:var(--border)]">
                         {/* ── LEFT COLUMN: Projects & Hierarchy ── */}
-                        <div className="w-[280px] sm:w-[340px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
+                        <div className="w-[310px] sm:w-[390px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
                             {/* Column Header */}
                             <div className="h-[50px] px-3.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between text-xs font-bold text-[color:var(--muted)] uppercase tracking-wider">
                                 <span>{showEventRow ? 'Events & Workflows' : 'Committees & Workflows'}</span>
@@ -719,24 +749,59 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                         {isActExpanded &&
                                                                                             activity.tasks.map((task) => {
                                                                                                 const taskTheme = getStatusTheme(task.status);
+                                                                                                const isReminded = Boolean(remindedTaskIds[task.id]);
+                                                                                                const isReminding = remindingTaskId === task.id;
+                                                                                                const startSummary = task.started_at_date
+                                                                                                    ? `Started ${task.started_at_date}`
+                                                                                                    : 'Not started';
+                                                                                                const subMeta = task.assignee_name
+                                                                                                    ? `${startSummary} · ${task.assignee_name}`
+                                                                                                    : startSummary;
+
                                                                                                 return (
                                                                                                     <div
                                                                                                         key={`left-task-${task.id}`}
-                                                                                                        className={`h-[40px] ${showEventRow ? 'pl-16' : 'pl-13'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}
+                                                                                                        className={`h-[44px] ${showEventRow ? 'pl-16' : 'pl-13'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 transition-colors`}
                                                                                                     >
-                                                                                                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                                                                                        <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                                                             <span
                                                                                                                 className={`w-2 h-2 rounded-full ${taskTheme.dotColor} shrink-0`}
                                                                                                                 title={`Status: ${task.status}`}
                                                                                                             />
-                                                                                                            <Link
-                                                                                                                href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
-                                                                                                                className="text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
-                                                                                                                title={task.title}
-                                                                                                            >
-                                                                                                                {task.title}
-                                                                                                            </Link>
+                                                                                                            <div className="min-w-0 flex-1">
+                                                                                                                <Link
+                                                                                                                    href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
+                                                                                                                    className="text-[13px] font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
+                                                                                                                    title={task.title}
+                                                                                                                >
+                                                                                                                    {task.title}
+                                                                                                                </Link>
+                                                                                                                <div className="text-[11px] text-[color:var(--muted)] truncate" title={subMeta}>
+                                                                                                                    {subMeta}
+                                                                                                                </div>
+                                                                                                            </div>
                                                                                                         </div>
+
+                                                                                                        {task.can_remind && task.status !== 'Completed' && (
+                                                                                                            <button
+                                                                                                                type="button"
+                                                                                                                disabled={isReminding}
+                                                                                                                onClick={() => handleSendTaskReminder(task)}
+                                                                                                                title={isReminded ? 'Reminder sent' : 'Send reminder to assigned member'}
+                                                                                                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[11px] font-semibold border transition-colors shrink-0 cursor-pointer ${
+                                                                                                                    isReminded
+                                                                                                                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50'
+                                                                                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)]'
+                                                                                                                }`}
+                                                                                                            >
+                                                                                                                {isReminded ? (
+                                                                                                                    <Check className="w-3 h-3" />
+                                                                                                                ) : (
+                                                                                                                    <Bell className="w-3 h-3" />
+                                                                                                                )}
+                                                                                                                <span>{isReminding ? 'Sending...' : isReminded ? 'Sent' : 'Remind'}</span>
+                                                                                                            </button>
+                                                                                                        )}
                                                                                                     </div>
                                                                                                 );
                                                                                             })}
@@ -979,17 +1044,26 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                         {/* ── TASKS BAR ROWS ── */}
                                                                                         {isActExpanded &&
                                                                                             activity.tasks.map((task) => {
+                                                                                                const hasStart = Boolean(task.start_date_raw);
+                                                                                                const hasDue = Boolean(task.due_date_raw);
                                                                                                 const taskBarStyle = calculateBarStyle(
-                                                                                                    task.due_date_raw,
-                                                                                                    task.due_date_raw,
-                                                                                                    true
+                                                                                                    task.start_date_raw || task.due_date_raw,
+                                                                                                    task.due_date_raw || task.start_date_raw,
+                                                                                                    !(hasStart && hasDue)
                                                                                                 );
                                                                                                 const taskTheme = getStatusTheme(task.status);
+                                                                                                const barTitle = [
+                                                                                                    `${task.title}: ${task.status}`,
+                                                                                                    task.started_at ? `Started: ${task.started_at}` : 'Not started yet',
+                                                                                                    task.due_date ? `Due: ${task.due_date}` : null,
+                                                                                                ]
+                                                                                                    .filter(Boolean)
+                                                                                                    .join(' · ');
 
                                                                                                 return (
                                                                                                     <div
                                                                                                         key={`right-task-${task.id}`}
-                                                                                                        className="h-[40px] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors"
+                                                                                                        className="h-[44px] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors"
                                                                                                     >
                                                                                                         {/* Grid lines */}
                                                                                                         <div className="absolute inset-0 flex pointer-events-none">
@@ -1017,11 +1091,13 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                                 style={taskBarStyle}
                                                                                                             >
                                                                                                                 <div
-                                                                                                                    className={`h-2.5 w-5 rounded-full ${taskTheme.barFill}`}
-                                                                                                                    title={`${task.title}: ${task.status}`}
+                                                                                                                    className={`h-3 ${hasStart && hasDue ? 'w-full min-w-[20px]' : 'w-5'} rounded-full ${taskTheme.barFill}`}
+                                                                                                                    title={barTitle}
                                                                                                                 />
-                                                                                                                <span className="text-xs font-medium text-[color:var(--muted)] ml-1.5 shrink-0 select-none">
-                                                                                                                    {task.status}
+                                                                                                                <span className="text-xs font-medium text-[color:var(--muted)] ml-1.5 shrink-0 select-none whitespace-nowrap">
+                                                                                                                    {task.started_at_date && !hasDue
+                                                                                                                        ? `Started ${task.started_at_date}`
+                                                                                                                        : task.status}
                                                                                                                 </span>
                                                                                                             </div>
                                                                                                         ) : (

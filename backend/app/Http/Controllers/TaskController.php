@@ -15,13 +15,16 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskAssignedNotification;
+use App\Notifications\TaskReminderNotification;
 use App\Notifications\TaskReviewedNotification;
 use App\Notifications\TaskSubmittedForReviewNotification;
 use App\Services\AI\OllamaResumeScreeningService;
 use App\Services\Authorization\AuthorizationService;
+use App\Services\Cache\TabCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -338,6 +341,100 @@ class TaskController extends Controller
         $task->delete();
 
         return $this->redirectAfterTaskAction(request(), $project, $committee, $activity, 'Task deleted successfully.');
+    }
+
+    /**
+     * Send a manual reminder to assigned member(s) of an incomplete task.
+     */
+    public function remind(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): RedirectResponse|JsonResponse
+    {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        if ((int) $activity->committee_id !== (int) $committee->id || (int) $activity->project_id !== (int) $project->id) {
+            abort(404, 'Activity not found in this committee.');
+        }
+
+        if ((int) $task->activity_id !== (int) $activity->id) {
+            abort(404, 'Task not found in this activity.');
+        }
+
+        if ($task->status === Task::STATUS_COMPLETED) {
+            $msg = 'Reminders cannot be sent for completed tasks.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->withErrors(['error' => $msg]);
+        }
+
+        Gate::authorize('sendReminder', $task);
+
+        $validated = $request->validate([
+            'message' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $lockKey = "task_reminder_{$task->id}_{$request->user()->id}";
+        $lock = Cache::lock($lockKey, 5);
+
+        if (! $lock->get()) {
+            $msg = 'A reminder was already sent recently for this task.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $msg], 429);
+            }
+            return back()->with('status', $msg);
+        }
+
+        $task->loadMissing(['assignee', 'assignees']);
+
+        $recipients = collect();
+        if ($task->assignee) {
+            $recipients->push($task->assignee);
+        }
+        foreach ($task->assignees as $extra) {
+            $recipients->push($extra);
+        }
+
+        $recipients = $recipients
+            ->filter()
+            ->unique('id')
+            ->reject(fn (User $u) => (int) $u->id === (int) $request->user()->id)
+            ->values();
+
+        if ($recipients->isEmpty()) {
+            $msg = 'No assigned member to remind for this task.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->withErrors(['error' => $msg]);
+        }
+
+        $customMessage = $validated['message'] ?? null;
+
+        foreach ($recipients as $recipient) {
+            $recipient->notify(new TaskReminderNotification(
+                $task,
+                $activity,
+                $committee,
+                $project,
+                $request->user(),
+                $customMessage
+            ));
+            TabCache::forgetUser(TabCache::NOTIFICATIONS, $recipient->id);
+        }
+
+        $names = $recipients->pluck('name')->join(', ');
+        $statusMsg = "Reminder sent to {$names}.";
+
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'message' => $statusMsg,
+                'notified_count' => $recipients->count(),
+            ]);
+        }
+
+        return back()->with('status', $statusMsg);
     }
 
     /**
