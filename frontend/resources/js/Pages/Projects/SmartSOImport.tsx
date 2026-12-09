@@ -1478,12 +1478,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
     return (
         <AppLayout
-            title="Smart Special Order Import"
             hidePageHeadingBanner
-            breadcrumbs={[
-                { label: 'Events', href: '/projects' },
-                { label: 'Smart S.O. Import' },
-            ]}
+            hideNavigationChrome
         >
             <Head title="Smart S.O. Import" />
 
