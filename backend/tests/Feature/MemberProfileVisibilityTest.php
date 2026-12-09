@@ -94,7 +94,30 @@ class MemberProfileVisibilityTest extends TestCase
             'status' => Task::STATUS_TO_DO,
         ]);
 
-        // 1. sharedTeammate sees Event 1's tasks/deliverables, and ONLY Event 2's title
+        // Event 0: Newer shared event with ZERO tasks (should sort AFTER shared event with tasks)
+        $emptySharedEvent = Project::create([
+            'title' => 'Empty Newer Shared Event',
+            'created_by' => $owner->id,
+            'status' => 'active',
+        ]);
+        $emptyCommittee = Committee::create([
+            'project_id' => $emptySharedEvent->id,
+            'name' => 'Planning Committee',
+        ]);
+        ProjectRoleAssignment::create([
+            'project_id' => $emptySharedEvent->id,
+            'committee_id' => $emptyCommittee->id,
+            'user_id' => $targetMember->id,
+            'role' => RoleRegistry::ROLE_PROJECT_MEMBER,
+        ]);
+        ProjectRoleAssignment::create([
+            'project_id' => $emptySharedEvent->id,
+            'committee_id' => $emptyCommittee->id,
+            'user_id' => $sharedTeammate->id,
+            'role' => RoleRegistry::ROLE_PROJECT_MEMBER,
+        ]);
+
+        // 1. sharedTeammate sees shared event with tasks FIRST, then 0-task shared event, then private event
         $teammateResponse = $this->actingAs($sharedTeammate)
             ->get(route('users.show', $targetMember));
 
@@ -102,17 +125,25 @@ class MemberProfileVisibilityTest extends TestCase
         $teammateResponse->assertInertia(fn (Assert $page) => $page
             ->component('Users/Show')
             ->where('member.name', 'Target Member')
-            ->has('events', 2)
+            ->has('events', 3)
             ->where('events', function ($events) {
-                $byTitle = collect($events)->keyBy('title');
+                $list = collect($events)->values();
+                $byTitle = $list->keyBy('title');
                 $shared = $byTitle->get('Shared Accreditation Event');
+                $emptyShared = $byTitle->get('Empty Newer Shared Event');
                 $private = $byTitle->get('Separate Confidential Event');
 
-                return $shared !== null
+                return ($list[0]['title'] ?? null) === 'Shared Accreditation Event'
+                    && ($list[1]['title'] ?? null) === 'Empty Newer Shared Event'
+                    && ($list[2]['title'] ?? null) === 'Separate Confidential Event'
+                    && $shared !== null
                     && $shared['is_shared'] === true
                     && count($shared['tasks']) === 1
                     && $shared['tasks'][0]['title'] === 'Draft Section 4 Report'
                     && $shared['tasks'][0]['deliverable_title'] === 'Shared Narrative Deliverable'
+                    && $emptyShared !== null
+                    && $emptyShared['is_shared'] === true
+                    && count($emptyShared['tasks']) === 0
                     && $private !== null
                     && $private['is_shared'] === false
                     && $private['id'] === null
@@ -121,14 +152,14 @@ class MemberProfileVisibilityTest extends TestCase
             })
         );
 
-        // 2. nonSharedUser sees ONLY event titles for BOTH events, zero tasks/deliverables
+        // 2. nonSharedUser sees ONLY event titles for ALL events, zero tasks/deliverables
         $outsiderResponse = $this->actingAs($nonSharedUser)
             ->get(route('users.show', $targetMember));
 
         $outsiderResponse->assertOk();
         $outsiderResponse->assertInertia(fn (Assert $page) => $page
             ->component('Users/Show')
-            ->has('events', 2)
+            ->has('events', 3)
             ->where('events', function ($events) {
                 return collect($events)->every(fn ($ev) =>
                     $ev['is_shared'] === false

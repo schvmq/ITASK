@@ -309,7 +309,7 @@ export default function MemberProfileShow({ member, events = [] }: MemberProfile
                                         </span>
                                         <span className="inline-flex items-center gap-1.5 text-xs text-[color:var(--muted)] shrink-0">
                                             <Lock className="w-3.5 h-3.5" />
-                                            Not in this event · Details hidden
+                                            Private · Details hidden
                                         </span>
                                     </div>
                                 )
