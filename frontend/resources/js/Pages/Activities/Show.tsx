@@ -211,6 +211,8 @@ export default function ActivityShow({
     const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
     const [editingChecklistContent, setEditingChecklistContent] = useState('');
     const [deletingChecklistItem, setDeletingChecklistItem] = useState<ChecklistItemData | null>(null);
+    const [confirmReopenInModal, setConfirmReopenInModal] = useState(false);
+    const [confirmingReopenTask, setConfirmingReopenTask] = useState<TaskItem | null>(null);
 
     // Evidence interaction state
     const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
@@ -252,8 +254,24 @@ export default function ActivityShow({
         );
     };
 
+    const syncTaskStatusLocally = (taskId: string | number, nextStatus: TaskStatus) => {
+        setTasksList((prev) =>
+            prev.map((t) =>
+                String(t.id) === String(taskId)
+                    ? { ...t, status: nextStatus, is_completed: nextStatus === 'Completed' }
+                    : t
+            )
+        );
+        setViewingTask((prev) =>
+            prev && String(prev.id) === String(taskId)
+                ? { ...prev, status: nextStatus, is_completed: nextStatus === 'Completed' }
+                : prev
+        );
+    };
+
     // Reset evidence form state when switching or closing tasks
     useEffect(() => {
+        setConfirmReopenInModal(false);
         setEvidenceFile(null);
         setEvidenceRemarks('');
         setEvidenceError(null);
@@ -481,8 +499,26 @@ export default function ActivityShow({
         );
     };
 
-    const handleTaskStatusChange = (task: TaskItem, newStatus: TaskItem['status']) => {
+    const handleTaskStatusChange = (
+        task: TaskItem,
+        newStatus: TaskItem['status'],
+        confirmedReopen = false
+    ) => {
         if (task.status === newStatus) return;
+
+        if (
+            task.status === 'Completed' &&
+            newStatus === 'In Progress' &&
+            !task.requires_review &&
+            !confirmedReopen
+        ) {
+            if (viewingTask && String(viewingTask.id) === String(task.id)) {
+                setConfirmReopenInModal(true);
+            } else {
+                setConfirmingReopenTask(task);
+            }
+            return;
+        }
 
         if (viewingTask && viewingTask.id === task.id) {
             setViewingTask({ ...viewingTask, status: newStatus });
@@ -494,6 +530,10 @@ export default function ActivityShow({
             { status: newStatus },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    setConfirmReopenInModal(false);
+                    setConfirmingReopenTask(null);
+                },
                 onFinish: () => setStatusUpdatingTaskId(null),
             }
         );
@@ -617,9 +657,9 @@ export default function ActivityShow({
             }
             return [task.status];
         } else {
-            // Normal task: can do To Do -> In Progress -> Completed
+            // Normal task: can do To Do -> In Progress -> Completed, and reopen Completed -> In Progress
             if (task.status === 'Completed') {
-                return ['Completed'] as TaskStatus[];
+                return ['Completed', 'In Progress'] as TaskStatus[];
             }
             return ['To Do', 'In Progress', 'Completed'] as TaskStatus[];
         }
@@ -677,10 +717,15 @@ export default function ActivityShow({
 
         setChecklistError(null);
         try {
-            await axios.patch(
+            const res = await axios.patch(
                 `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${task.id}/checklist/${item.id}`,
                 { is_completed: nextCompleted }
             );
+            const updatedTaskStatus = res.data?.task_status as TaskStatus | undefined;
+            if (updatedTaskStatus && updatedTaskStatus !== task.status) {
+                syncTaskStatusLocally(task.id, updatedTaskStatus);
+                router.reload({ only: ['activity'] });
+            }
         } catch (err: any) {
             updateTaskChecklistLocally(task.id, (items) =>
                 items.map((ci) => (ci.id === item.id ? { ...ci, is_completed: item.is_completed } : ci))
@@ -731,6 +776,11 @@ export default function ActivityShow({
                 updateTaskChecklistLocally(task.id, (items) =>
                     items.map((ci) => (ci.id === tempId ? created : ci))
                 );
+            }
+            const updatedTaskStatus = res.data?.task_status as TaskStatus | undefined;
+            if (updatedTaskStatus && updatedTaskStatus !== task.status) {
+                syncTaskStatusLocally(task.id, updatedTaskStatus);
+                router.reload({ only: ['activity'] });
             }
         } catch (err: any) {
             updateTaskChecklistLocally(task.id, (items) => items.filter((ci) => ci.id !== tempId));
@@ -1535,7 +1585,7 @@ export default function ActivityShow({
                                                 task.can.updateStatus &&
                                                 getAvailableStatusOptions(task).length > 1 &&
                                                 task.status !== 'Under Review' &&
-                                                task.status !== 'Completed';
+                                                !(task.requires_review && task.status === 'Completed');
 
                                             return (
                                                 <motion.div
@@ -1941,6 +1991,7 @@ export default function ActivityShow({
                     isOpen={viewingTask !== null}
                     onClose={() => {
                         setViewingTask(null);
+                        setConfirmReopenInModal(false);
                         setEditingChecklistId(null);
                         setChecklistError(null);
                     }}
@@ -1948,7 +1999,18 @@ export default function ActivityShow({
                     description={`${activity.title} · ${committee.name}`}
                     maxWidth="4xl"
                 >
-                    {viewingTask && (
+                    {viewingTask && (() => {
+                        const isAssignedToAnotherMember =
+                            Boolean(viewingTask.assignee) && !viewingTask.is_assigned_to_me;
+                        const isChecklistLockedForReview =
+                            viewingTask.status === 'Under Review' ||
+                            (viewingTask.requires_review && viewingTask.status === 'Completed');
+                        const canInteractChecklist =
+                            Boolean(viewingTask.can.manageChecklist) &&
+                            !isAssignedToAnotherMember &&
+                            !isChecklistLockedForReview;
+
+                        return (
                         <div className="space-y-5 pt-1">
                             {/* ClickUp-style Borderless 2-Column Property Grid */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3 py-3 border-y border-[color:var(--border)] text-sm">
@@ -1960,7 +2022,7 @@ export default function ActivityShow({
                                     {viewingTask.can.updateStatus &&
                                     getAvailableStatusOptions(viewingTask).length > 1 &&
                                     viewingTask.status !== 'Under Review' &&
-                                    viewingTask.status !== 'Completed' ? (
+                                    !(viewingTask.requires_review && viewingTask.status === 'Completed') ? (
                                         <select
                                             value={viewingTask.status}
                                             onChange={(e) =>
@@ -2110,7 +2172,7 @@ export default function ActivityShow({
 
                             {viewingTask.status === 'In Progress' && !viewingTask.requires_review && (viewingTask.can.updateStatus && viewingTask.is_assigned_to_me) && (
                                 <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                                    <p className="text-xs text-slate-500 dark:text-slate-400">Standard task with normal completion workflow.</p>
+                                    <p className="text-xs text-[color:var(--muted)]">Standard task with normal completion workflow.</p>
                                     <Button
                                         type="button"
                                         variant="primary"
@@ -2123,6 +2185,66 @@ export default function ActivityShow({
                                     </Button>
                                 </div>
                             )}
+
+                            {viewingTask.status === 'Completed' &&
+                                !viewingTask.requires_review &&
+                                viewingTask.can.updateStatus &&
+                                viewingTask.is_assigned_to_me && (
+                                    <div className="p-3.5 bg-[color:var(--soft-surface)]/70 rounded-xl border border-[color:var(--border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        {confirmReopenInModal ? (
+                                            <>
+                                                <div className="space-y-0.5">
+                                                    <p className="text-xs font-semibold text-[color:var(--text)]">
+                                                        Move this task back to In Progress?
+                                                    </p>
+                                                    <p className="text-xs text-[color:var(--muted)]">
+                                                        Confirm if you marked this task completed by mistake or still have work to finish.
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => setConfirmReopenInModal(false)}
+                                                        disabled={statusUpdatingTaskId === viewingTask.id}
+                                                    >
+                                                        Cancel
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="primary"
+                                                        size="sm"
+                                                        isLoading={statusUpdatingTaskId === viewingTask.id}
+                                                        disabled={statusUpdatingTaskId === viewingTask.id}
+                                                        onClick={() =>
+                                                            handleTaskStatusChange(viewingTask, 'In Progress', true)
+                                                        }
+                                                    >
+                                                        <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                        <span>Yes, Move to In Progress</span>
+                                                    </Button>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <p className="text-xs text-[color:var(--muted)]">
+                                                    Marked completed by mistake or need to continue working?
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="shrink-0 text-xs"
+                                                    onClick={() => setConfirmReopenInModal(true)}
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                    <span>Reopen to In Progress</span>
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
 
                             {/* Task Description */}
                             {viewingTask.description && (
@@ -2203,7 +2325,7 @@ export default function ActivityShow({
                                                             <button
                                                                 type="button"
                                                                 disabled={
-                                                                    !viewingTask.can.manageChecklist || checklistProcessing
+                                                                    !canInteractChecklist || checklistProcessing
                                                                 }
                                                                 onClick={() => handleToggleChecklist(viewingTask, item)}
                                                                 className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
@@ -2211,14 +2333,14 @@ export default function ActivityShow({
                                                                         ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
                                                                         : 'border-[color:var(--border)] hover:border-[color:var(--muted)] bg-[color:var(--card)]'
                                                                 } ${
-                                                                    viewingTask.can.manageChecklist
+                                                                    canInteractChecklist
                                                                         ? 'cursor-pointer'
-                                                                        : 'cursor-not-allowed opacity-75'
+                                                                        : 'cursor-default opacity-75'
                                                                 }`}
                                                                 title={
-                                                                    viewingTask.can.manageChecklist
+                                                                    canInteractChecklist
                                                                         ? (item.is_completed ? 'Mark as incomplete' : 'Mark as complete')
-                                                                        : 'Only assigned personnel or the Committee Chair can toggle checklist items'
+                                                                        : 'View only'
                                                                 }
                                                             >
                                                                 {item.is_completed && (
@@ -2277,7 +2399,7 @@ export default function ActivityShow({
                                                             )}
                                                         </div>
 
-                                                        {viewingTask.can.manageChecklist &&
+                                                        {canInteractChecklist &&
                                                             editingChecklistId !== item.id && (
                                                                 <div className="flex items-center gap-1 shrink-0">
                                                                     <button
@@ -2316,7 +2438,7 @@ export default function ActivityShow({
 
                                     {/* Add Checklist Item Form */}
                                     <AnimatePresence>
-                                        {viewingTask.can.manageChecklist && (
+                                        {canInteractChecklist && (
                                             <motion.form
                                                 initial={{ opacity: 0, height: 0, y: -4 }}
                                                 animate={{ opacity: 1, height: 'auto', y: 0 }}
@@ -2594,7 +2716,8 @@ export default function ActivityShow({
                                 </div>
                             </div>
                         </div>
-                    )}
+                        );
+                    })()}
                 </Modal>
 
                 {/* ── Submit for Review Modal ── */}
@@ -2912,6 +3035,45 @@ export default function ActivityShow({
                                 disabled={actionProcessing}
                             >
                                 Delete Task
+                            </Button>
+                        </div>
+                    </div>
+                </Modal>
+
+                {/* ── Reopen Completed Task Confirmation Modal ── */}
+                <Modal
+                    isOpen={confirmingReopenTask !== null}
+                    onClose={() => !statusUpdatingTaskId && setConfirmingReopenTask(null)}
+                    title="Reopen Completed Task?"
+                    description={`Are you sure you want to move "${confirmingReopenTask?.title}" back to In Progress?`}
+                    maxWidth="md"
+                >
+                    <div className="space-y-4 pt-1">
+                        <p className="text-sm text-[color:var(--muted)]">
+                            Confirm this if you marked the task as completed by mistake or still have work remaining.
+                        </p>
+                        <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setConfirmingReopenTask(null)}
+                                disabled={Boolean(statusUpdatingTaskId)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                isLoading={Boolean(statusUpdatingTaskId)}
+                                disabled={Boolean(statusUpdatingTaskId)}
+                                onClick={() => {
+                                    if (confirmingReopenTask) {
+                                        handleTaskStatusChange(confirmingReopenTask, 'In Progress', true);
+                                    }
+                                }}
+                            >
+                                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                <span>Yes, Move to In Progress</span>
                             </Button>
                         </div>
                     </div>

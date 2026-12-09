@@ -107,7 +107,11 @@ export function ProjectTaskDetailsModal({
 
     const checklistItems = task.checklist_items || [];
     const evidences = task.evidences || [];
-    const canManageChecklist = task.can?.manageChecklist ?? false;
+    const canManageChecklist =
+        Boolean(task.can?.manageChecklist ?? false) &&
+        (Boolean(task.can?.updateStatus) || !task.assignee) &&
+        task.status !== 'Under Review' &&
+        !(task.requires_review && task.status === 'Completed');
     const canUploadEvidence = task.can?.uploadEvidence ?? false;
     const canSubmitReview = task.can?.submitReview ?? false;
     const canReview = task.can?.review ?? false;
@@ -420,12 +424,13 @@ export function ProjectTaskDetailsModal({
                                         key={item.id}
                                         className="flex items-center justify-between p-2.5 rounded-[8px] bg-[color:var(--card)] border border-[color:var(--border)] group hover:border-[color:var(--primary)]/40 transition-colors"
                                     >
-                                        <label className="flex items-center gap-2.5 cursor-pointer min-w-0 pr-2 flex-1">
+                                        <label className={`flex items-center gap-2.5 min-w-0 pr-2 flex-1 ${canManageChecklist ? 'cursor-pointer' : 'cursor-default'}`}>
                                             <input
                                                 type="checkbox"
+                                                disabled={!canManageChecklist}
                                                 checked={item.is_completed}
-                                                onChange={() => handleToggleChecklist(item)}
-                                                className="w-4 h-4 rounded text-[color:var(--primary)] focus:ring-[color:var(--primary)] cursor-pointer"
+                                                onChange={() => canManageChecklist && handleToggleChecklist(item)}
+                                                className={`w-4 h-4 rounded text-[color:var(--primary)] focus:ring-[color:var(--primary)] ${canManageChecklist ? 'cursor-pointer' : 'cursor-default opacity-75'}`}
                                             />
                                             <span
                                                 className={`text-[12px] leading-snug break-words transition-all ${

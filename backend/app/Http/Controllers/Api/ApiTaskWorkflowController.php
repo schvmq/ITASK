@@ -305,8 +305,11 @@ class ApiTaskWorkflowController extends Controller
             'is_completed' => false,
         ]);
 
+        $task->reopenToInProgressIfIncomplete();
+
         return response()->json([
             'message' => 'Checklist item added successfully.',
+            'task_status' => $task->status,
             'item' => [
                 'id' => $item->id,
                 'content' => $item->content,
@@ -328,8 +331,13 @@ class ApiTaskWorkflowController extends Controller
 
         $checklistItem->update($request->validated());
 
+        if (! $checklistItem->is_completed) {
+            $task->reopenToInProgressIfIncomplete();
+        }
+
         return response()->json([
             'message' => 'Checklist item updated successfully.',
+            'task_status' => $task->status,
             'item' => [
                 'id' => $checklistItem->id,
                 'content' => $checklistItem->content,

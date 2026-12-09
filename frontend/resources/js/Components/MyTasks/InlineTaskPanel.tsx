@@ -404,7 +404,10 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         const nextVal = !item.is_completed;
         setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, is_completed: nextVal } : c)));
         try {
-            await axios.patch(`${baseApiUrl}/checklist/${item.id}`, { is_completed: nextVal });
+            const res = await axios.patch(`${baseApiUrl}/checklist/${item.id}`, { is_completed: nextVal });
+            if (res.data?.task_status && res.data.task_status !== status) {
+                setStatus(res.data.task_status);
+            }
             reloadMyTasks();
         } catch (err: any) {
             setChecklist((prev) =>
@@ -431,6 +434,9 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         order: Number(res.data.item.order ?? prev.length),
                     },
                 ]);
+            }
+            if (res.data?.task_status && res.data.task_status !== status) {
+                setStatus(res.data.task_status);
             }
             setNewSubtask('');
             reloadMyTasks();
@@ -507,7 +513,10 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     const canManageConfig = Boolean(task.can?.manageConfig ?? task.can?.editDetails ?? false) && !isUnderReview;
     const canAssign = canAssignPerm && !isUnderReview;
     const canEditStatus = Boolean(task.can?.update === true && (task.can?.updateStatus ?? true) && !isUnderReview && !isCompleted);
-    const canManageChecklist = Boolean(task.can?.manageChecklist ?? false) && !isUnderReview;
+    const canManageChecklist =
+        Boolean(task.can?.manageChecklist ?? false) &&
+        !isUnderReview &&
+        !(Boolean(task.requires_review) && isCompleted);
     const canUploadEvidence = Boolean(task.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
     const canSubmit = Boolean(task.can?.submit ?? task.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
     const canResubmit = Boolean(task.can?.resubmit ?? false) && isReturned;
@@ -927,6 +936,18 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         >
                             <Check className="w-3 h-3 shrink-0" />
                             <span>{compact ? 'Mark done' : 'Mark as done'}</span>
+                        </button>
+                    )}
+
+                    {Boolean(task.can?.updateStatus) && !task.requires_review && isCompleted && !confirmReopen && (
+                        <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => setConfirmReopen(true)}
+                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[11px] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                            <RotateCcw className="w-3 h-3 shrink-0" />
+                            <span>Reopen</span>
                         </button>
                     )}
 

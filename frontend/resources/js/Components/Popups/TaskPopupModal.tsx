@@ -102,6 +102,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
     const [newCheckContent, setNewCheckContent] = useState('');
     const [reviewFeedbackInput, setReviewFeedbackInput] = useState('');
     const [showReturnBox, setShowReturnBox] = useState(false);
+    const [confirmReopen, setConfirmReopen] = useState(false);
 
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -141,6 +142,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         setErrorMsg(null);
         setSuccessMsg(null);
         setShowReturnBox(false);
+        setConfirmReopen(false);
 
         const pId = task.project?.id ?? task.project_id;
         const cId = task.committee?.id ?? task.committee_id;
@@ -197,6 +199,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             if (patch.status) setStatus(patch.status);
             if (patch.priority) setPriority(patch.priority);
             if ('assigned_to' in patch) setAssigneeId(patch.assigned_to ? String(patch.assigned_to) : '');
+            setConfirmReopen(false);
             setSuccessMsg(label);
             clearEventPopupCache(projectId);
             onMutated?.();
@@ -213,7 +216,11 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         const nextVal = !item.is_completed;
         setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, is_completed: nextVal } : c)));
         try {
-            await axios.patch(`${baseTaskUrl}/checklist/${item.id}`, { is_completed: nextVal });
+            const res = await axios.patch(`${baseTaskUrl}/checklist/${item.id}`, { is_completed: nextVal });
+            if (res.data?.task_status && res.data.task_status !== status) {
+                setStatus(res.data.task_status);
+                router.reload({ only: ['assignedTasks', 'tasks', 'projects', 'stats'] });
+            }
             clearEventPopupCache(projectId);
             onMutated?.();
         } catch (err: any) {
@@ -231,6 +238,10 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             const res = await axios.post(`${baseTaskUrl}/checklist`, { content: newCheckContent.trim() });
             if (res.data?.item) {
                 setChecklist((prev) => [...prev, res.data.item]);
+            }
+            if (res.data?.task_status && res.data.task_status !== status) {
+                setStatus(res.data.task_status);
+                router.reload({ only: ['assignedTasks', 'tasks', 'projects', 'stats'] });
             }
             setNewCheckContent('');
             clearEventPopupCache(projectId);
@@ -351,7 +362,10 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
     const canManageConfig = Boolean(activeTask.can?.manageConfig ?? activeTask.can?.editDetails ?? false) && !isUnderReview;
     const canAssign = Boolean(activeTask.can?.assign ?? activeTask.can?.assistAssignment ?? false) && !isUnderReview;
     const canEditStatus = Boolean(activeTask.can?.update === true && (activeTask.can?.updateStatus ?? true) && !isUnderReview && !isCompleted);
-    const canManageChecklist = Boolean(activeTask.can?.manageChecklist ?? false) && !isUnderReview;
+    const canReopenCompleted = Boolean((activeTask.can?.updateStatus ?? false) && !activeTask.requires_review && isCompleted);
+    const hasAssignee = Boolean(activeTask.assignee || activeTask.assigned_user);
+    const isChecklistLocked = isUnderReview || (Boolean(activeTask.requires_review) && isCompleted);
+    const canManageChecklist = Boolean(activeTask.can?.manageChecklist ?? false) && (Boolean(activeTask.can?.updateStatus) || !hasAssignee) && !isChecklistLocked;
     const canUploadEvidence = Boolean(activeTask.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
     const canSubmit = Boolean(activeTask.can?.submit ?? activeTask.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
     const canResubmit = Boolean(activeTask.can?.resubmit ?? false) && isReturned;
@@ -395,6 +409,42 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
                             >
                                 Mark as done
                             </Button>
+                        )}
+
+                        {canReopenCompleted && !confirmReopen && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isSaving}
+                                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                                onClick={() => setConfirmReopen(true)}
+                            >
+                                Reopen to In Progress
+                            </Button>
+                        )}
+
+                        {confirmReopen && (
+                            <div className="flex items-center gap-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] px-2.5 py-1 text-xs">
+                                <span className="font-medium text-[color:var(--text)]">
+                                    Reopen to In Progress?
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmReopen(false)}
+                                    className="px-1.5 py-0.5 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isSaving}
+                                    onClick={() => handlePatchTask({ status: 'In Progress' }, 'Task reopened to In Progress.')}
+                                    className="px-2 py-0.5 rounded bg-[color:var(--primary)] text-white font-semibold cursor-pointer"
+                                >
+                                    Confirm
+                                </button>
+                            </div>
                         )}
 
                         {!isUnderReview && !isCompleted && canSubmit && (

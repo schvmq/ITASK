@@ -111,6 +111,18 @@ class Task extends Model
         return $this->hasMany(TaskSkillRequirement::class, 'task_id');
     }
 
+    /**
+     * Reopen a standard completed task back to In Progress when work remains incomplete.
+     */
+    public function reopenToInProgressIfIncomplete(): bool
+    {
+        if ($this->status !== self::STATUS_COMPLETED || $this->requires_review) {
+            return false;
+        }
+
+        return $this->update(['status' => self::STATUS_IN_PROGRESS]);
+    }
+
     protected static function booted(): void
     {
         static::saving(function (Task $task) {

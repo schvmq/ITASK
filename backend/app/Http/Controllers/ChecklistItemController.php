@@ -47,9 +47,14 @@ class ChecklistItemController extends Controller
             'order'        => $request->validated('order', 0),
         ]);
 
+        if (! $checklistItem->is_completed) {
+            $task->reopenToInProgressIfIncomplete();
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'message' => 'Checklist item added successfully.',
+                'task_status' => $task->status,
                 'item'    => [
                     'id'           => (string) $checklistItem->id,
                     'content'      => $checklistItem->content,
@@ -95,9 +100,14 @@ class ChecklistItemController extends Controller
 
         $checklistItem->update($request->validated());
 
+        if (! $checklistItem->is_completed) {
+            $task->reopenToInProgressIfIncomplete();
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'message' => 'Checklist item updated successfully.',
+                'task_status' => $task->status,
                 'item'    => [
                     'id'           => (string) $checklistItem->id,
                     'content'      => $checklistItem->content,
