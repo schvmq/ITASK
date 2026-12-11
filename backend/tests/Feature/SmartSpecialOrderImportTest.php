@@ -1435,5 +1435,142 @@ TXT;
         $multiParsed = $service->parseText($multiRaw, 'so_702_areas.txt');
         $this->assertSame(['BSED Research', 'BSED Extension'], array_column($multiParsed['committees'], 'name'));
     }
+
+    public function test_parses_research_project_team_constitution_with_staff_levels_and_support_staff(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        $raw = implode("\n", [
+            'Republic of the Philippines',
+            'CARAGA STATE UNIVERSITY',
+            'Special Order',
+            'No 635 .______, s. 2026',
+            'Subject: Constitution of the team for the Project Titled "Student Tracking, Advising, and Reporting System (STARS)"',
+            'Pursuant to the commencement of the newly approved research project titled "STARS", of Caraga State University for CY 2026, is hereby constituted as follows:',
+            'Project Leader | Dr. Riah E. Encarnacion',
+            'Project Staff L3 | Dr. Gleen A. Dalaorao',
+            '| Mr. Edsel Matt O. Morales',
+            'Project Members | Cristopher C. Abalorio, DIT',
+            '| Mary Pilar J. Barber',
+            'Project Support Staff | Dr. Jeffrey T. Dellosa',
+            'As Project Leader, he shall discharge the following | COMMITTEE DELIVERABLES',
+            'functions: | INDICATORS | TARGET',
+            '1. Provide strategic direction | 1. No. of active partnerships | 1',
+            '2. Lead technical reports | 2. Utilization rate of allocated funds | 90%',
+            'This order shall take effect immediately from January 1, 2026 until December 31, 2026.',
+        ]);
+
+        $parsed = $service->matchPersonnelToAccounts($service->parseText($raw, 'so_635_research.pdf'));
+
+        $this->assertSame('S.O. No. 635, s. 2026', $parsed['so_number']);
+        $this->assertSame('2026-12-31', $parsed['submission_deadline']);
+        $this->assertSame('Dr. Riah E. Encarnacion', $parsed['overall_chair']['name']);
+        $this->assertCount(1, $parsed['committees']);
+
+        $team = $parsed['committees'][0];
+        $this->assertSame('Dr. Riah E. Encarnacion', $team['chairperson']['name']);
+        $this->assertSame(['Dr. Gleen A. Dalaorao', 'Mr. Edsel Matt O. Morales'], array_column($team['co_chairs'], 'name'));
+        $this->assertSame('Project Staff L3', $team['co_chairs'][0]['source_role_label']);
+        $this->assertSame([
+            'Cristopher C. Abalorio, DIT',
+            'Mary Pilar J. Barber',
+            'Dr. Jeffrey T. Dellosa',
+        ], array_column($team['members'], 'name'));
+        $this->assertSame('Project Support Staff', $team['members'][2]['source_role_label']);
+        $this->assertCount(2, $parsed['suggested_deliverables']);
+    }
+
+    public function test_parses_individual_designation_with_bulleted_subject_and_ocr_deliverable_table(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        $raw = implode("\n", [
+            'Republic of the Philippines',
+            'CARAGA STATE UNIVERSITY',
+            'Special Order',
+            'No ._______, s. 2026 716',
+            '•subject: DESIGNATION OF PROF. MARIA BESA JOY M. ORTUYO AS DEPARTMENT HEAD OF BACHELOR OF SCIENCE IN INFORMATION SYSTEM',
+            'Subject to the confirmation of the Board of Regents, Prof. Maria Besa Joy M. Ortuyo, Associate Professor V, is hereby designated as Department Chairperson of Bachelor of Science in Information System, Caraga State University Main Campus in addition to her regular duties.',
+            'As Department Chair, she shall discharge the | DESIGNATION DELIVERABLES',
+            'following functions: | INDICATORS | TARGET',
+            '1. Assist the Dean and Associate Dean | 1. No. of conducted Review of Existing Academic Programs | 1',
+            '2. Prepare schedule of courses | 2. Percentage of OBE-aligned syllabi submitted | 100%',
+            'This order shall take effect from August 16, 2026, until December 31, 2026.',
+        ]);
+
+        $parsed = $service->parseText($raw, 'so_716_individual.pdf');
+
+        $this->assertSame('S.O. No. 716, s. 2026', $parsed['so_number']);
+        $this->assertStringStartsWith('Designation of Prof. Maria Besa Joy M. Ortuyo', $parsed['event_title']);
+        $this->assertStringNotContainsString('Subject to the confirmation', $parsed['event_title']);
+        $this->assertSame('Prof. Maria Besa Joy M. Ortuyo', $parsed['overall_chair']['name']);
+        $this->assertCount(1, $parsed['committees']);
+        $this->assertSame('Prof. Maria Besa Joy M. Ortuyo', $parsed['committees'][0]['chairperson']['name']);
+        $this->assertEmpty($parsed['committees'][0]['members']);
+        $this->assertCount(2, $parsed['suggested_deliverables']);
+    }
+
+    public function test_parses_unit_college_and_lab_designation_tables_and_oic_cross_reference_filtering(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        // Format 4a: Lab Name | In-Charge Name
+        $labsRaw = implode("\n", [
+            'Special Order',
+            'No. 159, s. 2025',
+            'Subject: | DESIGNATION OF LABORATORY IN-CHARGE OF THE COLLEGE OF COMPUTING AND INFORMATION SCIENCES',
+            'Subject to the confirmation of the Board of Regents, the following faculty members are designated as Laboratory In-Charge:',
+            'Artificial Intelligence and Robotics Laboratory | ENGR. RUDOLPH JOSHUA U. CANDARE',
+            'Computer Laboratories | ENGR. RONNEL CACHO',
+            'Data and Server Unit | MR. GIOVANNI ESMA',
+            'MSIT Laboratory | ENGR. JAMES EARL CUBILLAS',
+            'As In-Charge of the Artificial Intelligence Laboratory, he/she shall discharge the following functions: | DESIGNATION DELIVERABLES',
+            '1. Enforce laboratory policies | 1. Percentage of quarterly reports submitted | 100%',
+        ]);
+
+        $labsParsed = $service->parseText($labsRaw, 'so_159_labs.pdf');
+        $this->assertSame('S.O. No. 159, s. 2025', $labsParsed['so_number']);
+        $this->assertSame([
+            'Artificial Intelligence and Robotics Laboratory',
+            'Computer Laboratories',
+            'Data and Server Unit',
+            'MSIT Laboratory',
+        ], array_column($labsParsed['committees'], 'name'));
+        $this->assertSame('ENGR. RONNEL CACHO', $labsParsed['committees'][1]['chairperson']['name']);
+
+        // Format 4b: Person | College Name & dotted S.O. number ("No. 5.1.9-, s. 2026") & cross-ref filtering
+        $extRaw = implode("\n", [
+            'Special Order',
+            'No. 5.1.9-, s. 2026',
+            'Subject: | RECONSTITUTION OF COLLEGE EXTENSION COORDINATOR DESIGNATIONS',
+            'This amends S.O. No. 111, s. 2025. Pursuant to Special Order No. 102, s. 2024, the following are designated:',
+            'Mr. Zynur Cris P. Toraja | College of Agriculture and Agri-Industries',
+            'Dr. Rolly N. Apdo | College of Education',
+            'Engr. Jun Love Gesta | College of Engineering and Geo-Sciences',
+        ]);
+
+        $extParsed = $service->parseText($extRaw, 'so_519_coordinators.pdf');
+        $this->assertSame('S.O. No. 519, s. 2026', $extParsed['so_number']);
+        $this->assertSame([
+            'College of Agriculture and Agri-Industries',
+            'College of Education',
+            'College of Engineering and Geo-Sciences',
+        ], array_column($extParsed['committees'], 'name'));
+        $this->assertSame('Mr. Zynur Cris P. Toraja', $extParsed['committees'][0]['chairperson']['name']);
+
+        // Format 4c: 3-column College | Department | Head table + OIC Office of the President line preservation
+        $oicRaw = implode("\n", [
+            'Special Order',
+            'No. 888, s. 2026',
+            'SUBJECT: DESIGNATION OF OFFICER-IN-CHARGE OF THE OFFICE OF THE UNIVERSITY PRESIDENT',
+            'DR. VICENTE A. PITOGO is hereby designated as Officer-In-Charge of the Office of the University President.',
+            'In the absence of Dr. Vicente A. Pitogo, DR. MICHELLE V. JAPITANA shall act as Alternate OIC.',
+        ]);
+
+        $oicParsed = $service->parseText($oicRaw, 'so_888_oic.pdf');
+        $this->assertSame('S.O. No. 888, s. 2026', $oicParsed['so_number']);
+        $this->assertSame('DR. VICENTE A. PITOGO', $oicParsed['committees'][0]['chairperson']['name']);
+        $this->assertSame('DR. MICHELLE V. JAPITANA', $oicParsed['committees'][0]['co_chairs'][0]['name']);
+    }
 }
 

@@ -18,6 +18,7 @@ use App\Notifications\ActivityReminderNotification;
 use App\Notifications\ActivityReviewedNotification;
 use App\Notifications\ActivitySubmittedForReviewNotification;
 use App\Services\ProjectProgressService;
+use App\Support\SafeNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -72,7 +73,7 @@ class ActivityController extends Controller
             ->unique('id');
 
         foreach ($assignedUsers as $recipient) {
-            $recipient->notify(new ActivityAssignedNotification(
+            SafeNotifier::send($recipient, new ActivityAssignedNotification(
                 $activity,
                 $committee,
                 $project,
@@ -347,7 +348,7 @@ class ActivityController extends Controller
 
             foreach ($staffUsers as $staff) {
                 if ($staff->id !== $request->user()->id) {
-                    $staff->notify(new ActivitySubmittedForReviewNotification(
+                    SafeNotifier::send($staff, new ActivitySubmittedForReviewNotification(
                         $activity,
                         $committee,
                         $project,
@@ -415,7 +416,7 @@ class ActivityController extends Controller
                 ->reject(fn ($u) => $u->id === $request->user()->id);
 
             foreach ($recipients as $recipient) {
-                $recipient->notify(new ActivityReviewedNotification(
+                SafeNotifier::send($recipient, new ActivityReviewedNotification(
                     $activity,
                     $committee,
                     $project,
@@ -502,7 +503,7 @@ class ActivityController extends Controller
             ->values();
 
         foreach ($recipients as $recipient) {
-            $recipient->notify(new ActivityReminderNotification(
+            SafeNotifier::send($recipient, new ActivityReminderNotification(
                 $activity,
                 $committee,
                 $project,

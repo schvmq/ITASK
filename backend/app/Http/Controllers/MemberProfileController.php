@@ -75,7 +75,7 @@ class MemberProfileController extends Controller
                 ->orderByRaw('due_date IS NULL, due_date ASC');
 
             $tasks = $tasksQuery->get()
-                ->filter(fn (Task $task) => $hasEventWideVisibility || $authService->canViewTask($viewer, $task))
+                ->filter(fn (Task $task) => $hasEventWideVisibility || ($task->activity && $authService->canViewActivity($viewer, $task->activity)))
                 ->map(fn (Task $task) => [
                     'id' => $task->id,
                     'title' => $task->title,

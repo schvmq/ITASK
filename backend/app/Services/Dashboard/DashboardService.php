@@ -194,6 +194,7 @@ class DashboardService
     private function loadCommittees(int|string $userId, Collection $leaderProjectIds): Collection
     {
         $committeeModels = Committee::query()
+            ->whereHas('project')
             ->where(function ($query) use ($userId) {
                 $query->whereHas('roleAssignments', function ($q) use ($userId) {
                     $q->where('user_id', $userId);
@@ -253,7 +254,7 @@ class DashboardService
                 'description' => $committee->description,
                 'role' => $committeeRole ?? ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
                 'project_id' => (string) $committee->project_id,
-                'project_title' => $committee->project->title,
+                'project_title' => $committee->project?->title ?? 'Archived Event',
                 'activities_count' => $totalActivities,
                 'tasks_count' => $tasksCount,
                 'completed_tasks_count' => $completedTasksCount,
@@ -275,6 +276,7 @@ class DashboardService
                     ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $userId));
             })
             ->whereHas('activity.project')
+            ->whereHas('activity.committee')
             ->with([
                 'assignee:id,name',
                 'assignees:id,name',
@@ -322,11 +324,11 @@ class DashboardService
                     ])->values()->all(),
                     'project' => [
                         'id' => (string) $task->activity->project_id,
-                        'title' => $task->activity->project->title,
+                        'title' => $task->activity->project?->title ?? 'Archived Event',
                     ],
                     'committee' => [
                         'id' => (string) $task->activity->committee_id,
-                        'name' => $task->activity->committee->name,
+                        'name' => $task->activity->committee?->name ?? 'Committee',
                     ],
                     'activity' => [
                         'id' => (string) $task->activity->id,
@@ -367,12 +369,16 @@ class DashboardService
         $pendingTasks = Task::query()
             ->where('status', Task::STATUS_UNDER_REVIEW)
             ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
-                $actQ->whereIn('committee_id', $staffCommitteeIds);
+                $actQ->whereIn('committee_id', $staffCommitteeIds)
+                    ->whereHas('project')
+                    ->whereHas('committee');
             })
             ->with([
                 'assignee:id,name',
                 'assignees:id,name',
-                'activity.committee.project',
+                'activity.project:id,title',
+                'activity.committee:id,project_id,name',
+                'activity.committee.project:id,title',
                 'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
                 'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
             ])
@@ -395,11 +401,11 @@ class DashboardService
                     ] : null,
                     'project' => [
                         'id' => (string) $task->activity->project_id,
-                        'title' => $task->activity->project->title,
+                        'title' => $task->activity->project?->title ?? 'Archived Event',
                     ],
                     'committee' => [
                         'id' => (string) $task->activity->committee_id,
-                        'name' => $task->activity->committee->name,
+                        'name' => $task->activity->committee?->name ?? 'Committee',
                     ],
                     'activity' => [
                         'id' => (string) $task->activity->id,
@@ -418,7 +424,9 @@ class DashboardService
         $pendingActivities = Activity::query()
             ->where('status', Activity::STATUS_UNDER_REVIEW)
             ->whereIn('committee_id', $staffCommitteeIds)
-            ->with(['creator', 'committee.project'])
+            ->whereHas('project')
+            ->whereHas('committee')
+            ->with(['creator', 'project:id,title', 'committee:id,project_id,name', 'committee.project:id,title'])
             ->get()
             ->map(function (Activity $activity) {
                 return [
@@ -429,11 +437,11 @@ class DashboardService
                     'submitted_by' => $activity->creator?->name ?? 'Activity Creator',
                     'project' => [
                         'id' => (string) $activity->project_id,
-                        'title' => $activity->project->title,
+                        'title' => $activity->project?->title ?? 'Archived Event',
                     ],
                     'committee' => [
                         'id' => (string) $activity->committee_id,
-                        'name' => $activity->committee->name,
+                        'name' => $activity->committee?->name ?? 'Committee',
                     ],
                     'activity' => [
                         'id' => (string) $activity->id,

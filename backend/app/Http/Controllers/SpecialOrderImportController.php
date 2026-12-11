@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\ProjectApprovalDocument;
 use App\Models\ProjectRoleAssignment;
 use App\Models\User;
+use App\Services\Cache\TabCache;
 use App\Services\SpecialOrder\SpecialOrderParserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -124,8 +126,8 @@ class SpecialOrderImportController extends Controller
         }
 
         $validated = $request->validate([
-            'so_number' => ['required', 'string', 'max:120'],
-            'event_title' => ['required', 'string', 'max:255'],
+            'so_number' => ['required', 'string', 'max:255'],
+            'event_title' => ['required', 'string', 'max:2000'],
             'submission_deadline' => ['nullable', 'date'],
             'overall_chair_user_id' => ['required', 'exists:users,id'],
             'event_co_chair_user_ids' => ['nullable', 'array'],
@@ -133,7 +135,7 @@ class SpecialOrderImportController extends Controller
             'temp_file_path' => ['nullable', 'string'],
             'original_name' => ['nullable', 'string'],
             'committees' => ['required', 'array', 'min:1'],
-            'committees.*.name' => ['required', 'string', 'max:255'],
+            'committees.*.name' => ['required', 'string', 'max:1000'],
             'committees.*.description' => ['nullable', 'string'],
             'committees.*.chairperson_user_id' => ['nullable', 'exists:users,id'],
             'committees.*.co_chair_user_ids' => ['nullable', 'array'],
@@ -141,11 +143,15 @@ class SpecialOrderImportController extends Controller
             'committees.*.member_user_ids' => ['nullable', 'array'],
             'committees.*.member_user_ids.*' => ['exists:users,id'],
             'committees.*.deliverables' => ['nullable', 'array'],
-            'committees.*.deliverables.*.title' => ['required', 'string'],
+            'committees.*.deliverables.*.title' => ['required', 'string', 'max:2000'],
             'committees.*.deliverables.*.description' => ['nullable', 'string'],
             'committees.*.deliverables.*.due_date' => ['nullable', 'date'],
             'committees.*.deliverables.*.selected' => ['nullable', 'boolean'],
         ]);
+
+        // Sanitize/clamp strings safely to Postgres column lengths before persistence
+        $validated['so_number'] = Str::limit(trim($validated['so_number']), 120, '');
+        $validated['event_title'] = Str::limit(trim($validated['event_title']), 250, '');
 
         // Prevent selecting System Administrator accounts anywhere in the imported structure
         $selectedUserIds = collect([
@@ -170,7 +176,7 @@ class SpecialOrderImportController extends Controller
         $duplicateGuard = app(\App\Services\DuplicateGuardService::class);
 
         try {
-            $project = DB::transaction(function () use ($validated, $request, $duplicateGuard) {
+            $project = TabCache::withoutInvalidation(fn () => DB::transaction(function () use ($validated, $request, $duplicateGuard) {
                 $duplicateGuard->assertUniqueEvent($validated['event_title'], $validated['so_number']);
 
                 $currentUserId = Auth::id();
@@ -275,9 +281,10 @@ class SpecialOrderImportController extends Controller
 
             // 6. Create Committees, Assignments, and Deliverables
             foreach ($validated['committees'] as $cData) {
+                $committeeName = Str::limit(trim((string) $cData['name']), 250, '');
                 $committee = Committee::create([
                     'project_id' => $project->id,
-                    'name' => $cData['name'],
+                    'name' => $committeeName !== '' ? $committeeName : 'Committee',
                     'description' => $cData['description'] ?? null,
                 ]);
 
@@ -341,12 +348,13 @@ class SpecialOrderImportController extends Controller
                 if (! empty($cData['deliverables'])) {
                     foreach ($cData['deliverables'] as $deliv) {
                         $isSelected = $deliv['selected'] ?? true;
-                        if ($isSelected && ! empty($deliv['title'])) {
+                        $delivTitle = Str::limit(trim((string) ($deliv['title'] ?? '')), 250, '');
+                        if ($isSelected && $delivTitle !== '') {
                             Activity::create([
                                 'project_id' => $project->id,
                                 'committee_id' => $committee->id,
                                 'created_by' => $currentUserId,
-                                'title' => $deliv['title'],
+                                'title' => $delivTitle,
                                 'description' => $deliv['description'] ?? null,
                                 'status' => Activity::STATUS_TODO,
                                 'start_date' => now()->toDateString(),
@@ -358,7 +366,8 @@ class SpecialOrderImportController extends Controller
             }
 
             return $project;
-        });
+        }));
+            TabCache::forgetForProject($project);
         } catch (\App\Exceptions\DuplicateEntityException $e) {
             return $request->wantsJson()
                 ? response()->json([

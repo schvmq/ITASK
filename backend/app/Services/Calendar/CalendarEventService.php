@@ -183,7 +183,9 @@ class CalendarEventService
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         foreach ($tasks as $task) {
-            if (! $task->activity?->project || ! $task->activity?->committee || ! $authService->canViewTask($user, $task)) {
+            if (! $task->activity?->project
+                || ! $task->activity?->committee
+                || (! $authService->isUserAssignedToTask($user, $task) && ! $authService->canViewTask($user, $task))) {
                 continue;
             }
 
