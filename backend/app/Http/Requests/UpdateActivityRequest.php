@@ -58,6 +58,31 @@ class UpdateActivityRequest extends FormRequest
     }
 
     /**
+     * Configure the validator instance.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $activity = $this->route('activity');
+            if (! $activity instanceof Activity) {
+                $activity = Activity::find($activity);
+            }
+
+            if (! $activity) {
+                return;
+            }
+
+            $nextStatus = $this->input('status');
+            if (in_array($nextStatus, [Activity::STATUS_UNDER_REVIEW, Activity::STATUS_COMPLETED], true)) {
+                $phrase = $nextStatus === Activity::STATUS_COMPLETED ? 'marked Completed' : 'submitted for review';
+                if ($guardMessage = $activity->completionGuardMessage($phrase)) {
+                    $validator->errors()->add('status', $guardMessage);
+                }
+            }
+        });
+    }
+
+    /**
      * Get custom messages for validator errors.
      *
      * @return array<string, string>

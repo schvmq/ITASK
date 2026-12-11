@@ -369,6 +369,9 @@ export default function CommitteeShow({
             }
             return true;
         });
+        if (deliverableProgressFilter.length > 0) {
+            return [...list].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0) || a.title.localeCompare(b.title));
+        }
         return sortByStatusPriority(list);
     }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter]);
 

@@ -1039,6 +1039,8 @@ class ChatController extends Controller
                     'requires_review' => (bool) ($validated['requires_review'] ?? false),
                 ]);
 
+                $activity->reopenToInProgressIfIncomplete();
+
                 // 6b. Create task_assignees records for all assignees
                 foreach ($assigneeIds as $uid) {
                     DB::table('task_assignees')->updateOrInsert(

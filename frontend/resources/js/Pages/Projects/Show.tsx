@@ -384,7 +384,7 @@ export default function ProjectShow({
     const [memberSearch, setMemberSearch] = useState('');
     const [memberProgressFilter, setMemberProgressFilter] = useState<string[]>([]);
     const [memberAssignmentFilter, setMemberAssignmentFilter] = useState<string[]>([]);
-    const [collapsedMemberIds, setCollapsedMemberIds] = useState<Set<number>>(new Set());
+    const [expandedMemberIds, setExpandedMemberIds] = useState<Set<number>>(new Set());
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
     const [isInlineAttachingFile, setIsInlineAttachingFile] = useState(false);
@@ -658,7 +658,13 @@ export default function ProjectShow({
     );
 
     const visibleCommittees = useMemo(() => {
-        return allCommittees.filter((comm) => matchesMultiProgress(comm.progress, committeeProgressFilter));
+        const filtered = allCommittees.filter((comm) =>
+            matchesMultiProgress(comm.progress, committeeProgressFilter)
+        );
+        if (committeeProgressFilter.length > 0) {
+            return [...filtered].sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name));
+        }
+        return filtered;
     }, [allCommittees, committeeProgressFilter]);
 
     const memberProgressFilterGroup = useMemo(
@@ -696,7 +702,7 @@ export default function ProjectShow({
 
     const visibleMembers = useMemo(() => {
         const query = memberSearch.trim().toLowerCase();
-        return allMemberOverview.filter((member) => {
+        const filtered = allMemberOverview.filter((member) => {
             if (memberAssignmentFilter.length > 0) {
                 const wantsAssigned = memberAssignmentFilter.includes('assigned');
                 const wantsUnassigned = memberAssignmentFilter.includes('unassigned');
@@ -738,16 +744,49 @@ export default function ProjectShow({
                     t.committee_name.toLowerCase().includes(query)
             );
         });
+
+        if (memberProgressFilter.length > 0) {
+            return [...filtered].sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name));
+        }
+
+        return filtered;
     }, [allMemberOverview, memberSearch, memberProgressFilter, memberAssignmentFilter]);
 
     const toggleMemberExpanded = (memberId: number) => {
-        setCollapsedMemberIds((prev) => {
+        setExpandedMemberIds((prev) => {
             const next = new Set(prev);
             if (next.has(memberId)) {
                 next.delete(memberId);
             } else {
                 next.add(memberId);
             }
+            return next;
+        });
+    };
+
+    const expandableVisibleMemberIds = useMemo(
+        () => visibleMembers.filter((m) => m.tasks.length > 0).map((m) => m.id),
+        [visibleMembers]
+    );
+    const areAllVisibleMembersExpanded =
+        expandableVisibleMemberIds.length > 0 &&
+        expandableVisibleMemberIds.every((id) => expandedMemberIds.has(id));
+    const areAllVisibleMembersCollapsed =
+        expandableVisibleMemberIds.length > 0 &&
+        expandableVisibleMemberIds.every((id) => !expandedMemberIds.has(id));
+
+    const expandAllMembers = () => {
+        setExpandedMemberIds((prev) => {
+            const next = new Set(prev);
+            expandableVisibleMemberIds.forEach((id) => next.add(id));
+            return next;
+        });
+    };
+
+    const collapseAllMembers = () => {
+        setExpandedMemberIds((prev) => {
+            const next = new Set(prev);
+            expandableVisibleMemberIds.forEach((id) => next.delete(id));
             return next;
         });
     };
@@ -2105,6 +2144,37 @@ export default function ProjectShow({
                                         groups={[memberProgressFilterGroup, memberAssignmentFilterGroup]}
                                     />
                                 )}
+
+                                {expandableVisibleMemberIds.length > 0 && (
+                                    <div
+                                        role="group"
+                                        aria-label="Expand or collapse member tasks"
+                                        className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={expandAllMembers}
+                                            className={`px-2.5 py-1 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                                areAllVisibleMembersExpanded
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-xs'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            Expand All
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={collapseAllMembers}
+                                            className={`px-2.5 py-1 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                                areAllVisibleMembersCollapsed
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-xs'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            Collapse All
+                                        </button>
+                                    </div>
+                                )}
                             </div>
 
                             <span className="text-xs font-medium text-[color:var(--muted)] shrink-0">
@@ -2140,7 +2210,7 @@ export default function ProjectShow({
                             <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
                                 {visibleMembers.map((member) => {
                                     const hasTasks = member.tasks.length > 0;
-                                    const isExpanded = hasTasks && !collapsedMemberIds.has(member.id);
+                                    const isExpanded = hasTasks && expandedMemberIds.has(member.id);
                                     const mComplete = hasTasks && member.progress >= 100;
                                     const mStyles = getProgressBarGradient(member.progress, mComplete);
 

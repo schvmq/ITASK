@@ -221,6 +221,13 @@ class UpdateTaskRequest extends FormRequest
                         return;
                     }
                 }
+
+                // 5. Tasks with incomplete checklist items cannot be marked Completed
+                if ($newStatus === Task::STATUS_COMPLETED && $task->hasIncompleteChecklistItems()) {
+                    $validator->errors()->add('checklist', 'Complete all checklist items before marking this task Completed.');
+
+                    return;
+                }
             }
         });
     }

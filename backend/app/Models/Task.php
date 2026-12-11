@@ -112,7 +112,16 @@ class Task extends Model
     }
 
     /**
-     * Reopen a standard completed task back to In Progress when work remains incomplete.
+     * Check whether any checklist item (subtask) on this task is still incomplete.
+     */
+    public function hasIncompleteChecklistItems(): bool
+    {
+        return $this->checklistItems()->where('is_completed', false)->exists();
+    }
+
+    /**
+     * Reopen a standard completed task back to In Progress when work remains incomplete,
+     * and reopen its parent deliverable if it had been Marked Completed or Under Review.
      */
     public function reopenToInProgressIfIncomplete(): bool
     {
@@ -120,7 +129,12 @@ class Task extends Model
             return false;
         }
 
-        return $this->update(['status' => self::STATUS_IN_PROGRESS]);
+        $updated = $this->update(['status' => self::STATUS_IN_PROGRESS]);
+        if ($updated) {
+            $this->activity?->reopenToInProgressIfIncomplete();
+        }
+
+        return $updated;
     }
 
     protected static function booted(): void

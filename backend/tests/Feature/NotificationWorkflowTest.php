@@ -309,7 +309,7 @@ class NotificationWorkflowTest extends TestCase
         Task::create([
             'activity_id' => $this->activity->id,
             'title' => 'Member Task',
-            'status' => Task::STATUS_IN_PROGRESS,
+            'status' => Task::STATUS_COMPLETED,
             'assigned_to' => $this->member1->id,
             'requires_review' => false,
         ]);

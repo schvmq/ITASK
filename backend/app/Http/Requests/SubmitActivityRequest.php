@@ -72,6 +72,11 @@ class SubmitActivityRequest extends FormRequest
 
             if ($activity->status === Activity::STATUS_COMPLETED) {
                 $validator->errors()->add('status', 'Completed activities cannot be resubmitted.');
+                return;
+            }
+
+            if ($guardMessage = $activity->completionGuardMessage('submitted for review')) {
+                $validator->errors()->add('tasks', $guardMessage);
             }
         });
     }

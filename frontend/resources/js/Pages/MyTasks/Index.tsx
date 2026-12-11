@@ -265,6 +265,13 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 );
                 return;
             }
+            const hasIncompleteChecklist = (task.checklist_items ?? []).some((i) => !i.is_completed);
+            if (hasIncompleteChecklist && (targetStatus === 'Completed' || targetStatus === 'Under Review')) {
+                setBoardMoveError(
+                    `Complete all checklist items inside "${task.title}" before moving it to ${targetStatus}.`
+                );
+                return;
+            }
             if (targetStatus === 'Under Review') {
                 if (!task.requires_review && !task.can?.delete) {
                     setBoardMoveError(
@@ -334,6 +341,13 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             setListGateError({
                 task,
                 message: `Attach at least 1 Evidence / MOV file inside "${task.title}" before submitting for review.`,
+            });
+            return;
+        }
+        if (!isDone && (task.checklist_items ?? []).some((i) => !i.is_completed)) {
+            setListGateError({
+                task,
+                message: `Complete all checklist items inside "${task.title}" before completing or submitting.`,
             });
             return;
         }

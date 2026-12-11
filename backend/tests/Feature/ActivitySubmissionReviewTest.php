@@ -268,7 +268,7 @@ class ActivitySubmissionReviewTest extends TestCase
 
         $member = $this->createVerifiedUser();
         $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
-        $this->createTask($activity, $member);
+        $this->createTask($activity, $member, ['status' => Task::STATUS_COMPLETED]);
 
         $response = $this->actingAs($member)
             ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/submit", [
@@ -295,6 +295,9 @@ class ActivitySubmissionReviewTest extends TestCase
             'status' => Activity::STATUS_UNDER_REVIEW,
             'submission_notes' => 'Ready for final sign-off.',
         ]);
+        $member = $this->createVerifiedUser();
+        $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $this->createTask($activity, $member, ['status' => Task::STATUS_COMPLETED]);
 
         $response = $this->actingAs($staff)
             ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/review", [
@@ -490,7 +493,7 @@ class ActivitySubmissionReviewTest extends TestCase
 
         $member = $this->createVerifiedUser();
         $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
-        $this->createTask($activity, $member);
+        $this->createTask($activity, $member, ['status' => Task::STATUS_COMPLETED]);
 
         $response = $this->actingAs($member)
             ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/submit", [
@@ -519,7 +522,7 @@ class ActivitySubmissionReviewTest extends TestCase
 
         $member = $this->createVerifiedUser();
         $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
-        $this->createTask($activity, $member);
+        $this->createTask($activity, $member, ['status' => Task::STATUS_COMPLETED]);
 
         $response = $this->actingAs($member)
             ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/submit", [
@@ -706,5 +709,121 @@ class ActivitySubmissionReviewTest extends TestCase
         $activity->refresh();
         $this->assertSame(Activity::STATUS_COMPLETED, $activity->status);
         $this->assertSame($staff->id, $activity->reviewed_by);
+    }
+
+    public function test_deliverable_with_zero_or_incomplete_tasks_cannot_be_submitted_for_review(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $staff = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithHead($project, $staff);
+        $member = $this->createVerifiedUser();
+        $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+
+        // 1. Deliverable with 0 tasks cannot be transitioned to Under Review or Completed (422)
+        $emptyDeliverable = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+        $this->actingAs($staff)
+            ->patchJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$emptyDeliverable->id}", [
+                'title' => $emptyDeliverable->title,
+                'status' => Activity::STATUS_UNDER_REVIEW,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+
+        $emptyUnderReview = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_UNDER_REVIEW]);
+        $this->actingAs($staff)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$emptyUnderReview->id}/review", [
+                'action' => 'complete',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tasks');
+
+        // 2. Deliverable with an incomplete task cannot be submitted (422)
+        $partialDeliverable = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+        $this->createTask($partialDeliverable, $member, ['status' => Task::STATUS_COMPLETED]);
+        $this->createTask($partialDeliverable, $member, ['status' => Task::STATUS_IN_PROGRESS]);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$partialDeliverable->id}/submit", [
+                'submission_notes' => 'Premature submission',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tasks');
+
+        $this->assertSame(Activity::STATUS_IN_PROGRESS, $partialDeliverable->fresh()->status);
+    }
+
+    public function test_deliverable_with_zero_or_incomplete_tasks_cannot_be_marked_completed(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $staff = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithHead($project, $staff);
+        $member = $this->createVerifiedUser();
+        $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+
+        // 1. Review approval blocked when tasks remain incomplete
+        $partialDeliverable = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_UNDER_REVIEW]);
+        $this->createTask($partialDeliverable, $member, ['status' => Task::STATUS_COMPLETED]);
+        $this->createTask($partialDeliverable, $member, ['status' => Task::STATUS_IN_PROGRESS]);
+
+        $this->actingAs($staff)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$partialDeliverable->id}/review", [
+                'action' => 'complete',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tasks');
+
+        $this->assertSame(Activity::STATUS_UNDER_REVIEW, $partialDeliverable->fresh()->status);
+
+        // 2. Direct status update to Completed blocked via UpdateActivityRequest (422)
+        $this->actingAs($staff)
+            ->patchJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$partialDeliverable->id}", [
+                'title' => $partialDeliverable->title,
+                'status' => Activity::STATUS_COMPLETED,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+
+        $this->assertSame(Activity::STATUS_UNDER_REVIEW, $partialDeliverable->fresh()->status);
+    }
+
+    public function test_adding_or_reopening_incomplete_task_automatically_reopens_completed_deliverable(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $staff = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithHead($project, $staff);
+        $member = $this->createVerifiedUser();
+        $this->assignProjectRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+
+        $deliverable = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_COMPLETED]);
+        $doneTask = $this->createTask($deliverable, $member, [
+            'status' => Task::STATUS_COMPLETED,
+            'requires_review' => false,
+        ]);
+
+        // 1. Reopening the Completed task to In Progress automatically reverts Deliverable to In Progress
+        $this->actingAs($member)
+            ->patch("/projects/{$project->id}/committees/{$committee->id}/activities/{$deliverable->id}/tasks/{$doneTask->id}", [
+                'status' => Task::STATUS_IN_PROGRESS,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(Activity::STATUS_IN_PROGRESS, $deliverable->fresh()->status);
+
+        // Complete task & re-mark deliverable Completed, then verify adding a brand-new incomplete task reopens it
+        $doneTask->update(['status' => Task::STATUS_COMPLETED]);
+        $deliverable->update(['status' => Activity::STATUS_COMPLETED]);
+
+        $this->actingAs($staff)
+            ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$deliverable->id}/tasks", [
+                'title' => 'Follow-up Verification Task',
+                'assigned_to' => $member->id,
+                'priority' => 'Medium',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(Activity::STATUS_IN_PROGRESS, $deliverable->fresh()->status);
     }
 }

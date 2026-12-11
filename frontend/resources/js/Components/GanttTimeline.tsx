@@ -281,11 +281,21 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         if (filteredActivities.length === 0) {
                             return null;
                         }
-                        return { ...c, activities: filteredActivities };
+                        const sortedActivities =
+                            selectedProgresses.length > 0
+                                ? [...filteredActivities].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
+                                : filteredActivities;
+
+                        return { ...c, activities: sortedActivities };
                     })
                     .filter((c): c is CommitteeTimelineItem => c !== null);
 
-                return { ...p, committees: filteredCommittees };
+                const sortedCommittees =
+                    selectedProgresses.length > 0
+                        ? [...filteredCommittees].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
+                        : filteredCommittees;
+
+                return { ...p, committees: sortedCommittees };
             });
     }, [allProjects, selectedProjectIds, selectedStatuses, selectedProgresses]);
 

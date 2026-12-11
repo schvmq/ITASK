@@ -80,6 +80,8 @@ class ApiTaskWorkflowController extends Controller
             );
         }
 
+        $activity->reopenToInProgressIfIncomplete();
+
         if (! empty($assigneeIds)) {
             $assignedUsers = \App\Models\User::whereIn('id', $assigneeIds)->get();
             foreach ($assignedUsers as $assigneeUser) {
@@ -166,6 +168,10 @@ class ApiTaskWorkflowController extends Controller
         unset($validated['assignee_ids']);
 
         $task->update($validated);
+
+        if ($task->status !== Task::STATUS_COMPLETED) {
+            $activity->reopenToInProgressIfIncomplete();
+        }
 
         if ($hasAssignmentChange) {
             $task->assignees()->sync($newAssigneeIds);
@@ -316,6 +322,7 @@ class ApiTaskWorkflowController extends Controller
         $task->update([
             'status' => Task::STATUS_RETURNED,
         ]);
+        $activity->reopenToInProgressIfIncomplete();
 
         if ($task->assignee && $task->assignee->id !== $request->user()->id) {
             try {

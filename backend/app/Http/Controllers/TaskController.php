@@ -149,6 +149,8 @@ class TaskController extends Controller
                 }
             }
 
+            $activity->reopenToInProgressIfIncomplete();
+
             return $task;
         });
 
@@ -229,6 +231,8 @@ class TaskController extends Controller
                 }
             }
 
+            $activity->reopenToInProgressIfIncomplete();
+
             return $task;
         });
 
@@ -307,6 +311,10 @@ class TaskController extends Controller
         unset($validated['assignee_ids']);
 
         $task->update($validated);
+
+        if ($task->status !== Task::STATUS_COMPLETED) {
+            $activity->reopenToInProgressIfIncomplete();
+        }
 
         if ($hasAssignmentChange) {
             $task->assignees()->sync($newAssigneeIds);
@@ -693,6 +701,7 @@ class TaskController extends Controller
             $task->update([
                 'status' => Task::STATUS_RETURNED,
             ]);
+            $activity->reopenToInProgressIfIncomplete();
 
             // Notify assigned member with review feedback
             if ($task->assigned_to && $task->assignee && $task->assignee->id !== $request->user()->id) {
@@ -732,10 +741,11 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('resubmit', $task);
 
-        DB::transaction(function () use ($task) {
+        DB::transaction(function () use ($task, $activity) {
             $task->update([
                 'status' => Task::STATUS_IN_PROGRESS,
             ]);
+            $activity->reopenToInProgressIfIncomplete();
         });
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task resubmitted and moved to in progress.');

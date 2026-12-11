@@ -362,10 +362,10 @@ class ApiTaskWorkflowTest extends TestCase
             'end_date' => '2026-10-20',
         ]);
 
-        // Member has task under this activity
+        // Member has completed task under this activity
         $task = $activity->tasks()->create([
             'title' => 'Member Task',
-            'status' => Task::STATUS_IN_PROGRESS,
+            'status' => Task::STATUS_COMPLETED,
             'assigned_to' => $member->id,
         ]);
 

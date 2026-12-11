@@ -308,6 +308,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
     const checklistItems = task.checklist_items ?? [];
     const completedChecklistCount = checklistItems.filter((i) => i.is_completed).length;
+    const hasIncompleteChecklist = checklistItems.some((i) => !i.is_completed);
     const checklistPercent =
         checklistItems.length > 0
             ? Math.round((completedChecklistCount / checklistItems.length) * 100)
@@ -455,6 +456,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                     <option
                                         key={opt}
                                         value={opt}
+                                        disabled={hasIncompleteChecklist && (opt === 'Completed' || opt === 'Under Review')}
                                         className="bg-[color:var(--card)] text-[color:var(--text)]"
                                     >
                                         {opt}
@@ -631,9 +633,14 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                             type="button"
                                             variant="primary"
                                             size="sm"
-                                            disabled={actionProcessing}
+                                            disabled={actionProcessing || hasIncompleteChecklist}
                                             isLoading={actionProcessing}
-                                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                                            title={
+                                                hasIncompleteChecklist
+                                                    ? 'Complete all checklist items before approving this task'
+                                                    : 'Approve and mark task Completed'
+                                            }
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs disabled:opacity-60 disabled:cursor-not-allowed"
                                             onClick={() => onApproveTask(task)}
                                         >
                                             <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
@@ -1202,9 +1209,14 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                     type="button"
                                     variant="primary"
                                     size="sm"
-                                    disabled={statusUpdating}
+                                    disabled={statusUpdating || hasIncompleteChecklist}
                                     isLoading={statusUpdating}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    title={
+                                        hasIncompleteChecklist
+                                            ? 'Complete all checklist items above before marking Completed'
+                                            : 'Mark task as Completed'
+                                    }
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60 disabled:cursor-not-allowed"
                                     onClick={() => onStatusChange(task, 'Completed')}
                                 >
                                     <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
@@ -1217,11 +1229,13 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                 type="button"
                                 variant="primary"
                                 size="sm"
-                                disabled={evidences.length === 0 || actionProcessing}
+                                disabled={evidences.length === 0 || hasIncompleteChecklist || actionProcessing}
                                 title={
-                                    evidences.length === 0
-                                        ? 'Attach at least 1 Evidence / MOV file above before submitting'
-                                        : 'Submit task for Committee Chair review'
+                                    hasIncompleteChecklist
+                                        ? 'Complete all checklist items above before submitting for review'
+                                        : evidences.length === 0
+                                          ? 'Attach at least 1 Evidence / MOV file above before submitting'
+                                          : 'Submit task for Committee Chair review'
                                 }
                                 onClick={() => onSubmitForReview(task)}
                             >

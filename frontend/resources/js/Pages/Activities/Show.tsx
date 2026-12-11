@@ -1104,6 +1104,13 @@ export default function ActivityShow({
     );
 
     const allTasksCompleted = tasksList.length > 0 && completedTasksCount === tasksList.length;
+    const incompleteTasksCount = Math.max(0, tasksList.length - completedTasksCount);
+    const deliverableCompletionBlockReason =
+        tasksList.length === 0
+            ? 'Add and complete at least one task before submitting or marking this deliverable Completed.'
+            : incompleteTasksCount > 0
+              ? `All tasks under this deliverable must be Completed first (${incompleteTasksCount} still incomplete).`
+              : null;
 
     return (
         <AppLayout
@@ -1313,7 +1320,9 @@ export default function ActivityShow({
                                     variant="primary"
                                     size="sm"
                                     onClick={handleOpenSubmitModal}
-                                    className="shrink-0 self-start md:self-center cursor-pointer"
+                                    disabled={!allTasksCompleted}
+                                    title={deliverableCompletionBlockReason ?? 'Resubmit Deliverable for Review'}
+                                    className="shrink-0 self-start md:self-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                                 >
                                     <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
                                     <span>Resubmit Deliverable</span>
@@ -1355,7 +1364,9 @@ export default function ActivityShow({
                                         type="button"
                                         variant="primary"
                                         size="sm"
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                                        disabled={!allTasksCompleted}
+                                        title={deliverableCompletionBlockReason ?? 'Approve and mark deliverable Completed'}
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                                         onClick={handleOpenReviewCompleteModal}
                                     >
                                         <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
@@ -1363,6 +1374,11 @@ export default function ActivityShow({
                                     </Button>
                                 </div>
                             )}
+                        </div>
+                    )}
+                    {activity.status === 'Under Review' && activity.can.review && deliverableCompletionBlockReason && (
+                        <div className="px-3 py-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-xs text-amber-800 dark:text-amber-300">
+                            {deliverableCompletionBlockReason}
                         </div>
                     )}
 
@@ -1772,7 +1788,13 @@ export default function ActivityShow({
                                                                     variant="primary"
                                                                     size="sm"
                                                                     onClick={() => handleOpenApproveTask(task)}
-                                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                                                                    disabled={checklistCount > 0 && checklistCompleted < checklistCount}
+                                                                    title={
+                                                                        checklistCount > 0 && checklistCompleted < checklistCount
+                                                                            ? 'Task cannot be approved while checklist items remain incomplete'
+                                                                            : 'Approve and mark task Completed'
+                                                                    }
+                                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                                                                 >
                                                                     Approve
                                                                 </Button>
@@ -1810,6 +1832,7 @@ export default function ActivityShow({
                                                                     type="button"
                                                                     variant="primary"
                                                                     size="sm"
+                                                                    disabled={checklistCount > 0 && checklistCompleted < checklistCount}
                                                                     onClick={() => {
                                                                         if ((task.evidences?.length ?? 0) === 0) {
                                                                             setViewingTask(task);
@@ -1818,11 +1841,13 @@ export default function ActivityShow({
                                                                         }
                                                                     }}
                                                                     title={
-                                                                        (task.evidences?.length ?? 0) === 0
-                                                                            ? 'Open task to attach Evidence / MOV before submitting'
-                                                                            : 'Submit task for Committee Chair review'
+                                                                        checklistCount > 0 && checklistCompleted < checklistCount
+                                                                            ? 'Complete all checklist items before submitting for review'
+                                                                            : (task.evidences?.length ?? 0) === 0
+                                                                              ? 'Open task to attach Evidence / MOV before submitting'
+                                                                              : 'Submit task for Committee Chair review'
                                                                     }
-                                                                    className="cursor-pointer"
+                                                                    className="cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                                                                 >
                                                                     <Send className="w-3.5 h-3.5 mr-1" />
                                                                     <span>Submit for Review</span>
@@ -2166,6 +2191,13 @@ export default function ActivityShow({
                             </p>
                         </div>
 
+                        {deliverableCompletionBlockReason && (
+                            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300">
+                                {deliverableCompletionBlockReason}
+                            </div>
+                        )}
+                        <InputError message={(submitErrors as any).tasks || (submitErrors as any).status} />
+
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
                             <Button
                                 type="button"
@@ -2179,7 +2211,7 @@ export default function ActivityShow({
                                 type="submit"
                                 variant="primary"
                                 isLoading={submitProcessing}
-                                disabled={submitProcessing}
+                                disabled={submitProcessing || !allTasksCompleted}
                             >
                                 <Send className="w-3.5 h-3.5 mr-1" />
                                 <span>Submit for Review</span>
@@ -2204,6 +2236,13 @@ export default function ActivityShow({
                             </p>
                         </div>
 
+                        {deliverableCompletionBlockReason && (
+                            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300">
+                                {deliverableCompletionBlockReason}
+                            </div>
+                        )}
+                        <InputError message={(reviewErrors as any).tasks || (reviewErrors as any).status} />
+
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
                             <Button
                                 type="button"
@@ -2218,7 +2257,7 @@ export default function ActivityShow({
                                 variant="primary"
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white"
                                 isLoading={reviewProcessing}
-                                disabled={reviewProcessing}
+                                disabled={reviewProcessing || !allTasksCompleted}
                             >
                                 <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                                 <span>Confirm Complete</span>
@@ -2340,7 +2379,12 @@ export default function ActivityShow({
                                     <option value="To Do">To Do</option>
                                     <option value="In Progress">In Progress</option>
                                     <option value="Under Review">Under Review</option>
-                                    <option value="Completed">Completed</option>
+                                    <option
+                                        value="Completed"
+                                        disabled={Boolean(editingTask?.checklist_items?.some((c) => !c.is_completed))}
+                                    >
+                                        Completed
+                                    </option>
                                     <option value="Returned">Returned</option>
                                 </select>
                                 <InputError message={editTaskErrors.status} />
@@ -2573,10 +2617,19 @@ export default function ActivityShow({
                             >
                                 <option value="To Do">To Do</option>
                                 <option value="In Progress">In Progress</option>
-                                <option value="Under Review">Under Review</option>
-                                <option value="Completed">Completed</option>
+                                <option value="Under Review" disabled={!allTasksCompleted}>
+                                    Under Review
+                                </option>
+                                <option value="Completed" disabled={!allTasksCompleted}>
+                                    Completed
+                                </option>
                                 <option value="Returned">Returned</option>
                             </select>
+                            {deliverableCompletionBlockReason && (
+                                <p className="text-[0.6875rem] text-amber-700 dark:text-amber-400">
+                                    {deliverableCompletionBlockReason}
+                                </p>
+                            )}
                             <InputError message={editActivityErrors.status} />
                         </div>
 
