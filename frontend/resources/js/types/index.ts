@@ -171,12 +171,27 @@ export interface DashboardTask {
     status: string;
     due_date: string | null;
     due_date_formatted: string;
+    days_until_due?: number | null;
     requires_review: boolean;
     is_overdue: boolean;
     is_approaching: boolean;
     project: { id: string; title: string };
     committee: { id: string; name: string };
     activity: { id: string; title: string };
+    action_url: string;
+}
+
+export interface UpcomingDeliverableItem {
+    id: string;
+    title: string;
+    status: string;
+    due_date: string | null;
+    due_date_formatted: string;
+    days_until_due: number;
+    is_overdue: boolean;
+    is_approaching: boolean;
+    project: { id: string; title: string };
+    committee: { id: string; name: string };
     action_url: string;
 }
 
@@ -218,6 +233,8 @@ export interface TaskTimelineItem {
     end_date_raw: string | null;
     start_date: string | null;
     start_date_raw: string | null;
+    started_at?: string | null;
+    started_at_date?: string | null;
     duration_days: number | null;
     requires_review: boolean;
     progress: number;
@@ -227,6 +244,9 @@ export interface TaskTimelineItem {
         name: string;
         email: string;
     } | null;
+    assignee_name?: string | null;
+    can_remind?: boolean;
+    remind_url?: string;
     parent_id: string;
     type: 'task';
 }

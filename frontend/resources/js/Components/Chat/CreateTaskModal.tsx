@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/Button';
-import { TaskAssigneeDeliberationPanel, type DeliberationRecommendation } from '@/Components/TaskAssigneeDeliberationPanel';
 
 interface Member {
     id: number;
@@ -74,9 +73,6 @@ export function CreateTaskModal({
 
     // Member search inside modal
     const [memberSearchTerm, setMemberSearchTerm] = useState('');
-    const [deliberationScores, setDeliberationScores] = useState<Record<number, number>>({});
-    const [bestFitMemberId, setBestFitMemberId] = useState<number | null>(null);
-    const [hasManuallyPickedAssignee, setHasManuallyPickedAssignee] = useState(false);
 
     // Submission & validation state
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -122,9 +118,6 @@ export function CreateTaskModal({
             setPriority('Medium');
             setRequiresReview(false);
             setSelectedAssigneeIds([]);
-            setDeliberationScores({});
-            setBestFitMemberId(null);
-            setHasManuallyPickedAssignee(false);
             setErrors({});
             setErrorSummary(null);
             setIsDirty(false);
@@ -151,18 +144,14 @@ export function CreateTaskModal({
         return availableMembers;
     }, [conversationProjectId, selectedProjectId, availableMembers, userProjects]);
 
-    // Filter & sort members by suitability score when available
+    // Filter members based on search
     const filteredMembers = useMemo(() => {
-        const list = !memberSearchTerm.trim()
-            ? activeProjectMembers
-            : activeProjectMembers.filter((m) => {
-                  const term = memberSearchTerm.toLowerCase();
-                  return m.name.toLowerCase().includes(term) || m.email.toLowerCase().includes(term);
-              });
-        return [...list].sort(
-            (a, b) => (deliberationScores[b.id] ?? -1) - (deliberationScores[a.id] ?? -1)
+        if (!memberSearchTerm.trim()) return activeProjectMembers;
+        const term = memberSearchTerm.toLowerCase();
+        return activeProjectMembers.filter(
+            (m) => m.name.toLowerCase().includes(term) || m.email.toLowerCase().includes(term)
         );
-    }, [activeProjectMembers, memberSearchTerm, deliberationScores]);
+    }, [activeProjectMembers, memberSearchTerm]);
 
     // Track dirty state
     const handleFieldChange = () => {
@@ -172,7 +161,6 @@ export function CreateTaskModal({
     // "Assign to me" shortcut
     const handleAssignToMe = () => {
         handleFieldChange();
-        setHasManuallyPickedAssignee(true);
         if (!selectedAssigneeIds.includes(currentUserId)) {
             setSelectedAssigneeIds((prev) => [...prev, currentUserId]);
         }
@@ -181,7 +169,6 @@ export function CreateTaskModal({
 
     const toggleAssignee = (memberId: number) => {
         handleFieldChange();
-        setHasManuallyPickedAssignee(true);
         setSelectedAssigneeIds((prev) =>
             prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
         );
@@ -296,7 +283,7 @@ export function CreateTaskModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 max-[640px]:p-2 bg-[#0F171E]/60 backdrop-blur-[4px] animate-backdrop-in select-none"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 max-[640px]:p-0 max-[640px]:items-end bg-black/60 backdrop-blur-xs animate-backdrop-in select-none"
             onClick={handleRequestClose}
             role="presentation"
         >
@@ -304,20 +291,20 @@ export function CreateTaskModal({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="create-task-title"
-                className="w-full max-w-[560px] bg-[color:var(--card)] border border-[color:var(--border-strong)] rounded-[16px] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.72)] overflow-hidden animate-modal-in flex flex-col max-h-[90vh]"
+                className="w-full max-w-[520px] max-[640px]:max-w-none bg-[color:var(--card)] border border-[color:var(--border)] rounded-[18px] max-[640px]:rounded-b-none shadow-2xl overflow-hidden animate-modal-in flex flex-col max-h-[90vh]"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* ── Pop-up Header ── */}
-                <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-[10px] bg-[color:var(--primary)]/12 border border-[color:var(--primary)]/25 text-[color:var(--primary)] flex items-center justify-center">
-                            <CheckSquare className="w-4 h-4 stroke-[2.2]" />
+                {/* ── Modal Header ── */}
+                <div className="flex items-center justify-between px-5 py-4 border-b border-[color:var(--border)] shrink-0">
+                    <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-[color:var(--status-primary-bg)] text-[color:var(--primary)] flex items-center justify-center">
+                            <CheckSquare className="w-4 h-4 stroke-[2.5]" />
                         </div>
                         <div>
-                            <h3 id="create-task-title" className="font-heading text-[16px] font-semibold text-[color:var(--text)]">
+                            <h3 id="create-task-title" className="text-base font-extrabold text-[color:var(--text)]">
                                 Create a task
                             </h3>
-                            <p className="text-[12.5px] text-[color:var(--muted)]">
+                            <p className="text-xs text-[color:var(--muted)]">
                                 Creates task and shares an interactive card in chat
                             </p>
                         </div>
@@ -325,7 +312,7 @@ export function CreateTaskModal({
                     <button
                         type="button"
                         onClick={handleRequestClose}
-                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[10px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer msg-interactive"
+                        className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer msg-interactive"
                         aria-label="Close modal"
                     >
                         <X className="w-4 h-4" />
@@ -343,7 +330,7 @@ export function CreateTaskModal({
                             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                             <div className="space-y-0.5">
                                 <p className="font-bold">Task creation failed</p>
-                                <p className="text-[11px] opacity-90">{errorSummary}</p>
+                                <p className="text-[0.6875rem] opacity-90">{errorSummary}</p>
                             </div>
                         </div>
                     )}
@@ -354,7 +341,7 @@ export function CreateTaskModal({
                             <label htmlFor="task-title-input" className="font-bold text-[color:var(--text)]">
                                 Task Title <span className="text-[color:var(--primary)]">*</span>
                             </label>
-                            <span className="text-[10px] text-[color:var(--muted)]">{title.length}/120</span>
+                            <span className="text-[0.625rem] text-[color:var(--muted)]">{title.length}/120</span>
                         </div>
                         <input
                             ref={titleInputRef}
@@ -375,7 +362,7 @@ export function CreateTaskModal({
                             }`}
                         />
                         {errors.title && (
-                            <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                            <p className="text-[0.6875rem] font-bold text-red-600 dark:text-red-400">
                                 {errors.title}
                             </p>
                         )}
@@ -409,37 +396,9 @@ export function CreateTaskModal({
                             <span className="truncate">
                                 {conversationProjectTitle || 'Current Project'}
                             </span>
-                            <span className="ml-auto text-[10px] text-[color:var(--muted)] font-medium">Locked to project</span>
+                            <span className="ml-auto text-[0.625rem] text-[color:var(--muted)] font-medium">Locked to project</span>
                         </div>
                     </div>
-
-                    {(conversationProjectId ?? selectedProjectId) && (
-                        <TaskAssigneeDeliberationPanel
-                            projectId={conversationProjectId ?? selectedProjectId!}
-                            taskTitle={title}
-                            taskDescription={description}
-                            selectedUserId={selectedAssigneeIds[0] ?? ''}
-                            autoSelectBestMatch={!hasManuallyPickedAssignee && selectedAssigneeIds.length === 0}
-                            onSelectAssignee={(uid) => {
-                                const numericId = Number(uid);
-                                if (!numericId) return;
-                                setSelectedAssigneeIds((prev) =>
-                                    prev.includes(numericId) ? prev : [...prev, numericId]
-                                );
-                                setErrors((prev) => ({ ...prev, assignees: undefined }));
-                            }}
-                            onRecommendationsLoaded={(recs: DeliberationRecommendation[]) => {
-                                const scores: Record<number, number> = {};
-                                recs.forEach((r) => {
-                                    if (r.score !== null) {
-                                        scores[r.user_id] = r.score;
-                                    }
-                                });
-                                setDeliberationScores(scores);
-                                setBestFitMemberId(recs.length > 0 ? recs[0].user_id : null);
-                            }}
-                        />
-                    )}
 
                     {/* 4. Assign To (Searchable multi-select + "Assign to me") */}
                     <div className="space-y-1.5" ref={assigneeContainerRef} tabIndex={-1}>
@@ -450,7 +409,7 @@ export function CreateTaskModal({
                             <button
                                 type="button"
                                 onClick={handleAssignToMe}
-                                className="text-[11px] font-bold text-[color:var(--primary)] hover:underline cursor-pointer flex items-center gap-1"
+                                className="text-[0.6875rem] font-bold text-[color:var(--primary)] hover:underline cursor-pointer flex items-center gap-1"
                             >
                                 <UserCheck className="w-3 h-3" />
                                 <span>Assign to me</span>
@@ -478,7 +437,7 @@ export function CreateTaskModal({
                             }`}
                         >
                             {filteredMembers.length === 0 ? (
-                                <p className="p-3 text-center text-[11px] text-[color:var(--muted)] italic">
+                                <p className="p-3 text-center text-[0.6875rem] text-[color:var(--muted)] italic">
                                     No members found in this project
                                 </p>
                             ) : (
@@ -497,27 +456,13 @@ export function CreateTaskModal({
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <Avatar size="sm">
-                                                    <AvatarFallback className="text-[9px] font-bold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]">
+                                                    <AvatarFallback className="text-[0.5625rem] font-bold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]">
                                                         {getInitials(member.name)}
                                                     </AvatarFallback>
                                                 </Avatar>
                                                 <div className="min-w-0">
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <p className="font-bold truncate">{member.name}</p>
-                                                        {deliberationScores[member.id] !== undefined && (
-                                                            <span
-                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums ${
-                                                                    bestFitMemberId === member.id
-                                                                        ? 'bg-[#ECFDF5] text-[#126B46] border border-[#A7F3D0]'
-                                                                        : 'bg-[#F0F2F5] text-[#4B5866] border border-[#DFE4EA]'
-                                                                }`}
-                                                            >
-                                                                {bestFitMemberId === member.id ? 'Best Fit · ' : ''}
-                                                                {deliberationScores[member.id]}%
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <p className="text-[10px] text-[color:var(--muted)] truncate">
+                                                    <p className="font-bold truncate">{member.name}</p>
+                                                    <p className="text-[0.625rem] text-[color:var(--muted)] truncate">
                                                         {member.email}
                                                     </p>
                                                 </div>
@@ -537,7 +482,7 @@ export function CreateTaskModal({
                             )}
                         </div>
                         {errors.assignees && (
-                            <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                            <p className="text-[0.6875rem] font-bold text-red-600 dark:text-red-400">
                                 {errors.assignees}
                             </p>
                         )}
@@ -568,7 +513,7 @@ export function CreateTaskModal({
                                 }`}
                             />
                             {errors.dueDate && (
-                                <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                                <p className="text-[0.6875rem] font-bold text-red-600 dark:text-red-400">
                                     {errors.dueDate}
                                 </p>
                             )}
@@ -621,66 +566,83 @@ export function CreateTaskModal({
                             <span className="font-bold text-[color:var(--text)] block">
                                 Require Staff Review &amp; Evidence (MOV)
                             </span>
-                            <span className="text-[11px] text-[color:var(--muted)] block leading-snug">
+                            <span className="text-[0.6875rem] text-[color:var(--muted)] block leading-snug">
                                 Assignee must attach at least 1 Evidence / MOV file and submit for Chairperson approval.
                             </span>
                         </div>
                     </label>
 
-                    {/* ── Drawer Footer + Inline Discard Confirmation ── */}
-                    {showDiscardConfirm ? (
-                        <div className="p-3 rounded-[8px] border border-rose-500/30 bg-rose-500/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
-                            <span className="text-[12px] font-semibold text-rose-700 dark:text-rose-300">
-                                Discard unsaved task draft?
-                            </span>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowDiscardConfirm(false)}
-                                    className="min-h-[36px] px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[12px] font-semibold text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
-                                >
-                                    Keep editing
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowDiscardConfirm(false);
-                                        onClose();
-                                    }}
-                                    className="min-h-[36px] px-3 rounded-[8px] bg-red-600 text-white text-[12px] font-semibold hover:bg-red-700 cursor-pointer"
-                                >
-                                    Discard
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[color:var(--border)] shrink-0">
-                            <button
-                                type="button"
-                                onClick={handleRequestClose}
-                                disabled={isSubmitting}
-                                className="min-h-[40px] px-4 py-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] font-semibold transition-colors cursor-pointer disabled:opacity-50 msg-interactive"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className="min-h-[40px] px-4 py-2 rounded-[8px] font-semibold bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 msg-interactive"
-                            >
-                                {isSubmitting ? (
-                                    <>
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        <span>Creating & sending...</span>
-                                    </>
-                                ) : (
-                                    <span>Create task and send</span>
-                                )}
-                            </button>
-                        </div>
-                    )}
+                    {/* ── Modal Footer ── */}
+                    <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[color:var(--border)] shrink-0">
+                        <button
+                            type="button"
+                            onClick={handleRequestClose}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] font-bold transition-colors cursor-pointer disabled:opacity-50 msg-interactive"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={isSubmitting}
+                            className="px-4 py-2 rounded-xl font-bold bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-white shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 msg-interactive"
+                        >
+                            {isSubmitting ? (
+                                <>
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    <span>Creating & sending...</span>
+                                </>
+                            ) : (
+                                <span>Create task and send</span>
+                            )}
+                        </button>
+                    </div>
                 </form>
             </div>
+
+            {/* ── Discard Confirmation Dialog ── */}
+            {showDiscardConfirm && (
+                <div
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="discard-title"
+                    className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-backdrop-in"
+                    onClick={() => setShowDiscardConfirm(false)}
+                >
+                    <div
+                        className="w-full max-w-sm bg-[color:var(--card)] border border-[color:var(--border)] rounded-2xl shadow-2xl p-5 space-y-4 animate-modal-in"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="space-y-1">
+                            <h4 id="discard-title" className="text-sm font-bold text-[color:var(--text)]">
+                                Discard this task?
+                            </h4>
+                            <p className="text-xs text-[color:var(--muted)]">
+                                The information you entered will not be saved. Your message text in the composer will remain intact.
+                            </p>
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowDiscardConfirm(false)}
+                                className="px-3.5 py-1.5 rounded-xl border border-[color:var(--border)] text-xs font-bold text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] msg-interactive"
+                            >
+                                Continue editing
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowDiscardConfirm(false);
+                                    onClose();
+                                }}
+                                className="px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 msg-interactive"
+                            >
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

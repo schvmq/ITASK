@@ -413,13 +413,13 @@ class ChatController extends Controller
                 );
 
                 if ($isOverallChair) {
-                    $role = 'Overall Chair';
-                    $roleLabel = 'Overall Chair';
+                    $role = 'Chairperson';
+                    $roleLabel = 'Chairperson';
                     $roleType = 'overall_chair';
                     $committeeName = null;
                 } elseif ($eventCoChair) {
-                    $role = 'Event Co-Chair';
-                    $roleLabel = 'Event Co-Chair';
+                    $role = 'Co-Chair';
+                    $roleLabel = 'Co-Chair';
                     $roleType = 'event_co_chair';
                     $committeeName = null;
                 } elseif ($committeeCoChair) {
@@ -430,8 +430,8 @@ class ChatController extends Controller
                     $committeeName = $commName;
                 } elseif ($staffAssignment) {
                     $commName = $staffAssignment->committee?->name;
-                    $role = $commName ? "Chairperson · {$commName}" : 'Chairperson';
-                    $roleLabel = 'Chairperson';
+                    $role = $commName ? "Committee Chair · {$commName}" : 'Committee Chair';
+                    $roleLabel = 'Committee Chair';
                     $roleType = 'chairperson';
                     $committeeName = $commName;
                 } elseif ($memberAssignment) {
@@ -858,7 +858,7 @@ class ChatController extends Controller
 
     /**
      * Soft delete a message.
-     * Enforces server-side permissions: Sender OR Project Leader only.
+     * Enforces server-side permissions: Sender, Event Chairperson (in Event Chat), or Committee Chair (in Committee Chat).
      */
     public function destroyMessage(Request $request, $chat, Message $message): JsonResponse
     {
@@ -1038,6 +1038,8 @@ class ChatController extends Controller
                     'status' => Task::STATUS_TO_DO,
                     'requires_review' => (bool) ($validated['requires_review'] ?? false),
                 ]);
+
+                $activity->reopenToInProgressIfIncomplete();
 
                 // 6b. Create task_assignees records for all assignees
                 foreach ($assigneeIds as $uid) {
@@ -1435,12 +1437,8 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations cannot have a group photo.');
         }
-        $canManageSettings = $this->authService->canAccessChat($user, $chat)
-            && ($chat->isEvent()
-                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
-                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
-        if (!$canManageSettings) {
-            abort(403, 'Only the Committee Chair or Event Chairperson may update this group chat photo.');
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You do not have permission to update this group chat photo.');
         }
 
         $request->validate([
@@ -1473,12 +1471,8 @@ class ChatController extends Controller
         if ($chat->isDirect()) {
             abort(422, 'Direct conversations do not have a group photo.');
         }
-        $canManageSettings = $this->authService->canAccessChat($user, $chat)
-            && ($chat->isEvent()
-                ? $this->authService->isEffectiveOverallChair($user, $chat->project)
-                : ($chat->committee && $this->authService->isCommitteeChairperson($user, $chat->committee)));
-        if (!$canManageSettings) {
-            abort(403, 'Only the Committee Chair or Event Chairperson may remove this group chat photo.');
+        if (!$this->authService->canAccessChat($user, $chat)) {
+            abort(403, 'You do not have permission to remove this group chat photo.');
         }
 
         $oldPath = $chat->avatar_path;

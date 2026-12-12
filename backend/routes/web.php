@@ -82,8 +82,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Member Profile Directory (event-scoped task & deliverable visibility)
     Route::get('/users/{user}', [\App\Http\Controllers\MemberProfileController::class, 'show'])->name('users.show');
 
-    // User Profile & Settings (Account + Skills & Eligibility)
+    // User Profile & Settings (Account + Skills & Eligibility + Settings)
     Route::get('/profile', [\App\Http\Controllers\ProfileController::class, 'edit'])->name('profile.edit');
+    Route::get('/profile/settings', [\App\Http\Controllers\ProfileController::class, 'settings'])->name('profile.settings');
     Route::patch('/profile', [\App\Http\Controllers\ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
     Route::delete('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
@@ -175,7 +176,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/committees/{committee}/staff', [CommitteeController::class, 'assignStaff'])->name('projects.committees.staff.store');
     Route::delete('/projects/{project}/committees/{committee}', [CommitteeController::class, 'destroy'])->name('projects.committees.destroy');
 
-    // Member Eligibility & Unified 18-Skill Profile (routes to UserSkillProfileController)
+    // Member CV Profile & Skill Alias Route
     Route::get('/eligibility-profile', [\App\Http\Controllers\UserSkillProfileController::class, 'showProfile'])->name('eligibility-profile.index');
 
     // Committee Members
@@ -184,6 +185,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/committees/{committee}/co-chairs', [\App\Http\Controllers\CoChairDesignationController::class, 'storeCommittee'])->name('projects.committees.co-chairs.store');
     Route::delete('/projects/{project}/committees/{committee}/co-chairs/{user}', [\App\Http\Controllers\CoChairDesignationController::class, 'destroyCommittee'])->name('projects.committees.co-chairs.destroy');
     Route::post('/projects/{project}/committees/{committee}/recommend-members', [CommitteeController::class, 'recommendMembers'])->name('projects.committees.members.recommend');
+    Route::post('/projects/{project}/committees/{committee}/remind-incomplete', [\App\Http\Controllers\TaskController::class, 'remindCommitteeIncomplete'])->name('projects.committees.tasks.remind-incomplete');
     Route::post('/users/{user}/resume', [\App\Http\Controllers\MemberResumeController::class, 'upload'])->name('users.resume.upload');
     Route::get('/users/{user}/resume', [\App\Http\Controllers\MemberResumeController::class, 'show'])->name('users.resume.show');
 
@@ -209,6 +211,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/complete', [\App\Http\Controllers\TaskController::class, 'approve'])->name('projects.committees.activities.tasks.complete');
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/return', [\App\Http\Controllers\TaskController::class, 'returnForRevision'])->name('projects.committees.activities.tasks.return');
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/resubmit', [\App\Http\Controllers\TaskController::class, 'resubmit'])->name('projects.committees.activities.tasks.resubmit');
+    Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/remind', [\App\Http\Controllers\TaskController::class, 'remind'])->name('projects.committees.activities.tasks.remind');
 
     // Checklist Items
     Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/checklist', [ChecklistItemController::class, 'store'])->name('projects.committees.activities.tasks.checklist.store');

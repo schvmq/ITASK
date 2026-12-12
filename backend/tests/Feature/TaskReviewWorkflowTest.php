@@ -673,4 +673,64 @@ class TaskReviewWorkflowTest extends TestCase
         $completeResponse->assertRedirect();
         $this->assertSame(Activity::STATUS_COMPLETED, $activity->fresh()->status);
     }
+
+    public function test_my_tasks_referer_stays_on_my_tasks_after_task_update(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $staff = $this->createVerifiedUser();
+        $member = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity = $this->createActivity($committee, $staff);
+
+        $task = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_TO_DO,
+            'requires_review' => false,
+        ]);
+
+        $response = $this->actingAs($member)
+            ->from('/my-tasks')
+            ->patch(
+                route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
+                ['status' => Task::STATUS_IN_PROGRESS]
+            );
+
+        $response->assertRedirect('/my-tasks');
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+    }
+
+    public function test_api_task_update_enforces_review_gate_and_allows_normal_status_drag(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $staff = $this->createVerifiedUser();
+        $member = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity = $this->createActivity($committee, $staff);
+
+        $reviewTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => true,
+        ]);
+
+        $blockedResponse = $this->actingAs($member)->patchJson(
+            "/api/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}",
+            ['status' => Task::STATUS_COMPLETED]
+        );
+        $blockedResponse->assertStatus(422);
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $reviewTask->fresh()->status);
+
+        $normalTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_TO_DO,
+            'requires_review' => false,
+        ]);
+        $okResponse = $this->actingAs($member)->patchJson(
+            "/api/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$normalTask->id}",
+            ['status' => Task::STATUS_IN_PROGRESS]
+        );
+        $okResponse->assertOk();
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $normalTask->fresh()->status);
+    }
 }

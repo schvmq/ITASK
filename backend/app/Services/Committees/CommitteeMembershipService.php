@@ -72,8 +72,9 @@ class CommitteeMembershipService
      * Remove a member from a committee cleanly without destroying review/submission history.
      *
      * Clears any Co-Chair designation in the target committee and unassigns only open
-     * incomplete tasks (To Do, In Progress, Returned), while preserving Under Review /
-     * Completed tasks, task_assignees rows, checklist items, and TaskEvidence files.
+     * incomplete tasks (To Do, In Progress, Returned), including detaching active
+     * task_assignees rows, while preserving historical Under Review / Completed tasks,
+     * historical task_assignees rows, checklist items, and TaskEvidence files.
      *
      * @return array{unassigned_open_tasks: int, cleared_co_chair: bool}
      */
@@ -102,18 +103,38 @@ class CommitteeMembershipService
                 $assignment->update(['committee_id' => null]);
             }
 
-            $unassignedCount = Task::query()
+            $openTasks = Task::query()
                 ->whereHas('activity', function ($q) use ($project, $committee) {
                     $q->where('project_id', $project->id)
                         ->where('committee_id', $committee->id);
                 })
-                ->where('assigned_to', $user->id)
                 ->whereIn('status', [
                     Task::STATUS_TO_DO,
                     Task::STATUS_IN_PROGRESS,
                     Task::STATUS_RETURNED,
                 ])
-                ->update(['assigned_to' => null]);
+                ->where(function ($q) use ($user) {
+                    $q->where('assigned_to', $user->id)
+                        ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $user->id));
+                })
+                ->with('assignees:id')
+                ->get();
+
+            $unassignedCount = 0;
+            foreach ($openTasks as $openTask) {
+                DB::table('task_assignees')
+                    ->where('task_id', $openTask->id)
+                    ->where('user_id', $user->id)
+                    ->delete();
+
+                if ((int) $openTask->assigned_to === (int) $user->id) {
+                    $nextAssigneeId = $openTask->assignees
+                        ->pluck('id')
+                        ->first(fn ($id) => (int) $id !== (int) $user->id);
+                    $openTask->update(['assigned_to' => $nextAssigneeId]);
+                }
+                $unassignedCount++;
+            }
 
             ProjectProgressService::clearProjectProgressCache($project->id);
             TabCache::forgetForProject($project, [$user->id]);

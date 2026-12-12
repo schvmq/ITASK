@@ -6,10 +6,12 @@ import {
     Calendar,
     Check,
     CheckCircle2,
+    ChevronDown,
     Download,
     ExternalLink,
     FileText,
     Flag,
+    GitBranch,
     Paperclip,
     Plus,
     RotateCcw,
@@ -53,7 +55,8 @@ export function formatDueBadge(
         return { text: formatted || dueDate, urgent: false };
     }
     const diff = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    if (isOverdue || diff < 0) return { text: `${Math.abs(diff)}d overdue`, urgent: true };
+    if (diff < -1) return { text: `${Math.abs(diff)} days ago`, urgent: true };
+    if (diff === -1 || (isOverdue && diff <= 0)) return { text: diff === -1 ? 'Yesterday' : 'Today', urgent: true };
     if (diff === 0) return { text: 'Today', urgent: true };
     if (diff === 1) return { text: 'Tomorrow', urgent: false };
     return {
@@ -139,7 +142,7 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
                 </button>
             )}
 
-            {!isUnderReview && !isDone && canUploadEvidence && (
+            {!isUnderReview && !(Boolean(task.requires_review) && isDone) && canUploadEvidence && (
                 <button
                     type="button"
                     disabled={busy}
@@ -168,6 +171,7 @@ export const TaskQuickActionsBar: React.FC<TaskQuickActionsBarProps> = ({
 interface InlineTaskPanelProps {
     task: MyTask;
     onInteractionLockChange?: (locked: boolean) => void;
+    onCollapse?: () => void;
     focusSubtaskNonce?: number;
     attachTriggerNonce?: number;
     quickCompleteNonce?: number;
@@ -181,6 +185,7 @@ interface InlineTaskPanelProps {
 export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     task,
     onInteractionLockChange,
+    onCollapse,
     focusSubtaskNonce = 0,
     attachTriggerNonce = 0,
     quickCompleteNonce = 0,
@@ -188,9 +193,9 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const subtaskInputRef = useRef<HTMLInputElement>(null);
-    const prevFocusNonceRef = useRef(focusSubtaskNonce);
-    const prevAttachNonceRef = useRef(attachTriggerNonce);
-    const prevQuickNonceRef = useRef(quickCompleteNonce);
+    const prevFocusNonceRef = useRef(0);
+    const prevAttachNonceRef = useRef(0);
+    const prevQuickNonceRef = useRef(0);
 
     const [status, setStatus] = useState(task.status || 'To Do');
     const [priority, setPriority] = useState(task.priority || 'Medium');
@@ -404,7 +409,10 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         const nextVal = !item.is_completed;
         setChecklist((prev) => prev.map((c) => (c.id === item.id ? { ...c, is_completed: nextVal } : c)));
         try {
-            await axios.patch(`${baseApiUrl}/checklist/${item.id}`, { is_completed: nextVal });
+            const res = await axios.patch(`${baseApiUrl}/checklist/${item.id}`, { is_completed: nextVal });
+            if (res.data?.task_status && res.data.task_status !== status) {
+                setStatus(res.data.task_status);
+            }
             reloadMyTasks();
         } catch (err: any) {
             setChecklist((prev) =>
@@ -431,6 +439,9 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         order: Number(res.data.item.order ?? prev.length),
                     },
                 ]);
+            }
+            if (res.data?.task_status && res.data.task_status !== status) {
+                setStatus(res.data.task_status);
             }
             setNewSubtask('');
             reloadMyTasks();
@@ -507,8 +518,14 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     const canManageConfig = Boolean(task.can?.manageConfig ?? task.can?.editDetails ?? false) && !isUnderReview;
     const canAssign = canAssignPerm && !isUnderReview;
     const canEditStatus = Boolean(task.can?.update === true && (task.can?.updateStatus ?? true) && !isUnderReview && !isCompleted);
-    const canManageChecklist = Boolean(task.can?.manageChecklist ?? false) && !isUnderReview;
-    const canUploadEvidence = Boolean(task.can?.uploadEvidence ?? false) && !isUnderReview && !isCompleted;
+    const canManageChecklist =
+        Boolean(task.can?.manageChecklist ?? false) &&
+        !isUnderReview &&
+        !(Boolean(task.requires_review) && isCompleted);
+    const canUploadEvidence =
+        Boolean(task.can?.uploadEvidence ?? false) &&
+        !isUnderReview &&
+        !(Boolean(task.requires_review) && isCompleted);
     const canSubmit = Boolean(task.can?.submit ?? task.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
     const canResubmit = Boolean(task.can?.resubmit ?? false) && isReturned;
     const canReview = Boolean(task.can?.review ?? false) && isUnderReview;
@@ -519,140 +536,138 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     return (
         <div
             onClick={(e) => e.stopPropagation()}
-            className={`${compact ? 'space-y-2 pt-2' : 'space-y-2.5 pt-3'} border-t border-[color:var(--border)]/70`}
+            className={`${compact ? 'space-y-2.5 pt-2' : 'space-y-2.5 pt-3 border-t border-[color:var(--border)]/70'}`}
         >
-            {/* ClickUp-style Inline Metadata Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-                {/* Assignee Pill */}
-                {canAssign && teamOptions.length > 0 ? (
-                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] text-[color:var(--text)] hover:border-[color:var(--border-strong)] cursor-pointer">
-                        <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
-                        <select
-                            value={assigneeId}
-                            disabled={isSaving}
-                            onChange={(e) =>
-                                handlePatchTask(
-                                    { assigned_to: e.target.value ? Number(e.target.value) : null },
-                                    'Assignee updated.'
-                                )
-                            }
-                            aria-label="Task assignee"
-                            className="bg-transparent text-[11.5px] font-medium focus:outline-none cursor-pointer max-w-[130px] truncate"
-                        >
-                            <option value="">Unassigned</option>
-                            {teamOptions.map((u) => (
-                                <option key={u.id} value={u.id}>
-                                    {u.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] text-[color:var(--text)]">
-                        <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
-                        <span className="truncate max-w-[140px]">
-                            {task.assignee?.name || 'Unassigned'}
+            {/* ClickUp-style Inline Metadata Pills (full view only; Board cards keep clean top-row hierarchy) */}
+            {!compact && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {/* Assignee Pill */}
+                    {canAssign && teamOptions.length > 0 ? (
+                        <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] text-[color:var(--text)] hover:border-[color:var(--border-strong)] cursor-pointer">
+                            <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
+                            <select
+                                value={assigneeId}
+                                disabled={isSaving}
+                                onChange={(e) =>
+                                    handlePatchTask(
+                                        { assigned_to: e.target.value ? Number(e.target.value) : null },
+                                        'Assignee updated.'
+                                    )
+                                }
+                                aria-label="Task assignee"
+                                className="bg-transparent text-[0.71875rem] font-medium focus:outline-none cursor-pointer max-w-[130px] truncate"
+                            >
+                                <option value="">Unassigned</option>
+                                {teamOptions.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                        {u.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] text-[color:var(--text)]">
+                            <UserIcon className="w-3 h-3 text-[color:var(--muted)] shrink-0" />
+                            <span className="truncate max-w-[140px]">
+                                {task.assignee?.name || 'Unassigned'}
+                            </span>
                         </span>
+                    )}
+
+                    {/* Due Date Pill */}
+                    <span
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border text-[0.71875rem] font-mono ${
+                            dueInfo.urgent && !isCompleted
+                                ? 'border-[color:var(--status-danger-border)] bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
+                                : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[color:var(--muted)]'
+                        }`}
+                    >
+                        <Calendar className="w-3 h-3 shrink-0" />
+                        <span>{dueInfo.text}</span>
                     </span>
-                )}
 
-                {/* Due Date Pill */}
-                <span
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border text-[11.5px] font-mono ${
-                        dueInfo.urgent && !isCompleted
-                            ? 'border-[color:var(--status-danger-border)] bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
-                            : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[color:var(--muted)]'
-                    }`}
-                >
-                    <Calendar className="w-3 h-3 shrink-0" />
-                    <span>{dueInfo.text}</span>
-                </span>
-
-                {/* Priority Flag Pill (interactive ONLY for owning Committee Chair via manageConfig) */}
-                {canManageConfig ? (
-                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] hover:border-[color:var(--border-strong)] cursor-pointer">
-                        <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
-                        <select
-                            value={priority}
-                            disabled={isSaving}
-                            onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority: ${e.target.value}`)}
-                            aria-label="Task priority"
-                            className="bg-transparent text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer"
+                    {/* Priority Flag Pill (interactive ONLY for owning Committee Chair via manageConfig) */}
+                    {canManageConfig ? (
+                        <label className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] hover:border-[color:var(--border-strong)] cursor-pointer">
+                            <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
+                            <select
+                                value={priority}
+                                disabled={isSaving}
+                                onChange={(e) => handlePatchTask({ priority: e.target.value }, `Priority: ${e.target.value}`)}
+                                aria-label="Task priority"
+                                className="bg-transparent text-[0.71875rem] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer"
+                            >
+                                <option value="Urgent">Urgent</option>
+                                <option value="High">High</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                        </label>
+                    ) : (
+                        <span
+                            data-testid="readonly-priority-pill"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] font-medium text-[color:var(--text)]"
                         >
-                            <option value="Urgent">Urgent</option>
-                            <option value="High">High</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Low">Low</option>
+                            <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
+                            <span>{priorityInfo.label}</span>
+                        </span>
+                    )}
+
+                    {/* Status Pill (interactive ONLY when can.update & can.updateStatus) */}
+                    {canEditStatus ? (
+                        <select
+                            value={status}
+                            disabled={isSaving}
+                            onChange={(e) => handlePatchTask({ status: e.target.value }, `Status: ${e.target.value}`)}
+                            aria-label="Task status"
+                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer disabled:opacity-60"
+                        >
+                            <option value="To Do">To Do</option>
+                            <option value="In Progress">In Progress</option>
+                            {isUnderReview && <option value="Under Review">Under Review</option>}
+                            {isReturned && <option value="Returned">Returned</option>}
+                            {!task.requires_review && <option value="Completed">Completed</option>}
+                            {isCompleted && <option value="Completed">Completed</option>}
                         </select>
-                    </label>
-                ) : (
-                    <span
-                        data-testid="readonly-priority-pill"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)]"
-                    >
-                        <Flag className={`w-3 h-3 shrink-0 ${priorityInfo.colorClass}`} />
-                        <span>{priorityInfo.label}</span>
-                    </span>
-                )}
+                    ) : (
+                        <span
+                            data-testid="readonly-status-badge"
+                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[0.71875rem] font-medium text-[color:var(--text)]"
+                        >
+                            {status}
+                        </span>
+                    )}
 
-                {/* Status Pill (interactive ONLY when can.update & can.updateStatus) */}
-                {canEditStatus ? (
-                    <select
-                        value={status}
-                        disabled={isSaving}
-                        onChange={(e) => handlePatchTask({ status: e.target.value }, `Status: ${e.target.value}`)}
-                        aria-label="Task status"
-                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)] focus:outline-none cursor-pointer disabled:opacity-60"
-                    >
-                        <option value="To Do">To Do</option>
-                        <option value="In Progress">In Progress</option>
-                        {isUnderReview && <option value="Under Review">Under Review</option>}
-                        {isReturned && <option value="Returned">Returned</option>}
-                        {!task.requires_review && <option value="Completed">Completed</option>}
-                        {isCompleted && <option value="Completed">Completed</option>}
-                    </select>
-                ) : (
-                    <span
-                        data-testid="readonly-status-badge"
-                        className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/70 text-[11.5px] font-medium text-[color:var(--text)]"
-                    >
-                        {status}
-                    </span>
-                )}
-
-                {task.requires_review && (
-                    <span className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-mono bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border border-[color:var(--status-info-border)]">
-                        MOV Review
-                    </span>
-                )}
-            </div>
+                    {task.requires_review && (
+                        <span className="px-2 py-0.5 rounded-[5px] text-[0.65625rem] font-mono bg-[color:var(--status-info-bg)] text-[color:var(--status-info-text)] border border-[color:var(--status-info-border)]">
+                            MOV Review
+                        </span>
+                    )}
+                </div>
+            )}
 
             {/* Inline Status / Error Feedback */}
             {errorMsg && (
-                <div className="px-2.5 py-1.5 rounded-[7px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[11.5px] flex items-center gap-1.5">
+                <div className="px-2.5 py-1.5 rounded-[7px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] text-[color:var(--status-danger-text)] text-[0.71875rem] flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>{errorMsg}</span>
                 </div>
             )}
             {statusMsg && !errorMsg && (
-                <div className="px-2.5 py-1 rounded-[7px] bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success-text)] text-[11.5px] flex items-center gap-1.5">
+                <div className="px-2.5 py-1 rounded-[7px] bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success-text)] text-[0.71875rem] flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>{statusMsg}</span>
                 </div>
             )}
 
-            {/* Description + Progress */}
-            {task.description && (
-                <p
-                    className={`text-[11.5px] text-[color:var(--muted)] leading-snug ${
-                        compact ? 'line-clamp-2' : 'line-clamp-3 text-[12px] leading-relaxed'
-                    }`}
-                >
+            {/* Description + Progress (List/Calendar full drawer only; Board card keeps clean ClickUp hierarchy) */}
+            {!compact && task.description && (
+                <p className="text-xs text-[color:var(--muted)] leading-relaxed line-clamp-3">
                     {task.description}
                 </p>
             )}
 
-            {(!compact || checklist.length > 0) && (
+            {!compact && (
                 <StatusProgressBar
                     progress={calculateTaskCompletionPercentage({
                         status,
@@ -676,9 +691,21 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             {/* ClickUp Nested Subtasks Container */}
             <div className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 p-2 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 px-0.5">
-                    <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
-                        Subtasks ({completedSubCount}/{checklist.length})
-                    </span>
+                    {compact && onCollapse ? (
+                        <button
+                            type="button"
+                            onClick={onCollapse}
+                            className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-[color:var(--muted)] hover:text-[color:var(--text)] uppercase tracking-wide whitespace-nowrap cursor-pointer"
+                        >
+                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                            <GitBranch className="w-3 h-3 shrink-0" />
+                            <span>Subtasks ({completedSubCount}/{checklist.length})</span>
+                        </button>
+                    ) : (
+                        <span className="text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
+                            Subtasks ({completedSubCount}/{checklist.length})
+                        </span>
+                    )}
                     {canManageChecklist && !showSubtaskForm && (
                         <button
                             type="button"
@@ -686,7 +713,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 setShowSubtaskForm(true);
                                 setTimeout(() => subtaskInputRef.current?.focus(), 30);
                             }}
-                            className="text-[11px] font-medium text-[color:var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
+                            className="text-[0.6875rem] font-medium text-[color:var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
                             <Plus className="w-3 h-3 shrink-0" />
                             <span>{compact ? 'Add' : 'Add subtask'}</span>
@@ -717,7 +744,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
                                         </span>
                                         <span
-                                            className={`text-[12px] truncate ${
+                                            className={`text-xs truncate ${
                                                 item.is_completed
                                                     ? 'line-through text-[color:var(--muted)]'
                                                     : 'text-[color:var(--text)]'
@@ -738,7 +765,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             {item.is_completed && <Check className="w-3 h-3 stroke-[2.5]" />}
                                         </span>
                                         <span
-                                            className={`text-[12px] truncate ${
+                                            className={`text-xs truncate ${
                                                 item.is_completed
                                                     ? 'line-through text-[color:var(--muted)]'
                                                     : 'text-[color:var(--text)]'
@@ -771,12 +798,12 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             value={newSubtask}
                             onChange={(e) => setNewSubtask(e.target.value)}
                             placeholder="Subtask name..."
-                            className="flex-1 min-w-0 h-8 px-2.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                            className="flex-1 min-w-0 h-8 px-2.5 text-xs rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                         />
                         <button
                             type="submit"
                             disabled={!newSubtask.trim() || isSaving}
-                            className="h-8 px-2.5 rounded-[6px] bg-[color:var(--accent)] text-white text-[11.5px] font-semibold hover:bg-[color:var(--accent-hover)] disabled:opacity-50 cursor-pointer shrink-0"
+                            className="h-8 px-2.5 rounded-[6px] bg-[color:var(--accent)] text-white text-[0.71875rem] font-semibold hover:bg-[color:var(--accent-hover)] disabled:opacity-50 cursor-pointer shrink-0"
                         >
                             Add
                         </button>
@@ -787,7 +814,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             {/* Inline Evidence / MOV Section */}
             <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
+                    <span className="text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wide whitespace-nowrap">
                         {compact ? `MOV (${evidences.length})` : `Evidence / MOV (${evidences.length})`}
                     </span>
                     {canUploadEvidence && (
@@ -802,7 +829,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 type="button"
                                 disabled={isUploading}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="px-2 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--accent)] text-[11px] font-medium text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-medium text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                             >
                                 <Paperclip className="w-3 h-3 shrink-0" />
                                 <span>{isUploading ? 'Uploading...' : 'Attach MOV'}</span>
@@ -816,7 +843,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         {evidences.map((ev) => (
                             <div
                                 key={ev.id}
-                                className="flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[11.5px]"
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[0.71875rem]"
                             >
                                 <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
                                     <FileText className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
@@ -828,7 +855,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             ev.download_url ||
                                             `/projects/${projectId}/committees/${committeeId}/activities/${activityId}/tasks/${task.id}/evidence/${ev.id}/download`
                                         }
-                                        className="text-[11px] font-semibold text-[color:var(--primary)] hover:underline inline-flex items-center gap-0.5"
+                                        className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline inline-flex items-center gap-0.5"
                                     >
                                         <Download className="w-3 h-3" />
                                     </a>
@@ -857,13 +884,13 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                         value={reviewFeedbackInput}
                         onChange={(e) => setReviewFeedbackInput(e.target.value)}
                         placeholder="Revision feedback..."
-                        className="w-full px-2.5 py-1.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)]"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)]"
                     />
                     <div className="flex justify-end gap-1.5">
                         <button
                             type="button"
                             onClick={() => setShowReturnBox(false)}
-                            className="px-2 py-1 text-[11px] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                            className="px-2 py-1 text-[0.6875rem] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -871,7 +898,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             type="button"
                             disabled={!reviewFeedbackInput.trim() || isSaving}
                             onClick={handleReturnTask}
-                            className="px-2.5 py-1 rounded-[6px] bg-[#B42318] text-white text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                            className="px-2.5 py-1 rounded-[6px] bg-[#B42318] text-white text-[0.6875rem] font-semibold disabled:opacity-50 cursor-pointer"
                         >
                             Confirm Return
                         </button>
@@ -881,7 +908,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 
             {/* Inline Reopen Confirmation */}
             {confirmReopen && (
-                <div className="p-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 text-[11.5px]">
+                <div className="p-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 text-[0.71875rem]">
                     <span className="text-[color:var(--text)] font-medium">Reopen to In Progress?</span>
                     <div className="flex items-center gap-1.5 shrink-0">
                         <button
@@ -903,80 +930,100 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                 </div>
             )}
 
-            {/* Footer Action Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[color:var(--border)]/60">
-                <a
-                    href={deliverableUrl}
-                    onClick={(e) => {
-                        e.preventDefault();
-                        router.visit(deliverableUrl);
-                    }}
-                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] whitespace-nowrap"
-                >
-                    <span>{compact ? 'Deliverable' : 'Deliverable Page'}</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
-
-                <div className="flex items-center gap-1.5 flex-wrap">
-                    {canEditStatus && !task.requires_review && !isCompleted && (
-                        <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => handlePatchTask({ status: 'Completed' }, 'Task marked done.')}
-                            className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[11px] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            {/* Footer Action Strip (in compact Board View, omit Deliverable & Mark done because they are in the floating overlay bar) */}
+            {(!compact || canResubmit || canReview) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[color:var(--border)]/60">
+                    {!compact && (
+                        <a
+                            href={deliverableUrl}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                router.visit(deliverableUrl);
+                            }}
+                            className="inline-flex items-center gap-1 text-[0.71875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] whitespace-nowrap"
                         >
-                            <Check className="w-3 h-3 shrink-0" />
-                            <span>{compact ? 'Mark done' : 'Mark as done'}</span>
-                        </button>
+                            <span>Deliverable Page</span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
                     )}
 
-                    {canSubmit && (
-                        <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={handleSubmitForReview}
-                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        >
-                            <Send className="w-3 h-3 shrink-0" />
-                            <span>{compact ? 'Submit' : 'Submit for review'}</span>
-                        </button>
-                    )}
-
-                    {canResubmit && (
-                        <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={handleResubmit}
-                            className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        >
-                            <RotateCcw className="w-3 h-3 shrink-0" />
-                            <span>Resubmit</span>
-                        </button>
-                    )}
-
-                    {canReview && (
-                        <>
+                    <div className="flex items-center gap-1.5 flex-wrap ml-auto">
+                        {!compact && canEditStatus && !task.requires_review && !isCompleted && (
                             <button
                                 type="button"
                                 disabled={isSaving}
-                                onClick={() => setShowReturnBox((p) => !p)}
-                                className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[11px] font-semibold text-[color:var(--text)] cursor-pointer whitespace-nowrap"
+                                onClick={() => handlePatchTask({ status: 'Completed' }, 'Task marked done.')}
+                                className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             >
-                                Return
+                                <Check className="w-3 h-3 shrink-0" />
+                                <span>Mark as done</span>
                             </button>
+                        )}
+
+                        {!compact &&
+                            Boolean(task.can?.updateStatus) &&
+                            !task.requires_review &&
+                            isCompleted &&
+                            !confirmReopen && (
+                                <button
+                                    type="button"
+                                    disabled={isSaving}
+                                    onClick={() => setConfirmReopen(true)}
+                                    className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                    <RotateCcw className="w-3 h-3 shrink-0" />
+                                    <span>Reopen</span>
+                                </button>
+                            )}
+
+                        {!compact && canSubmit && (
                             <button
                                 type="button"
                                 disabled={isSaving}
-                                onClick={handleApprove}
-                                className="px-2 py-1 rounded-[6px] bg-[#126B46] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                onClick={handleSubmitForReview}
+                                className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                             >
-                                <CheckCircle2 className="w-3 h-3 shrink-0" />
-                                <span>Approve</span>
+                                <Send className="w-3 h-3 shrink-0" />
+                                <span>Submit for review</span>
                             </button>
-                        </>
-                    )}
+                        )}
+
+                        {canResubmit && (
+                            <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={handleResubmit}
+                                className="px-2 py-1 rounded-[6px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            >
+                                <RotateCcw className="w-3 h-3 shrink-0" />
+                                <span>Resubmit</span>
+                            </button>
+                        )}
+
+                        {canReview && (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={isSaving}
+                                    onClick={() => setShowReturnBox((p) => !p)}
+                                    className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[0.6875rem] font-semibold text-[color:var(--text)] cursor-pointer whitespace-nowrap"
+                                >
+                                    Return
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isSaving}
+                                    onClick={handleApprove}
+                                    className="px-2 py-1 rounded-[6px] bg-[#126B46] text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                    <span>Approve</span>
+                                </button>
+                            </>
+                        )}
+                    </div>
                 </div>
-            </div>
+            )}
         </div>
     );
 };

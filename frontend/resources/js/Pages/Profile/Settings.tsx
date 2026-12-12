@@ -5,5 +5,5 @@ import {
 } from '@/Components/Profile/SkillsEligibilityWorkspace';
 
 export default function ProfileSettingsPage(props: UnifiedSkillsEligibilityProps) {
-    return <SkillsEligibilityWorkspace {...props} defaultTab="account" />;
+    return <SkillsEligibilityWorkspace defaultTab="account" {...props} />;
 }

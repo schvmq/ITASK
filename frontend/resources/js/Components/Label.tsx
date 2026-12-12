@@ -12,7 +12,7 @@ export const Label: React.FC<LabelProps> = ({
 }) => {
     return (
         <label
-            className={`block text-[13px] font-medium text-[color:var(--text)] select-none mb-1 ${className}`}
+            className={`block text-[0.8125rem] font-medium text-[color:var(--text)] select-none mb-1 ${className}`}
             {...props}
         >
             {children}

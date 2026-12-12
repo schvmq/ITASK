@@ -6,6 +6,7 @@ import { AppLayout } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
+import { FilterPopover } from '@/Components/FilterPopover';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { SearchableUserSelect } from '@/Components/SearchableUserSelect';
 import { ExtractionProgress } from '@/lib/loading';
@@ -35,11 +36,51 @@ import {
     Columns2,
     LayoutList,
     ArrowRight,
-    ArrowUpDown,
     ListChecks,
     Undo2,
     X,
 } from 'lucide-react';
+
+interface AutoExpandTextareaProps {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+    className?: string;
+}
+
+function AutoExpandTextarea({ value, onChange, placeholder, className = '' }: AutoExpandTextareaProps) {
+    const ref = useRef<HTMLTextAreaElement>(null);
+
+    const resize = () => {
+        const el = ref.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    };
+
+    useEffect(() => {
+        resize();
+    }, [value]);
+
+    useEffect(() => {
+        window.addEventListener('resize', resize);
+        return () => window.removeEventListener('resize', resize);
+    }, []);
+
+    return (
+        <textarea
+            ref={ref}
+            rows={1}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault();
+            }}
+            placeholder={placeholder}
+            className={className}
+        />
+    );
+}
 
 export interface SourceTrace {
     page?: number;
@@ -170,8 +211,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const [activeTracePage, setActiveTracePage] = useState(1);
     const [highlightedTrace, setHighlightedTrace] = useState<SourceTrace | null>(null);
     const [traceSearchQuery, setTraceSearchQuery] = useState('');
-    const [committeeSortMode, setCommitteeSortMode] = useState<'natural' | 'review_first' | 'name_asc' | 'size_desc' | 'document'>('natural');
-    const [committeeStatusFilter, setCommitteeStatusFilter] = useState<'all' | 'needs_review' | 'ready'>('all');
+    const [committeeSortMode, setCommitteeSortMode] = useState<'all' | 'review_first' | 'name_asc' | 'size_desc' | 'document'>('all');
+    const [committeeStatusFilter, setCommitteeStatusFilter] = useState<string[]>([]);
     const [committeeSearch, setCommitteeSearch] = useState('');
     const [committeeViewMode, setCommitteeViewMode] = useState<'focused' | 'list'>('focused');
     const [selectedCommitteeIndex, setSelectedCommitteeIndex] = useState<number>(0);
@@ -317,7 +358,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
         setSelectedCommitteeIndex(0);
         setRemovedCommitteeHistory([]);
         setCommitteeSearch('');
-        setCommitteeStatusFilter('all');
+        setCommitteeStatusFilter([]);
     };
 
     const renderRoleTranslationBadge = (person: MatchedPersonnel, defaultSystemRole: string) => {
@@ -1191,8 +1232,14 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
         const q = committeeSearch.trim().toLowerCase();
         const filtered = mapped.filter(entry => {
-            if (committeeStatusFilter === 'needs_review' && entry.isReady) return false;
-            if (committeeStatusFilter === 'ready' && !entry.isReady) return false;
+            if (committeeStatusFilter.length > 0) {
+                const wantsNeedsReview = committeeStatusFilter.includes('needs_review');
+                const wantsReady = committeeStatusFilter.includes('ready');
+                const matchesStatus =
+                    (wantsNeedsReview && !entry.isReady) ||
+                    (wantsReady && entry.isReady);
+                if (!matchesStatus) return false;
+            }
             if (!q) return true;
 
             const c = entry.committee;
@@ -1219,7 +1266,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
             if (committeeSortMode === 'name_asc') {
                 return a.committee.name.localeCompare(b.committee.name, undefined, { numeric: true, sensitivity: 'base' });
             }
-            // Default: 'natural' (Numbered Criteria / Areas first cleanly sorted numerically, then other groups A-Z)
+            // Default: 'all' (Numbered Criteria / Areas first cleanly sorted numerically, then other groups A-Z)
             const aNum = isNumberedHeading(a.committee.name);
             const bNum = isNumberedHeading(b.committee.name);
             if (aNum !== bNum) return aNum ? -1 : 1;
@@ -1631,41 +1678,44 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             className="mt-1.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
                                         />
                                         <div className="flex-1 min-w-0 space-y-2">
-                                            <div className="flex items-center gap-1.5">
-                                                <input
-                                                    type="text"
+                                            <div className="flex items-start gap-1.5">
+                                                <AutoExpandTextarea
                                                     value={deliv.title}
-                                                    onChange={e => handleUpdateDeliverable(cIndex, dIdx, { title: e.target.value })}
+                                                    onChange={(val) => handleUpdateDeliverable(cIndex, dIdx, { title: val })}
                                                     placeholder="Deliverable title..."
-                                                    className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[13px] font-semibold focus:outline-none focus:border-emerald-500"
+                                                    className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[0.8125rem] font-semibold leading-snug resize-none overflow-hidden focus:outline-none focus:border-emerald-500"
                                                 />
                                                 <button
                                                     type="button"
                                                     onClick={() => handleRemoveDeliverable(cIndex, dIdx)}
                                                     title="Remove deliverable"
                                                     aria-label={`Remove deliverable ${deliv.title || dIdx + 1}`}
-                                                    className="p-1.5 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                                                    className="p-1.5 mt-0.5 rounded text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
                                             </div>
                                             <input
                                                 type="text"
-                                                value={deliv.description}
+                                                value={
+                                                    deliv.description === 'Deliverable extracted from Special Order.'
+                                                        ? ''
+                                                        : deliv.description
+                                                }
                                                 onChange={e => handleUpdateDeliverable(cIndex, dIdx, { description: e.target.value })}
                                                 placeholder="Description (optional)..."
                                                 className="w-full px-2.5 py-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs focus:outline-none focus:border-emerald-500"
                                             />
-                                            <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-                                                <div className="flex items-center gap-2">
+                                            <div className="flex items-center justify-between gap-2 pt-0.5 flex-nowrap">
+                                                <div className="flex items-center gap-1.5 min-w-0">
                                                     <label className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
-                                                        Deadline (optional):
+                                                        Deadline:
                                                     </label>
                                                     <input
                                                         type="date"
                                                         value={deliv.due_date || ''}
                                                         onChange={e => handleUpdateDeliverable(cIndex, dIdx, { due_date: e.target.value })}
-                                                        className="px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-xs focus:outline-none focus:border-emerald-500"
+                                                        className="w-[130px] max-w-full px-2 py-1 rounded border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-xs focus:outline-none focus:border-emerald-500"
                                                     />
                                                 </div>
                                                 {renderTracePill(deliv.source_trace, deliv.title)}
@@ -1807,14 +1857,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     };
 
     return (
-        <AppLayout
-            title="Smart Special Order Import"
-            hidePageHeadingBanner
-            breadcrumbs={[
-                { label: 'Events', href: '/projects' },
-                { label: 'Smart S.O. Import' },
-            ]}
-        >
+        <AppLayout hidePageHeadingBanner>
             <Head title="Smart S.O. Import" />
 
             <div className="max-w-6xl mx-auto space-y-6 pb-12">
@@ -2525,110 +2568,107 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         </Card>
 
                         {/* ── Sorted Committee Structures Workspace ── */}
-                        <div className="space-y-4">
-                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                                <div>
-                                    <h2 className="text-lg font-bold text-[color:var(--text)] flex items-center gap-2">
-                                        <Users className="w-5 h-5 text-indigo-500" />
-                                        Sorted Committee Workspace ({parsedData.committees.length})
-                                    </h2>
-                                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                        Committees are sorted into an organized directory so you can verify one group at a time without endless scrolling.
-                                    </p>
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap lg:flex-nowrap items-center gap-3">
+                                <h2 className="text-base sm:text-lg font-bold text-[color:var(--text)] flex items-center gap-2 shrink-0 whitespace-nowrap">
+                                    <Users className="w-5 h-5 text-[color:var(--primary)]" />
+                                    <span>Sorted Committee Workspace ({parsedData.committees.length})</span>
+                                </h2>
+
+                                {/* Expanding Search Bar */}
+                                <div className="relative flex-1 min-w-[200px]">
+                                    <Search className="w-3.5 h-3.5 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={committeeSearch}
+                                        onChange={(e) => setCommitteeSearch(e.target.value)}
+                                        placeholder="Search committee or member..."
+                                        aria-label="Search committees or personnel"
+                                        className="itask-borderless-input w-full pl-8 pr-8 py-1.5 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-full focus:border-[color:var(--primary)]"
+                                    />
+                                    {committeeSearch && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setCommitteeSearch('')}
+                                            aria-label="Clear search"
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
                                 </div>
 
-                                {/* View Switcher */}
-                                <div className="inline-flex items-center rounded-xl border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-1 self-start lg:self-auto" role="group" aria-label="Committee View Mode">
-                                    <button
-                                        type="button"
-                                        aria-pressed={committeeViewMode === 'focused'}
-                                        onClick={() => setCommitteeViewMode('focused')}
-                                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
-                                            committeeViewMode === 'focused'
-                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-sm border border-[color:var(--border)]'
-                                                : 'text-[color:var(--text)]/70 hover:text-[color:var(--text)]'
-                                        }`}
-                                    >
-                                        <Columns2 className="w-4 h-4" />
-                                        <span>Focused Panel</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-pressed={committeeViewMode === 'list'}
-                                        onClick={() => setCommitteeViewMode('list')}
-                                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
-                                            committeeViewMode === 'list'
-                                                ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-sm border border-[color:var(--border)]'
-                                                : 'text-[color:var(--text)]/70 hover:text-[color:var(--text)]'
-                                        }`}
-                                    >
-                                        <LayoutList className="w-4 h-4" />
-                                        <span>All List</span>
-                                    </button>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <FilterPopover
+                                        align="right"
+                                        label="Filter & Sort"
+                                        onReset={() => {
+                                            setCommitteeStatusFilter([]);
+                                            setCommitteeSortMode('all');
+                                        }}
+                                        groups={[
+                                            {
+                                                key: 'status',
+                                                label: 'Review Status',
+                                                values: committeeStatusFilter,
+                                                onMultiChange: setCommitteeStatusFilter,
+                                                options: [
+                                                    { value: 'all', label: 'All', count: sortedCommitteeMeta.allCount },
+                                                    { value: 'needs_review', label: 'Needs Review', count: sortedCommitteeMeta.needsReviewCount },
+                                                    { value: 'ready', label: 'Ready', count: sortedCommitteeMeta.readyCount },
+                                                ],
+                                            },
+                                            {
+                                                key: 'sort',
+                                                label: 'Sort Order',
+                                                value: committeeSortMode,
+                                                multiple: false,
+                                                onChange: (val) =>
+                                                    setCommitteeSortMode(
+                                                        val as 'all' | 'review_first' | 'name_asc' | 'size_desc' | 'document'
+                                                    ),
+                                                options: [
+                                                    { value: 'all', label: 'Smart Natural Order' },
+                                                    { value: 'review_first', label: 'Needs Review First' },
+                                                    { value: 'name_asc', label: 'Name (A to Z)' },
+                                                    { value: 'size_desc', label: 'Most Personnel' },
+                                                    { value: 'document', label: 'Original S.O. Order' },
+                                                ],
+                                            },
+                                        ]}
+                                    />
+
+                                    {/* View Switcher */}
+                                    <div className="inline-flex items-center rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5" role="group" aria-label="Committee View Mode">
+                                        <button
+                                            type="button"
+                                            aria-pressed={committeeViewMode === 'focused'}
+                                            onClick={() => setCommitteeViewMode('focused')}
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                                committeeViewMode === 'focused'
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs border border-[color:var(--border)]'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            <Columns2 className="w-3.5 h-3.5" />
+                                            <span>Focused Panel</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-pressed={committeeViewMode === 'list'}
+                                            onClick={() => setCommitteeViewMode('list')}
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                                committeeViewMode === 'list'
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-2xs border border-[color:var(--border)]'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            <LayoutList className="w-3.5 h-3.5" />
+                                            <span>All List</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-
-                            {/* Sort, Status Filter & Search Bar */}
-                            <Card padding="none" className="p-3.5 border-[color:var(--border)] bg-[color:var(--card)]">
-                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                                    {/* Filter Tabs */}
-                                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter committees by status">
-                                        {[
-                                            { id: 'all', label: `All (${sortedCommitteeMeta.allCount})` },
-                                            { id: 'needs_review', label: `Needs Review (${sortedCommitteeMeta.needsReviewCount})` },
-                                            { id: 'ready', label: `Ready (${sortedCommitteeMeta.readyCount})` },
-                                        ].map(tab => {
-                                            const active = committeeStatusFilter === tab.id;
-                                            return (
-                                                <button
-                                                    key={tab.id}
-                                                    type="button"
-                                                    aria-pressed={active}
-                                                    onClick={() => setCommitteeStatusFilter(tab.id as 'all' | 'needs_review' | 'ready')}
-                                                    className={`min-h-[38px] px-3 py-1 rounded-lg text-[13px] font-semibold border transition-colors cursor-pointer ${
-                                                        active
-                                                            ? 'bg-emerald-600 text-white border-emerald-600'
-                                                            : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)] hover:border-emerald-500/50'
-                                                    }`}
-                                                >
-                                                    {tab.label}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-
-                                    {/* Search + Sort Select */}
-                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                        <div className="relative">
-                                            <Search className="w-4 h-4 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                            <input
-                                                type="search"
-                                                value={committeeSearch}
-                                                onChange={(e) => setCommitteeSearch(e.target.value)}
-                                                placeholder="Search committee or member..."
-                                                aria-label="Search committees or personnel"
-                                                className="w-full sm:w-60 pl-9 pr-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[13px] text-[color:var(--text)] focus:outline-none focus:border-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div className="flex items-center gap-1.5">
-                                            <ArrowUpDown className="w-4 h-4 text-[color:var(--muted)] shrink-0" />
-                                            <select
-                                                aria-label="Sort committees by"
-                                                value={committeeSortMode}
-                                                onChange={(e) => setCommitteeSortMode(e.target.value as 'natural' | 'review_first' | 'name_asc' | 'size_desc' | 'document')}
-                                                className="px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-[13px] font-semibold text-[color:var(--text)] focus:outline-none focus:border-emerald-500 cursor-pointer"
-                                            >
-                                                <option value="natural">Sort: Smart Natural Order</option>
-                                                <option value="review_first">Sort: Needs Review First</option>
-                                                <option value="name_asc">Sort: Name (A to Z)</option>
-                                                <option value="size_desc">Sort: Most Personnel</option>
-                                                <option value="document">Sort: Original S.O. Order</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                            </Card>
 
                             {removedCommitteeHistory.length > 0 && (() => {
                                 const latestRemoved = removedCommitteeHistory[removedCommitteeHistory.length - 1];
@@ -2673,10 +2713,10 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            setCommitteeStatusFilter('all');
+                                            setCommitteeStatusFilter([]);
                                             setCommitteeSearch('');
                                         }}
-                                        className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        className="text-[0.8125rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                     >
                                         Reset filter &amp; show all committees
                                     </button>
@@ -2686,9 +2726,8 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                                     {/* Left Sorted Committee Directory Rail */}
                                     <div className="lg:col-span-4 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] lg:sticky lg:top-[4.5rem] overflow-hidden flex flex-col lg:max-h-[calc(100vh-5.5rem)]">
-                                        <div className="px-3.5 py-2.5 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between shrink-0">
-                                            <span>Committees ({sortedCommitteeMeta.entries.length})</span>
-                                            <span>Click to open</span>
+                                        <div className="px-3.5 py-2 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/55 text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                                            <span>Directory</span>
                                         </div>
 
                                         <div className="p-2.5 space-y-1.5 overflow-y-auto flex-1">
@@ -2745,38 +2784,36 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
 
                                     {/* Right Focused Active Committee Panel */}
                                     <div className="lg:col-span-8 space-y-3">
-                                        <div className="flex items-center justify-between gap-2 px-1">
-                                            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                                                Committee <strong className="text-[color:var(--text)]">{activeCommitteePos + 1}</strong> of{' '}
+                                        <div className="flex items-center justify-end gap-2">
+                                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
+                                                <strong className="text-[color:var(--text)]">{activeCommitteePos + 1}</strong> of{' '}
                                                 <strong className="text-[color:var(--text)]">{sortedCommitteeMeta.entries.length}</strong>
                                             </span>
 
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    disabled={activeCommitteePos <= 0}
-                                                    onClick={() => {
-                                                        const prev = sortedCommitteeMeta.entries[activeCommitteePos - 1];
-                                                        if (prev) setSelectedCommitteeIndex(prev.originalIndex);
-                                                    }}
-                                                    className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                                >
-                                                    <ChevronLeft className="w-4 h-4" />
-                                                    <span>Previous</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={activeCommitteePos >= sortedCommitteeMeta.entries.length - 1}
-                                                    onClick={() => {
-                                                        const next = sortedCommitteeMeta.entries[activeCommitteePos + 1];
-                                                        if (next) setSelectedCommitteeIndex(next.originalIndex);
-                                                    }}
-                                                    className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[13px] font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                                >
-                                                    <span>Next</span>
-                                                    <ChevronRight className="w-4 h-4" />
-                                                </button>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={activeCommitteePos <= 0}
+                                                onClick={() => {
+                                                    const prev = sortedCommitteeMeta.entries[activeCommitteePos - 1];
+                                                    if (prev) setSelectedCommitteeIndex(prev.originalIndex);
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                            >
+                                                <ChevronLeft className="w-3.5 h-3.5" />
+                                                <span>Previous</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={activeCommitteePos >= sortedCommitteeMeta.entries.length - 1}
+                                                onClick={() => {
+                                                    const next = sortedCommitteeMeta.entries[activeCommitteePos + 1];
+                                                    if (next) setSelectedCommitteeIndex(next.originalIndex);
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs font-semibold text-[color:var(--text)] hover:border-[color:var(--primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                            >
+                                                <span>Next</span>
+                                                <ChevronRight className="w-3.5 h-3.5" />
+                                            </button>
                                         </div>
 
                                         {renderCommitteeCard(
@@ -2864,72 +2901,74 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                 </div>
                             )}
 
-                            <Card padding="none" className="p-5 sm:p-6 border-[color:var(--border)] bg-[color:var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div className="space-y-1.5">
-                                    <div className="flex items-center gap-2 text-[15px] font-bold text-[color:var(--text)]">
-                                        <ShieldCheck className="w-4 h-4 text-[#126B46]" />
-                                        <span>Ready to Create Event &amp; Notify Teams</span>
-                                    </div>
-                                    <p className="text-[13px] text-slate-500 dark:text-slate-400">
-                                        Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
-                                    </p>
-                                    {!parsedData.overall_chair.user_id && (
-                                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-amber-700 dark:text-amber-300">
-                                            <span className="font-medium">
-                                                Event Chairperson is not linked to an account yet.
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setParsedData((prev) =>
-                                                        prev
-                                                            ? {
-                                                                  ...prev,
-                                                                  overall_chair: {
-                                                                      ...prev.overall_chair,
-                                                                      user_id: currentUser.id,
-                                                                      matched_name: currentUser.name,
-                                                                      matched_email: currentUser.email,
-                                                                      matched: true,
-                                                                      confidence: 'exact',
-                                                                  },
-                                                              }
-                                                            : prev
-                                                    );
-                                                    setErrorMsg(null);
-                                                }}
-                                                className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 font-semibold cursor-pointer transition-colors"
-                                            >
-                                                Assign {currentUser.name} as Chairperson
-                                            </button>
+                            <Card padding="none" className="border-[color:var(--border)] bg-[color:var(--card)]">
+                                <div className="px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                                    <div className="space-y-1 min-w-0">
+                                        <div className="flex items-center gap-2 text-sm font-bold text-[color:var(--text)]">
+                                            <ShieldCheck className="w-4 h-4 text-[#126B46] shrink-0" />
+                                            <span>Ready to Create Event &amp; Notify Teams</span>
                                         </div>
-                                    )}
-                                </div>
+                                        <p className="text-xs sm:text-[0.8125rem] text-slate-500 dark:text-slate-400">
+                                            Will create Event, {parsedData.committees.length} Committees, {parsedData.event_co_chairs.length} Event Co-Chairs, and checked deliverables.
+                                        </p>
+                                        {!parsedData.overall_chair.user_id && (
+                                            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-amber-700 dark:text-amber-300">
+                                                <span className="font-medium">
+                                                    Event Chairperson is not linked to an account yet.
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setParsedData((prev) =>
+                                                            prev
+                                                                ? {
+                                                                      ...prev,
+                                                                      overall_chair: {
+                                                                          ...prev.overall_chair,
+                                                                          user_id: currentUser.id,
+                                                                          matched_name: currentUser.name,
+                                                                          matched_email: currentUser.email,
+                                                                          matched: true,
+                                                                          confidence: 'exact',
+                                                                      },
+                                                                  }
+                                                                : prev
+                                                        );
+                                                        setErrorMsg(null);
+                                                    }}
+                                                    className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 font-semibold cursor-pointer transition-colors"
+                                                >
+                                                    Assign {currentUser.name} as Chairperson
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
 
-                                <div className="flex items-center gap-3 shrink-0">
-                                    <Button
-                                        variant="secondary"
-                                        size="md"
-                                        onClick={() => {
-                                            setParsedData(null);
-                                            setRemovedCommitteeHistory([]);
-                                        }}
-                                        disabled={isSubmitting}
-                                        className="min-h-[44px]"
-                                    >
-                                        Cancel
-                                    </Button>
+                                    <div className="flex items-center gap-2.5 shrink-0">
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => {
+                                                setParsedData(null);
+                                                setRemovedCommitteeHistory([]);
+                                            }}
+                                            disabled={isSubmitting}
+                                            className="min-h-[38px] px-4"
+                                        >
+                                            Cancel
+                                        </Button>
 
-                                    <Button
-                                        variant="primary"
-                                        size="md"
-                                        onClick={handleConfirmImport}
-                                        disabled={isSubmitting || !parsedData.overall_chair.user_id || parsedData.committees.length === 0}
-                                        className="min-h-[44px] px-6 font-semibold"
-                                        leftIcon={isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                                    >
-                                        {isSubmitting ? 'Creating Event...' : 'Confirm & Create Event'}
-                                    </Button>
+                                        <Button
+                                            variant="primary"
+                                            size="sm"
+                                            onClick={handleConfirmImport}
+                                            disabled={isSubmitting || !parsedData.overall_chair.user_id || parsedData.committees.length === 0}
+                                            className="min-h-[38px] px-4 font-semibold"
+                                            leftIcon={isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                                        >
+                                            {isSubmitting ? 'Creating Event...' : 'Confirm & Create Event'}
+                                        </Button>
+                                    </div>
                                 </div>
                             </Card>
                         </div>

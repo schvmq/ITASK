@@ -1,6 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from '@inertiajs/react';
+import axios from 'axios';
 import {
+    Bell,
+    Check,
     ChevronRight,
     ChevronDown,
     Layers,
@@ -15,6 +18,7 @@ import {
 import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { FilterPopover } from '@/Components/FilterPopover';
+import { matchesMultiProgress } from '@/lib/filters';
 
 export interface GanttTimelineProps {
     timeline?: ProjectTimelineData | null;
@@ -108,30 +112,21 @@ function getStatusTheme(status: string): StatusTheme {
     };
 }
 
-function matchesGanttStatus(itemStatus: string | undefined, filter: string): boolean {
-    if (filter === 'all') return true;
+function matchesGanttStatus(itemStatus: string | undefined, filters: string[]): boolean {
+    if (filters.length === 0) return true;
     const normalized = itemStatus || 'To Do';
-    if (filter === 'Under Review') {
-        return normalized === 'Under Review' || normalized === 'Submitted';
-    }
-    if (filter === 'To Do') {
-        return normalized === 'To Do' || normalized === 'Planning';
-    }
-    if (filter === 'Completed') {
-        return normalized === 'Completed' || normalized === 'Active';
-    }
-    return normalized === filter;
-}
-
-function matchesProgressFilter(progress: number | undefined, filter: string): boolean {
-    if (filter === 'all') return true;
-    const pct = Math.round(progress ?? 0);
-    if (filter === '0') return pct <= 0;
-    if (filter === '25') return pct >= 25;
-    if (filter === '50') return pct >= 50;
-    if (filter === '75') return pct >= 75;
-    if (filter === '100') return pct >= 100;
-    return true;
+    return filters.some((filter) => {
+        if (filter === 'Under Review') {
+            return normalized === 'Under Review' || normalized === 'Submitted';
+        }
+        if (filter === 'To Do') {
+            return normalized === 'To Do' || normalized === 'Planning';
+        }
+        if (filter === 'Completed') {
+            return normalized === 'Completed' || normalized === 'Active';
+        }
+        return normalized === filter;
+    });
 }
 
 // ─── Main Component ──────────────────────────────────────────────────────────
@@ -155,10 +150,31 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
     // 2. Filters & View State
     const showEventRow = isGlobal || allProjects.length > 1;
-    const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
-    const [selectedStatus, setSelectedStatus] = useState<string>('all');
-    const [selectedProgress, setSelectedProgress] = useState<string>('all');
+    const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
+    const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+    const [selectedProgresses, setSelectedProgresses] = useState<string[]>([]);
     const [scale, setScale] = useState<TimelineScale>('week');
+    const [remindingTaskId, setRemindingTaskId] = useState<string | null>(null);
+    const [remindedTaskIds, setRemindedTaskIds] = useState<Record<string, boolean>>({});
+    const [reminderNotice, setReminderNotice] = useState<string | null>(null);
+
+    const handleSendTaskReminder = async (task: TaskTimelineItem) => {
+        if (!task.remind_url || remindingTaskId === task.id) return;
+        setRemindingTaskId(task.id);
+        setReminderNotice(null);
+        try {
+            const response = await axios.post(task.remind_url, {}, {
+                headers: { Accept: 'application/json' },
+            });
+            setRemindedTaskIds((prev) => ({ ...prev, [task.id]: true }));
+            setReminderNotice(response.data?.message || `Reminder sent for "${task.title}".`);
+        } catch (err: any) {
+            const msg = err?.response?.data?.message || 'Unable to send reminder right now.';
+            setReminderNotice(msg);
+        } finally {
+            setRemindingTaskId(null);
+        }
+    };
 
     // 3. Expand / Collapse State by Hierarchy Level (Committees | Deliverables | Tasks)
     type ExpandDepth = 'events' | 'committees' | 'deliverables' | 'tasks';
@@ -223,10 +239,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
     // 4. Filtered dataset based on status & progress filters (prune non-matching committees/activities)
     const filteredProjects = useMemo(() => {
-        const hasItemFilters = selectedStatus !== 'all' || selectedProgress !== 'all';
+        const hasItemFilters = selectedStatuses.length > 0 || selectedProgresses.length > 0;
         return allProjects
             .filter((p) => {
-                if (selectedProjectId !== 'all' && String(p.id) !== selectedProjectId) {
+                if (selectedProjectIds.length > 0 && !selectedProjectIds.includes(String(p.id))) {
                     return false;
                 }
                 return true;
@@ -238,24 +254,24 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     .map((c) => {
                         const activities = c.activities || [];
                         if (activities.length === 0) {
-                            // Empty committee only passes when filtering by 0% with no status filter
-                            return selectedStatus === 'all' && matchesProgressFilter(c.progress, selectedProgress)
+                            // Empty committee only passes when no status filter and progress matches
+                            return selectedStatuses.length === 0 && matchesMultiProgress(c.progress, selectedProgresses)
                                 ? c
                                 : null;
                         }
 
                         const filteredActivities = activities
                             .map((a) => {
-                                if (!matchesProgressFilter(a.progress, selectedProgress)) {
+                                if (!matchesMultiProgress(a.progress, selectedProgresses)) {
                                     return null;
                                 }
-                                if (selectedStatus === 'all') {
+                                if (selectedStatuses.length === 0) {
                                     return a;
                                 }
                                 const matchingTasks = (a.tasks || []).filter((t) =>
-                                    matchesGanttStatus(t.status, selectedStatus)
+                                    matchesGanttStatus(t.status, selectedStatuses)
                                 );
-                                if (matchesGanttStatus(a.status, selectedStatus) || matchingTasks.length > 0) {
+                                if (matchesGanttStatus(a.status, selectedStatuses) || matchingTasks.length > 0) {
                                     return { ...a, tasks: matchingTasks };
                                 }
                                 return null;
@@ -265,13 +281,23 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         if (filteredActivities.length === 0) {
                             return null;
                         }
-                        return { ...c, activities: filteredActivities };
+                        const sortedActivities =
+                            selectedProgresses.length > 0
+                                ? [...filteredActivities].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
+                                : filteredActivities;
+
+                        return { ...c, activities: sortedActivities };
                     })
                     .filter((c): c is CommitteeTimelineItem => c !== null);
 
-                return { ...p, committees: filteredCommittees };
+                const sortedCommittees =
+                    selectedProgresses.length > 0
+                        ? [...filteredCommittees].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
+                        : filteredCommittees;
+
+                return { ...p, committees: sortedCommittees };
             });
-    }, [allProjects, selectedProjectId, selectedStatus, selectedProgress]);
+    }, [allProjects, selectedProjectIds, selectedStatuses, selectedProgresses]);
 
     // 5. Timeline Date Range & Column Calculations adapting to Day / Week / Month
     const { gridStart, gridEnd, totalMs, timeColumns, timelineTotalWidthPx } = useMemo(() => {
@@ -296,6 +322,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     considerDate(a.start_date_raw);
                     considerDate(a.due_date_raw);
                     (a.tasks || []).forEach((t) => {
+                        considerDate(t.start_date_raw);
                         considerDate(t.due_date_raw);
                     });
                 });
@@ -443,8 +470,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
         return (
             <Card className="p-12 text-center border-dashed">
                 <Layers className="w-10 h-10 text-[color:var(--muted)] mx-auto mb-3" />
-                <h3 className="text-[16px] font-bold text-[color:var(--text)]">No Timeline Data Scheduled</h3>
-                <p className="text-[14px] text-[color:var(--muted)] mt-1 max-w-sm mx-auto leading-relaxed">
+                <h3 className="text-base font-bold text-[color:var(--text)]">No Timeline Data Scheduled</h3>
+                <p className="text-sm text-[color:var(--muted)] mt-1 max-w-sm mx-auto leading-relaxed">
                     There are no scheduled events, committees, or deliverables configured yet.
                 </p>
                 {isGlobal && (
@@ -470,9 +497,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         <FilterPopover
                             label="Filter"
                             onReset={() => {
-                                setSelectedProjectId('all');
-                                setSelectedStatus('all');
-                                setSelectedProgress('all');
+                                setSelectedProjectIds([]);
+                                setSelectedStatuses([]);
+                                setSelectedProgresses([]);
                             }}
                             groups={[
                                 ...(isGlobal || allProjects.length > 1
@@ -480,8 +507,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                           {
                                               key: 'event',
                                               label: 'Event',
-                                              value: selectedProjectId,
-                                              onChange: setSelectedProjectId,
+                                              values: selectedProjectIds,
+                                              onMultiChange: setSelectedProjectIds,
                                               searchable: true,
                                               options: [
                                                   { value: 'all', label: 'All Events' },
@@ -496,8 +523,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                 {
                                     key: 'status',
                                     label: 'Status',
-                                    value: selectedStatus,
-                                    onChange: setSelectedStatus,
+                                    values: selectedStatuses,
+                                    onMultiChange: setSelectedStatuses,
                                     options: [
                                         { value: 'all', label: 'All Status' },
                                         ...Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => ({
@@ -510,8 +537,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                 {
                                     key: 'progress',
                                     label: 'Progress',
-                                    value: selectedProgress,
-                                    onChange: setSelectedProgress,
+                                    values: selectedProgresses,
+                                    onMultiChange: setSelectedProgresses,
                                     options: [
                                         { value: 'all', label: 'All Progress' },
                                         { value: '0', label: '0% (Not Started)' },
@@ -545,6 +572,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                     {/* Inline Compact Legend & Hierarchy Depth Toggle (Committees | Deliverables | Tasks) */}
                     <div className="flex items-center gap-3 flex-wrap">
+                        {reminderNotice && (
+                            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 px-2.5 py-1 rounded-full">
+                                {reminderNotice}
+                            </span>
+                        )}
                         <div className="hidden xl:flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                             {Object.entries(CORE_STATUS_THEMES).map(([statusKey, theme]) => (
                                 <span key={statusKey} className="inline-flex items-center gap-1.5">
@@ -589,16 +621,16 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 <div className="overflow-x-auto relative rounded-b-[12px]">
                     <div className="flex w-max min-w-full divide-x divide-[color:var(--border)]">
                         {/* ── LEFT COLUMN: Projects & Hierarchy ── */}
-                        <div className="w-[280px] sm:w-[340px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
+                        <div className="w-[310px] sm:w-[390px] shrink-0 sticky left-0 z-10 bg-[color:var(--card)] border-r border-[color:var(--border)] flex flex-col">
                             {/* Column Header */}
-                            <div className="h-[48px] px-3.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
+                            <div className="h-[50px] px-3.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between text-xs font-bold text-[color:var(--muted)] uppercase tracking-wider">
                                 <span>{showEventRow ? 'Events & Workflows' : 'Committees & Workflows'}</span>
                             </div>
 
                             {/* Left Rows */}
                             <div className="divide-y divide-[color:var(--border)] flex-1">
                                 {filteredProjects.length === 0 ? (
-                                    <div className="p-6 text-center text-[13px] text-[color:var(--muted)]">
+                                    <div className="p-6 text-center text-[0.8125rem] text-[color:var(--muted)]">
                                         No items match
                                     </div>
                                 ) : (
@@ -610,7 +642,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                             <React.Fragment key={`left-proj-${project.id}`}>
                                                 {/* Project Left Row (hidden in single-event workspace since event header already names it) */}
                                                 {showEventRow && (
-                                                    <div className="h-[46px] px-3 bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-between gap-1.5 border-l-4 border-l-[color:var(--primary)]">
+                                                    <div className="h-[48px] px-3 bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-between gap-1.5 border-l-4 border-l-[color:var(--primary)]">
                                                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                             {hasCommittees ? (
                                                                 <button
@@ -630,7 +662,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                             )}
                                                             <Link
                                                                 href={`/projects/${project.id}`}
-                                                                className="font-bold text-[13px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                className="font-bold text-sm text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
                                                                 title={project.title || project.name}
                                                             >
                                                                 {project.title || project.name}
@@ -648,7 +680,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                             return (
                                                                 <React.Fragment key={`left-comm-${committee.id}`}>
-                                                                    <div className={`h-[44px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
+                                                                    <div className={`h-[48px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
                                                                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                             {hasActivities ? (
                                                                                 <button
@@ -669,12 +701,12 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                             <div className="min-w-0 flex-1">
                                                                                 <Link
                                                                                     href={`/projects/${project.id}/committees/${committee.id}`}
-                                                                                    className="text-[13px] font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
+                                                                                    className="text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
                                                                                     title={committee.name}
                                                                                 >
                                                                                     {committee.name}
                                                                                 </Link>
-                                                                                <div className="text-[11px] text-[color:var(--muted)] truncate">
+                                                                                <div className="text-xs text-[color:var(--muted)] truncate">
                                                                                     {committee.activities?.length || 0} {committee.activities?.length === 1 ? 'deliverable' : 'deliverables'}
                                                                                 </div>
                                                                             </div>
@@ -690,7 +722,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                                                 return (
                                                                                     <React.Fragment key={`left-act-${activity.id}`}>
-                                                                                        <div className={`h-[42px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
+                                                                                        <div className={`h-[44px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}>
                                                                                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                                                                                 {hasTasks ? (
                                                                                                     <button
@@ -708,15 +740,15 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                 ) : (
                                                                                                     <span className="w-4 shrink-0" />
                                                                                                 )}
-                                                                                                                               <div className="min-w-0 flex-1">
+                                                                                                <div className="min-w-0 flex-1">
                                                                                                     <Link
                                                                                                         href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
-                                                                                                        className="text-[12px] font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
+                                                                                                        className="text-[0.8125rem] font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
                                                                                                         title={activity.title || activity.name}
                                                                                                     >
                                                                                                         {activity.title || activity.name}
                                                                                                     </Link>
-                                                                                                    <div className="text-[10px] text-[color:var(--muted)] truncate">
+                                                                                                    <div className="text-[0.71875rem] text-[color:var(--muted)] truncate">
                                                                                                         {activity.tasks?.length || 0} {activity.tasks?.length === 1 ? 'task' : 'tasks'}
                                                                                                     </div>
                                                                                                 </div>
@@ -727,24 +759,59 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                         {isActExpanded &&
                                                                                             activity.tasks.map((task) => {
                                                                                                 const taskTheme = getStatusTheme(task.status);
+                                                                                                const isReminded = Boolean(remindedTaskIds[task.id]);
+                                                                                                const isReminding = remindingTaskId === task.id;
+                                                                                                const startSummary = task.started_at_date
+                                                                                                    ? `Started ${task.started_at_date}`
+                                                                                                    : 'Not started';
+                                                                                                const subMeta = task.assignee_name
+                                                                                                    ? `${startSummary} · ${task.assignee_name}`
+                                                                                                    : startSummary;
+
                                                                                                 return (
                                                                                                     <div
                                                                                                         key={`left-task-${task.id}`}
-                                                                                                        className={`h-[38px] ${showEventRow ? 'pl-16' : 'pl-13'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-1.5 transition-colors`}
+                                                                                                        className={`h-[44px] ${showEventRow ? 'pl-16' : 'pl-13'} pr-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] flex items-center justify-between gap-2 transition-colors`}
                                                                                                     >
-                                                                                                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                                                                                        <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                                                             <span
                                                                                                                 className={`w-2 h-2 rounded-full ${taskTheme.dotColor} shrink-0`}
                                                                                                                 title={`Status: ${task.status}`}
                                                                                                             />
-                                                                                                            <Link
-                                                                                                                href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
-                                                                                                                className="text-[12px] text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
-                                                                                                                title={task.title}
-                                                                                                            >
-                                                                                                                {task.title}
-                                                                                                            </Link>
+                                                                                                            <div className="min-w-0 flex-1">
+                                                                                                                <Link
+                                                                                                                    href={`/projects/${project.id}/committees/${committee.id}/activities/${activity.id}`}
+                                                                                                                    className="text-[0.8125rem] font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate block"
+                                                                                                                    title={task.title}
+                                                                                                                >
+                                                                                                                    {task.title}
+                                                                                                                </Link>
+                                                                                                                <div className="text-[0.6875rem] text-[color:var(--muted)] truncate" title={subMeta}>
+                                                                                                                    {subMeta}
+                                                                                                                </div>
+                                                                                                            </div>
                                                                                                         </div>
+
+                                                                                                        {task.can_remind && task.status !== 'Completed' && (
+                                                                                                            <button
+                                                                                                                type="button"
+                                                                                                                disabled={isReminding}
+                                                                                                                onClick={() => handleSendTaskReminder(task)}
+                                                                                                                title={isReminded ? 'Reminder sent' : 'Send reminder to assigned member'}
+                                                                                                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[0.6875rem] font-semibold border transition-colors shrink-0 cursor-pointer ${
+                                                                                                                    isReminded
+                                                                                                                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50'
+                                                                                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)]'
+                                                                                                                }`}
+                                                                                                            >
+                                                                                                                {isReminded ? (
+                                                                                                                    <Check className="w-3 h-3" />
+                                                                                                                ) : (
+                                                                                                                    <Bell className="w-3 h-3" />
+                                                                                                                )}
+                                                                                                                <span>{isReminding ? 'Sending...' : isReminded ? 'Sent' : 'Remind'}</span>
+                                                                                                            </button>
+                                                                                                        )}
                                                                                                     </div>
                                                                                                 );
                                                                                             })}
@@ -752,7 +819,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                 );
                                                                             })
                                                                         ) : (
-                                                                            <div className={`h-[38px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic`}>
+                                                                            <div className={`h-[40px] ${showEventRow ? 'pl-11' : 'pl-8'} pr-3 flex items-center text-xs text-[color:var(--muted)] italic`}>
                                                                                 No deliverables
                                                                             </div>
                                                                         )
@@ -761,7 +828,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                             );
                                                         })
                                                     ) : (
-                                                        <div className={`h-[38px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 flex items-center text-[11px] text-[color:var(--muted)] italic`}>
+                                                        <div className={`h-[40px] ${showEventRow ? 'pl-6' : 'pl-3'} pr-3 flex items-center text-xs text-[color:var(--muted)] italic`}>
                                                             No committees
                                                         </div>
                                                     )
@@ -782,18 +849,18 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             }}
                         >
                             {/* Calendar Scale Header */}
-                            <div className="h-[48px] bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex relative select-none">
+                            <div className="h-[50px] bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex relative select-none">
                                 {timeColumns.map((col) => (
                                     <div
                                         key={col.id}
                                         className="border-r border-[color:var(--border)] px-1 py-1 flex flex-col items-center justify-center shrink-0"
                                         style={{ width: `${col.widthPx}px` }}
                                     >
-                                        <span className="text-[11px] font-bold text-[color:var(--text)] truncate tabular-nums">
+                                        <span className="text-xs font-bold text-[color:var(--text)] truncate">
                                             {col.label}
                                         </span>
                                         {col.subLabel && (
-                                            <span className="text-[9px] font-medium text-[color:var(--muted)] truncate tabular-nums">
+                                            <span className="text-[0.6875rem] font-medium text-[color:var(--muted)] truncate">
                                                 {col.subLabel}
                                             </span>
                                         )}
@@ -807,7 +874,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                         style={{ left: `${todayPct}%` }}
                                     >
                                         <div className="absolute top-1 -translate-x-1/2 flex flex-col items-center">
-                                            <span className="text-[10px] font-bold text-white bg-[color:var(--primary)] border border-[color:var(--primary)] px-1.5 py-0.2 rounded-full">
+                                            <span className="text-[0.6875rem] font-bold text-white bg-[color:var(--primary)] border border-[color:var(--primary)] px-1.5 py-0.2 rounded-full">
                                                 Today
                                             </span>
                                         </div>
@@ -819,7 +886,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                             {/* Timeline Rows with Background Grid Lines & Gantt Bars */}
                             <div className="divide-y divide-[color:var(--border)] flex-1 relative">
                                 {filteredProjects.length === 0 ? (
-                                    <div className="p-6 text-center text-[13px] text-[color:var(--muted)]">
+                                    <div className="p-6 text-center text-[0.8125rem] text-[color:var(--muted)]">
                                         No timeline items
                                     </div>
                                 ) : (
@@ -832,7 +899,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                             <React.Fragment key={`right-proj-${project.id}`}>
                                                 {/* ── PROJECT BAR ROW (hidden in single-event workspace) ── */}
                                                 {showEventRow && (
-                                                    <div className="h-[46px] bg-[color:var(--soft-surface)] relative flex items-center">
+                                                    <div className="h-[48px] bg-[color:var(--soft-surface)] relative flex items-center">
                                                         {/* Background grid lines */}
                                                         <div className="absolute inset-0 flex pointer-events-none">
                                                             {timeColumns.map((col) => (
@@ -855,16 +922,16 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                         {/* Project Parent Bar */}
                                                         {projectBarStyle ? (
                                                             <div
-                                                                className="absolute h-5.5 rounded-[6px] bg-[color:var(--primary)] text-white border border-[color:var(--primary)] flex items-center px-2 transition-all pointer-events-auto shadow-none"
+                                                                className="absolute h-6 rounded-[6px] bg-[color:var(--primary)] text-white border border-[color:var(--primary)] flex items-center px-2 transition-all pointer-events-auto shadow-none"
                                                                 style={projectBarStyle}
                                                                 title={`${project.title || project.name}: ${project.start_date || ''} → ${project.end_date || ''}`}
                                                             >
-                                                                <span className="text-[11px] font-bold truncate text-white">
+                                                                <span className="text-xs font-bold truncate text-white">
                                                                     {project.title || project.name}
                                                                 </span>
                                                             </div>
                                                         ) : (
-                                                            <span className="text-[11px] text-[color:var(--muted)] italic pl-3 select-none">
+                                                            <span className="text-xs text-[color:var(--muted)] italic pl-3 select-none">
                                                                 No dates scheduled
                                                             </span>
                                                         )}
@@ -881,7 +948,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                             return (
                                                                 <React.Fragment key={`right-comm-${committee.id}`}>
-                                                                    <div className="h-[44px] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors">
+                                                                    <div className="h-[48px] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors">
                                                                         {/* Background grid lines */}
                                                                         <div className="absolute inset-0 flex pointer-events-none">
                                                                             {timeColumns.map((col) => (
@@ -916,12 +983,12 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                         style={{ width: `${committee.progress}%` }}
                                                                                     />
                                                                                 </div>
-                                                                                <span className="text-[11px] font-semibold text-[color:var(--text)] ml-2 shrink-0 select-none tabular-nums">
+                                                                                <span className="text-xs font-semibold text-[color:var(--text)] ml-2 shrink-0 select-none">
                                                                                     {committee.progress}%
                                                                                 </span>
                                                                             </div>
                                                                         ) : (
-                                                                            <span className="text-[11px] text-[color:var(--muted)] italic pl-3 select-none">
+                                                                            <span className="text-xs text-[color:var(--muted)] italic pl-3 select-none">
                                                                                 No dates scheduled
                                                                             </span>
                                                                         )}
@@ -938,7 +1005,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                                                                                 return (
                                                                                     <React.Fragment key={`right-act-${activity.id}`}>
-                                                                                        <div className="h-[42px] bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors">
+                                                                                        <div className="h-[44px] bg-[color:var(--card-surface)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors">
                                                                                             {/* Grid lines */}
                                                                                             <div className="absolute inset-0 flex pointer-events-none">
                                                                                                 {timeColumns.map((col) => (
@@ -973,12 +1040,12 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                             style={{ width: `${activity.progress}%` }}
                                                                                                         />
                                                                                                     </div>
-                                                                                                    <span className="text-[11px] font-semibold text-[color:var(--muted)] ml-2 shrink-0 select-none tabular-nums">
+                                                                                                    <span className="text-xs font-semibold text-[color:var(--muted)] ml-2 shrink-0 select-none">
                                                                                                         {activity.progress}%
                                                                                                     </span>
                                                                                                 </div>
                                                                                             ) : (
-                                                                                                <span className="text-[10px] text-[color:var(--muted)] italic pl-3 select-none">
+                                                                                                <span className="text-xs text-[color:var(--muted)] italic pl-3 select-none">
                                                                                                     No dates scheduled
                                                                                                 </span>
                                                                                             )}
@@ -987,17 +1054,26 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                         {/* ── TASKS BAR ROWS ── */}
                                                                                         {isActExpanded &&
                                                                                             activity.tasks.map((task) => {
+                                                                                                const hasStart = Boolean(task.start_date_raw);
+                                                                                                const hasDue = Boolean(task.due_date_raw);
                                                                                                 const taskBarStyle = calculateBarStyle(
-                                                                                                    task.due_date_raw,
-                                                                                                    task.due_date_raw,
-                                                                                                    true
+                                                                                                    task.start_date_raw || task.due_date_raw,
+                                                                                                    task.due_date_raw || task.start_date_raw,
+                                                                                                    !(hasStart && hasDue)
                                                                                                 );
                                                                                                 const taskTheme = getStatusTheme(task.status);
+                                                                                                const barTitle = [
+                                                                                                    `${task.title}: ${task.status}`,
+                                                                                                    task.started_at ? `Started: ${task.started_at}` : 'Not started yet',
+                                                                                                    task.due_date ? `Due: ${task.due_date}` : null,
+                                                                                                ]
+                                                                                                    .filter(Boolean)
+                                                                                                    .join(' · ');
 
                                                                                                 return (
                                                                                                     <div
                                                                                                         key={`right-task-${task.id}`}
-                                                                                                        className="h-[38px] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors"
+                                                                                                        className="h-[44px] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] relative flex items-center transition-colors"
                                                                                                     >
                                                                                                         {/* Grid lines */}
                                                                                                         <div className="absolute inset-0 flex pointer-events-none">
@@ -1025,15 +1101,17 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                                                 style={taskBarStyle}
                                                                                                             >
                                                                                                                 <div
-                                                                                                                    className={`h-2.5 w-5 rounded-full ${taskTheme.barFill}`}
-                                                                                                                    title={`${task.title}: ${task.status}`}
+                                                                                                                    className={`h-3 ${hasStart && hasDue ? 'w-full min-w-[20px]' : 'w-5'} rounded-full ${taskTheme.barFill}`}
+                                                                                                                    title={barTitle}
                                                                                                                 />
-                                                                                                                <span className="text-[10px] font-medium text-[color:var(--muted)] ml-1.5 shrink-0 select-none">
-                                                                                                                    {task.status}
+                                                                                                                <span className="text-xs font-medium text-[color:var(--muted)] ml-1.5 shrink-0 select-none whitespace-nowrap">
+                                                                                                                    {task.started_at_date && !hasDue
+                                                                                                                        ? `Started ${task.started_at_date}`
+                                                                                                                        : task.status}
                                                                                                                 </span>
                                                                                                             </div>
                                                                                                         ) : (
-                                                                                                            <span className="text-[10px] text-[color:var(--muted)] italic pl-3 select-none">
+                                                                                                            <span className="text-xs text-[color:var(--muted)] italic pl-3 select-none">
                                                                                                                 No dates scheduled
                                                                                                             </span>
                                                                                                         )}
@@ -1044,7 +1122,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                                                 );
                                                                             })
                                                                         ) : (
-                                                                            <div className="h-[38px] flex items-center pl-3 text-[11px] text-[color:var(--muted)] italic">
+                                                                            <div className="h-[40px] flex items-center pl-3 text-xs text-[color:var(--muted)] italic">
                                                                                 No deliverables scheduled
                                                                             </div>
                                                                         )
@@ -1053,7 +1131,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                                             );
                                                         })
                                                     ) : (
-                                                        <div className="h-[38px] flex items-center pl-3 text-[11px] text-[color:var(--muted)] italic">
+                                                        <div className="h-[40px] flex items-center pl-3 text-xs text-[color:var(--muted)] italic">
                                                             No committees scheduled yet in this project
                                                         </div>
                                                     )

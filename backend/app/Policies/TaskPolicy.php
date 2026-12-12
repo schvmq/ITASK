@@ -80,6 +80,14 @@ class TaskPolicy
     }
 
     /**
+     * Determine whether the user can send a manual reminder for the task.
+     */
+    public function sendReminder(User $user, Task $task): bool
+    {
+        return $this->authService->canSendTaskReminder($user, $task);
+    }
+
+    /**
      * Determine whether the user can submit the task for staff review.
      */
     public function submitReview(User $user, Task $task): bool

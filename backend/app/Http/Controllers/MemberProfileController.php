@@ -75,7 +75,7 @@ class MemberProfileController extends Controller
                 ->orderByRaw('due_date IS NULL, due_date ASC');
 
             $tasks = $tasksQuery->get()
-                ->filter(fn (Task $task) => $hasEventWideVisibility || $authService->canViewTask($viewer, $task))
+                ->filter(fn (Task $task) => $hasEventWideVisibility || ($task->activity && $authService->canViewActivity($viewer, $task->activity)))
                 ->map(fn (Task $task) => [
                     'id' => $task->id,
                     'title' => $task->title,
@@ -101,6 +101,22 @@ class MemberProfileController extends Controller
                 'tasks' => $tasks,
             ];
         })->values();
+
+        // Always display shared events with assigned tasks first, then other shared events, then private events.
+        $eventsPayload = $eventsPayload
+            ->map(function (array $ev, int $idx) {
+                $tier = $ev['is_shared']
+                    ? (count($ev['tasks']) > 0 ? 0 : 1)
+                    : 2;
+
+                return [
+                    'sort_key' => ($tier * 100000) + $idx,
+                    'payload' => $ev,
+                ];
+            })
+            ->sortBy('sort_key')
+            ->pluck('payload')
+            ->values();
 
         return Inertia::render('Users/Show', [
             'member' => [

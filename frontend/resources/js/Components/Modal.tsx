@@ -10,7 +10,7 @@ export interface ModalProps {
     icon?: React.ReactNode;
     children: React.ReactNode;
     footer?: React.ReactNode;
-    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'popup';
+    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | 'popup';
 }
 
 const maxWidthStyles = {
@@ -19,6 +19,9 @@ const maxWidthStyles = {
     lg: 'max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+    '4xl': 'max-w-4xl',
+    '5xl': 'max-w-5xl',
     popup: 'max-w-[620px]',
 };
 
@@ -93,12 +96,12 @@ export const Modal: React.FC<ModalProps> = ({
                                         )}
                                         <div className="min-w-0">
                                             {title && (
-                                                <h3 id="modal-title" className="font-heading text-[16px] font-semibold text-[color:var(--text)] leading-snug">
+                                                <h3 id="modal-title" className="font-heading text-base font-semibold text-[color:var(--text)] leading-snug">
                                                     {title}
                                                 </h3>
                                             )}
                                             {description && (
-                                                <p className="text-[12.5px] text-[color:var(--muted)] mt-0.5 leading-normal">
+                                                <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5 leading-normal">
                                                     {description}
                                                 </p>
                                             )}
@@ -116,7 +119,7 @@ export const Modal: React.FC<ModalProps> = ({
                             )}
 
                             {/* Body */}
-                            <div className="px-5 sm:px-6 py-5 text-[14px] text-[color:var(--text)] overflow-y-auto flex-1">{children}</div>
+                            <div className="px-5 sm:px-6 py-5 text-sm text-[color:var(--text)] overflow-y-auto flex-1">{children}</div>
 
                             {/* Footer */}
                             {footer && (

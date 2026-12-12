@@ -179,11 +179,19 @@ class UpdateTaskRequest extends FormRequest
                     return;
                 }
 
-                // 2. Completed tasks cannot change status
+                // 2. Review-required Completed tasks are locked; standard Completed tasks may reopen to In Progress
                 if ($task->status === Task::STATUS_COMPLETED && $newStatus !== Task::STATUS_COMPLETED) {
-                    $validator->errors()->add('status', 'Completed tasks cannot be reopened or changed.');
+                    if ($task->requires_review) {
+                        $validator->errors()->add('status', 'Approved review-required tasks cannot be reopened or changed.');
 
-                    return;
+                        return;
+                    }
+
+                    if ($newStatus !== Task::STATUS_IN_PROGRESS) {
+                        $validator->errors()->add('status', 'Completed tasks can only be reopened to In Progress.');
+
+                        return;
+                    }
                 }
 
                 // 3. Tasks under review cannot change status directly via PATCH
@@ -208,6 +216,13 @@ class UpdateTaskRequest extends FormRequest
 
                         return;
                     }
+                }
+
+                // 5. Tasks with incomplete checklist items cannot be marked Completed
+                if ($newStatus === Task::STATUS_COMPLETED && $task->hasIncompleteChecklistItems()) {
+                    $validator->errors()->add('checklist', 'Complete all checklist items before marking this task Completed.');
+
+                    return;
                 }
             }
         });

@@ -78,6 +78,13 @@ class ReviewActivityRequest extends FormRequest
 
             if ($activity->status !== Activity::STATUS_UNDER_REVIEW) {
                 $validator->errors()->add('status', 'Activity must be under review to be reviewed.');
+                return;
+            }
+
+            if (in_array($this->input('action'), ['complete', 'mark_completed'], true)) {
+                if ($guardMessage = $activity->completionGuardMessage('marked Completed')) {
+                    $validator->errors()->add('tasks', $guardMessage);
+                }
             }
         });
     }

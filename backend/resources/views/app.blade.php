@@ -19,6 +19,10 @@
                 } else {
                     document.documentElement.classList.remove('dark');
                 }
+                var storedFontSize = localStorage.getItem('itask_font_size');
+                var validSizes = { 'very-small': 1, 'small': 1, 'normal': 1, 'large': 1, 'very-large': 1 };
+                var fontSize = storedFontSize && validSizes[storedFontSize] ? storedFontSize : 'normal';
+                document.documentElement.setAttribute('data-font-size', fontSize);
             } catch (e) {}
         })();
     </script>

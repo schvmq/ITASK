@@ -90,6 +90,11 @@ class SubmitTaskRequest extends FormRequest
 
             if (! in_array($task->status, [Task::STATUS_IN_PROGRESS, Task::STATUS_TO_DO], true)) {
                 $validator->errors()->add('status', 'Task must be in progress to be submitted for review.');
+                return;
+            }
+
+            if ($task->hasIncompleteChecklistItems()) {
+                $validator->errors()->add('checklist', 'Complete all checklist items before submitting this task for review.');
             }
         });
     }

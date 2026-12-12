@@ -29,9 +29,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                 {icon || <Inbox className="w-6 h-6" />}
             </div>
 
-            <h4 className="text-[16px] font-semibold text-[color:var(--text)]">{title}</h4>
+            <h4 className="text-base font-semibold text-[color:var(--text)]">{title}</h4>
             {description && (
-                <p className="text-[13px] text-[color:var(--muted)] max-w-sm mt-1 mb-4 leading-relaxed">
+                <p className="text-[0.8125rem] text-[color:var(--muted)] max-w-sm mt-1 mb-4 leading-relaxed">
                     {description}
                 </p>
             )}

@@ -1,18 +1,29 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { Head, router, usePage } from '@inertiajs/react';
-import { AppLayout, openCreateProjectModal } from '@/Layouts/AppLayout';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
+import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
 import { ProjectRoleBadge } from '@/Components/ProjectRoleBadge';
+import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { formatRole } from '@/Config/navigation';
 import {
+    getPinnedEvents,
+    PINNED_EVENTS_UPDATED_EVENT,
+    togglePinnedEvent,
+} from '@/lib/pinnedEvents';
+import {
+    Plus,
     Search,
     X,
     Calendar,
     Users,
     Sparkles,
+    KeyRound,
+    FileText,
+    Pin,
 } from 'lucide-react';
 
 export interface ProjectItem {
@@ -45,6 +56,19 @@ interface ProjectsIndexProps {
 export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     const { auth } = usePage<any>().props;
     const isAdmin = Boolean(auth?.user?.is_admin);
+    const currentUserId = auth?.user?.id;
+    const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
+    const [pinnedEventIds, setPinnedEventIds] = useState<Set<string>>(
+        () => new Set(getPinnedEvents(currentUserId).map((e) => e.id))
+    );
+
+    useEffect(() => {
+        const sync = () =>
+            setPinnedEventIds(new Set(getPinnedEvents(currentUserId).map((e) => e.id)));
+        sync();
+        window.addEventListener(PINNED_EVENTS_UPDATED_EVENT, sync);
+        return () => window.removeEventListener(PINNED_EVENTS_UPDATED_EVENT, sync);
+    }, [currentUserId]);
 
     // ── URL Synchronization for Filters & Pagination ──
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -103,9 +127,19 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     // Filter projects based on search query, status, and role
     const filteredProjects = useMemo(() => {
         return projects.filter((project) => {
-            if (statusFilter !== 'ALL') {
-                if (statusFilter === 'Active' && project.status === 'Archived') return false;
-                if (statusFilter !== 'Active' && project.status !== statusFilter) return false;
+            if (statusFilter === 'Archived') {
+                if (project.status !== 'Archived') return false;
+            } else {
+                // Hide archived events unless the Archived filter is explicitly selected
+                if (project.status === 'Archived') return false;
+                if (statusFilter === 'Active' && project.status === 'Completed') return false;
+                if (
+                    statusFilter !== 'ALL' &&
+                    statusFilter !== 'Active' &&
+                    project.status !== statusFilter
+                ) {
+                    return false;
+                }
             }
 
             if (roleFilter !== 'ALL') {
@@ -184,19 +218,54 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
         <AppLayout hidePageHeadingBanner={true} pageKey="projects">
             <Head title="Events" />
 
-            <div className="space-y-5">
+            <div className="space-y-4">
                 {/* ══ 1. Page Header ══ */}
-                <div>
-                    <h1 className="font-heading text-[26px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
-                        Events
-                    </h1>
-                    <p className="text-[13.5px] text-[color:var(--muted)] mt-1">
-                        Select an event to manage committees, team assignments, and deliverables.
-                    </p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                            Events
+                        </h1>
+                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
+                            Select an event to manage committees, team assignments, and deliverables.
+                        </p>
+                    </div>
+
+                    {!isAdmin && (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsJoinCodeOpen(true)}
+                                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--text)] cursor-pointer transition-colors"
+                            >
+                                <KeyRound className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                <span>Join code</span>
+                            </button>
+
+                            <Link
+                                href="/projects/smart-import"
+                                prefetch
+                                data-testid="events-smart-so-import"
+                                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[#F3D3C1] bg-[#FFF8F4] hover:bg-[#FFF0E8] text-xs font-semibold text-[#C94A0C] transition-colors"
+                            >
+                                <FileText className="w-3.5 h-3.5 shrink-0" />
+                                <span>Smart S.O. Import</span>
+                            </Link>
+
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                className="!min-h-0 h-9 px-3.5 cursor-pointer"
+                                onClick={() => openCreateProjectModal()}
+                                leftIcon={<Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />}
+                            >
+                                <span>Create Event</span>
+                            </Button>
+                        </div>
+                    )}
                 </div>
 
                 {/* ══ 2. Search & Segmented Role Tabs ══ */}
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <div className="relative flex-1 min-w-[200px] max-w-xs">
                         <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
                         <input
@@ -204,7 +273,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             placeholder="Search events..."
                             value={searchTerm}
                             onChange={(e) => handleSearchChange(e.target.value)}
-                            className="w-full min-h-[40px] pl-8 pr-8 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                            className="w-full h-9 pl-8 pr-8 text-xs bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                         />
                         {searchTerm && (
                             <button
@@ -219,7 +288,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                     </div>
 
                     <div
-                        className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)]"
+                        className="inline-flex items-center p-0.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)]"
                         role="tablist"
                         aria-label="Filter events by role"
                     >
@@ -239,7 +308,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                     role="tab"
                                     aria-selected={isSelected}
                                     onClick={() => handleRoleFilterChange(tab.id)}
-                                    className={`px-3.5 min-h-[34px] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                                    className={`px-3 h-8 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
                                         isSelected
                                             ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -254,7 +323,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                     <select
                         value={statusFilter}
                         onChange={(e) => handleStatusFilterChange(e.target.value)}
-                        className="min-h-[40px] py-1.5 px-3 text-[13px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                        className="h-9 py-1 px-2.5 text-xs bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
                         aria-label="Filter by event status"
                     >
                         <option value="ALL">All statuses</option>
@@ -304,14 +373,14 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
-                                            <th className="py-3 pl-5 pr-3">Event</th>
-                                            <th className="py-3 px-3">Structure</th>
-                                            <th className="py-3 px-3">Progress</th>
-                                            <th className="py-3 pl-3 pr-5 text-right">Deadline</th>
+                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                            <th className="py-2.5 pl-4 pr-3">Event</th>
+                                            <th className="py-2.5 px-3">Structure</th>
+                                            <th className="py-2.5 px-3">Progress</th>
+                                            <th className="py-2.5 pl-3 pr-4 text-right">Deadline</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-[color:var(--border)] text-[13.5px]">
+                                    <tbody className="divide-y divide-[color:var(--border)] text-[0.8125rem]">
                                         {paginatedProjects.map((project) => {
                                             const isArchived = project.status === 'Archived';
                                             const isDone =
@@ -323,11 +392,11 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                     key={project.id}
                                                     role="button"
                                                     tabIndex={0}
-                                                    onClick={() => router.visit(`/projects/${project.id}`)}
+                                                    onClick={() => openEventPopup(project.id)}
                                                     onKeyDown={(e) => {
                                                         if (e.key === 'Enter' || e.key === ' ') {
                                                             e.preventDefault();
-                                                            router.visit(`/projects/${project.id}`);
+                                                            openEventPopup(project.id);
                                                         }
                                                     }}
                                                     className={`hover:bg-[color:var(--soft-surface)]/50 transition-colors cursor-pointer group ${
@@ -335,7 +404,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                     }`}
                                                 >
                                                     {/* EVENT */}
-                                                    <td className="py-3.5 pl-5 pr-3">
+                                                    <td className="py-2.5 pl-4 pr-3">
                                                         <div className="flex items-stretch gap-3">
                                                             <span
                                                                 aria-hidden="true"
@@ -345,7 +414,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                 <span className="font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors block leading-snug">
                                                                     {project.title}
                                                                 </span>
-                                                                <span className="text-[12px] text-[color:var(--muted)]">
+                                                                <span className="text-xs text-[color:var(--muted)]">
                                                                     {formatRole(project.role)} · {project.committeesCount}{' '}
                                                                     {project.committeesCount === 1 ? 'committee' : 'committees'}
                                                                 </span>
@@ -354,12 +423,12 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                     </td>
 
                                                     {/* STRUCTURE */}
-                                                    <td className="py-3.5 px-3 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 whitespace-nowrap">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="w-7 h-7 rounded-full bg-[color:var(--accent)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                                            <span className="w-6 h-6 rounded-full bg-[color:var(--accent)] text-white text-[0.625rem] font-bold flex items-center justify-center shrink-0">
                                                                 {getInitials(project.title)}
                                                             </span>
-                                                            <div className="text-[12px] text-[color:var(--text-secondary)] font-mono tabular-nums">
+                                                            <div className="text-xs text-[color:var(--text-secondary)]">
                                                                 {project.committeesCount} {project.committeesCount === 1 ? 'committee' : 'committees'}
                                                                 <span className="mx-1 text-[color:var(--muted)]">·</span>
                                                                 {project.tasksCount} {project.tasksCount === 1 ? 'task' : 'tasks'}
@@ -368,8 +437,8 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                     </td>
 
                                                     {/* PROGRESS */}
-                                                    <td className="py-3.5 px-3 min-w-[190px]">
-                                                        <div className="flex items-center gap-2.5 w-full max-w-[210px]">
+                                                    <td className="py-2.5 px-3 min-w-[180px]">
+                                                        <div className="flex items-center gap-2.5 w-full max-w-[200px]">
                                                             <StatusProgressBar
                                                                 progress={project.progress}
                                                                 status={project.status}
@@ -377,21 +446,21 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                 size="sm"
                                                                 ariaLabel={`${project.title} completion`}
                                                             />
-                                                            <span className="font-mono text-[12px] font-medium text-[color:var(--muted)] tabular-nums shrink-0 w-9 text-right">
+                                                            <span className="text-xs font-medium text-[color:var(--muted)] shrink-0 w-9 text-right">
                                                                 {project.progress}%
                                                             </span>
                                                         </div>
                                                     </td>
 
-                                                    {/* DEADLINE */}
-                                                    <td className="py-3.5 pl-3 pr-5 whitespace-nowrap text-right">
-                                                        <div className="inline-flex items-center gap-2 font-mono text-[12px]">
-                                                            <span className="text-[color:var(--text)] tabular-nums">
+                                                    {/* DEADLINE + PIN ACTION */}
+                                                    <td className="py-2.5 pl-3 pr-4 whitespace-nowrap text-right">
+                                                        <div className="inline-flex items-center justify-end gap-2 text-xs">
+                                                            <span className="text-[color:var(--text)] font-medium">
                                                                 {dl.date}
                                                             </span>
                                                             {dl.chip && (
                                                                 <span
-                                                                    className={`px-2 py-0.5 rounded-[5px] text-[11px] ${
+                                                                    className={`px-2 py-0.5 rounded-[5px] text-[0.6875rem] ${
                                                                         dl.overdue
                                                                             ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                                             : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
@@ -400,6 +469,36 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                     {dl.chip}
                                                                 </span>
                                                             )}
+                                                            {!isAdmin && (() => {
+                                                                const isPinned = pinnedEventIds.has(project.id);
+                                                                return (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            togglePinnedEvent(
+                                                                                {
+                                                                                    id: project.id,
+                                                                                    title: project.title,
+                                                                                    role: formatRole(project.role),
+                                                                                    endDate: dl.date !== '—' ? dl.date : undefined,
+                                                                                },
+                                                                                currentUserId
+                                                                            );
+                                                                        }}
+                                                                        title={isPinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
+                                                                        aria-label={isPinned ? `Unpin ${project.title}` : `Pin ${project.title} to sidebar`}
+                                                                        aria-pressed={isPinned}
+                                                                        className={`w-6 h-6 rounded-[6px] inline-flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                                                                            isPinned
+                                                                                ? 'opacity-100 text-[color:var(--accent)] bg-[color:var(--status-primary-bg)]'
+                                                                                : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[color:var(--muted)] hover:text-[color:var(--accent)] hover:bg-[color:var(--soft-surface)]'
+                                                                        }`}
+                                                                    >
+                                                                        <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                                                                    </button>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -409,8 +508,9 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                 </table>
                             </div>
 
-                            <div className="px-5 py-3 border-t border-[color:var(--border)] flex justify-between items-center">
+                            <div className="px-4 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/25">
                                 <Pagination
+                                    compact
                                     currentPage={safePage}
                                     totalPages={totalPages}
                                     totalItems={totalItems}
@@ -424,6 +524,11 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                     )}
                 </Card>
             </div>
+
+            <JoinProjectModal
+                isOpen={isJoinCodeOpen}
+                onClose={() => setIsJoinCodeOpen(false)}
+            />
         </AppLayout>
     );
 }

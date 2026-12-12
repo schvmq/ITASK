@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { PageProps, type ProjectTimelineData } from '@/types';
@@ -14,10 +14,18 @@ import { Button } from '@/Components/Button';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
-import { TaskAssigneeDeliberationPanel } from '@/Components/TaskAssigneeDeliberationPanel';
+import { InlineAssigneePopover } from '@/Components/Tasks/InlineAssigneePopover';
 import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
-import { SkillCatalogItem } from '@/types/skills';
+import type { SkillCatalogItem } from '@/types/skills';
+import {
+    TaskDetailsModal,
+    type TaskChecklistItemData,
+    type TaskDetailsData,
+    type TaskEvidenceItemData,
+    type TaskStatus,
+} from '@/Components/Tasks/TaskDetailsModal';
 import { getProgressBarGradient } from '@/lib/progress';
+import { sortByStatusPriority, matchesMultiProgress } from '@/lib/filters';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -57,8 +65,10 @@ import {
     Paperclip,
     Download,
     Share2,
+    Lock,
     Send,
     RotateCcw,
+    Bell,
 } from 'lucide-react';
 
 interface MemberResumeData {
@@ -171,6 +181,7 @@ export interface CommitteeData {
         createActivity?: boolean;
         createTask?: boolean;
         designateCoChair?: boolean;
+        remindIncompleteTasks?: boolean;
     };
 }
 
@@ -205,6 +216,8 @@ export interface CommitteeTaskItem {
     status: 'To Do' | 'In Progress' | 'Under Review' | 'Completed' | 'Returned' | string;
     priority: string;
     requires_review: boolean;
+    started_at?: string | null;
+    started_at_date?: string | null;
     due_date: string | null;
     due_date_raw: string | null;
     is_overdue: boolean;
@@ -284,7 +297,6 @@ export default function CommitteeShow({
     timeline = null,
     calendarEvents = [],
     committeeFiles = [],
-    committeeChat,
     initialTab = 'tasks',
     availableMembers = [],
     availableStaff = [],
@@ -339,26 +351,27 @@ export default function CommitteeShow({
         const valid: CommitteeTabKey[] = ['tasks', 'deliverables', 'gantt', 'calendar', 'files', 'members'];
         return valid.includes(initialTab as CommitteeTabKey) ? (initialTab as CommitteeTabKey) : 'tasks';
     });
-    const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
+    const [taskStatusFilter, setTaskStatusFilter] = useState<string[]>([]);
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
-    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string>('all');
+    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string[]>([]);
     const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
-    const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string>('all');
-    const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+    const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string[]>([]);
+    const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<string[]>([]);
 
     const filteredDeliverables = useMemo(() => {
-        return (committee?.activities || []).filter((act) => {
-            if (deliverableStatusFilter !== 'all' && act.status !== deliverableStatusFilter) {
+        const list = (committee?.activities || []).filter((act) => {
+            if (deliverableStatusFilter.length > 0 && !deliverableStatusFilter.includes(act.status)) {
                 return false;
             }
-            const pct = Math.round(act.progress ?? 0);
-            if (deliverableProgressFilter === '0' && pct > 0) return false;
-            if (deliverableProgressFilter === '25' && pct < 25) return false;
-            if (deliverableProgressFilter === '50' && pct < 50) return false;
-            if (deliverableProgressFilter === '75' && pct < 75) return false;
-            if (deliverableProgressFilter === '100' && pct < 100) return false;
+            if (!matchesMultiProgress(act.progress, deliverableProgressFilter)) {
+                return false;
+            }
             return true;
         });
+        if (deliverableProgressFilter.length > 0) {
+            return [...list].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0) || a.title.localeCompare(b.title));
+        }
+        return sortByStatusPriority(list);
     }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter]);
 
     // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
@@ -369,18 +382,19 @@ export default function CommitteeShow({
     const [createTaskDescription, setCreateTaskDescription] = useState('');
     const [createTaskDueDate, setCreateTaskDueDate] = useState('');
     const [createTaskPriority, setCreateTaskPriority] = useState<'Low' | 'Medium' | 'High'>('Medium');
-    const [createTaskAssigneeId, setCreateTaskAssigneeId] = useState('');
+    const [createTaskAssigneeIds, setCreateTaskAssigneeIds] = useState<number[]>([]);
     const [createTaskRequiresReview, setCreateTaskRequiresReview] = useState(false);
     const [createTaskSkillIds, setCreateTaskSkillIds] = useState<number[]>([]);
-    const [showTaskSkillSuggestion, setShowTaskSkillSuggestion] = useState(false);
     const [createTaskProcessing, setCreateTaskProcessing] = useState(false);
     const [createTaskErrors, setCreateTaskErrors] = useState<Record<string, string>>({});
 
-    // Reassign Task Modal (Committee Chair & Co-Chair)
-    const [reassignTargetTask, setReassignTargetTask] = useState<CommitteeTaskItem | null>(null);
-    const [reassignUserId, setReassignUserId] = useState<string>('');
-    const [reassignProcessing, setReassignProcessing] = useState(false);
-    const [reassignError, setReassignError] = useState<string | null>(null);
+    // Inline Task Multi-Assignee Popover & Bulk Reminder State
+    const [updatingAssigneeTaskId, setUpdatingAssigneeTaskId] = useState<string | null>(null);
+    const [bulkRemindProcessing, setBulkRemindProcessing] = useState(false);
+    const [bulkReminderFeedback, setBulkReminderFeedback] = useState<{
+        type: 'success' | 'info' | 'error';
+        message: string;
+    } | null>(null);
 
     // Exclusive Committee Chair Review Modal (Approve / Return)
     const [reviewTargetTask, setReviewTargetTask] = useState<CommitteeTaskItem | null>(null);
@@ -388,6 +402,22 @@ export default function CommitteeShow({
     const [reviewFeedback, setReviewFeedback] = useState('');
     const [reviewProcessing, setReviewProcessing] = useState(false);
     const [reviewError, setReviewError] = useState<string | null>(null);
+
+    // Unified Task Details Modal state (Tasks tab)
+    const [viewingTask, setViewingTask] = useState<CommitteeTaskItem | null>(null);
+    const [taskModalStatusUpdating, setTaskModalStatusUpdating] = useState(false);
+    const [taskModalActionProcessing, setTaskModalActionProcessing] = useState(false);
+    const [taskModalChecklistError, setTaskModalChecklistError] = useState<string | null>(null);
+    const [taskModalError, setTaskModalError] = useState<string | null>(null);
+    const [taskModalSuccess, setTaskModalSuccess] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!viewingTask) return;
+        const fresh = tasks.find((t) => String(t.id) === String(viewingTask.id));
+        if (fresh) {
+            setViewingTask(fresh);
+        }
+    }, [tasks]);
 
     // Event-Wide File Sharing Toggle (Section 4)
     const [togglingShareId, setTogglingShareId] = useState<string | null>(null);
@@ -922,17 +952,23 @@ export default function CommitteeShow({
     }, [tasks]);
 
     const filteredTasks = useMemo(() => {
-        return tasks.filter((t) => {
-            if (taskStatusFilter !== 'all' && t.status !== taskStatusFilter) {
+        const list = tasks.filter((t) => {
+            if (taskStatusFilter.length > 0 && !taskStatusFilter.includes(t.status)) {
                 return false;
             }
-            if (taskAssigneeFilter === 'unassigned') {
-                if (t.assignee || (t.assignees && t.assignees.length > 0)) return false;
-            } else if (taskAssigneeFilter !== 'all') {
-                const targetId = Number(taskAssigneeFilter);
-                const matchesSingle = t.assignee?.id === targetId;
-                const matchesMulti = (t.assignees || []).some((u) => u.id === targetId);
-                if (!matchesSingle && !matchesMulti) return false;
+            if (taskAssigneeFilter.length > 0) {
+                const wantsUnassigned = taskAssigneeFilter.includes('unassigned');
+                const isUnassigned = !t.assignee && (!t.assignees || t.assignees.length === 0);
+                const selectedIds = taskAssigneeFilter
+                    .filter((v) => v !== 'unassigned')
+                    .map((v) => Number(v));
+                const matchesUser =
+                    selectedIds.length > 0 &&
+                    ((t.assignee && selectedIds.includes(t.assignee.id)) ||
+                        (t.assignees || []).some((u) => selectedIds.includes(u.id)));
+                if (!(wantsUnassigned && isUnassigned) && !matchesUser) {
+                    return false;
+                }
             }
             if (taskSearchQuery.trim() !== '') {
                 const q = taskSearchQuery.toLowerCase();
@@ -942,6 +978,7 @@ export default function CommitteeShow({
             }
             return true;
         });
+        return sortByStatusPriority(list);
     }, [tasks, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
     const handleOpenInlineCreateTask = () => {
@@ -951,10 +988,9 @@ export default function CommitteeShow({
         setCreateTaskDescription('');
         setCreateTaskDueDate('');
         setCreateTaskPriority('Medium');
-        setCreateTaskAssigneeId('');
+        setCreateTaskAssigneeIds([]);
         setCreateTaskRequiresReview(false);
         setCreateTaskSkillIds([]);
-        setShowTaskSkillSuggestion(false);
         setShowInlineTaskExtras(false);
         setCreateTaskErrors({});
         setIsInlineAddingTask(true);
@@ -973,7 +1009,8 @@ export default function CommitteeShow({
                 description: createTaskDescription || null,
                 due_date: createTaskDueDate || null,
                 priority: createTaskPriority,
-                assigned_to: createTaskAssigneeId ? Number(createTaskAssigneeId) : null,
+                assigned_to: createTaskAssigneeIds[0] ?? null,
+                assignee_ids: createTaskAssigneeIds,
                 requires_review: createTaskRequiresReview,
                 required_skill_ids: createTaskSkillIds,
             },
@@ -983,6 +1020,7 @@ export default function CommitteeShow({
                     setIsInlineAddingTask(false);
                     setShowInlineTaskExtras(false);
                     setCreateTaskTitle('');
+                    setCreateTaskAssigneeIds([]);
                 },
                 onError: (errs) => {
                     setCreateTaskErrors(errs as Record<string, string>);
@@ -992,32 +1030,332 @@ export default function CommitteeShow({
         );
     };
 
-    const handleOpenReassignModal = (task: CommitteeTaskItem) => {
-        setReassignTargetTask(task);
-        setReassignUserId(task.assignee?.id ? String(task.assignee.id) : '');
-        setReassignError(null);
+    const incompleteRemindableCount = useMemo(
+        () =>
+            tasks.filter(
+                (t) =>
+                    (t.status === 'To Do' || t.status === 'In Progress') &&
+                    ((t.assignees && t.assignees.length > 0) || Boolean(t.assignee))
+            ).length,
+        [tasks]
+    );
+
+    const handleInlineAssignTask = (
+        task: Pick<CommitteeTaskItem, 'id' | 'activity'>,
+        nextAssigneeIds: number[]
+    ): Promise<void> => {
+        setUpdatingAssigneeTaskId(String(task.id));
+        return new Promise((resolve) => {
+            router.patch(
+                `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}`,
+                {
+                    assigned_to: nextAssigneeIds[0] ?? null,
+                    assignee_ids: nextAssigneeIds,
+                },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        setBulkReminderFeedback(null);
+                    },
+                    onError: (errs) => {
+                        setTaskModalError(
+                            (Object.values(errs)[0] as string) || 'Failed to update task assignees.'
+                        );
+                    },
+                    onFinish: () => {
+                        setUpdatingAssigneeTaskId(null);
+                        resolve();
+                    },
+                }
+            );
+        });
     };
 
-    const handleReassignSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!reassignTargetTask || reassignProcessing) return;
-        setReassignProcessing(true);
-        setReassignError(null);
+    const handleRemindIncompleteTasks = async () => {
+        if (bulkRemindProcessing) return;
+        setBulkRemindProcessing(true);
+        setBulkReminderFeedback(null);
 
+        try {
+            const res = await axios.post(
+                `/projects/${project.id}/committees/${committee.id}/remind-incomplete`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            const tasksReminded = Number(res.data?.tasks_reminded ?? incompleteRemindableCount);
+            setBulkReminderFeedback({
+                type: tasksReminded > 0 ? 'success' : 'info',
+                message:
+                    res.data?.message ||
+                    (tasksReminded > 0
+                        ? `Sent reminders for ${tasksReminded} To Do / In Progress task(s).`
+                        : 'No assigned To Do or In Progress tasks needed reminders.'),
+            });
+        } catch (err: any) {
+            setBulkReminderFeedback({
+                type: 'error',
+                message:
+                    err?.response?.data?.message ||
+                    'Unable to send committee reminders right now.',
+            });
+        } finally {
+            setBulkRemindProcessing(false);
+        }
+    };
+
+    const handleOpenTaskModal = (task: CommitteeTaskItem) => {
+        setTaskModalError(null);
+        setTaskModalSuccess(null);
+        setTaskModalChecklistError(null);
+        setViewingTask(task);
+    };
+
+    const reloadCommitteeTasks = () => {
+        router.reload({ only: ['tasks', 'committee', 'committeeFiles'] });
+    };
+
+    const handleCommitteeTaskStatusChange = (task: CommitteeTaskItem, nextStatus: TaskStatus) => {
+        setTaskModalStatusUpdating(true);
+        setTaskModalError(null);
+        setTaskModalSuccess(null);
         router.patch(
-            `/projects/${project.id}/committees/${committee.id}/activities/${reassignTargetTask.activity.id}/tasks/${reassignTargetTask.id}`,
-            {
-                assigned_to: reassignUserId ? Number(reassignUserId) : null,
-            },
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}`,
+            { status: nextStatus },
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setReassignTargetTask(null);
+                    setViewingTask((prev) => (prev && prev.id === task.id ? { ...prev, status: nextStatus } : prev));
+                    setTaskModalSuccess(`Status updated to ${nextStatus}.`);
                 },
                 onError: (errs) => {
-                    setReassignError((Object.values(errs)[0] as string) || 'Failed to update task assignee.');
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to update task status.'));
                 },
-                onFinish: () => setReassignProcessing(false),
+                onFinish: () => setTaskModalStatusUpdating(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskChecklistToggle = async (
+        task: CommitteeTaskItem,
+        item: TaskChecklistItemData
+    ) => {
+        const nextVal = !item.is_completed;
+        setTaskModalChecklistError(null);
+        setViewingTask((prev) =>
+            prev && prev.id === task.id
+                ? {
+                      ...prev,
+                      checklist_items: (prev.checklist_items ?? []).map((ci) =>
+                          ci.id === item.id ? { ...ci, is_completed: nextVal } : ci
+                      ),
+                  }
+                : prev
+        );
+        try {
+            const res = await axios.patch(
+                `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist/${item.id}`,
+                { is_completed: nextVal }
+            );
+            if (res.data?.task_status && res.data.task_status !== task.status) {
+                setViewingTask((prev) =>
+                    prev && prev.id === task.id ? { ...prev, status: res.data.task_status } : prev
+                );
+            }
+            reloadCommitteeTasks();
+        } catch (err: any) {
+            setViewingTask((prev) =>
+                prev && prev.id === task.id
+                    ? {
+                          ...prev,
+                          checklist_items: (prev.checklist_items ?? []).map((ci) =>
+                              ci.id === item.id ? { ...ci, is_completed: item.is_completed } : ci
+                          ),
+                      }
+                    : prev
+            );
+            setTaskModalChecklistError(err?.response?.data?.message || 'Failed to update checklist item.');
+        }
+    };
+
+    const handleCommitteeTaskChecklistAdd = async (task: CommitteeTaskItem, content: string) => {
+        setTaskModalChecklistError(null);
+        const res = await axios.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist`,
+            { content, is_completed: false, order: (task.checklist_items ?? []).length }
+        );
+        const created = res.data?.item;
+        if (created) {
+            setViewingTask((prev) =>
+                prev && prev.id === task.id
+                    ? {
+                          ...prev,
+                          status: res.data?.task_status ?? prev.status,
+                          checklist_items: [...(prev.checklist_items ?? []), created],
+                      }
+                    : prev
+            );
+        }
+        reloadCommitteeTasks();
+    };
+
+    const handleCommitteeTaskChecklistEdit = async (
+        task: CommitteeTaskItem,
+        item: TaskChecklistItemData,
+        content: string
+    ) => {
+        setTaskModalChecklistError(null);
+        await axios.patch(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist/${item.id}`,
+            { content }
+        );
+        setViewingTask((prev) =>
+            prev && prev.id === task.id
+                ? {
+                      ...prev,
+                      checklist_items: (prev.checklist_items ?? []).map((ci) =>
+                          ci.id === item.id ? { ...ci, content } : ci
+                      ),
+                  }
+                : prev
+        );
+        reloadCommitteeTasks();
+    };
+
+    const handleCommitteeTaskChecklistDelete = async (
+        task: CommitteeTaskItem,
+        item: TaskChecklistItemData
+    ) => {
+        setTaskModalChecklistError(null);
+        await axios.delete(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/checklist/${item.id}`
+        );
+        setViewingTask((prev) =>
+            prev && prev.id === task.id
+                ? {
+                      ...prev,
+                      checklist_items: (prev.checklist_items ?? []).filter((ci) => ci.id !== item.id),
+                  }
+                : prev
+        );
+        reloadCommitteeTasks();
+    };
+
+    const handleCommitteeTaskEvidenceUpload = (
+        task: CommitteeTaskItem,
+        file: File,
+        remarks: string
+    ): Promise<void> => {
+        setTaskModalError(null);
+        setTaskModalSuccess(null);
+        const formData = new FormData();
+        formData.append('file', file);
+        if (remarks.trim()) {
+            formData.append('remarks', remarks.trim());
+        }
+
+        return new Promise((resolve, reject) => {
+            router.post(
+                `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence`,
+                formData,
+                {
+                    preserveScroll: true,
+                    forceFormData: true,
+                    onSuccess: () => {
+                        setTaskModalSuccess('Evidence uploaded successfully.');
+                        resolve();
+                    },
+                    onError: (errs) => {
+                        const msg = String(
+                            errs.file || errs.remarks || Object.values(errs)[0] || 'Failed to upload evidence.'
+                        );
+                        setTaskModalError(msg);
+                        reject(new Error(msg));
+                    },
+                }
+            );
+        });
+    };
+
+    const handleCommitteeTaskEvidenceDelete = (
+        task: CommitteeTaskItem,
+        ev: TaskEvidenceItemData
+    ) => {
+        router.delete(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/evidence/${ev.id}`,
+            {
+                preserveScroll: true,
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Failed to delete evidence.'));
+                },
+            }
+        );
+    };
+
+    const handleCommitteeTaskSubmitForReview = (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/submit`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task submitted for review.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to submit for review.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskApprove = (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/approve`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task approved and marked Completed.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to approve task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskReturn = async (task: CommitteeTaskItem, feedback?: string) => {
+        if (!feedback?.trim()) return;
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/return`,
+            { review_feedback: feedback.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task returned for revision.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to return task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskResubmit = async (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/resubmit`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setTaskModalSuccess('Task resubmitted to In Progress.'),
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to resubmit task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
             }
         );
     };
@@ -1091,11 +1429,11 @@ export default function CommitteeShow({
 
     const committeeTaskFilterOptions = [
         { key: 'all', label: 'All', count: taskStatusCounts.all },
-        { key: 'To Do', label: 'To Do', count: taskStatusCounts['To Do'] },
-        { key: 'In Progress', label: 'In Progress', count: taskStatusCounts['In Progress'] },
-        { key: 'Under Review', label: 'Under Review', count: taskStatusCounts['Under Review'] },
-        { key: 'Returned', label: 'Returned', count: taskStatusCounts.Returned },
         { key: 'Completed', label: 'Completed', count: taskStatusCounts.Completed },
+        { key: 'Under Review', label: 'Under Review', count: taskStatusCounts['Under Review'] },
+        { key: 'In Progress', label: 'In Progress', count: taskStatusCounts['In Progress'] },
+        { key: 'Returned', label: 'Returned', count: taskStatusCounts.Returned },
+        { key: 'To Do', label: 'To Do', count: taskStatusCounts['To Do'] },
     ];
 
     return (
@@ -1128,7 +1466,7 @@ export default function CommitteeShow({
                                 <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
                                         <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.625rem] flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
                                             <span>{committee.head.name}</span>
@@ -1174,7 +1512,7 @@ export default function CommitteeShow({
                                     </Button>
                                 ) : null}
 
-                                {(committee.can.update || committee.can.delete || canManageCommitteeMembers || committee.can.createActivity || committee.can.designateCoChair) && (
+                                {(committee.can.update || committee.can.delete || canManageCommitteeMembers || committee.can.createActivity || committee.can.designateCoChair || committee.can.remindIncompleteTasks) && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <button
@@ -1219,6 +1557,25 @@ export default function CommitteeShow({
                                                 >
                                                     <UserCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                                     <span>Committee Co-Chairs ({(committee.coChairs || []).length})</span>
+                                                </DropdownMenuItem>
+                                            )}
+                                            {committee.can.remindIncompleteTasks && (
+                                                <DropdownMenuItem
+                                                    disabled={bulkRemindProcessing || incompleteRemindableCount === 0}
+                                                    onClick={handleRemindIncompleteTasks}
+                                                    className="cursor-pointer text-xs font-medium rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 disabled:opacity-50"
+                                                >
+                                                    <span className="flex items-center gap-2">
+                                                        <Bell className="w-3.5 h-3.5 text-[color:var(--primary)]" />
+                                                        <span>
+                                                            {bulkRemindProcessing
+                                                                ? 'Sending Reminders...'
+                                                                : 'Send Task Reminders'}
+                                                        </span>
+                                                    </span>
+                                                    <span className="text-[0.6875rem] font-mono text-[color:var(--muted)] tabular-nums">
+                                                        {incompleteRemindableCount}
+                                                    </span>
                                                 </DropdownMenuItem>
                                             )}
                                             {committee.can.update && (
@@ -1287,7 +1644,7 @@ export default function CommitteeShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-2.5 px-3 text-[14px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`pb-2.5 px-3 text-sm font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
                                                 ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
                                                 : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -1295,7 +1652,7 @@ export default function CommitteeShow({
                                     >
                                         <span>{tab.label}</span>
                                         {tab.count !== undefined && (
-                                            <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                            <span className="text-[0.6875rem] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
                                                 {tab.count}
                                             </span>
                                         )}
@@ -1308,6 +1665,30 @@ export default function CommitteeShow({
 
                 {/* ── Workspace Body Tabs ── */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-10 space-y-4">
+                    {bulkReminderFeedback && (
+                        <div
+                            className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                                bulkReminderFeedback.type === 'error'
+                                    ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-200'
+                                    : bulkReminderFeedback.type === 'info'
+                                        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-200'
+                                        : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-200'
+                            }`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <Bell className="w-3.5 h-3.5 shrink-0" />
+                                <span>{bulkReminderFeedback.message}</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setBulkReminderFeedback(null)}
+                                className="opacity-70 hover:opacity-100 cursor-pointer"
+                                aria-label="Dismiss reminder notice"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    )}
                     {/* ══ TAB 1: TASKS (with Committee Chair Task-Status Filter Bar — Comment #2) ══ */}
                     {activeTab === 'tasks' && (
                         <div className="space-y-4">
@@ -1338,15 +1719,15 @@ export default function CommitteeShow({
                                     align="right"
                                     label="Filter"
                                     onReset={() => {
-                                        setTaskStatusFilter('all');
-                                        setTaskAssigneeFilter('all');
+                                        setTaskStatusFilter([]);
+                                        setTaskAssigneeFilter([]);
                                     }}
                                     groups={[
                                         {
                                             key: 'status',
                                             label: 'Task Status',
-                                            value: taskStatusFilter,
-                                            onChange: setTaskStatusFilter,
+                                            values: taskStatusFilter,
+                                            onMultiChange: setTaskStatusFilter,
                                             options: committeeTaskFilterOptions.map((opt) => ({
                                                 value: opt.key,
                                                 label: opt.label,
@@ -1357,8 +1738,8 @@ export default function CommitteeShow({
                                         {
                                             key: 'assignee',
                                             label: 'Assignee',
-                                            value: taskAssigneeFilter,
-                                            onChange: setTaskAssigneeFilter,
+                                            values: taskAssigneeFilter,
+                                            onMultiChange: setTaskAssigneeFilter,
                                             searchable: true,
                                             options: [
                                                 { value: 'all', label: 'All Assignees' },
@@ -1413,9 +1794,9 @@ export default function CommitteeShow({
                                         variant="outline"
                                         size="sm"
                                         onClick={() => {
-                                            setTaskStatusFilter('all');
+                                            setTaskStatusFilter([]);
                                             setTaskSearchQuery('');
-                                            setTaskAssigneeFilter('all');
+                                            setTaskAssigneeFilter([]);
                                         }}
                                         className="mt-2 cursor-pointer"
                                     >
@@ -1438,21 +1819,22 @@ export default function CommitteeShow({
                                             >
                                                 <div className="min-w-0 space-y-1.5 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <Link
-                                                            href={activityHref}
-                                                            className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate text-left cursor-pointer"
                                                         >
                                                             {task.title}
-                                                        </Link>
+                                                        </button>
                                                         <span
-                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getActivityStatusBadge(
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border ${getActivityStatusBadge(
                                                                 task.status
                                                             )}`}
                                                         >
                                                             <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(task.status)}`} />
                                                             {task.status}
                                                         </span>
-                                                        {task.requires_review && (
+                                                        {task.requires_review && task.status !== 'Completed' && (
                                                             <Badge variant="soft">Review Required</Badge>
                                                         )}
                                                     </div>
@@ -1503,21 +1885,38 @@ export default function CommitteeShow({
                                                         </Button>
                                                     )}
                                                     {(task.can.assistAssignment || task.can.editDetails) && task.status !== 'Completed' && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
-                                                            size="sm"
-                                                            onClick={() => handleOpenReassignModal(task)}
-                                                            className="cursor-pointer"
-                                                        >
-                                                            Assign
-                                                        </Button>
+                                                        <InlineAssigneePopover
+                                                            members={eligibleAssignees}
+                                                            selectedIds={
+                                                                task.assignees && task.assignees.length > 0
+                                                                    ? task.assignees.map((u) => u.id)
+                                                                    : task.assignee
+                                                                        ? [task.assignee.id]
+                                                                        : []
+                                                            }
+                                                            isSaving={updatingAssigneeTaskId === String(task.id)}
+                                                            onCommit={(nextIds) => handleInlineAssignTask(task, nextIds)}
+                                                            skillContext={{
+                                                                projectId: project.id,
+                                                                committeeId: committee.id,
+                                                                activityId: task.activity.id,
+                                                                taskId: task.id,
+                                                                taskTitle: task.title,
+                                                                taskDescription: task.description,
+                                                            }}
+                                                            placeholder="Assign"
+                                                            ariaLabel={`Assign members to ${task.title}`}
+                                                        />
                                                     )}
-                                                    <Link href={activityHref}>
-                                                        <Button type="button" variant="secondary" size="sm" className="cursor-pointer">
-                                                            Open
-                                                        </Button>
-                                                    </Link>
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        onClick={() => handleOpenTaskModal(task)}
+                                                        className="cursor-pointer"
+                                                    >
+                                                        Open
+                                                    </Button>
                                                 </div>
                                             </div>
                                         );
@@ -1601,32 +2000,28 @@ export default function CommitteeShow({
                                                 </select>
                                             </div>
 
-                                            {/* Add assignee + Skill suggestions */}
+                                            {/* Add assignees (ClickUp multi-select popover + integrated skill match) */}
                                             <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
                                                 <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                                                <select
-                                                    aria-label="Assign To"
-                                                    value={createTaskAssigneeId}
-                                                    onChange={(e) => setCreateTaskAssigneeId(e.target.value)}
-                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
-                                                >
-                                                    <option value="" className="bg-[color:var(--card)] text-[color:var(--muted)]">Add assignee</option>
-                                                    {eligibleAssignees.map((u) => (
-                                                        <option key={u.id} value={u.id} className="bg-[color:var(--card)] text-[color:var(--text)]">
-                                                            {u.name}{u.is_co_chair ? ' (Co-Chair)' : ''}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowTaskSkillSuggestion((prev) => !prev)}
-                                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-1"
-                                                >
-                                                    <Sparkles className="w-3 h-3" />
-                                                    <span>{showTaskSkillSuggestion ? 'Hide skill match' : 'Suggest by skills'}</span>
-                                                </button>
+                                                <InlineAssigneePopover
+                                                    members={eligibleAssignees}
+                                                    selectedIds={createTaskAssigneeIds}
+                                                    onChange={setCreateTaskAssigneeIds}
+                                                    triggerVariant="compact"
+                                                    align="start"
+                                                    placeholder="Add assignees"
+                                                    skillContext={{
+                                                        projectId: project.id,
+                                                        committeeId: committee.id,
+                                                        activityId: createTaskActivityId,
+                                                        taskTitle: createTaskTitle,
+                                                        taskDescription: createTaskDescription,
+                                                        requiredSkillIds: createTaskSkillIds,
+                                                    }}
+                                                    ariaLabel="Select task assignees"
+                                                />
                                             </div>
-                                            <InputError message={createTaskErrors.assigned_to} />
+                                            <InputError message={createTaskErrors.assigned_to || createTaskErrors.assignee_ids} />
 
                                             {/* Add dates */}
                                             <div className="flex items-center gap-2 text-[color:var(--muted)]">
@@ -1639,7 +2034,7 @@ export default function CommitteeShow({
                                                     className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 />
                                                 {!createTaskDueDate && (
-                                                    <span className="text-[11px] text-[color:var(--muted)] pointer-events-none">Add dates</span>
+                                                    <span className="text-[0.6875rem] text-[color:var(--muted)] pointer-events-none">Add dates</span>
                                                 )}
                                             </div>
                                             <InputError message={createTaskErrors.due_date} />
@@ -1677,29 +2072,12 @@ export default function CommitteeShow({
                                             </div>
                                         </div>
 
-                                        {showTaskSkillSuggestion && (
-                                            <div className="pt-1">
-                                                <TaskAssigneeDeliberationPanel
-                                                    projectId={project.id}
-                                                    committeeId={committee.id}
-                                                    activityId={createTaskActivityId}
-                                                    taskTitle={createTaskTitle}
-                                                    taskDescription={createTaskDescription}
-                                                    requiredSkillIds={createTaskSkillIds}
-                                                    selectedUserId={createTaskAssigneeId}
-                                                    eligibleUserIds={eligibleAssignees.map((a) => a.id)}
-                                                    autoDeliberate={true}
-                                                    onSelectAssignee={(uid) => setCreateTaskAssigneeId(uid)}
-                                                />
-                                            </div>
-                                        )}
-
                                         {/* Progressive Disclosure for Competencies & Chair Review */}
                                         <div className="pt-2 border-t border-[color:var(--border)]">
                                             <button
                                                 type="button"
                                                 onClick={() => setShowInlineTaskExtras((prev) => !prev)}
-                                                className="text-[11px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                className="text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                             >
                                                 {showInlineTaskExtras ? '− Hide more options' : '+ Competencies & review setting'}
                                             </button>
@@ -1731,7 +2109,7 @@ export default function CommitteeShow({
                                     <button
                                         type="button"
                                         onClick={handleOpenInlineCreateTask}
-                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[13px] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
+                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
                                     >
                                         <Plus className="w-4 h-4" />
                                         <span>Add Task</span>
@@ -1746,7 +2124,7 @@ export default function CommitteeShow({
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                    <h2 className="text-[0.9375rem] font-bold text-slate-900 dark:text-slate-100">
                                         Deliverables ({(committee.activities || []).length})
                                     </h2>
                                     {(committee.activities || []).length > 0 && (
@@ -1785,15 +2163,15 @@ export default function CommitteeShow({
                                             <FilterPopover
                                                 label="Filter"
                                                 onReset={() => {
-                                                    setDeliverableStatusFilter('all');
-                                                    setDeliverableProgressFilter('all');
+                                                    setDeliverableStatusFilter([]);
+                                                    setDeliverableProgressFilter([]);
                                                 }}
                                                 groups={[
                                                     {
                                                         key: 'status',
                                                         label: 'Status',
-                                                        value: deliverableStatusFilter,
-                                                        onChange: setDeliverableStatusFilter,
+                                                        values: deliverableStatusFilter,
+                                                        onMultiChange: setDeliverableStatusFilter,
                                                         options: [
                                                             { value: 'all', label: 'All Status', count: (committee.activities || []).length },
                                                             ...(['Completed', 'Under Review', 'In Progress', 'To Do'] as const).map((st) => ({
@@ -1807,9 +2185,8 @@ export default function CommitteeShow({
                                                     {
                                                         key: 'progress',
                                                         label: 'Progress',
-                                                        value: deliverableProgressFilter,
-                                                        onChange: (val) =>
-                                                            setDeliverableProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+                                                        values: deliverableProgressFilter,
+                                                        onMultiChange: setDeliverableProgressFilter,
                                                         options: [
                                                             { value: 'all', label: 'All Progress', count: (committee.activities || []).length },
                                                             { value: '0', label: '0% (Not Started)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) <= 0).length },
@@ -1852,8 +2229,8 @@ export default function CommitteeShow({
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                setDeliverableStatusFilter('all');
-                                                setDeliverableProgressFilter('all');
+                                                setDeliverableStatusFilter([]);
+                                                setDeliverableProgressFilter([]);
                                             }}
                                             className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >
@@ -1906,7 +2283,7 @@ export default function CommitteeShow({
                                                         </div>
                                                         {act.status && act.status !== 'To Do' && (
                                                             <span
-                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border shrink-0 ${getActivityStatusBadge(
                                                                     act.status
                                                                 )}`}
                                                             >
@@ -1970,7 +2347,7 @@ export default function CommitteeShow({
                                                             </span>
                                                             {act.status && act.status !== 'To Do' && (
                                                                 <span
-                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${getActivityStatusBadge(
+                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold border shrink-0 ${getActivityStatusBadge(
                                                                         act.status
                                                                     )}`}
                                                                 >
@@ -2032,7 +2409,7 @@ export default function CommitteeShow({
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div>
-                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Committee Files &amp; Evidence (MOVs)</h2>
+                                    <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Committee Files &amp; Evidence (MOVs)</h2>
                                     <p className="text-xs text-[color:var(--muted)] mt-0.5">
                                         Files uploaded inside this committee’s tasks stay private unless the Committee Chair shares them event-wide.
                                     </p>
@@ -2065,10 +2442,8 @@ export default function CommitteeShow({
                                                         <span className="text-sm font-semibold text-[color:var(--text)] truncate">
                                                             {file.original_name}
                                                         </span>
-                                                        {file.is_shared_event_wide ? (
+                                                        {file.is_shared_event_wide && (
                                                             <Badge variant="accent">Shared Event-Wide</Badge>
-                                                        ) : (
-                                                            <Badge variant="soft">Committee Only</Badge>
                                                         )}
                                                     </div>
                                                     <p className="text-xs text-[color:var(--muted)] mt-0.5">
@@ -2076,7 +2451,7 @@ export default function CommitteeShow({
                                                         {file.uploader ? ` · By ${file.uploader.name}` : ''}
                                                     </p>
                                                     {file.remarks && (
-                                                        <p className="text-[11px] text-[color:var(--muted)] italic mt-0.5">
+                                                        <p className="text-[0.6875rem] text-[color:var(--muted)] italic mt-0.5">
                                                             {file.remarks}
                                                         </p>
                                                     )}
@@ -2115,7 +2490,7 @@ export default function CommitteeShow({
                     {activeTab === 'members' && (
                         <div className="space-y-3">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                <h2 className="text-[0.9375rem] font-bold text-slate-900 dark:text-slate-100">
                                     Committee Members ({committee.members.length})
                                 </h2>
                                 <div className="flex items-center gap-2">
@@ -2172,7 +2547,7 @@ export default function CommitteeShow({
                                                             {committee.head.name}
                                                         </p>
                                                         {currentUserId && committee.head.id === currentUserId && (
-                                                            <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-orange-100 dark:bg-orange-950/40 text-[color:var(--primary)] border border-orange-200 dark:border-orange-800/50">
+                                                            <span className="text-[0.625rem] px-1.5 py-0.2 rounded font-semibold bg-orange-100 dark:bg-orange-950/40 text-[color:var(--primary)] border border-orange-200 dark:border-orange-800/50">
                                                                 You
                                                             </span>
                                                         )}
@@ -2201,13 +2576,13 @@ export default function CommitteeShow({
                                                                 {member.name}
                                                             </Link>
                                                             {member.is_co_chair && (
-                                                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
+                                                                <span className="text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/40 inline-flex items-center gap-0.5">
                                                                     <UserCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
                                                                     Co-Chair
                                                                 </span>
                                                             )}
                                                             {currentUserId && member.id === currentUserId && (
-                                                                <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
+                                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
                                                                     You
                                                                 </span>
                                                             )}
@@ -2231,7 +2606,7 @@ export default function CommitteeShow({
                                                         <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                                                             {member.progress ?? 0}%
                                                         </span>
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                                                             {member.tasks_count ?? 0} task{(member.tasks_count ?? 0) === 1 ? '' : 's'}
                                                         </p>
                                                     </div>
@@ -2303,7 +2678,7 @@ export default function CommitteeShow({
                                             <h4 className="text-xs font-bold text-[color:var(--text)] flex items-center gap-1.5 flex-wrap">
                                                 <span>Competency &amp; Resume Eligibility Screening</span>
                                                 {memberLlmProvenance && (
-                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
+                                                    <span className="px-1.5 py-0.5 rounded text-[0.625rem] font-semibold bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
                                                         {memberLlmProvenance.used
                                                             ? `● Ollama Assisted (${memberLlmProvenance.model || 'LLM'})`
                                                             : memberLlmProvenance.mode === 'ollama_fallback'
@@ -2312,7 +2687,7 @@ export default function CommitteeShow({
                                                     </span>
                                                 )}
                                             </h4>
-                                            <p className="text-[11px] text-[color:var(--muted)]">
+                                            <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                                 Ranks candidates against <strong>{committee.name}</strong> competencies using the deterministic 18-skill formula (&ge;60% fit, no 0/4 disqualifiers).{' '}
                                                 <Link
                                                     href="/profile?tab=skills"
@@ -2324,7 +2699,7 @@ export default function CommitteeShow({
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 flex-wrap shrink-0 self-start sm:self-auto">
-                                        <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--text)] cursor-pointer select-none">
+                                        <label className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium text-[color:var(--text)] cursor-pointer select-none">
                                             <input
                                                 type="checkbox"
                                                 checked={useOllamaForMembers}
@@ -2347,19 +2722,19 @@ export default function CommitteeShow({
                                 </div>
 
                                 {recommendationError && (
-                                    <p className="text-[11px] text-[color:var(--status-danger-text)]">
+                                    <p className="text-[0.6875rem] text-[color:var(--status-danger-text)]">
                                         {recommendationError}
                                     </p>
                                 )}
 
                                 {memberNeedsClarification && (
-                                    <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                                    <p className="text-[0.6875rem] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
                                         {memberClarificationMessage || 'No relevant competencies could be identified from the committee deliverables yet. Manual selection remains available below.'}
                                     </p>
                                 )}
 
                                 {recommendations && recommendations.length > 0 && (
-                                    <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[11px]">
+                                    <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[0.6875rem]">
                                         <span className="text-[color:var(--text)] truncate">
                                             Top qualifying match: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{recommendations[0].name}</strong> ({recommendations[0].suitability_score}% Match)
                                         </span>
@@ -2451,7 +2826,7 @@ export default function CommitteeShow({
 
                                                     {isOutsideEvent ? (
                                                         <span
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0 whitespace-nowrap"
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0 whitespace-nowrap"
                                                             title="User is not currently part of this event"
                                                         >
                                                             <UserX className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
@@ -2459,7 +2834,7 @@ export default function CommitteeShow({
                                                         </span>
                                                     ) : shortContext ? (
                                                         <span
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 shrink-0 max-w-[210px]"
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-medium bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 shrink-0 max-w-[210px]"
                                                             title={member.context ?? undefined}
                                                         >
                                                             <Info className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -2471,7 +2846,7 @@ export default function CommitteeShow({
                                                 {/* Row 2: Match eligibility */}
                                                 {(score !== undefined || rec?.exclusion_reason) && (
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${
+                                                        <span className={`px-2 py-0.5 rounded-full text-[0.625rem] font-bold whitespace-nowrap shrink-0 ${
                                                             rec?.exclusion_reason
                                                                 ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
                                                                 : (score ?? 0) >= 85
@@ -2488,11 +2863,11 @@ export default function CommitteeShow({
                                                 {/* Row 3: Matched / CV Skills */}
                                                 {skills.length > 0 && (
                                                     <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                                        <span className="text-[10px] text-[color:var(--muted)] font-medium shrink-0">Skills:</span>
+                                                        <span className="text-[0.625rem] text-[color:var(--muted)] font-medium shrink-0">Skills:</span>
                                                         {skills.map((s, idx) => (
                                                             <span
                                                                 key={idx}
-                                                                className="px-1.5 py-0.5 rounded text-[10px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
+                                                                className="px-1.5 py-0.5 rounded text-[0.625rem] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]"
                                                             >
                                                                 {s}
                                                             </span>
@@ -2578,7 +2953,7 @@ export default function CommitteeShow({
                             className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[color:var(--color-brand-action-orange)] file:text-white hover:file:opacity-95 cursor-pointer border border-slate-300 dark:border-slate-700 rounded-lg p-2 bg-white dark:bg-[#14181F]"
                             required
                         />
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                             Supports PDF resumes or scanned image CVs (PNG/JPG). Ollama will extract skills, certifications, and evaluate role eligibility.
                         </p>
                     </div>
@@ -2669,13 +3044,13 @@ export default function CommitteeShow({
                 <form onSubmit={handleAssignStaffSubmit} className="space-y-4 pt-1">
                     {committee.head && (
                         <div className="p-3 rounded-lg bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/40 text-xs text-orange-950 dark:text-orange-200 space-y-1">
-                            <span className="font-bold text-[11px] uppercase tracking-wider text-[color:var(--color-brand-action-orange)]">
+                            <span className="font-bold text-[0.6875rem] uppercase tracking-wider text-[color:var(--color-brand-action-orange)]">
                                 Current Committee Chair
                             </span>
                             <div className="font-semibold text-slate-900 dark:text-slate-100">
                                 {committee.head.name} ({committee.head.email})
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                                 Role: Committee Chair
                             </div>
                         </div>
@@ -3039,7 +3414,7 @@ export default function CommitteeShow({
 
                     {/* Current Co-Chairs */}
                     <div className="space-y-2">
-                        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <h4 className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Current Committee Co-Chairs ({(committee.coChairs || []).length})
                         </h4>
                         {(committee.coChairs || []).length === 0 ? (
@@ -3056,11 +3431,11 @@ export default function CommitteeShow({
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-bold text-slate-900 dark:text-slate-100">{cc.name}</span>
-                                                <span className="text-[10px] px-1.5 py-0.2 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40">
+                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40">
                                                     Committee Co-Chair
                                                 </span>
                                             </div>
-                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{cc.email}</span>
+                                            <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400">{cc.email}</span>
                                         </div>
                                         <Button
                                             type="button"
@@ -3080,7 +3455,7 @@ export default function CommitteeShow({
 
                     {/* Form to designate new Co-Chair */}
                     <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <h4 className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Designate New Committee Co-Chair
                         </h4>
 
@@ -3131,63 +3506,6 @@ export default function CommitteeShow({
                         )}
                     </div>
                 </div>
-            </Modal>
-
-            {/* ── Reassign Task Modal (Committee Chair & Co-Chair) ── */}
-            <Modal
-                isOpen={Boolean(reassignTargetTask)}
-                onClose={() => !reassignProcessing && setReassignTargetTask(null)}
-                title="Assign Committee Task"
-                description={reassignTargetTask ? `Update assignee for "${reassignTargetTask.title}"` : undefined}
-                maxWidth="md"
-            >
-                {reassignTargetTask && (
-                    <form onSubmit={handleReassignSubmit} className="space-y-4 pt-1">
-                        <div>
-                            <Label htmlFor="reassign-member-select">Committee Assignee</Label>
-                            <select
-                                id="reassign-member-select"
-                                value={reassignUserId}
-                                onChange={(e) => setReassignUserId(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-lg cursor-pointer"
-                            >
-                                <option value="">-- Unassigned --</option>
-                                {eligibleAssignees.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name} ({u.email}){u.is_co_chair ? ' — Co-Chair' : ''}
-                                    </option>
-                                ))}
-                            </select>
-                            {reassignError && <InputError message={reassignError} />}
-                        </div>
-
-                        <TaskAssigneeDeliberationPanel
-                            projectId={project.id}
-                            committeeId={committee.id}
-                            taskId={reassignTargetTask.id}
-                            taskTitle={reassignTargetTask.title}
-                            taskDescription={reassignTargetTask.description || ''}
-                            selectedUserId={reassignUserId}
-                            eligibleUserIds={eligibleAssignees.map((a) => a.id)}
-                            autoDeliberate={true}
-                            onSelectAssignee={(uid) => setReassignUserId(uid)}
-                        />
-
-                        <div className="pt-3 border-t border-[color:var(--border)] flex justify-end gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setReassignTargetTask(null)}
-                                disabled={reassignProcessing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary" isLoading={reassignProcessing}>
-                                Save Assignee
-                            </Button>
-                        </div>
-                    </form>
-                )}
             </Modal>
 
             {/* ── Committee Chair Task Review Modal (Approve / Return) ── */}
@@ -3269,6 +3587,94 @@ export default function CommitteeShow({
                     </form>
                 )}
             </Modal>
+
+            {/* Unified Task Details Modal (Tasks Tab) */}
+            <TaskDetailsModal
+                isOpen={viewingTask !== null}
+                onClose={() => setViewingTask(null)}
+                task={viewingTask as unknown as TaskDetailsData | null}
+                contextLabel={
+                    viewingTask ? `${viewingTask.activity.title} · ${committee.name}` : committee.name
+                }
+                deliverableHref={
+                    viewingTask
+                        ? `/projects/${project.id}/committees/${committee.id}/activities/${viewingTask.activity.id}`
+                        : undefined
+                }
+                onNavigateDeliverable={() => setViewingTask(null)}
+                assignableMembers={eligibleAssignees}
+                skillDeliberationContext={
+                    viewingTask
+                        ? {
+                              projectId: project.id,
+                              committeeId: committee.id,
+                              activityId: viewingTask.activity.id,
+                          }
+                        : undefined
+                }
+                onAssigneesChange={(_t, nextIds) =>
+                    viewingTask
+                        ? handleInlineAssignTask(viewingTask, nextIds)
+                        : Promise.resolve()
+                }
+                onStatusChange={(_t, nextStatus) => {
+                    if (viewingTask) {
+                        handleCommitteeTaskStatusChange(viewingTask, nextStatus);
+                    }
+                }}
+                onChecklistToggle={(_t, item) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistToggle(viewingTask, item)
+                        : Promise.resolve()
+                }
+                onChecklistAdd={(_t, content) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistAdd(viewingTask, content)
+                        : Promise.resolve()
+                }
+                onChecklistEdit={(_t, item, content) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistEdit(viewingTask, item, content)
+                        : Promise.resolve()
+                }
+                onChecklistDelete={(_t, item) =>
+                    viewingTask
+                        ? handleCommitteeTaskChecklistDelete(viewingTask, item)
+                        : Promise.resolve()
+                }
+                onEvidenceUpload={(_t, file, remarks) =>
+                    viewingTask
+                        ? handleCommitteeTaskEvidenceUpload(viewingTask, file, remarks)
+                        : Promise.resolve()
+                }
+                onEvidenceDelete={(_t, ev) => {
+                    if (viewingTask) {
+                        handleCommitteeTaskEvidenceDelete(viewingTask, ev);
+                    }
+                }}
+                onSubmitForReview={() => {
+                    if (viewingTask) handleCommitteeTaskSubmitForReview(viewingTask);
+                }}
+                onApproveTask={() => {
+                    if (viewingTask) handleCommitteeTaskApprove(viewingTask);
+                }}
+                onReturnTask={(_t, feedback) =>
+                    viewingTask
+                        ? handleCommitteeTaskReturn(viewingTask, feedback)
+                        : Promise.resolve()
+                }
+                useInlineReturnBox
+                onResubmitTask={() =>
+                    viewingTask
+                        ? handleCommitteeTaskResubmit(viewingTask)
+                        : Promise.resolve()
+                }
+                statusUpdating={taskModalStatusUpdating}
+                actionProcessing={taskModalActionProcessing}
+                checklistError={taskModalChecklistError}
+                errorMessage={taskModalError}
+                successMessage={taskModalSuccess}
+            />
         </AppLayout>
     );
 }

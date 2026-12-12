@@ -1,12 +1,14 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import axios from 'axios';
 import { Head, router } from '@inertiajs/react';
 import { AppLayout, openCreateTaskModal } from '@/Layouts/AppLayout';
-import { Search, X, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { Search, X, ChevronLeft, ChevronRight, ChevronDown, Calendar } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import { calculateProgressPercentage } from '@/lib/progress';
+import { clearEventPopupCache } from '@/lib/popupCache';
 import { MyTask, MyTasksIndexProps } from '@/Components/MyTasks/types';
 import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
 import { MyTasksBoardView } from '@/Components/MyTasks/MyTasksBoardView';
@@ -14,6 +16,7 @@ import { InlineTaskPanel } from '@/Components/MyTasks/InlineTaskPanel';
 
 type ViewMode = 'board' | 'list' | 'calendar';
 type ScopeMode = 'all' | 'mine';
+type DueFilterMode = 'ALL' | 'WITHIN' | 'OVERDUE';
 
 export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexProps) {
     const searchParams =
@@ -22,6 +25,12 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             : new URLSearchParams();
     const initialStatus = searchParams.get('status') || 'ALL';
     const initialProject = searchParams.get('project') || 'ALL';
+    const rawDue = searchParams.get('due');
+    const initialDueMode: DueFilterMode =
+        rawDue === 'WITHIN' || rawDue === 'OVERDUE' ? rawDue : 'ALL';
+    const rawDays = searchParams.get('days');
+    const initialDueDays =
+        rawDays !== null && /^\d+$/.test(rawDays) ? rawDays : '3';
     const rawView = searchParams.get('view');
     const initialView: ViewMode =
         rawView === 'board' || rawView === 'calendar' || rawView === 'list' ? rawView : 'board';
@@ -35,6 +44,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const [scopeMode, setScopeMode] = useState<ScopeMode>(initialScope);
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [projectFilter, setProjectFilter] = useState<string>(initialProject);
+    const [dueMode, setDueMode] = useState<DueFilterMode>(initialDueMode);
+    const [dueDaysInput, setDueDaysInput] = useState<string>(initialDueDays);
     const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
     const [currentPage, setCurrentPage] = useState<number>(
         Number.isInteger(initialPage) && initialPage > 0 ? initialPage : 1
@@ -62,6 +73,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const [locallyUncompletedTaskIds, setLocallyUncompletedTaskIds] = useState<Set<string>>(
         new Set()
     );
+    const [optimisticStatusMap, setOptimisticStatusMap] = useState<Record<string, string>>({});
+    const [boardMoveError, setBoardMoveError] = useState<string | null>(null);
     const [listGateError, setListGateError] = useState<{ task: MyTask; message: string } | null>(
         null
     );
@@ -107,14 +120,25 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         };
     }, [pinnedCalTaskId]);
 
+    const effectiveTasks = useMemo(
+        () =>
+            tasks.map((t) =>
+                optimisticStatusMap[t.id] ? { ...t, status: optimisticStatusMap[t.id] } : t
+            ),
+        [tasks, optimisticStatusMap]
+    );
+
     const isTaskCompleted = useCallback(
         (taskId: string, initialStatusStr: string) => {
             const idStr = String(taskId);
+            if (optimisticStatusMap[idStr]) {
+                return optimisticStatusMap[idStr] === 'Completed';
+            }
             if (locallyCompletedTaskIds.has(idStr)) return true;
             if (locallyUncompletedTaskIds.has(idStr)) return false;
             return initialStatusStr === 'Completed';
         },
-        [locallyCompletedTaskIds, locallyUncompletedTaskIds]
+        [optimisticStatusMap, locallyCompletedTaskIds, locallyUncompletedTaskIds]
     );
 
     const updateUrlParams = useCallback(
@@ -125,7 +149,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             newProject: string,
             newQuery: string,
             newPage: number,
-            newSize: number
+            newSize: number,
+            newDueMode: DueFilterMode = 'ALL',
+            newDueDays: string = '3'
         ) => {
             if (typeof window === 'undefined') return;
             const url = new URL(window.location.href);
@@ -137,6 +163,17 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             else url.searchParams.delete('status');
             if (newProject !== 'ALL') url.searchParams.set('project', newProject);
             else url.searchParams.delete('project');
+            if (newDueMode !== 'ALL') {
+                url.searchParams.set('due', newDueMode);
+                if (newDueMode === 'WITHIN' && newDueDays !== '') {
+                    url.searchParams.set('days', newDueDays);
+                } else {
+                    url.searchParams.delete('days');
+                }
+            } else {
+                url.searchParams.delete('due');
+                url.searchParams.delete('days');
+            }
             if (newQuery) url.searchParams.set('q', newQuery);
             else url.searchParams.delete('q');
             url.searchParams.set('page', String(newPage));
@@ -149,43 +186,144 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const handleViewToggle = (mode: ViewMode) => {
         setViewMode(mode);
         setCurrentPage(1);
-        updateUrlParams(mode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize);
+        updateUrlParams(mode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleScopeToggle = (scope: ScopeMode) => {
         setScopeMode(scope);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scope, statusFilter, projectFilter, searchTerm, 1, pageSize);
+        updateUrlParams(viewMode, scope, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleStatusFilterChange = (status: string) => {
         setStatusFilter(status);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, status, projectFilter, searchTerm, 1, pageSize);
+        updateUrlParams(viewMode, scopeMode, status, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleProjectFilterChange = (proj: string) => {
         setProjectFilter(proj);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, proj, searchTerm, 1, pageSize);
+        updateUrlParams(viewMode, scopeMode, statusFilter, proj, searchTerm, 1, pageSize, dueMode, dueDaysInput);
+    };
+
+    const handleDueModeChange = (nextMode: DueFilterMode) => {
+        setDueMode(nextMode);
+        setCurrentPage(1);
+        const nextDays = nextMode === 'WITHIN' && dueDaysInput.trim() === '' ? '3' : dueDaysInput;
+        if (nextDays !== dueDaysInput) setDueDaysInput(nextDays);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, nextMode, nextDays);
+    };
+
+    const handleDueDaysChange = (raw: string) => {
+        const cleaned = raw.replace(/[^\d]/g, '').slice(0, 3);
+        setDueDaysInput(cleaned);
+        setCurrentPage(1);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, cleaned);
     };
 
     const handleSearchChange = (query: string) => {
         setSearchTerm(query);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, query, 1, pageSize);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, query, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, page, pageSize);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, page, pageSize, dueMode, dueDaysInput);
     };
 
     const handlePageSizeChange = (size: number) => {
         setPageSize(size);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, size);
+        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, size, dueMode, dueDaysInput);
     };
+
+    const handleMoveTaskStatus = useCallback(
+        async (task: MyTask, targetStatus: string) => {
+            const currentStatus = optimisticStatusMap[task.id] || task.status;
+            if (currentStatus === targetStatus) return;
+
+            setBoardMoveError(null);
+
+            const canUpdateStatus = task.can?.update === true && (task.can?.updateStatus ?? true);
+            if (!canUpdateStatus) {
+                setBoardMoveError(`You do not have permission to change the status of "${task.title}".`);
+                return;
+            }
+            if (currentStatus === 'Under Review' && !task.can?.delete) {
+                setBoardMoveError(`"${task.title}" is locked while under Committee Chair review.`);
+                return;
+            }
+            if (task.requires_review && currentStatus === 'Completed' && !task.can?.delete) {
+                setBoardMoveError(`"${task.title}" has already been approved by the Committee Chair.`);
+                return;
+            }
+            if (task.requires_review && targetStatus === 'Completed' && !task.can?.delete) {
+                setBoardMoveError(
+                    `"${task.title}" requires Committee Chair review. Drag it to Under Review to submit.`
+                );
+                return;
+            }
+            const hasIncompleteChecklist = (task.checklist_items ?? []).some((i) => !i.is_completed);
+            if (hasIncompleteChecklist && (targetStatus === 'Completed' || targetStatus === 'Under Review')) {
+                setBoardMoveError(
+                    `Complete all checklist items inside "${task.title}" before moving it to ${targetStatus}.`
+                );
+                return;
+            }
+            if (targetStatus === 'Under Review') {
+                if (!task.requires_review && !task.can?.delete) {
+                    setBoardMoveError(
+                        `"${task.title}" does not require review. Drag it directly to Complete when done.`
+                    );
+                    return;
+                }
+                if (task.requires_review && (task.evidences?.length ?? 0) === 0) {
+                    setBoardMoveError(
+                        `Attach at least 1 Evidence / MOV file inside "${task.title}" before moving to Under Review.`
+                    );
+                    return;
+                }
+            }
+
+            setOptimisticStatusMap((prev) => ({ ...prev, [task.id]: targetStatus }));
+
+            const clearOptimistic = () => {
+                setOptimisticStatusMap((prev) => {
+                    const next = { ...prev };
+                    delete next[task.id];
+                    return next;
+                });
+            };
+
+            const baseApiUrl = `/api/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}`;
+
+            try {
+                if (targetStatus === 'Under Review' && task.requires_review) {
+                    await axios.post(`${baseApiUrl}/submit`, {});
+                } else {
+                    await axios.patch(baseApiUrl, { status: targetStatus });
+                }
+                clearEventPopupCache(task.project.id);
+                router.reload({
+                    only: ['tasks', 'stats'],
+                    onFinish: clearOptimistic,
+                });
+            } catch (err: any) {
+                clearOptimistic();
+                const apiErr =
+                    err?.response?.data?.errors &&
+                    (Object.values(err.response.data.errors).flat()[0] as string | undefined);
+                setBoardMoveError(
+                    apiErr ||
+                        err?.response?.data?.message ||
+                        `Unable to move "${task.title}" to ${targetStatus}.`
+                );
+            }
+        },
+        [optimisticStatusMap]
+    );
 
     const projectOptions = useMemo(() => {
         const map = new Map<string, string>();
@@ -203,6 +341,13 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             setListGateError({
                 task,
                 message: `Attach at least 1 Evidence / MOV file inside "${task.title}" before submitting for review.`,
+            });
+            return;
+        }
+        if (!isDone && (task.checklist_items ?? []).some((i) => !i.is_completed)) {
+            setListGateError({
+                task,
+                message: `Complete all checklist items inside "${task.title}" before completing or submitting.`,
             });
             return;
         }
@@ -282,8 +427,17 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         }
     };
 
+    const parsedDueDays = useMemo(() => {
+        if (dueDaysInput.trim() === '') return null;
+        const n = Number.parseInt(dueDaysInput, 10);
+        return Number.isFinite(n) && n >= 0 ? n : null;
+    }, [dueDaysInput]);
+
     const filteredTasks = useMemo(() => {
-        return tasks.filter((task) => {
+        const todayMidnight = new Date();
+        todayMidnight.setHours(0, 0, 0, 0);
+
+        return effectiveTasks.filter((task) => {
             if (scopeMode === 'mine' && !task.is_mine) {
                 return false;
             }
@@ -304,6 +458,21 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 }
             }
 
+            if (dueMode !== 'ALL') {
+                if (!task.due_date) return false;
+                const dueDate = new Date(`${task.due_date.slice(0, 10)}T00:00:00`);
+                if (Number.isNaN(dueDate.getTime())) return false;
+                const diffDays = Math.round(
+                    (dueDate.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+                );
+
+                if (dueMode === 'OVERDUE') {
+                    if (diffDays >= 0 || isDone) return false;
+                } else if (dueMode === 'WITHIN' && parsedDueDays !== null) {
+                    if (diffDays < 0 || diffDays > parsedDueDays) return false;
+                }
+            }
+
             if (searchTerm.trim() !== '') {
                 const query = searchTerm.toLowerCase();
                 const matchesTask = task.title.toLowerCase().includes(query);
@@ -314,17 +483,17 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
 
             return true;
         });
-    }, [tasks, scopeMode, projectFilter, statusFilter, searchTerm, isTaskCompleted]);
+    }, [effectiveTasks, scopeMode, projectFilter, statusFilter, dueMode, parsedDueDays, searchTerm, isTaskCompleted]);
 
     const scopedStats = useMemo(() => {
-        const scoped = scopeMode === 'mine' ? tasks.filter((t) => t.is_mine) : tasks;
+        const scoped = scopeMode === 'mine' ? effectiveTasks.filter((t) => t.is_mine) : effectiveTasks;
         const done = scoped.filter((t) => isTaskCompleted(t.id, t.status)).length;
         return {
             done,
             total: scoped.length,
             pct: calculateProgressPercentage(done, scoped.length),
         };
-    }, [tasks, scopeMode, isTaskCompleted]);
+    }, [effectiveTasks, scopeMode, isTaskCompleted]);
 
     const totalItems = filteredTasks.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -374,11 +543,11 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 {/* ══ 1. Slim ClickUp Header + View Mode Switcher ══ */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="font-heading text-[24px] font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
                             My Tasks
                         </h1>
-                        <p className="text-[13px] text-[color:var(--muted)] mt-0.5">
-                            Hover any card or row to update progress, subtasks, and MOV attachments inline.
+                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
+                            Drag tasks across status columns or click to expand subtasks and MOV attachments.
                         </p>
                     </div>
 
@@ -399,7 +568,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     aria-selected={active}
                                     onClick={() => handleViewToggle(mode)}
                                     data-testid={`tasks-${mode}-view-btn`}
-                                    className={`px-3.5 min-h-[32px] rounded-[6px] text-[12.5px] font-medium transition-colors cursor-pointer ${
+                                    className={`px-3.5 min-h-[32px] rounded-[6px] text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                         active
                                             ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)] shadow-[var(--shadow-2xs)]'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -425,7 +594,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 role="tab"
                                 aria-selected={scopeMode === 'mine'}
                                 onClick={() => handleScopeToggle('mine')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'mine'
                                         ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -438,7 +607,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 role="tab"
                                 aria-selected={scopeMode === 'all'}
                                 onClick={() => handleScopeToggle('all')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'all'
                                         ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
@@ -455,7 +624,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 placeholder="Search task or assignee..."
                                 value={searchTerm}
                                 onChange={(e) => handleSearchChange(e.target.value)}
-                                className="w-full min-h-[38px] pl-8 pr-7 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                                className="w-full min-h-[38px] pl-8 pr-7 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                             />
                             {searchTerm && (
                                 <button
@@ -472,7 +641,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={projectFilter}
                             onChange={(e) => handleProjectFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
                             aria-label="Filter by event"
                         >
                             <option value="ALL">All events</option>
@@ -486,7 +655,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={statusFilter}
                             onChange={(e) => handleStatusFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[12.5px] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
                             aria-label="Filter by status"
                         >
                             <option value="ALL">All statuses</option>
@@ -497,6 +666,41 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             <option value="Returned">Returned</option>
                             <option value="Completed">Completed</option>
                         </select>
+
+                        {/* Due-within N days filter */}
+                        <div className="inline-flex items-center min-h-[38px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] px-2.5 gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                            <select
+                                value={dueMode}
+                                onChange={(e) => handleDueModeChange(e.target.value as DueFilterMode)}
+                                className="py-1 bg-transparent text-[0.78125rem] text-[color:var(--text)] focus:outline-none cursor-pointer"
+                                aria-label="Filter by due window"
+                            >
+                                <option value="ALL">Any due date</option>
+                                <option value="WITHIN">Due within N days</option>
+                                <option value="OVERDUE">Overdue</option>
+                            </select>
+
+                            {dueMode === 'WITHIN' && (
+                                <div className="inline-flex items-center gap-1 pl-2 border-l border-[color:var(--border)]">
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={365}
+                                        inputMode="numeric"
+                                        value={dueDaysInput}
+                                        onChange={(e) => handleDueDaysChange(e.target.value)}
+                                        placeholder="3"
+                                        aria-label="Days away"
+                                        data-testid="due-days-input"
+                                        className="w-12 h-7 px-1.5 text-center font-mono text-[0.78125rem] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[6px] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                                    />
+                                    <span className="text-[0.71875rem] text-[color:var(--muted)] whitespace-nowrap">
+                                        {parsedDueDays === 1 ? 'day' : 'days'}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     {/* Compact ClickUp Completion Pill */}
@@ -504,7 +708,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] shrink-0"
                         title={`${scopedStats.done} of ${scopedStats.total} tasks completed`}
                     >
-                        <span className="font-mono text-[11.5px] font-medium text-[color:var(--muted)] tabular-nums">
+                        <span className="font-mono text-[0.71875rem] font-medium text-[color:var(--muted)] tabular-nums">
                             {scopedStats.done}/{scopedStats.total} done
                         </span>
                         <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
@@ -513,7 +717,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 style={{ width: `${scopedStats.pct}%` }}
                             />
                         </div>
-                        <span className="font-mono text-[11px] font-semibold text-[color:var(--text)] tabular-nums">
+                        <span className="font-mono text-[0.6875rem] font-semibold text-[color:var(--text)] tabular-nums">
                             {scopedStats.pct}%
                         </span>
                     </div>
@@ -532,7 +736,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             }
                             actionLabel={
                                 tasks.length > 0 &&
-                                (searchTerm || projectFilter !== 'ALL' || statusFilter !== 'ALL')
+                                (searchTerm ||
+                                    projectFilter !== 'ALL' ||
+                                    statusFilter !== 'ALL' ||
+                                    dueMode !== 'ALL')
                                     ? 'Reset filters'
                                     : undefined
                             }
@@ -540,8 +747,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 setScopeMode('all');
                                 setStatusFilter('ALL');
                                 setProjectFilter('ALL');
+                                setDueMode('ALL');
+                                setDueDaysInput('3');
                                 setSearchTerm('');
-                                updateUrlParams(viewMode, 'all', 'ALL', 'ALL', '', 1, pageSize);
+                                updateUrlParams(viewMode, 'all', 'ALL', 'ALL', '', 1, pageSize, 'ALL', '3');
                             }}
                         />
                     </Card>
@@ -549,12 +758,15 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     <MyTasksBoardView
                         tasks={filteredTasks}
                         isTaskCompleted={isTaskCompleted}
+                        onMoveTaskStatus={handleMoveTaskStatus}
+                        moveError={boardMoveError}
+                        onDismissMoveError={() => setBoardMoveError(null)}
                         onAddTask={roleContext !== 'member' ? () => openCreateTaskModal() : undefined}
                     />
                 ) : viewMode === 'calendar' ? (
                     <Card className="p-5 space-y-5">
                         <div className="flex items-center justify-between gap-3">
-                            <h2 className="font-heading text-[16px] font-bold text-[color:var(--text)]">
+                            <h2 className="font-heading text-base font-bold text-[color:var(--text)]">
                                 {calendarMonth.toLocaleDateString('en-US', {
                                     month: 'long',
                                     year: 'numeric',
@@ -584,7 +796,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                         d.setDate(1);
                                         setCalendarMonth(d);
                                     }}
-                                    className="px-3 min-h-[36px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-[12px] font-semibold cursor-pointer"
+                                    className="px-3 min-h-[36px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-xs font-semibold cursor-pointer"
                                 >
                                     Today
                                 </button>
@@ -611,7 +823,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                                 <div
                                     key={d}
-                                    className="py-1.5 text-center text-[11px] font-mono font-semibold uppercase text-[color:var(--muted)]"
+                                    className="py-1.5 text-center text-[0.6875rem] font-mono font-semibold uppercase text-[color:var(--muted)]"
                                 >
                                     {d}
                                 </div>
@@ -630,7 +842,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     {cell.dateNum !== null && (
                                         <>
                                             <span
-                                                className={`text-[11px] font-mono font-bold ${
+                                                className={`text-[0.6875rem] font-mono font-bold ${
                                                     cell.isToday
                                                         ? 'text-[color:var(--accent)]'
                                                         : 'text-[color:var(--text)]'
@@ -677,7 +889,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                                 }, 60);
                                                             }
                                                         }}
-                                                        className={`w-full text-left px-1.5 py-0.5 rounded border text-[11px] font-medium truncate cursor-pointer transition-colors ${
+                                                        className={`w-full text-left px-1.5 py-0.5 rounded border text-[0.6875rem] font-medium truncate cursor-pointer transition-colors ${
                                                             activeCalTaskId === t.id
                                                                 ? 'border-[color:var(--accent)] bg-[color:var(--status-primary-bg)] text-[color:var(--text)]'
                                                                 : 'bg-[color:var(--soft-surface)] border-[color:var(--border)] hover:border-[color:var(--accent)] text-[color:var(--text)]'
@@ -687,7 +899,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                     </button>
                                                 ))}
                                                 {cell.tasks.length > 2 && (
-                                                    <span className="text-[10px] font-mono text-[color:var(--muted)] block px-1">
+                                                    <span className="text-[0.625rem] font-mono text-[color:var(--muted)] block px-1">
                                                         +{cell.tasks.length - 2} more
                                                     </span>
                                                 )}
@@ -756,10 +968,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                         <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                                     )}
                                                     <div className="min-w-0">
-                                                        <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
+                                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
                                                             {t.title}
                                                         </p>
-                                                        <p className="text-[11.5px] text-[color:var(--muted)] truncate">
+                                                        <p className="text-[0.71875rem] text-[color:var(--muted)] truncate">
                                                             {t.project.title} · {t.committee.name}
                                                         </p>
                                                     </div>
@@ -768,7 +980,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                                     {t.status === 'Returned' && (
                                                         <Badge variant="danger">Returned</Badge>
                                                     )}
-                                                    <span className="font-mono text-[11px] text-[color:var(--muted)]">
+                                                    <span className="font-mono text-[0.6875rem] text-[color:var(--muted)]">
                                                         {t.due_date_formatted || t.due_date || 'No date'}
                                                     </span>
                                                     {isPinned && (
@@ -798,8 +1010,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 })}
                             </div>
 
-                            <div className="pt-2 flex justify-center">
+                            <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
                                 <Pagination
+                                    compact
                                     currentPage={safePage}
                                     totalPages={totalPages}
                                     totalItems={totalItems}

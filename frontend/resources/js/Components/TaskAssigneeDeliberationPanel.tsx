@@ -19,9 +19,32 @@ export interface MatchedSkillDetail {
     code: string;
     name: string;
     rating: number | null;
-    minimum_rating: number;
-    met: boolean;
+    minimum_rating?: number;
+    met?: boolean;
+    disqualified?: boolean;
+    missing?: boolean;
     explicit?: boolean;
+}
+
+export interface LlmProvenance {
+    requested?: boolean;
+    server_reachable?: boolean;
+    used?: boolean;
+    mode?: 'ollama_assisted' | 'ollama_fallback' | 'deterministic_only' | string;
+    model?: string | null;
+    skill_inference_source?: string;
+    explanation_source?: string;
+    candidates_processed_by_llm?: number;
+    duration_ms?: number | null;
+    fallback_reason?: string | null;
+}
+
+export interface RequiredSkillInfo {
+    id?: number;
+    skill_id?: number;
+    code: string;
+    name: string;
+    source?: string;
 }
 
 export interface DeliberationRecommendation {
@@ -60,7 +83,7 @@ export interface TaskAssigneeDeliberationPanelProps {
     className?: string;
 }
 
-function normalizeRecommendation(raw: any): DeliberationRecommendation {
+export function normalizeRecommendation(raw: any): DeliberationRecommendation {
     const rawScore = raw?.suitability_score ?? raw?.score;
     const numericScore =
         rawScore === null || rawScore === undefined

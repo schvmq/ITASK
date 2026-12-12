@@ -109,6 +109,7 @@ class ActivityController extends Controller
             'committee.staffAssignment.user',
             'deliverableSkillRequirements',
             'tasks.assignee',
+            'tasks.assignees',
             'tasks.skillRequirements',
             'tasks.checklistItems',
             'tasks.evidences.uploader',
@@ -168,23 +169,32 @@ class ActivityController extends Controller
                 'review' => $user ? Gate::forUser($user)->allows('review', $activity) && $activity->status === Activity::STATUS_UNDER_REVIEW : false,
                 'sendReminder' => $user ? Gate::forUser($user)->allows('sendReminder', $activity) : false,
             ],
-            'tasks' => $activity->tasks->map(fn ($task) => [
-                'id'              => (string) $task->id,
-                'title'           => $task->title,
-                'description'     => $task->description,
-                'status'          => $task->status,
-                'progress'        => $task->status === Task::STATUS_COMPLETED ? 100 : 0,
-                'is_completed'    => $task->status === Task::STATUS_COMPLETED,
-                'requires_review' => (bool) $task->requires_review,
-                'due_date'        => $task->due_date?->format('M d, Y'),
-                'due_date_raw'    => $task->due_date?->format('Y-m-d'),
-                'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
-                'is_assigned_to_me' => $user ? (int) $task->assigned_to === (int) $user->id : false,
-                'assignee'        => $task->assignee ? [
-                    'id'    => $task->assignee->id,
-                    'name'  => $task->assignee->name,
-                    'email' => $task->assignee->email,
-                ] : null,
+            'tasks' => $activity->tasks
+                ->filter(fn ($task) => $user && $authService->canViewTask($user, $task))
+                ->sortBy(fn ($task) => Task::statusSortRank($task->status))
+                ->map(fn ($task) => [
+                    'id'              => (string) $task->id,
+                    'title'           => $task->title,
+                    'description'     => $task->description,
+                    'status'          => $task->status,
+                    'priority'        => $task->priority ?? 'Medium',
+                    'progress'        => $task->status === Task::STATUS_COMPLETED ? 100 : 0,
+                    'is_completed'    => $task->status === Task::STATUS_COMPLETED,
+                    'requires_review' => (bool) $task->requires_review,
+                    'started_at'      => $task->started_at?->format('M d, Y g:i A'),
+                    'started_at_date' => $task->started_at?->format('M d, Y'),
+                    'due_date'        => $task->due_date?->format('M d, Y'),
+                    'due_date_raw'    => $task->due_date?->format('Y-m-d'),
+                    'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
+                    'is_assigned_to_me' => $user ? $authService->isUserAssignedToTask($user, $task) : false,
+                    'assignee'        => $task->assignee ? [
+                        'id'    => $task->assignee->id,
+                        'name'  => $task->assignee->name,
+                        'email' => $task->assignee->email,
+                    ] : null,
+                    'assignees' => ($task->assignees->isNotEmpty()
+                        ? $task->assignees->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values()->all()
+                        : ($task->assignee ? [['id' => $task->assignee->id, 'name' => $task->assignee->name, 'email' => $task->assignee->email]] : [])),
                 'checklist_items' => $task->checklistItems->map(fn ($item) => [
                     'id'           => (string) $item->id,
                     'content'      => $item->content,

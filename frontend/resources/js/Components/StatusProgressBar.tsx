@@ -45,7 +45,7 @@ export const StatusProgressBar: React.FC<StatusProgressBarProps> = ({
     return (
         <div className={`space-y-1.5 w-full ${className}`}>
             {(showLabel || showBadge) && (
-                <div className="flex items-center justify-between gap-2 text-[13px]">
+                <div className="flex items-center justify-between gap-2 text-[0.8125rem]">
                     {showLabel && (
                         <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
                             {labelText ?? (effectiveDone ? 'Complete' : `${clampedProgress}% complete`)}

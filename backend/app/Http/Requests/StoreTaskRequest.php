@@ -51,15 +51,29 @@ class StoreTaskRequest extends FormRequest
     {
         $committee = $this->route('committee');
         if (! $committee instanceof Committee) {
-            $committee = $committee ? Committee::find($committee) : null;
+            $committee = Committee::find($committee);
         }
-        if (! $committee) {
-            $activity = $this->route('activity');
-            if (! $activity instanceof Activity) {
-                $activity = $activity ? Activity::find($activity) : null;
+
+        $validateAssignableMember = function ($attribute, $value, $fail) use ($committee) {
+            if (! $value || ! $committee) {
+                return;
             }
-            $committee = $activity?->committee;
-        }
+
+            $user = User::find($value);
+            if (! $user || ! $user->hasVerifiedEmail()) {
+                $fail('The assigned user must have a verified institutional email address.');
+                return;
+            }
+
+            if ($user->isAdmin()) {
+                $fail('System Administrators cannot be assigned to committee tasks.');
+                return;
+            }
+
+            if (! app(\App\Services\Authorization\AuthorizationService::class)->isCommitteeMemberAssignable((int) $value, $committee)) {
+                $fail('The assigned user must already be enrolled as a Member of this committee.');
+            }
+        };
 
         return [
             'title' => ['required', 'string', 'max:255'],
@@ -76,26 +90,13 @@ class StoreTaskRequest extends FormRequest
                 'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($committee) {
-                    if (! $value) {
-                        return;
-                    }
-
-                    $user = User::find($value);
-                    if (! $user || ! $user->hasVerifiedEmail()) {
-                        $fail('The assigned user must have a verified institutional email address.');
-                        return;
-                    }
-
-                    if ($user->isAdmin()) {
-                        $fail('System Administrators cannot be assigned to committee tasks.');
-                        return;
-                    }
-
-                    if ($committee && ! app(\App\Services\Authorization\AuthorizationService::class)->isEligibleCommitteeTaskAssignee($user, $committee)) {
-                        $fail('The assigned user must be an existing member of this committee.');
-                    }
-                },
+                $validateAssignableMember,
+            ],
+            'assignee_ids' => ['sometimes', 'array'],
+            'assignee_ids.*' => [
+                'integer',
+                'exists:users,id',
+                $validateAssignableMember,
             ],
         ];
     }

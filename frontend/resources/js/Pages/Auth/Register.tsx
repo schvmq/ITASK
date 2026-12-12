@@ -25,7 +25,7 @@ export default function Register() {
         >
             <Head title="Register" />
 
-            <div className="mb-5 p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[12px] text-[color:var(--text)] flex items-start gap-2.5">
+            <div className="mb-5 p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-xs text-[color:var(--text)] flex items-start gap-2.5">
                 <Info className="w-4 h-4 text-[color:var(--primary)] shrink-0 mt-0.5" />
                 <span>
                     <strong>Requirement:</strong> Registration is restricted to
@@ -101,7 +101,7 @@ export default function Register() {
             </form>
 
             <div className="mt-6 pt-5 border-t border-[color:var(--border)] text-center">
-                <p className="text-[13px] text-[color:var(--muted)]">
+                <p className="text-[0.8125rem] text-[color:var(--muted)]">
                     Already registered?{' '}
                     <Link
                         href="/login"

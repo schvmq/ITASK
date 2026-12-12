@@ -446,7 +446,28 @@ class AuthorizationService
     }
 
     /**
+     * Determine whether the user can send a manual reminder for a specific incomplete task.
+     * Scoped strictly to owning Committee Chair or Committee Co-Chair, and disabled for Completed tasks.
+     */
+    public function canSendTaskReminder(?User $user, Task $task): bool
+    {
+        if (! $user || $this->isAdmin($user) || $task->status === Task::STATUS_COMPLETED) {
+            return false;
+        }
+
+        $committee = $task->activity?->committee;
+        if (! $committee) {
+            return false;
+        }
+
+        return $this->isStaffInCommittee($user, $committee)
+            || $this->isCommitteeCoChair($user, $committee);
+    }
+
+    /**
      * Determine whether the user can view a task.
+     * Oversight roles (Event Chair/Co-Chair, owning Committee Chair/Co-Chair) can view all committee tasks;
+     * regular committee members can only view tasks assigned to them.
      */
     public function canViewTask(?User $user, Task $task): bool
     {
@@ -459,7 +480,22 @@ class AuthorizationService
             return false;
         }
 
-        return $this->canViewActivity($user, $activity);
+        if (! $this->canViewActivity($user, $activity)) {
+            return false;
+        }
+
+        $committee = $activity->committee ?? ($activity->committee_id ? Committee::find($activity->committee_id) : null);
+        $project = $activity->project ?? $committee?->project ?? ($activity->project_id ? Project::find($activity->project_id) : null);
+
+        if ($project && ($this->isProjectLeader($user, $project) || $this->isEventCoChair($user, $project))) {
+            return true;
+        }
+
+        if ($committee && ($this->isStaffInCommittee($user, $committee) || $this->isCommitteeCoChair($user, $committee))) {
+            return true;
+        }
+
+        return $this->isUserAssignedToTask($user, $task);
     }
 
     /**
@@ -651,11 +687,15 @@ class AuthorizationService
             return false;
         }
 
-        return in_array($task->status, [
+        if (in_array($task->status, [
             Task::STATUS_TO_DO,
             Task::STATUS_IN_PROGRESS,
             Task::STATUS_RETURNED,
-        ], true);
+        ], true)) {
+            return true;
+        }
+
+        return $task->status === Task::STATUS_COMPLETED && ! $task->requires_review;
     }
 
     /**
@@ -671,11 +711,15 @@ class AuthorizationService
             return false;
         }
 
-        return in_array($task->status, [
+        if (in_array($task->status, [
             Task::STATUS_TO_DO,
             Task::STATUS_IN_PROGRESS,
             Task::STATUS_RETURNED,
-        ], true);
+        ], true)) {
+            return true;
+        }
+
+        return $task->status === Task::STATUS_COMPLETED && ! $task->requires_review;
     }
 
     /**

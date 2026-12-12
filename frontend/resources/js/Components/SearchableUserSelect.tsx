@@ -120,7 +120,7 @@ export const SearchableUserSelect: React.FC<SearchableUserSelectProps> = ({
                     }
                     setIsOpen((prev) => !prev);
                 }}
-                className={`w-full flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[13px] text-left hover:border-[color:var(--primary)] transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-[color:var(--primary)] ${buttonClassName}`}
+                className={`w-full flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] text-[0.8125rem] text-left hover:border-[color:var(--primary)] transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-[color:var(--primary)] ${buttonClassName}`}
             >
                 <span className={`truncate ${selectedUser ? 'font-medium text-[color:var(--text)]' : 'text-slate-400 dark:text-slate-500'}`}>
                     {selectedUser
@@ -178,7 +178,7 @@ export const SearchableUserSelect: React.FC<SearchableUserSelectProps> = ({
                                         }
                                     }}
                                     placeholder="Search by name..."
-                                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[13px] focus:outline-none focus:border-[color:var(--primary)]"
+                                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[0.8125rem] focus:outline-none focus:border-[color:var(--primary)]"
                                 />
                                 {query && (
                                     <button
@@ -199,13 +199,13 @@ export const SearchableUserSelect: React.FC<SearchableUserSelectProps> = ({
                                     onChange(0);
                                     setIsOpen(false);
                                 }}
-                                className="w-full px-3 py-2 text-left text-[13px] text-slate-400 dark:text-slate-500 hover:bg-[color:var(--soft-surface)] cursor-pointer"
+                                className="w-full px-3 py-2 text-left text-[0.8125rem] text-slate-400 dark:text-slate-500 hover:bg-[color:var(--soft-surface)] cursor-pointer"
                             >
                                 {placeholder}
                             </button>
 
                             {filteredUsers.length === 0 ? (
-                                <div className="px-3 py-3 text-center text-[13px] text-slate-400 dark:text-slate-500">
+                                <div className="px-3 py-3 text-center text-[0.8125rem] text-slate-400 dark:text-slate-500">
                                     No matching accounts found
                                 </div>
                             ) : (
@@ -219,7 +219,7 @@ export const SearchableUserSelect: React.FC<SearchableUserSelectProps> = ({
                                                 onChange(u.id);
                                                 setIsOpen(false);
                                             }}
-                                            className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                            className={`w-full px-3 py-2 text-left text-[0.8125rem] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                                                 isSelected
                                                     ? 'bg-[color:var(--primary)]/10 text-[color:var(--primary)] font-semibold'
                                                     : 'text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'

@@ -1296,4 +1296,69 @@ class TaskAndChecklistBackendTest extends TestCase
             ->where('activity.tasks.0.checklist_items.1.is_completed', true)
         );
     }
+
+    public function test_task_with_incomplete_checklist_items_cannot_be_marked_completed_or_submitted_for_review(): void
+    {
+        $leader    = $this->createVerifiedUser();
+        $project   = $this->createProjectWithLeader($leader);
+        $staff     = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $member    = $this->createVerifiedUser();
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity  = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+
+        // 1. Standard task with incomplete checklist item cannot be marked Completed (422)
+        $standardTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => false,
+        ]);
+        $itemA = $this->createChecklistItem($standardTask, ['content' => 'Step 1', 'is_completed' => false]);
+
+        $this->actingAs($member)
+            ->patchJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$standardTask->id}", [
+                'status' => Task::STATUS_COMPLETED,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('checklist');
+
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $standardTask->fresh()->status);
+
+        // Once checklist item is completed, marking Completed succeeds
+        $itemA->update(['is_completed' => true]);
+        $this->actingAs($member)
+            ->patchJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$standardTask->id}", [
+                'status' => Task::STATUS_COMPLETED,
+            ])
+            ->assertRedirect();
+        $this->assertSame(Task::STATUS_COMPLETED, $standardTask->fresh()->status);
+
+        // 2. Review-required task with incomplete checklist item cannot be submitted for review (422)
+        $reviewTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => true,
+        ]);
+        $itemB = $this->createChecklistItem($reviewTask, ['content' => 'Step 2', 'is_completed' => false]);
+        \App\Models\TaskEvidence::create([
+            'task_id' => $reviewTask->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'mov.pdf',
+            'file_path' => 'task_evidences/mov.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 128,
+        ]);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}/submit")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('checklist');
+
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $reviewTask->fresh()->status);
+
+        // Completing checklist allows submission
+        $itemB->update(['is_completed' => true]);
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}/submit")
+            ->assertRedirect();
+        $this->assertSame(Task::STATUS_UNDER_REVIEW, $reviewTask->fresh()->status);
+    }
 }

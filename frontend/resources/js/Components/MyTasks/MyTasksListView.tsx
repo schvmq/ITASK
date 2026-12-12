@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { openTaskPopup } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/Button';
 import { Checkbox } from '@/Components/Checkbox';
 import { Pagination } from '@/Components/Pagination';
 import { MyTask } from './types';
-import { InlineTaskPanel, TaskQuickActionsBar } from './InlineTaskPanel';
+import { InlineTaskPanel } from './InlineTaskPanel';
 
 interface MyTasksListViewProps {
     tasks: MyTask[];
@@ -39,9 +40,11 @@ function formatDueChip(dueDate?: string | null, isOverdue?: boolean): string {
     const due = new Date(`${dueDate.slice(0, 10)}T00:00:00`);
     if (Number.isNaN(due.getTime())) return '';
     const diff = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    if (isOverdue || diff < 0) return `${Math.abs(diff)}d overdue`;
+    if (diff < -1) return `${Math.abs(diff)} days ago`;
+    if (diff === -1) return 'Yesterday';
     if (diff === 0) return 'Today';
     if (diff === 1) return 'Tomorrow';
+    if (isOverdue) return 'Today';
     return `in ${diff} days`;
 }
 
@@ -53,20 +56,6 @@ function formatShortDate(dueDate?: string | null, formatted?: string | null): st
         }
     }
     return formatted || '—';
-}
-
-const EVENT_DOT_COLORS = [
-    'bg-[#3B82F6]',
-    'bg-[#10B981]',
-    'bg-[#EC4899]',
-    'bg-[#F59E0B]',
-    'bg-[#8B5CF6]',
-];
-
-function getDotForEvent(id: string): string {
-    let hash = 0;
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-    return EVENT_DOT_COLORS[Math.abs(hash) % EVENT_DOT_COLORS.length];
 }
 
 export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
@@ -84,79 +73,36 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
         onPageChange,
         onPageSizeChange,
     }) => {
-        const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
-        const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
-        const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
-        const [lockedTaskId, setLockedTaskId] = useState<string | null>(null);
+        const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
 
-        const [subtaskFocusMap, setSubtaskFocusMap] = useState<Record<string, number>>({});
-        const [attachMap, setAttachMap] = useState<Record<string, number>>({});
-        const [quickDoneMap, setQuickDoneMap] = useState<Record<string, number>>({});
-
-        const enterTimerRef = useRef<number | null>(null);
-        const leaveTimerRef = useRef<number | null>(null);
         const listRef = useRef<HTMLDivElement>(null);
 
         useEffect(() => {
             const onKeyDown = (e: KeyboardEvent) => {
                 if (e.key === 'Escape') {
-                    if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
-                    if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
-                    if (
-                        document.activeElement instanceof HTMLElement &&
-                        listRef.current?.contains(document.activeElement)
-                    ) {
-                        document.activeElement.blur();
-                    }
-                    setPinnedTaskId(null);
-                    setHoveredTaskId(null);
-                    setFocusedTaskId(null);
-                    setLockedTaskId(null);
-                }
-            };
-            const onDocMouseDown = (e: MouseEvent) => {
-                const clickedId =
-                    (e.target as HTMLElement | null)
-                        ?.closest('[data-task-row]')
-                        ?.getAttribute('data-task-row') ?? null;
-                if (clickedId !== pinnedTaskId) {
-                    setPinnedTaskId(null);
-                    setLockedTaskId(null);
-                }
-                if (!clickedId) {
-                    setFocusedTaskId(null);
-                    setHoveredTaskId(null);
+                    setExpandedTaskIds(new Set());
                 }
             };
             window.addEventListener('keydown', onKeyDown);
-            document.addEventListener('mousedown', onDocMouseDown);
-            return () => {
-                if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
-                if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
-                window.removeEventListener('keydown', onKeyDown);
-                document.removeEventListener('mousedown', onDocMouseDown);
-            };
-        }, [pinnedTaskId]);
+            return () => window.removeEventListener('keydown', onKeyDown);
+        }, []);
 
-        const activeExpandedId = pinnedTaskId ?? focusedTaskId ?? lockedTaskId ?? hoveredTaskId;
-
-        const handleRowEnter = (taskId: string) => {
-            if (leaveTimerRef.current) {
-                window.clearTimeout(leaveTimerRef.current);
-                leaveTimerRef.current = null;
-            }
-            if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
-            enterTimerRef.current = window.setTimeout(() => setHoveredTaskId(taskId), 75);
+        const toggleRowExpand = (taskId: string) => {
+            setExpandedTaskIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(taskId)) next.delete(taskId);
+                else next.add(taskId);
+                return next;
+            });
         };
 
-        const handleRowLeave = (taskId: string) => {
-            if (enterTimerRef.current) {
-                window.clearTimeout(enterTimerRef.current);
-                enterTimerRef.current = null;
-            }
-            leaveTimerRef.current = window.setTimeout(() => {
-                setHoveredTaskId((curr) => (curr === taskId ? null : curr));
-            }, 180);
+        const ensureRowExpanded = (taskId: string) => {
+            setExpandedTaskIds((prev) => {
+                if (prev.has(taskId)) return prev;
+                const next = new Set(prev);
+                next.add(taskId);
+                return next;
+            });
         };
 
         return (
@@ -165,7 +111,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                     <div className="p-3 rounded-[10px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5">
                             <AlertTriangle className="w-4 h-4 text-[color:var(--status-danger-text)] shrink-0 mt-0.5" />
-                            <p className="text-[13px] font-medium text-[color:var(--status-danger-text)]">
+                            <p className="text-[0.8125rem] font-medium text-[color:var(--status-danger-text)]">
                                 {listGateError.message}
                             </p>
                         </div>
@@ -175,7 +121,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                 size="sm"
                                 variant="secondary"
                                 onClick={() => {
-                                    setPinnedTaskId(listGateError.task.id);
+                                    ensureRowExpanded(listGateError.task.id);
                                     onDismissGateError();
                                 }}
                             >
@@ -197,7 +143,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
+                                <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
                                     <th className="py-2.5 pl-5 pr-3">Task</th>
                                     <th className="py-2.5 px-3">Assignee</th>
                                     <th className="py-2.5 px-3">Event</th>
@@ -205,14 +151,13 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                     <th className="py-2.5 pl-3 pr-5 text-right">Due</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-[color:var(--border)] text-[13.5px]">
+                            <tbody className="divide-y divide-[color:var(--border)] text-[0.84375rem]">
                                 {tasks.map((task) => {
                                     const isCompleting = completingTaskIds.has(task.id);
                                     const isCompleted = isTaskCompleted(task.id, task.status);
                                     const dueChip = formatDueChip(task.due_date, task.is_overdue);
                                     const statusText = isCompleted ? 'Completed' : task.status;
-                                    const isExpanded = activeExpandedId === task.id;
-                                    const isPinned = pinnedTaskId === task.id;
+                                    const isExpanded = expandedTaskIds.has(task.id);
                                     const deliverableUrl =
                                         task.action_url ||
                                         `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}`;
@@ -221,11 +166,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                         <React.Fragment key={task.id}>
                                             <tr
                                                 data-task-row={task.id}
-                                                onMouseEnter={() => handleRowEnter(task.id)}
-                                                onMouseLeave={() => handleRowLeave(task.id)}
-                                                onClick={() =>
-                                                    setPinnedTaskId((curr) => (curr === task.id ? null : task.id))
-                                                }
+                                                onClick={() => toggleRowExpand(task.id)}
                                                 className={`transition-colors cursor-pointer group ${
                                                     isExpanded
                                                         ? 'bg-[color:var(--soft-surface)]/65'
@@ -250,20 +191,29 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                         />
                                                         <button
                                                             type="button"
-                                                            onClick={() =>
-                                                                setPinnedTaskId((curr) =>
-                                                                    curr === task.id ? null : task.id
-                                                                )
-                                                            }
-                                                            className="text-left min-w-0 flex-1 cursor-pointer flex items-center gap-2"
+                                                            onClick={() => toggleRowExpand(task.id)}
+                                                            aria-expanded={isExpanded}
+                                                            aria-label={isExpanded ? `Collapse ${task.title}` : `Expand ${task.title}`}
+                                                            className="p-0.5 rounded text-[color:var(--muted)] hover:text-[color:var(--accent)] cursor-pointer shrink-0"
                                                         >
                                                             {isExpanded ? (
                                                                 <ChevronDown className="w-3.5 h-3.5 text-[color:var(--accent)] shrink-0" />
                                                             ) : (
                                                                 <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                                             )}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                openTaskPopup({
+                                                                    ...task,
+                                                                    is_assigned_to_me: task.is_mine,
+                                                                })
+                                                            }
+                                                            className="text-left min-w-0 flex-1 cursor-pointer"
+                                                        >
                                                             <span
-                                                                className={`font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate ${
+                                                                className={`font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors truncate block ${
                                                                     isCompleted ? 'line-through text-[color:var(--muted)]' : ''
                                                                 }`}
                                                             >
@@ -276,8 +226,8 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                 {/* ASSIGNEE */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
                                                     {task.assignee?.name ? (
-                                                        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[color:var(--text)]">
-                                                            <span className="w-5 h-5 rounded-full bg-[color:var(--accent)] text-white text-[9.5px] font-bold flex items-center justify-center shrink-0">
+                                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--text)]">
+                                                            <span className="w-5 h-5 rounded-full bg-[color:var(--accent)] text-white text-[0.59375rem] font-bold flex items-center justify-center shrink-0">
                                                                 {getInitials(task.assignee.name)}
                                                             </span>
                                                             <span className="truncate max-w-[130px]">
@@ -285,7 +235,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                             </span>
                                                         </span>
                                                     ) : (
-                                                        <span className="text-[12px] text-[color:var(--muted)]">
+                                                        <span className="text-xs text-[color:var(--muted)]">
                                                             Unassigned
                                                         </span>
                                                     )}
@@ -293,20 +243,18 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
 
                                                 {/* EVENT */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[color:var(--text)]">
-                                                        <span
-                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDotForEvent(task.project.id)}`}
-                                                        />
-                                                        <span className="truncate max-w-[170px]">
-                                                            {task.project.title}
-                                                        </span>
+                                                    <span
+                                                        title={task.project.title}
+                                                        className="text-[0.78125rem] text-[color:var(--text)] truncate max-w-[180px] block"
+                                                    >
+                                                        {task.project.title}
                                                     </span>
                                                 </td>
 
                                                 {/* STATUS */}
                                                 <td className="py-3 px-3 whitespace-nowrap">
                                                     <span
-                                                        className={`px-2 py-0.5 rounded-[5px] text-[11.5px] font-medium ${
+                                                        className={`px-2 py-0.5 rounded-[5px] text-[0.71875rem] font-medium ${
                                                             statusText === 'Returned'
                                                                 ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                                 : statusText === 'Completed'
@@ -323,56 +271,38 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                     <div className="inline-flex items-center justify-end gap-2">
                                                         {isExpanded ? (
                                                             <div className="inline-flex items-center gap-1">
-                                                                <TaskQuickActionsBar
-                                                                    task={task}
-                                                                    isDone={isCompleted}
-                                                                    visible
-                                                                    onQuickComplete={() => {
-                                                                        setPinnedTaskId(task.id);
-                                                                        setQuickDoneMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        router.visit(deliverableUrl);
                                                                     }}
-                                                                    onQuickSubtask={() => {
-                                                                        setPinnedTaskId(task.id);
-                                                                        setSubtaskFocusMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
+                                                                    title="Open Deliverable Page"
+                                                                    aria-label={`Open Deliverable Page for ${task.title}`}
+                                                                    className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--accent)] cursor-pointer"
+                                                                >
+                                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        toggleRowExpand(task.id);
                                                                     }}
-                                                                    onQuickAttach={() => {
-                                                                        setPinnedTaskId(task.id);
-                                                                        setAttachMap((m) => ({
-                                                                            ...m,
-                                                                            [task.id]: (m[task.id] || 0) + 1,
-                                                                        }));
-                                                                    }}
-                                                                    onOpenDeliverable={() => router.visit(deliverableUrl)}
-                                                                />
-                                                                {isPinned && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setPinnedTaskId(null);
-                                                                            setHoveredTaskId(null);
-                                                                        }}
-                                                                        aria-label="Collapse details"
-                                                                        className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                                    >
-                                                                        <X className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                )}
+                                                                    aria-label="Collapse details"
+                                                                    className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                                >
+                                                                    <X className="w-3.5 h-3.5" />
+                                                                </button>
                                                             </div>
                                                         ) : (
-                                                            <div className="inline-flex items-center gap-2 font-mono text-[12px]">
+                                                            <div className="inline-flex items-center gap-2 font-mono text-xs">
                                                                 <span className="text-[color:var(--text)] tabular-nums">
                                                                     {formatShortDate(task.due_date, task.due_date_formatted)}
                                                                 </span>
                                                                 {dueChip && !isCompleted && (
                                                                     <span
-                                                                        className={`px-2 py-0.5 rounded-[5px] text-[11px] ${
+                                                                        className={`px-2 py-0.5 rounded-[5px] text-[0.6875rem] ${
                                                                             task.is_overdue
                                                                                 ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
                                                                                 : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
@@ -387,38 +317,14 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                 </td>
                                             </tr>
 
-                                            {/* Inline Hover/Click Detail Drawer inside Table */}
+                                            {/* Inline Click-Expanded Detail Drawer inside Table */}
                                             {isExpanded && (
                                                 <tr
                                                     data-task-row={task.id}
-                                                    onMouseEnter={() => handleRowEnter(task.id)}
-                                                    onMouseLeave={() => handleRowLeave(task.id)}
-                                                    onFocusCapture={() => setFocusedTaskId(task.id)}
-                                                    onBlurCapture={(e) => {
-                                                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                                            setFocusedTaskId((curr) =>
-                                                                curr === task.id ? null : curr
-                                                            );
-                                                        }
-                                                    }}
                                                     className="bg-[color:var(--surface)]"
                                                 >
                                                     <td colSpan={5} className="px-5 pb-4 pt-1">
-                                                        <InlineTaskPanel
-                                                            task={task}
-                                                            focusSubtaskNonce={subtaskFocusMap[task.id] || 0}
-                                                            attachTriggerNonce={attachMap[task.id] || 0}
-                                                            quickCompleteNonce={quickDoneMap[task.id] || 0}
-                                                            onInteractionLockChange={(locked) => {
-                                                                setLockedTaskId((curr) =>
-                                                                    locked
-                                                                        ? task.id
-                                                                        : curr === task.id
-                                                                            ? null
-                                                                            : curr
-                                                                );
-                                                            }}
-                                                        />
+                                                        <InlineTaskPanel task={task} />
                                                     </td>
                                                 </tr>
                                             )}
@@ -429,8 +335,9 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                         </table>
                     </div>
 
-                    <div className="px-5 py-3 border-t border-[color:var(--border)] flex justify-between items-center">
+                    <div className="px-4 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/25">
                         <Pagination
+                            compact
                             currentPage={safePage}
                             totalPages={totalPages}
                             totalItems={totalItems}

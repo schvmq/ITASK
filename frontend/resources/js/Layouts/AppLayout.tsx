@@ -10,8 +10,6 @@ import {
     ChevronLeft,
     ChevronRight,
     LogOut,
-    Plus,
-    ChevronDown,
     Users,
     ShieldCheck,
     Settings,
@@ -20,12 +18,14 @@ import {
     KeyRound,
     Crown,
     Shield,
-    FileText,
+    Loader2,
+    Pin,
+    X,
 } from 'lucide-react';
 
 import { Alert } from '@/Components/Alert';
-import { NotificationDropdown } from '@/Components/NotificationDropdown';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import { NotificationDropdown } from '@/Components/NotificationDropdown';
 import { CommandPalette } from '@/Components/CommandPalette';
 import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
@@ -34,6 +34,12 @@ import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { TaskPopupModal, TaskPopupInput } from '@/Components/Popups/TaskPopupModal';
 import { ErrorBoundary } from '@/Components/ErrorBoundary';
 import { clearEventPopupCache } from '@/lib/popupCache';
+import {
+    getPinnedEvents,
+    PINNED_EVENTS_UPDATED_EVENT,
+    togglePinnedEvent,
+    type PinnedEventEntry,
+} from '@/lib/pinnedEvents';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -123,8 +129,7 @@ function isNavItemActive(item: NavItem, currentPage: string): boolean {
     if (isInbox) {
         return (
             currentPathname.startsWith('/messages') ||
-            currentPathname.startsWith('/chat') ||
-            currentPathname.startsWith('/notifications')
+            currentPathname.startsWith('/chat')
         );
     }
     if (isEvents) {
@@ -175,7 +180,7 @@ function SidebarNavItem({
 
     const baseClass = isCollapsed
         ? 'group relative flex items-center justify-center w-11 h-11 mx-auto rounded-[8px] transition-colors duration-150 cursor-pointer'
-        : 'group relative flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-[8px] text-[14px] transition-colors duration-150 w-full cursor-pointer';
+        : 'group relative flex items-center gap-3.5 px-3.5 py-2.5 min-h-[2.625rem] rounded-[8px] text-[0.9375rem] leading-snug transition-colors duration-150 w-full cursor-pointer';
 
     const linkContent = (
         <Link
@@ -188,7 +193,7 @@ function SidebarNavItem({
         >
             <div className="relative shrink-0 flex items-center justify-center">
                 <Icon
-                    className={`w-[18px] h-[18px] shrink-0 stroke-[2px] transition-colors ${isActive
+                    className={`w-[1.125rem] h-[1.125rem] shrink-0 stroke-[2px] transition-colors ${isActive
                         ? 'text-[color:var(--accent)]'
                         : 'text-slate-400 group-hover:text-white'
                         }`}
@@ -199,14 +204,14 @@ function SidebarNavItem({
             </div>
 
             {!isCollapsed && (
-                <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
+                <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
                     <span className="truncate">{item.name}</span>
                 </div>
             )}
 
             {!isCollapsed && badgeCount !== undefined && badgeCount > 0 && (
                 <span
-                    className={`px-2 py-0.5 text-[11px] font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
+                    className={`px-2 py-0.5 text-xs font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
                         ? 'bg-[color:var(--accent)] text-white'
                         : 'bg-white/10 text-slate-200 border border-white/10'
                         }`}
@@ -221,13 +226,13 @@ function SidebarNavItem({
         return (
             <Tooltip>
                 <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-                <TooltipContent side="right" className="text-[12px] font-medium bg-[color:var(--ink)] text-white border border-white/15">
+                <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
                     <p className="font-semibold">{item.name}</p>
                     {item.description && (
-                        <p className="text-[11px] text-slate-300 font-normal">{item.description}</p>
+                        <p className="text-[0.6875rem] text-slate-300 font-normal">{item.description}</p>
                     )}
                     {badgeCount !== undefined && badgeCount > 0 && (
-                        <p className="text-[10px] text-amber-300 font-semibold mt-0.5">{badgeCount} unread/open</p>
+                        <p className="text-[0.625rem] text-amber-300 font-semibold mt-0.5">{badgeCount} unread/open</p>
                     )}
                 </TooltipContent>
             </Tooltip>
@@ -258,14 +263,6 @@ function formatSidebarShortDate(raw?: string | null): string {
     return trimmed.slice(0, 6);
 }
 
-const SIDEBAR_DOT_COLORS = [
-    'bg-[#3B82F6]',
-    'bg-[#10B981]',
-    'bg-[#EC4899]',
-    'bg-[#F59E0B]',
-    'bg-[#8B5CF6]',
-];
-
 interface SidebarContentProps {
     currentPage: string;
     projectsCount?: number;
@@ -277,8 +274,8 @@ interface SidebarContentProps {
     userRole: ProjectRole;
     isAdmin?: boolean;
     isCollapsed?: boolean;
-    chairedEvents?: SidebarEventSummary[];
-    committeeChairedEvents?: SidebarEventSummary[];
+    pinnedEvents?: SidebarEventSummary[];
+    onTogglePinEvent?: (ev: SidebarEventSummary) => void;
     onOpenEventPopup?: (projectId: string) => void;
     onToggleCollapse?: () => void;
     onNavClick?: () => void;
@@ -295,41 +292,34 @@ function SidebarContent({
     userRole,
     isAdmin = false,
     isCollapsed = false,
-    chairedEvents = [],
-    committeeChairedEvents = [],
+    pinnedEvents = [],
+    onTogglePinEvent,
     onOpenEventPopup,
     onToggleCollapse,
     onNavClick,
 }: SidebarContentProps) {
-    const [showAllChairing, setShowAllChairing] = useState(false);
-
     const navItems = getNavigationForRole(userRole, isAdmin);
-    const visibleChairing = showAllChairing ? chairedEvents : chairedEvents.slice(0, 3);
-    const hiddenChairingCount = Math.max(0, chairedEvents.length - 3);
-    const combinedInboxUnread = (unreadMessagesCount || 0) + (unreadNotificationsCount || 0);
+    const inboxUnreadCount = unreadMessagesCount || 0;
 
     return (
         <div className="flex flex-col h-full bg-[color:var(--ink)] text-slate-100 select-none">
             {/* ── Brand Header ── */}
             <div
-                className={`h-16 flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'}`}
+                className={`h-[4.25rem] flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'}`}
             >
                 {!isCollapsed ? (
                     <>
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             onClick={onNavClick}
-                            className="flex items-center gap-2.5 min-h-[44px] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[6px]"
+                            className="flex items-center gap-3 min-h-[2.75rem] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[6px]"
                         >
-                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
+                            <div className="w-8.5 h-8.5 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
                                 <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                             </div>
                             <div className="min-w-0">
-                                <span className="font-heading font-bold text-[15px] tracking-tight text-white block leading-none">
+                                <span className="font-heading font-bold text-base tracking-tight text-white block leading-none">
                                     ITASK
-                                </span>
-                                <span className="text-[11px] text-slate-400 block mt-0.5 leading-none truncate">
-                                    CCIS · Caraga State Univ.
                                 </span>
                             </div>
                         </Link>
@@ -359,7 +349,7 @@ function SidebarContent({
                                     <ChevronRight className="w-4 h-4 stroke-[2px]" />
                                 </button>
                             </TooltipTrigger>
-                            <TooltipContent side="right" className="text-[12px] font-medium bg-[color:var(--ink)] text-white border border-white/15">
+                            <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
                                 Expand sidebar
                             </TooltipContent>
                         </Tooltip>
@@ -372,9 +362,9 @@ function SidebarContent({
             </div>
 
             {/* ── Navigation List ── */}
-            <div className={`flex-1 overflow-y-auto ${isCollapsed ? 'px-2 py-2 space-y-2' : 'px-3 py-2 space-y-5'}`}>
+            <div className={`flex-1 overflow-y-auto ${isCollapsed ? 'px-2 py-3 space-y-2.5' : 'px-3.5 py-3 space-y-6'}`}>
                 {/* Main 5 Links */}
-                <nav className="space-y-0.5" aria-label="Main Navigation">
+                <nav className="space-y-1" aria-label="Main Navigation">
                     {navItems.map((item) => {
                         const isActive = isNavItemActive(item, currentPage);
 
@@ -387,8 +377,8 @@ function SidebarContent({
                             badgeCount = tasksCount > 0 ? tasksCount : undefined;
                             isUrgent = tasksNeedingAction;
                         } else if (item.countKey === 'inbox') {
-                            badgeCount = combinedInboxUnread > 0 ? combinedInboxUnread : undefined;
-                            isUrgent = combinedInboxUnread > 0;
+                            badgeCount = inboxUnreadCount > 0 ? inboxUnreadCount : undefined;
+                            isUrgent = inboxUnreadCount > 0;
                         } else if (item.countKey === 'messages') {
                             badgeCount = unreadMessagesCount > 0 ? unreadMessagesCount : undefined;
                             isUrgent = unreadMessagesCount > 0;
@@ -415,89 +405,73 @@ function SidebarContent({
                     })}
                 </nav>
 
-                {/* ── Secondary Lists: CHAIRING & COMMITTEE CHAIR ── */}
+                {/* ── Secondary List: PINNED EVENTS (user-pinned only) ── */}
                 {!isCollapsed && !isAdmin && (
-                    <div className="space-y-4 pt-3 border-t border-white/10">
-                        {/* Chairing (first 3 + inline toggle) */}
-                        <div className="space-y-1">
-                            <p className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-400">
-                                Chairing
+                    <div className="space-y-1.5 pt-4 border-t border-white/10">
+                        <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400 inline-flex items-center gap-1.5">
+                            <Pin className="w-3 h-3" />
+                            <span>Pinned Events</span>
+                        </p>
+
+                        {pinnedEvents.length === 0 ? (
+                            <p className="px-3 py-1.5 text-xs text-slate-500">
+                                No pinned events yet
                             </p>
-
-                            {chairedEvents.length === 0 ? (
-                                <p className="px-2.5 py-1 text-[12px] text-slate-500">
-                                    No chaired events
-                                </p>
-                            ) : (
-                                <div className="space-y-0.5">
-                                    {visibleChairing.map((ev, idx) => (
-                                        <button
-                                            key={`chair-${ev.id}`}
-                                            type="button"
-                                            onClick={() => {
-                                                onNavClick?.();
-                                                onOpenEventPopup?.(ev.id);
-                                            }}
-                                            className="w-full flex items-center justify-between gap-2 px-2.5 min-h-[36px] rounded-[6px] text-[12.5px] text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
-                                        >
-                                            <span className="flex items-center gap-2 min-w-0">
-                                                <span
-                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[idx % SIDEBAR_DOT_COLORS.length]}`}
-                                                />
-                                                <span className="truncate">{ev.title}</span>
-                                            </span>
-                                            {ev.endDate && (
-                                                <span className="font-mono text-[11px] text-slate-400 shrink-0 tabular-nums">
-                                                    {ev.endDate}
-                                                </span>
-                                            )}
-                                        </button>
-                                    ))}
-                                    {hiddenChairingCount > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowAllChairing((prev) => !prev)}
-                                            className="w-full flex items-center px-2.5 min-h-[32px] rounded-[6px] text-[11.5px] font-medium text-slate-400 hover:text-white transition-colors text-left cursor-pointer"
-                                        >
-                                            {showAllChairing ? 'Show fewer' : `${hiddenChairingCount} more`}
-                                        </button>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Committee chair */}
-                        {committeeChairedEvents.length > 0 && (
+                        ) : (
                             <div className="space-y-1">
-                                <p className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-400">
-                                    Committee Chair
-                                </p>
-
-                                <div className="space-y-0.5">
-                                    {committeeChairedEvents.slice(0, 4).map((ev, idx) => (
-                                        <button
-                                            key={`comm-${ev.id}`}
-                                            type="button"
-                                            onClick={() => {
-                                                onNavClick?.();
-                                                onOpenEventPopup?.(ev.id);
-                                            }}
-                                            className="w-full flex items-center justify-between gap-2 px-2.5 min-h-[36px] rounded-[6px] text-[12.5px] text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
-                                        >
-                                            <span className="flex items-center gap-2 min-w-0">
-                                                <span
-                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${SIDEBAR_DOT_COLORS[(idx + 1) % SIDEBAR_DOT_COLORS.length]}`}
-                                                />
-                                                <span className="truncate">{ev.title}</span>
-                                            </span>
-                                            {ev.endDate && (
-                                                <span className="font-mono text-[11px] text-slate-400 shrink-0 tabular-nums">
-                                                    {ev.endDate}
-                                                </span>
+                                {pinnedEvents.map((ev) => (
+                                    <Tooltip key={`pinned-${ev.id}`}>
+                                        <TooltipTrigger asChild>
+                                            <div className="group/pin relative flex items-center">
+                                                <button
+                                                    type="button"
+                                                    title={ev.title}
+                                                    onClick={() => {
+                                                        onNavClick?.();
+                                                        onOpenEventPopup?.(ev.id);
+                                                    }}
+                                                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 pr-7 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="truncate block">{ev.title}</span>
+                                                        {ev.role && (
+                                                            <span className="text-[0.6875rem] text-slate-400 truncate block leading-tight mt-0.5">
+                                                                {formatRole(ev.role)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {ev.endDate && (
+                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums group-hover/pin:opacity-0 transition-opacity">
+                                                            {ev.endDate}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                                {onTogglePinEvent && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onTogglePinEvent(ev);
+                                                        }}
+                                                        title="Unpin event"
+                                                        aria-label={`Unpin ${ev.title}`}
+                                                        className="absolute right-1.5 w-5 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                                                    >
+                                                        <X className="w-3 h-3" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                            <p className="font-medium text-xs leading-snug">{ev.title}</p>
+                                            {ev.role && (
+                                                <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
+                                                    {formatRole(ev.role)}
+                                                </p>
                                             )}
-                                        </button>
-                                    ))}
-                                </div>
+                                        </TooltipContent>
+                                    </Tooltip>
+                                ))}
                             </div>
                         )}
                     </div>
@@ -554,13 +528,41 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }, [user?.avatar_url]);
 
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+    const [isSlowNavigation, setIsSlowNavigation] = useState(false);
+
+    // Delayed throbber (> 200ms) for heavy server navigations so instant tabs never flash spinners
+    useEffect(() => {
+        let showTimer: number | null = null;
+        const removeStart = router.on('start', () => {
+            if (showTimer !== null) window.clearTimeout(showTimer);
+            showTimer = window.setTimeout(() => {
+                setIsSlowNavigation(true);
+            }, 200);
+        });
+        const stopLoading = () => {
+            if (showTimer !== null) {
+                window.clearTimeout(showTimer);
+                showTimer = null;
+            }
+            setIsSlowNavigation(false);
+        };
+        const removeFinish = router.on('finish', stopLoading);
+        const removeError = router.on('error', stopLoading);
+
+        return () => {
+            if (showTimer !== null) window.clearTimeout(showTimer);
+            removeStart();
+            removeFinish();
+            removeError();
+        };
+    }, []);
 
     useEffect(() => {
         clearEventPopupCache();
         setTaskPopupItem(null);
     }, [currentUserId]);
 
-    // Global Drawers & Quick Jump
+    // Modals & Pop-ups
     const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
     const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
     const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
@@ -661,7 +663,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         refreshSidebarLists();
     }, [currentUserId, isAdmin]);
 
-    const { chairedEvents, committeeChairedEvents } = React.useMemo(() => {
+    const [rawPinnedEvents, setRawPinnedEvents] = useState<PinnedEventEntry[]>(() =>
+        getPinnedEvents(currentUserId)
+    );
+
+    useEffect(() => {
+        const syncPinned = () => setRawPinnedEvents(getPinnedEvents(currentUserId));
+        syncPinned();
+        window.addEventListener(PINNED_EVENTS_UPDATED_EVENT, syncPinned);
+        window.addEventListener('storage', syncPinned);
+        return () => {
+            window.removeEventListener(PINNED_EVENTS_UPDATED_EVENT, syncPinned);
+            window.removeEventListener('storage', syncPinned);
+        };
+    }, [currentUserId]);
+
+    const sidebarPinnedEvents = React.useMemo(() => {
         const sourceProjects =
             sidebarDashboardData.projects.length > 0
                 ? sidebarDashboardData.projects
@@ -669,47 +686,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     ? projects
                     : [];
 
-        const chairing: SidebarEventSummary[] = [];
-        const committeeChairing: SidebarEventSummary[] = [];
-        const seenChair = new Set<string>();
-        const seenCommittee = new Set<string>();
-
+        const liveById = new Map<string, any>();
         sourceProjects.forEach((p: any) => {
-            if (!p?.id) return;
-            const id = String(p.id);
-            const title = String(p.title || p.name || 'Untitled Event');
-            const rawRole = String(p.role || p.user_role || '');
-            const endDate = formatSidebarShortDate(p.end_date || p.deadline);
-            const norm = formatRole(rawRole).toLowerCase();
-
-            if (norm === 'chairperson' || norm === 'co-chair') {
-                if (!seenChair.has(id)) {
-                    seenChair.add(id);
-                    chairing.push({ id, title, role: rawRole, endDate });
-                }
-            } else if (norm === 'committee chair') {
-                if (!seenCommittee.has(id)) {
-                    seenCommittee.add(id);
-                    committeeChairing.push({ id, title, role: rawRole, endDate });
-                }
-            }
+            if (p?.id) liveById.set(String(p.id), p);
         });
-
+        const committeeChairProjectIds = new Set<string>();
         sidebarDashboardData.committees.forEach((c: any) => {
-            if (!c?.project_id) return;
-            const pid = String(c.project_id);
-            if (!seenCommittee.has(pid) && !seenChair.has(pid)) {
-                seenCommittee.add(pid);
-                committeeChairing.push({
-                    id: pid,
-                    title: String(c.project_title || c.name || 'Committee Event'),
-                    role: 'Committee Chair',
-                });
-            }
+            if (c?.project_id) committeeChairProjectIds.add(String(c.project_id));
         });
 
-        return { chairedEvents: chairing, committeeChairedEvents: committeeChairing };
-    }, [sidebarDashboardData, projects]);
+        return rawPinnedEvents.map((pinned): SidebarEventSummary => {
+            const live = liveById.get(pinned.id);
+            const liveRole = live ? String(live.role || live.user_role || '') : '';
+            const resolvedRole =
+                liveRole ||
+                (committeeChairProjectIds.has(pinned.id) ? 'Committee Chair' : pinned.role || '');
+            return {
+                id: pinned.id,
+                title: live ? String(live.title || live.name || pinned.title) : pinned.title,
+                role: resolvedRole ? formatRole(resolvedRole) : '',
+                endDate: live
+                    ? formatSidebarShortDate(live.end_date || live.deadline) || pinned.endDate
+                    : pinned.endDate,
+            };
+        });
+    }, [rawPinnedEvents, sidebarDashboardData.projects, sidebarDashboardData.committees, projects]);
 
     useEffect(() => {
         const handleOpenCreateProject = (e: Event) => {
@@ -731,6 +732,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             if (isAdmin) return;
             setIsJoinProjectOpen(true);
         };
+        const handleOpenEventPopup = (e: Event) => {
+            const customEvent = e as CustomEvent<{ projectId?: string | number }>;
+            if (customEvent.detail?.projectId !== undefined && customEvent.detail?.projectId !== null) {
+                router.visit(`/projects/${customEvent.detail.projectId}`);
+            }
+        };
         const handleOpenTaskPopup = (e: Event) => {
             const customEvent = e as CustomEvent<{ task?: TaskPopupInput }>;
             if (customEvent.detail?.task) {
@@ -749,6 +756,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         window.addEventListener('itask:open-create-task', handleOpenCreateTask);
         window.addEventListener('itask:open-command-palette', handleOpenCommandPalette);
         window.addEventListener('itask:open-join-project', handleOpenJoinProject);
+        window.addEventListener('itask:open-event-popup', handleOpenEventPopup);
         window.addEventListener('itask:open-task-popup', handleOpenTaskPopup);
         window.addEventListener('keydown', handleGlobalKeyDown);
         return () => {
@@ -757,6 +765,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             window.removeEventListener('itask:open-create-task', handleOpenCreateTask);
             window.removeEventListener('itask:open-command-palette', handleOpenCommandPalette);
             window.removeEventListener('itask:open-join-project', handleOpenJoinProject);
+            window.removeEventListener('itask:open-event-popup', handleOpenEventPopup);
             window.removeEventListener('itask:open-task-popup', handleOpenTaskPopup);
             window.removeEventListener('keydown', handleGlobalKeyDown);
         };
@@ -827,80 +836,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     const mobileNavItems = getNavigationForRole(userRole, isAdmin);
 
-    const topUtilityCluster = user ? (
-        <div className="flex items-center gap-2 shrink-0">
-            <NotificationDropdown />
-
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <button
-                        type="button"
-                        data-testid="topbar-account-menu"
-                        aria-label={`Account menu for ${user.name}`}
-                        className="inline-flex items-center gap-2 pl-1.5 pr-1.5 sm:pr-2.5 py-1 min-h-[44px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] transition-colors text-left cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
-                    >
-                        {user.avatar_url && !avatarLoadError ? (
-                            <img
-                                src={user.avatar_url}
-                                alt={user.name}
-                                onError={() => setAvatarLoadError(true)}
-                                className="w-7 h-7 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
-                            />
-                        ) : (
-                            <div className="w-7 h-7 rounded-full bg-[color:var(--accent)] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                                {getInitials(user.name) || 'U'}
-                            </div>
-                        )}
-                        <span className="hidden lg:inline text-[12.5px] font-semibold text-[color:var(--text)] max-w-[130px] truncate">
-                            {user.name}
-                        </span>
-                        <ChevronDown className="hidden sm:inline w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                    </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                    side="bottom"
-                    align="end"
-                    sideOffset={8}
-                    className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
-                >
-                    <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
-                        <p className="text-[13px] font-semibold truncate">{user.name}</p>
-                        <p className="text-[11px] text-[color:var(--muted)] truncate">{user.email}</p>
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                    {!isAdmin && (
-                        <DropdownMenuItem
-                            onClick={() => router.visit('/profile')}
-                            className="min-h-[38px] text-[13px] cursor-pointer rounded-[6px]"
-                        >
-                            <UserCheck className="w-3.5 h-3.5 mr-2" />
-                            Profile &amp; 18-Skill Profile
-                        </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                        onClick={() => router.visit('/profile/settings')}
-                        className="min-h-[38px] text-[13px] cursor-pointer rounded-[6px]"
-                    >
-                        <Settings className="w-3.5 h-3.5 mr-2" />
-                        Settings
-                    </DropdownMenuItem>
-                    <div className="px-2.5 py-1.5 flex items-center justify-between text-[12px] text-[color:var(--muted)]">
-                        <span>Appearance</span>
-                        <ThemeToggle />
-                    </div>
-                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                    <DropdownMenuItem
-                        onClick={handleLogout}
-                        className="min-h-[38px] text-[13px] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
-                    >
-                        <LogOut className="w-3.5 h-3.5 mr-2" />
-                        Sign out
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </div>
-    ) : null;
-
     return (
         <div className="min-h-screen flex bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
             <a
@@ -913,7 +848,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             {/* ══ Desktop / Tablet Dark Ink Sidebar (Auto-compressed inside workspaces, hidden on < 768px) ════════ */}
             <aside
                 aria-label="Primary sidebar"
-                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[72px]' : 'w-60'
+                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'
                     }`}
             >
                 <SidebarContent
@@ -927,8 +862,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     userRole={userRole}
                     isAdmin={isAdmin}
                     isCollapsed={effectiveCollapsed}
-                    chairedEvents={chairedEvents}
-                    committeeChairedEvents={committeeChairedEvents}
+                    pinnedEvents={sidebarPinnedEvents}
+                    onTogglePinEvent={(ev) =>
+                        togglePinnedEvent(
+                            { id: ev.id, title: ev.title, endDate: ev.endDate ?? undefined },
+                            currentUserId
+                        )
+                    }
                     onOpenEventPopup={(projectId) => router.visit(`/projects/${projectId}`)}
                     onToggleCollapse={toggleCollapse}
                 />
@@ -936,88 +876,136 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
             {/* ══ Main Shell Area (Offset for sidebar on >= 768px) ═════════ */}
             <div
-                className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${effectiveCollapsed ? 'md:pl-[72px]' : 'md:pl-60'
-                    }`}
+                className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${
+                    effectiveCollapsed ? 'md:pl-[4.5rem]' : 'md:pl-64'
+                }`}
             >
                 {/* ── Sticky Top Bar ── */}
                 {!isWorkspaceFocus && (
                     <header className="h-14 px-3 sm:px-6 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--card)] shrink-0 sticky top-0 z-30">
-                        {/* Left: Mobile Brand Mark + Jump to event, task, or member (Ctrl K) */}
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <Link
-                                href={isAdmin ? '/admin/dashboard' : '/dashboard'}
-                                prefetch
-                                className="md:hidden flex items-center justify-center w-9 h-9 rounded-[8px] bg-[color:var(--accent)] text-white shrink-0"
-                                aria-label="ITASK Home"
-                            >
-                                <CheckSquare className="w-4 h-4 stroke-[2px]" />
-                            </Link>
+                    {/* Left: Mobile Brand Mark + Jump to event, task, or member (Ctrl K) */}
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <Link
+                            href={isAdmin ? '/admin/dashboard' : '/dashboard'}
+                            prefetch
+                            className="md:hidden flex items-center justify-center w-9 h-9 rounded-[8px] bg-[color:var(--accent)] text-white shrink-0"
+                            aria-label="ITASK Home"
+                        >
+                            <CheckSquare className="w-4 h-4 stroke-[2px]" />
+                        </Link>
 
-                            <button
-                                type="button"
-                                onClick={() => setIsCommandPaletteOpen(true)}
-                                className="inline-flex items-center justify-center sm:justify-between gap-2 px-2.5 sm:px-3 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[13px] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
-                                aria-label="Jump to event, task, or member (Ctrl+K)"
+                        <button
+                            type="button"
+                            onClick={() => setIsCommandPaletteOpen(true)}
+                            className="inline-flex items-center justify-center sm:justify-between gap-2 px-2.5 sm:px-3 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[0.8125rem] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
+                            aria-label="Jump to event, task, or member (Ctrl+K)"
+                        >
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                                <Search className="w-3.5 h-3.5 shrink-0 text-[color:var(--muted)]" />
+                                <span className="hidden sm:inline truncate">Jump to event, task, or member</span>
+                            </span>
+                            <kbd
+                                aria-hidden="true"
+                                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[0.625rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded text-[color:var(--muted)] shrink-0"
                             >
-                                <span className="inline-flex items-center gap-2 min-w-0">
-                                    <Search className="w-3.5 h-3.5 shrink-0 text-[color:var(--muted)]" />
-                                    <span className="hidden sm:inline truncate">Jump to event, task, or member</span>
-                                </span>
-                                <kbd
-                                    aria-hidden="true"
-                                    className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded text-[color:var(--muted)] shrink-0"
+                                Ctrl K
+                            </kbd>
+                        </button>
+                    </div>
+
+                    {/* Right: Throbber (when slow) + Notification Bell beside Profile Circle */}
+                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                        {isSlowNavigation && (
+                            <span
+                                role="status"
+                                aria-live="polite"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[0.71875rem] font-medium text-[color:var(--muted)]"
+                            >
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--accent)] shrink-0" />
+                                <span className="hidden lg:inline">Loading...</span>
+                            </span>
+                        )}
+
+                        {user && !isAdmin && <NotificationDropdown />}
+
+                        {user && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button
+                                        type="button"
+                                        data-testid="topbar-account-menu"
+                                        title={user.name}
+                                        aria-label={`Account menu for ${user.name}`}
+                                        className="inline-flex items-center justify-center p-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                                    >
+                                        {user.avatar_url && !avatarLoadError ? (
+                                            <img
+                                                src={user.avatar_url}
+                                                alt={user.name}
+                                                onError={() => setAvatarLoadError(true)}
+                                                className="w-8 h-8 rounded-full object-cover shrink-0"
+                                            />
+                                        ) : (
+                                            <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                                {getInitials(user.name) || 'U'}
+                                            </div>
+                                        )}
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                    side="bottom"
+                                    align="end"
+                                    sideOffset={8}
+                                    className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
                                 >
-                                    Ctrl K
-                                </kbd>
-                            </button>
-                        </div>
-
-                        {/* Right: Actions + Notification Bell + Top-Right Account Profile */}
-                        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                            {!isAdmin && (
-                                <>
-                                    <Link
-                                        href="/projects/smart-import"
-                                        prefetch
-                                        data-testid="topbar-smart-so-import"
-                                        className="hidden md:inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] hover:bg-[color:var(--soft-surface)] text-[12.5px] font-semibold text-[color:var(--text)] transition-colors whitespace-nowrap"
+                                    <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
+                                        <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{user.email}</p>
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                    {!isAdmin && (
+                                        <DropdownMenuItem
+                                            onClick={() => router.visit('/profile')}
+                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
+                                        >
+                                            <UserCheck className="w-3.5 h-3.5 mr-2" />
+                                            Profile
+                                        </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem
+                                        onClick={() => router.visit('/profile/settings')}
+                                        className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
                                     >
-                                        <FileText className="w-3.5 h-3.5 text-[color:var(--accent)] shrink-0" />
-                                        <span>Import S.O.</span>
-                                    </Link>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsJoinProjectOpen(true)}
-                                        className="hidden sm:inline-flex items-center px-2.5 min-h-[40px] rounded-[8px] bg-transparent hover:bg-[color:var(--soft-surface)] text-[13px] font-medium text-[color:var(--text)] transition-colors cursor-pointer whitespace-nowrap"
+                                        <Settings className="w-3.5 h-3.5 mr-2" />
+                                        Settings
+                                    </DropdownMenuItem>
+                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[0.8125rem] text-[color:var(--text)]">
+                                        <span className="font-medium">Appearance</span>
+                                        <ThemeToggle variant="segmented" />
+                                    </div>
+                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                    <DropdownMenuItem
+                                        onClick={handleLogout}
+                                        className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
                                     >
-                                        Join event
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsCreateProjectOpen(true)}
-                                        className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 min-h-[40px] rounded-[8px] bg-[color:var(--accent)] hover:bg-[color:var(--accent-hover)] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                                    >
-                                        <Plus className="w-4 h-4 stroke-[2.2]" />
-                                        <span>Create Event</span>
-                                    </button>
-                                </>
-                            )}
-
-                            {topUtilityCluster}
-                        </div>
+                                        <LogOut className="w-3.5 h-3.5 mr-2" />
+                                        Sign out
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
+                    </div>
                     </header>
                 )}
 
-                {/* ── Optional Breadcrumbs Bar on Deep Pages (Includes Notification Bell + Profile Circle in workspace focus) ── */}
+                {/* ── Optional Breadcrumbs Bar on Deep Pages (Keeps Notification Bell + Profile Circle accessible in workspace focus) ── */}
                 {((breadcrumbs && breadcrumbs.length > 0) || isWorkspaceFocus) && (
                     <nav
                         aria-label="Breadcrumb"
                         className="px-4 sm:px-6 py-2 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between gap-3 sticky top-0 z-30"
                     >
                         {breadcrumbs && breadcrumbs.length > 0 ? (
-                            <ol className="flex items-center gap-1.5 flex-wrap text-[13px] text-[color:var(--text)]/75 min-w-0">
+                            <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--text)]/75 min-w-0">
                                 <li>
                                     <Link
                                         href={isAdmin ? '/admin/dashboard' : '/dashboard'}
@@ -1040,7 +1028,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                     href={crumb.href}
                                                     title={crumb.label}
                                                     aria-current={isLast ? 'page' : undefined}
-                                                    className="hover:text-[color:var(--text)] rounded-[4px] transition-colors"
+                                                    className="hover:text-[color:var(--text)] rounded-[4px] transition-colors whitespace-nowrap"
                                                 >
                                                     {truncatedLabel}
                                                 </Link>
@@ -1048,7 +1036,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                 <span
                                                     title={crumb.label}
                                                     aria-current={isLast ? 'page' : undefined}
-                                                    className="text-[color:var(--text)] font-medium truncate"
+                                                    className="text-[color:var(--text)] font-medium whitespace-nowrap"
                                                 >
                                                     {truncatedLabel}
                                                 </span>
@@ -1061,7 +1049,75 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             <div />
                         )}
 
-                        {isWorkspaceFocus && topUtilityCluster}
+                        {isWorkspaceFocus && user && (
+                            <div className="flex items-center gap-2 shrink-0">
+                                {!isAdmin && <NotificationDropdown />}
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <button
+                                            type="button"
+                                            data-testid="topbar-account-menu"
+                                            title={user.name}
+                                            aria-label={`Account menu for ${user.name}`}
+                                            className="inline-flex items-center justify-center p-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                                        >
+                                            {user.avatar_url && !avatarLoadError ? (
+                                                <img
+                                                    src={user.avatar_url}
+                                                    alt={user.name}
+                                                    onError={() => setAvatarLoadError(true)}
+                                                    className="w-8 h-8 rounded-full object-cover shrink-0"
+                                                />
+                                            ) : (
+                                                <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                                    {getInitials(user.name) || 'U'}
+                                                </div>
+                                            )}
+                                        </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent
+                                        side="bottom"
+                                        align="end"
+                                        sideOffset={8}
+                                        className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
+                                    >
+                                        <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
+                                            <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
+                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{user.email}</p>
+                                        </DropdownMenuLabel>
+                                        <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                        {!isAdmin && (
+                                            <DropdownMenuItem
+                                                onClick={() => router.visit('/profile')}
+                                                className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
+                                            >
+                                                <UserCheck className="w-3.5 h-3.5 mr-2" />
+                                                Profile
+                                            </DropdownMenuItem>
+                                        )}
+                                        <DropdownMenuItem
+                                            onClick={() => router.visit('/profile/settings')}
+                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
+                                        >
+                                            <Settings className="w-3.5 h-3.5 mr-2" />
+                                            Settings
+                                        </DropdownMenuItem>
+                                        <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[0.8125rem] text-[color:var(--text)]">
+                                            <span className="font-medium">Appearance</span>
+                                            <ThemeToggle variant="segmented" />
+                                        </div>
+                                        <DropdownMenuSeparator className="bg-[color:var(--border)]" />
+                                        <DropdownMenuItem
+                                            onClick={handleLogout}
+                                            className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
+                                        >
+                                            <LogOut className="w-3.5 h-3.5 mr-2" />
+                                            Sign out
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </div>
+                        )}
                     </nav>
                 )}
 
@@ -1070,12 +1126,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     <div className="px-4 sm:px-6 pt-5 pb-4 bg-[color:var(--card)] border-b border-[color:var(--border)] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                         <div className="min-w-0">
                             {title && (
-                                <h1 className="text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-snug">
+                                <h1 className="text-[1.625rem] font-bold tracking-tight text-[color:var(--text)] leading-snug">
                                     {title}
                                 </h1>
                             )}
                             {subtitle && (
-                                <p className="text-[14px] text-[color:var(--muted)] mt-1 leading-relaxed">
+                                <p className="text-sm text-[color:var(--muted)] mt-1 leading-relaxed">
                                     {subtitle}
                                 </p>
                             )}
@@ -1085,7 +1141,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 )}
 
                 {/* ── Main Content Container Wrapped in ErrorBoundary ── */}
-                <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 pb-24 md:pb-6 w-full max-w-7xl mx-auto">
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    className={`flex-1 w-full ${
+                        pageKey === 'inbox'
+                            ? 'p-2 sm:p-3 pb-20 md:pb-3 max-w-none'
+                            : `p-4 sm:p-6 pb-24 md:pb-6 ${isWorkspaceFocus ? '' : 'max-w-7xl mx-auto'}`
+                    }`}
+                >
                     {/* Global Flash Alerts with Spring Motion */}
                     <AnimatePresence>
                         {(flash?.success || flash?.status) && dismissedFlash !== (flash.success || flash.status) && (
@@ -1095,7 +1159,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                className="mb-4"
+                                className={isWorkspaceFocus ? 'max-w-7xl mx-auto px-2 sm:px-0 mb-8' : 'mb-8'}
                             >
                                 <Alert
                                     variant="success"
@@ -1112,7 +1176,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                className="mb-4"
+                                className={isWorkspaceFocus ? 'max-w-7xl mx-auto px-2 sm:px-0 mb-8' : 'mb-8'}
                             >
                                 <Alert
                                     variant="danger"
@@ -1141,12 +1205,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 {mobileNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = isNavItemActive(item, currentPath);
-                    const combinedInboxUnread = (unreadMessagesCount || 0) + (unreadNotificationsCount || 0);
+                    const inboxUnreadCount = unreadMessagesCount || 0;
                     const badge =
                         item.countKey === 'tasks'
                             ? tasksCount
                             : item.countKey === 'inbox'
-                                ? combinedInboxUnread
+                                ? inboxUnreadCount
                                 : item.countKey === 'projects'
                                     ? activeProjectsCount
                                     : 0;
@@ -1165,18 +1229,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             <div className="relative">
                                 <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[color:var(--accent)]' : ''}`} />
                                 {badge > 0 && (
-                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[9px] font-mono font-bold">
+                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[0.5625rem] font-mono font-bold">
                                         {badge > 99 ? '99+' : badge}
                                     </span>
                                 )}
                             </div>
-                            <span className="text-[11px] leading-none truncate max-w-[68px]">{item.name}</span>
+                            <span className="text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
                         </Link>
                     );
                 })}
             </nav>
 
-            {/* ══ Global Quick Jump & Slide-Over Drawers ════════════════════════ */}
+            {/* ══ Global App Modals & Centered Pop-ups ════════════════════════ */}
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
@@ -1260,6 +1324,10 @@ export function openJoinProjectModal() {
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('itask:open-join-project'));
     }
+}
+
+export function openEventPopup(projectId: string | number) {
+    router.visit(`/projects/${projectId}`);
 }
 
 export function openTaskPopup(task: TaskPopupInput) {

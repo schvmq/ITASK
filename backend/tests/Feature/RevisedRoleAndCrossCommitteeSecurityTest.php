@@ -540,13 +540,13 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             ->delete(route('projects.committees.members.destroy', [$this->project, $this->committeeA, $this->memberA]))
             ->assertRedirect();
 
-        // Active incomplete task is cleanly unassigned (record and historical task_assignees audit row kept intact per Rule A6)
+        // Active incomplete task is cleanly unassigned (record kept intact)
         $this->assertDatabaseHas('tasks', [
             'id' => $activeTask->id,
             'status' => Task::STATUS_IN_PROGRESS,
             'assigned_to' => null,
         ]);
-        $this->assertDatabaseHas('task_assignees', [
+        $this->assertDatabaseMissing('task_assignees', [
             'task_id' => $activeTask->id,
             'user_id' => $this->memberA->id,
         ]);
@@ -701,8 +701,18 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             ]
         );
 
-        // 6: Unassigned Member in same committee -> strict read-only
-        $assertTaskCaps($unassignedMemberA, $readOnlyCaps, $readOnlyCaps);
+        // 6: Unassigned Member in same committee -> sees deliverables in committee, ONLY their own assigned tasks (0 here)
+        $unassignedActResp = $this->actingAs($unassignedMemberA)->get($activityUrl)->assertOk();
+        $this->assertSame([], $unassignedActResp->original->getData()['page']['props']['activity']['tasks']);
+
+        $unassignedCommResp = $this->actingAs($unassignedMemberA)
+            ->get(route('projects.committees.show', [$this->project, $this->committeeA]))
+            ->assertOk();
+        $this->assertSame([], $unassignedCommResp->original->getData()['page']['props']['tasks']);
+        $this->assertCount(1, $unassignedCommResp->original->getData()['page']['props']['committee']['activities']);
+
+        $this->assertFalse(app(\App\Services\Authorization\AuthorizationService::class)->canViewTask($unassignedMemberA, $inProgressTask));
+        $this->assertFalse(app(\App\Services\Authorization\AuthorizationService::class)->canViewTask($unassignedMemberA, $this->taskA));
 
         // 7: Other committee Chair B -> 403 on Committee A activity & hidden from Committee A API timeline
         $this->actingAs($this->committeeChairB)->get($activityUrl)->assertForbidden();

@@ -20,6 +20,7 @@ export function CreateCommitteeModal({
     projects = [],
 }: CreateCommitteeModalProps) {
     const pageProps = usePage().props as any;
+    const availableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
     const authUser = pageProps?.auth?.user;
 
     const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || (projects[0]?.id ?? ''));
@@ -33,67 +34,11 @@ export function CreateCommitteeModal({
 
     const activeProjectId = projectId || selectedProjectId;
 
-    // Strictly scope committee role candidates to participants involved in the active event
-    const { chairCandidates, coChairCandidates } = useMemo(() => {
-        const activeProject =
-            pageProps?.project && String(pageProps.project.id) === String(activeProjectId)
-                ? pageProps.project
-                : null;
-
-        if (!activeProject) {
-            return { chairCandidates: [], coChairCandidates: [] };
-        }
-
-        const leaderId = activeProject?.leader?.id || activeProject?.creator?.id || authUser?.id;
-        const chairSeen = new Set<number>();
-        const coChairSeen = new Set<number>();
-        if (leaderId) {
-            chairSeen.add(Number(leaderId));
-            coChairSeen.add(Number(leaderId));
-        }
-
-        const chairs: Array<{ id: number; name: string; email: string; label: string }> = [];
-        const coChairs: Array<{ id: number; name: string; email: string; label: string }> = [];
-
-        (activeProject?.eventCoChairs || []).forEach((u: any) => {
-            const uid = Number(u.id);
-            const item = { id: uid, name: u.name, email: u.email, label: `${u.name} (${u.email}) — Event Co-Chair` };
-            if (!chairSeen.has(uid)) {
-                chairSeen.add(uid);
-                chairs.push(item);
-            }
-            if (!coChairSeen.has(uid)) {
-                coChairSeen.add(uid);
-                coChairs.push(item);
-            }
-        });
-
-        (activeProject?.projectStaff || []).forEach((u: any) => {
-            const uid = Number(u.id);
-            const item = { id: uid, name: u.name, email: u.email, label: `${u.name} (${u.email}) — Committee Chair` };
-            if (!chairSeen.has(uid)) {
-                chairSeen.add(uid);
-                chairs.push(item);
-            }
-            if (!coChairSeen.has(uid)) {
-                coChairSeen.add(uid);
-                coChairs.push(item);
-            }
-        });
-
-        (activeProject?.projectMembers || []).forEach((u: any) => {
-            const uid = Number(u.id);
-            if (!coChairSeen.has(uid)) {
-                coChairSeen.add(uid);
-                coChairs.push({ id: uid, name: u.name, email: u.email, label: `${u.name} (${u.email}) — Member` });
-            }
-        });
-
-        return {
-            chairCandidates: chairs.sort((a, b) => a.name.localeCompare(b.name)),
-            coChairCandidates: coChairs.sort((a, b) => a.name.localeCompare(b.name)),
-        };
-    }, [pageProps?.project, activeProjectId, authUser]);
+    const candidates = useMemo(() => {
+        return availableUsers
+            .filter((u) => u.id !== authUser?.id)
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }, [availableUsers, authUser]);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -117,7 +62,6 @@ export function CreateCommitteeModal({
             isOpen={isOpen}
             onClose={() => !processing && onClose()}
             title="Create Committee"
-            description="Add a working committee and optionally assign chairpersons."
             maxWidth="md"
         >
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -127,7 +71,7 @@ export function CreateCommitteeModal({
                         <select
                             value={activeProjectId}
                             onChange={(e) => setSelectedProjectId(e.target.value)}
-                            className="w-full mt-1 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
+                            className="w-full mt-1 p-2.5 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
                         >
                             {projects.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -155,7 +99,7 @@ export function CreateCommitteeModal({
                         value={data.description}
                         onChange={(e) => setData('description', e.target.value)}
                         placeholder="Brief overview of committee scope and responsibilities"
-                        className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
+                        className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
                     />
                     <InputError message={errors.description} />
                 </div>
@@ -167,16 +111,16 @@ export function CreateCommitteeModal({
                             id="modal-committee-chair"
                             value={data.user_id}
                             onChange={(e) => setData('user_id', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                            className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                         >
                             <option value="">-- None (Assign later) --</option>
-                            {chairCandidates.map((u) => (
+                            {candidates.map((u) => (
                                 <option
                                     key={u.id}
                                     value={u.id}
                                     disabled={String(u.id) === String(data.co_chair_id)}
                                 >
-                                    {u.label} {String(u.id) === String(data.co_chair_id) ? '(Selected as Co-Chair)' : ''}
+                                    {u.name} ({u.email}) {String(u.id) === String(data.co_chair_id) ? '(Selected as Co-Chair)' : ''}
                                 </option>
                             ))}
                         </select>
@@ -189,16 +133,16 @@ export function CreateCommitteeModal({
                             id="modal-committee-cochair"
                             value={data.co_chair_id}
                             onChange={(e) => setData('co_chair_id', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                            className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                         >
                             <option value="">-- None (Assign later) --</option>
-                            {coChairCandidates.map((u) => (
+                            {candidates.map((u) => (
                                 <option
                                     key={u.id}
                                     value={u.id}
                                     disabled={String(u.id) === String(data.user_id)}
                                 >
-                                    {u.label} {String(u.id) === String(data.user_id) ? '(Selected as Chairperson)' : ''}
+                                    {u.name} ({u.email}) {String(u.id) === String(data.user_id) ? '(Selected as Chairperson)' : ''}
                                 </option>
                             ))}
                         </select>
@@ -206,7 +150,7 @@ export function CreateCommitteeModal({
                     </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-[color:var(--border)]">
+                <div className="flex justify-end gap-2 pt-2">
                     <Button
                         type="button"
                         variant="secondary"

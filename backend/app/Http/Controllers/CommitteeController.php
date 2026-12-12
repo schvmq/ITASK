@@ -122,6 +122,7 @@ class CommitteeController extends Controller
         ]);
 
         $user = Auth::user();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
         $canManage = $user ? Gate::forUser($user)->allows('manageMembers', $committee) : false;
 
         $alreadyInCommitteeUserIds = ProjectRoleAssignment::where('project_id', $project->id)
@@ -251,7 +252,9 @@ class CommitteeController extends Controller
         $headData = null;
         if ($committee->staffAssignment?->user) {
             $headUser = $committee->staffAssignment->user;
-            $headTasks = $allCommitteeTasks->where('assigned_to', $headUser->id);
+            $headTasks = $allCommitteeTasks->filter(
+                fn ($t) => (int) $t->assigned_to === (int) $headUser->id || $t->assignees->contains('id', $headUser->id)
+            );
             $headTasksCount = $headTasks->count();
             $headCompletedCount = $headTasks->where('status', Task::STATUS_COMPLETED)->count();
             $headProgress = $headTasksCount > 0 ? (int) round(($headCompletedCount / $headTasksCount) * 100) : 0;
@@ -275,7 +278,9 @@ class CommitteeController extends Controller
         $committeeCoChairUserIds = $committee->coChairDesignations->pluck('user_id')->all();
 
         $membersData = $committee->memberAssignments->map(function ($assignment) use ($allCommitteeTasks, $committeeCoChairUserIds) {
-            $memberTasks = $allCommitteeTasks->where('assigned_to', $assignment->user->id);
+            $memberTasks = $allCommitteeTasks->filter(
+                fn ($t) => (int) $t->assigned_to === (int) $assignment->user->id || $t->assignees->contains('id', $assignment->user->id)
+            );
             $tasksCount = $memberTasks->count();
             $completedCount = $memberTasks->where('status', Task::STATUS_COMPLETED)->count();
             $progress = $tasksCount > 0 ? (int) round(($completedCount / $tasksCount) * 100) : 0;
@@ -324,10 +329,17 @@ class CommitteeController extends Controller
                 'designateCoChair' => $canDesignateCoChair,
                 'createActivity' => $user ? Gate::forUser($user)->allows('create', [Activity::class, $committee]) : false,
                 'createTask' => $user && $committee->activities->contains(fn ($act) => Gate::forUser($user)->allows('create', [Task::class, $act])),
+                'remindIncompleteTasks' => $user && ! $authService->isAdmin($user) && ($authService->isStaffInCommittee($user, $committee) || $authService->isCommitteeCoChair($user, $committee)),
             ],
-            'activities' => $committee->activities->map(function ($act) {
+            'activities' => $committee->activities->map(function ($act) use ($user, $authService) {
                 $assigneeNames = $act->tasks
-                    ->map(fn ($t) => $t->assignee?->name)
+                    ->filter(fn ($t) => $user && $authService->canViewTask($user, $t))
+                    ->flatMap(function ($t) {
+                        if ($t->assignees->isNotEmpty()) {
+                            return $t->assignees->pluck('name');
+                        }
+                        return $t->assignee ? [$t->assignee->name] : [];
+                    })
                     ->filter()
                     ->unique()
                     ->values()
@@ -354,8 +366,6 @@ class CommitteeController extends Controller
                 ];
             })->values()->all(),
         ];
-
-        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         $committeeRole = \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
         if ($user) {
@@ -438,6 +448,8 @@ class CommitteeController extends Controller
                     'status' => $task->status,
                     'priority' => $task->priority ?? 'Medium',
                     'requires_review' => (bool) $task->requires_review,
+                    'started_at' => $task->started_at?->format('M d, Y g:i A'),
+                    'started_at_date' => $task->started_at?->format('M d, Y'),
                     'due_date' => $task->due_date?->format('M d, Y'),
                     'due_date_raw' => $task->due_date?->format('Y-m-d'),
                     'is_overdue' => $task->due_date && $task->status !== Task::STATUS_COMPLETED && $task->due_date->isPast(),
@@ -468,6 +480,7 @@ class CommitteeController extends Controller
         }
 
         usort($committeeFiles, fn ($a, $b) => ($b['uploaded_ts'] ?? 0) <=> ($a['uploaded_ts'] ?? 0));
+        usort($committeeTasks, fn ($a, $b) => Task::statusSortRank($a['status'] ?? null) <=> Task::statusSortRank($b['status'] ?? null));
 
         $eligibleAssignees = collect($membersData)
             ->map(fn ($m) => [

@@ -51,12 +51,16 @@ import {
     Check,
     Trash2,
     X,
+    Search,
+    ChevronDown,
+    ChevronRight,
 } from 'lucide-react';
 import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { SkillRequirementPicker } from '@/Components/Skills/SkillRequirementPicker';
-import { SkillCatalogItem } from '@/types/skills';
+import type { SkillCatalogItem } from '@/types/skills';
 import { getProgressBarGradient } from '@/lib/progress';
+import { matchesMultiProgress } from '@/lib/filters';
 
 // ─── Types & Definitions ──────────────────────────────────────────────────────
 
@@ -118,6 +122,38 @@ export interface PersonnelItem {
     role?: string;
     committee_id?: string | null;
     is_co_chair?: boolean;
+}
+
+export interface MemberOverviewTask {
+    id: string;
+    title: string;
+    status: string;
+    progress: number;
+    priority: string;
+    due_date: string | null;
+    due_date_raw?: string | null;
+    checklist_total: number;
+    checklist_completed: number;
+    committee_id: string;
+    committee_name: string;
+    activity_id: string;
+    activity_title: string;
+    url: string;
+}
+
+export interface MemberOverviewItem {
+    id: number;
+    name: string;
+    email: string;
+    avatar_url?: string | null;
+    position_title?: string | null;
+    department?: string | null;
+    roles: string[];
+    committees: string[];
+    total_tasks: number;
+    completed_tasks: number;
+    progress: number;
+    tasks: MemberOverviewTask[];
 }
 
 export interface ProjectActivityItem {
@@ -236,6 +272,7 @@ export interface ProjectData {
         createTask?: boolean;
         createActivity?: boolean;
         designateCoChair?: boolean;
+        viewMembers?: boolean;
     };
     eventCoChairs?: Array<{
         id: number;
@@ -267,6 +304,7 @@ export interface ProjectData {
     committees?: CommitteeItem[];
     projectStaff?: PersonnelItem[];
     projectMembers?: PersonnelItem[];
+    memberOverview?: MemberOverviewItem[];
     availablePersonnel?: PersonnelItem[];
     documents?: DocumentItem[];
     sharedFiles?: SharedCommitteeFileItem[];
@@ -298,7 +336,7 @@ export interface ProjectShowProps {
     allSkills?: SkillCatalogItem[];
 }
 
-type TabKey = 'overview' | 'committees' | 'gantt' | 'calendar' | 'files';
+type TabKey = 'overview' | 'committees' | 'members' | 'gantt' | 'calendar' | 'files';
 
 function getInitials(name: string): string {
     if (!name) return '??';
@@ -327,7 +365,7 @@ export default function ProjectShow({
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         if (initialTab === 'deliverables' || initialTab === 'tasks') return 'committees';
         if (initialTab === 'timeline') return 'gantt';
-        const validTabs: TabKey[] = ['overview', 'committees', 'gantt', 'calendar', 'files'];
+        const validTabs: TabKey[] = ['overview', 'committees', 'members', 'gantt', 'calendar', 'files'];
         return validTabs.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'overview';
     });
 
@@ -342,7 +380,11 @@ export default function ProjectShow({
     const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
-    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<'all' | '0' | '25' | '50' | '75' | '100'>('all');
+    const [committeeProgressFilter, setCommitteeProgressFilter] = useState<string[]>([]);
+    const [memberSearch, setMemberSearch] = useState('');
+    const [memberProgressFilter, setMemberProgressFilter] = useState<string[]>([]);
+    const [memberAssignmentFilter, setMemberAssignmentFilter] = useState<string[]>([]);
+    const [expandedMemberIds, setExpandedMemberIds] = useState<Set<number>>(new Set());
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
     const [isEditCommitteeModalOpen, setIsEditCommitteeModalOpen] = useState(false);
     const [isInlineAttachingFile, setIsInlineAttachingFile] = useState(false);
@@ -455,8 +497,8 @@ export default function ProjectShow({
                     <div className="w-12 h-12 rounded-full bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)] flex items-center justify-center mx-auto">
                         <AlertCircle className="w-6 h-6" />
                     </div>
-                    <h2 className="text-[20px] font-bold text-[color:var(--text)]">Event not found</h2>
-                    <p className="text-[14px] text-[color:var(--muted)] max-w-sm mx-auto">
+                    <h2 className="text-xl font-bold text-[color:var(--text)]">Event not found</h2>
+                    <p className="text-sm text-[color:var(--muted)] max-w-sm mx-auto">
                         This event could not be found or you do not have permission to view it.
                     </p>
                     <Link href="/projects">
@@ -474,10 +516,13 @@ export default function ProjectShow({
     const isLeader = normalizedRole === 'chairperson' || normalizedRole.includes('leader');
     const isStaff = normalizedRole === 'committee chair' || normalizedRole.includes('staff');
     const canCreateCommittee = Boolean(initialProject.can?.createCommittee || isLeader);
+    const canViewMembers = Boolean(initialProject.can?.viewMembers || isLeader || initialProject.is_event_co_chair);
+    const effectiveTab: TabKey = activeTab === 'members' && !canViewMembers ? 'overview' : activeTab;
     const allDeliverables = initialProject.activities || [];
     const allDocuments = initialProject.documents || [];
     const sharedFiles = initialProject.sharedFiles || [];
     const allCommittees = initialProject.committees || [];
+    const allMemberOverview = initialProject.memberOverview || [];
     const timelineData = propTimeline || initialProject.timeline || null;
 
     // Eligible committees for creating deliverables
@@ -598,9 +643,8 @@ export default function ProjectShow({
         () => ({
             key: 'progress',
             label: 'Deliverable Progress',
-            value: committeeProgressFilter,
-            onChange: (val: string) =>
-                setCommitteeProgressFilter(val as 'all' | '0' | '25' | '50' | '75' | '100'),
+            values: committeeProgressFilter,
+            onMultiChange: setCommitteeProgressFilter,
             options: [
                 { value: 'all', label: 'All Progress', count: allCommittees.length },
                 { value: '0', label: '0% (Not Started)', count: allCommittees.filter((c) => Math.round(c.progress) <= 0).length },
@@ -614,16 +658,138 @@ export default function ProjectShow({
     );
 
     const visibleCommittees = useMemo(() => {
-        return allCommittees.filter((comm) => {
-            const pct = Math.round(comm.progress);
-            if (committeeProgressFilter === '0') return pct <= 0;
-            if (committeeProgressFilter === '25') return pct >= 25;
-            if (committeeProgressFilter === '50') return pct >= 50;
-            if (committeeProgressFilter === '75') return pct >= 75;
-            if (committeeProgressFilter === '100') return pct >= 100;
-            return true;
-        });
+        const filtered = allCommittees.filter((comm) =>
+            matchesMultiProgress(comm.progress, committeeProgressFilter)
+        );
+        if (committeeProgressFilter.length > 0) {
+            return [...filtered].sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name));
+        }
+        return filtered;
     }, [allCommittees, committeeProgressFilter]);
+
+    const memberProgressFilterGroup = useMemo(
+        () => ({
+            key: 'member-progress',
+            label: 'Task Completion',
+            values: memberProgressFilter,
+            onMultiChange: setMemberProgressFilter,
+            options: [
+                { value: 'all', label: 'All Progress', count: allMemberOverview.length },
+                { value: '0', label: '0% (Not Started)', count: allMemberOverview.filter((m) => Math.round(m.progress) <= 0).length },
+                { value: '25', label: '25%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 25).length },
+                { value: '50', label: '50%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 50).length },
+                { value: '75', label: '75%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 75).length },
+                { value: '100', label: '100% (Completed)', count: allMemberOverview.filter((m) => m.total_tasks > 0 && Math.round(m.progress) >= 100).length },
+            ],
+        }),
+        [allMemberOverview, memberProgressFilter]
+    );
+
+    const memberAssignmentFilterGroup = useMemo(
+        () => ({
+            key: 'member-assignment',
+            label: 'Tasks',
+            values: memberAssignmentFilter,
+            onMultiChange: setMemberAssignmentFilter,
+            options: [
+                { value: 'all', label: 'All Members', count: allMemberOverview.length },
+                { value: 'assigned', label: 'With Assigned Tasks', count: allMemberOverview.filter((m) => m.total_tasks > 0).length },
+                { value: 'unassigned', label: 'No Tasks Assigned', count: allMemberOverview.filter((m) => m.total_tasks === 0).length },
+            ],
+        }),
+        [allMemberOverview, memberAssignmentFilter]
+    );
+
+    const visibleMembers = useMemo(() => {
+        const query = memberSearch.trim().toLowerCase();
+        const filtered = allMemberOverview.filter((member) => {
+            if (memberAssignmentFilter.length > 0) {
+                const wantsAssigned = memberAssignmentFilter.includes('assigned');
+                const wantsUnassigned = memberAssignmentFilter.includes('unassigned');
+                const matchesAssign =
+                    (wantsAssigned && member.total_tasks > 0) ||
+                    (wantsUnassigned && member.total_tasks === 0);
+                if (!matchesAssign) return false;
+            }
+
+            if (memberProgressFilter.length > 0) {
+                const pct = Math.round(member.progress);
+                const matchesProg = memberProgressFilter.some((f) => {
+                    if (f === '0') return pct <= 0;
+                    if (f === '25') return pct >= 25;
+                    if (f === '50') return pct >= 50;
+                    if (f === '75') return pct >= 75;
+                    if (f === '100') return member.total_tasks > 0 && pct >= 100;
+                    return true;
+                });
+                if (!matchesProg) return false;
+            }
+
+            if (!query) return true;
+
+            const matchesMemberMeta =
+                member.name.toLowerCase().includes(query) ||
+                member.email.toLowerCase().includes(query) ||
+                (member.position_title || '').toLowerCase().includes(query) ||
+                (member.department || '').toLowerCase().includes(query) ||
+                member.roles.some((r) => r.toLowerCase().includes(query)) ||
+                member.committees.some((c) => c.toLowerCase().includes(query));
+
+            if (matchesMemberMeta) return true;
+
+            return member.tasks.some(
+                (t) =>
+                    t.title.toLowerCase().includes(query) ||
+                    t.activity_title.toLowerCase().includes(query) ||
+                    t.committee_name.toLowerCase().includes(query)
+            );
+        });
+
+        if (memberProgressFilter.length > 0) {
+            return [...filtered].sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name));
+        }
+
+        return filtered;
+    }, [allMemberOverview, memberSearch, memberProgressFilter, memberAssignmentFilter]);
+
+    const toggleMemberExpanded = (memberId: number) => {
+        setExpandedMemberIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(memberId)) {
+                next.delete(memberId);
+            } else {
+                next.add(memberId);
+            }
+            return next;
+        });
+    };
+
+    const expandableVisibleMemberIds = useMemo(
+        () => visibleMembers.filter((m) => m.tasks.length > 0).map((m) => m.id),
+        [visibleMembers]
+    );
+    const areAllVisibleMembersExpanded =
+        expandableVisibleMemberIds.length > 0 &&
+        expandableVisibleMemberIds.every((id) => expandedMemberIds.has(id));
+    const areAllVisibleMembersCollapsed =
+        expandableVisibleMemberIds.length > 0 &&
+        expandableVisibleMemberIds.every((id) => !expandedMemberIds.has(id));
+
+    const expandAllMembers = () => {
+        setExpandedMemberIds((prev) => {
+            const next = new Set(prev);
+            expandableVisibleMemberIds.forEach((id) => next.add(id));
+            return next;
+        });
+    };
+
+    const collapseAllMembers = () => {
+        setExpandedMemberIds((prev) => {
+            const next = new Set(prev);
+            expandableVisibleMemberIds.forEach((id) => next.delete(id));
+            return next;
+        });
+    };
 
     // Paginated documents & shared committee files
     const totalFiles = allDocuments.length;
@@ -933,10 +1099,13 @@ export default function ProjectShow({
         });
     };
 
-    // Horizontal Event Tabs: Overview | Committees | Gantt | Calendar | Files
+    // Horizontal Event Tabs: Overview | Committees | [Members (Chairperson-level)] | Gantt | Calendar | Files
     const tabs: { key: TabKey; label: string; count?: number }[] = [
         { key: 'overview', label: 'Overview' },
         { key: 'committees', label: 'Committees', count: allCommittees.length },
+        ...(canViewMembers
+            ? [{ key: 'members' as TabKey, label: 'Members', count: allMemberOverview.length }]
+            : []),
         { key: 'gantt', label: 'Gantt' },
         { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: allDocuments.length + sharedFiles.length },
@@ -972,7 +1141,7 @@ export default function ProjectShow({
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-[15px] font-bold text-blue-950 dark:text-blue-100">
+                                            <span className="text-[0.9375rem] font-bold text-blue-950 dark:text-blue-100">
                                                 Event Chairperson Leadership Invitation
                                             </span>
                                             <Badge variant="accent">Action Required</Badge>
@@ -981,7 +1150,7 @@ export default function ProjectShow({
                                             <strong>{initialProject.pendingTransfer.initiator_name}</strong> has invited you to take over as the <strong>Chairperson</strong> for this event.
                                         </p>
                                         {initialProject.pendingTransfer.reason && (
-                                            <p className="text-[13px] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
+                                            <p className="text-[0.8125rem] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
                                                 Note: "{initialProject.pendingTransfer.reason}"
                                             </p>
                                         )}
@@ -1033,12 +1202,12 @@ export default function ProjectShow({
                         {/* Tier 2: Compact Title + Inline Metadata + Right Actions */}
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                             <div className="space-y-1.5 min-w-0 flex-1">
-                                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[color:var(--text)] leading-tight">
+                                <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-[color:var(--text)] leading-tight">
                                     {initialProject.title}
                                 </h1>
 
                                 {initialProject.description && (
-                                    <p className="text-[15px] text-[color:var(--muted)] leading-relaxed max-w-3xl">
+                                    <p className="text-[0.9375rem] text-[color:var(--muted)] leading-relaxed max-w-3xl">
                                         {initialProject.description}
                                     </p>
                                 )}
@@ -1253,13 +1422,13 @@ export default function ProjectShow({
                         {/* Tier 3: Attached Navigation Tabs */}
                         <div className="flex items-center space-x-2 overflow-x-auto pt-1">
                             {tabs.map((tab) => {
-                                const isActive = activeTab === tab.key;
+                                const isActive = effectiveTab === tab.key;
                                 return (
                                     <button
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-3 px-3 text-[15px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`pb-3 px-3 text-[0.9375rem] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
                                                 ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
                                                 : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -1281,12 +1450,12 @@ export default function ProjectShow({
                 {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
                     {/* ── TAB: OVERVIEW ── */}
-                    {activeTab === 'overview' && (
+                    {effectiveTab === 'overview' && (
                         <Card padding="none" className="border-[color:var(--border)]">
                             {/* Scannable Event Breakdown Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 rounded-t-[11px] border-b border-[color:var(--border)]">
                                 <div className="px-5 py-4">
-                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="text-[0.8125rem] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Deliverables Completed
                                     </span>
                                     <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
@@ -1301,7 +1470,7 @@ export default function ProjectShow({
                                 </div>
 
                                 <div className="px-5 py-4">
-                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="text-[0.8125rem] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Documents &amp; Shared MOVs
                                     </span>
                                     <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
@@ -1313,7 +1482,7 @@ export default function ProjectShow({
                                 </div>
 
                                 <div className="px-5 py-4">
-                                    <span className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="text-[0.8125rem] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         Functional Committees
                                     </span>
                                     <p className="text-2xl font-bold text-[color:var(--text)] tabular-nums mt-0.5">
@@ -1361,7 +1530,7 @@ export default function ProjectShow({
                                     ) : (
                                         <div className="divide-y divide-[color:var(--border)]">
                                             {visibleCommittees.map((comm) => (
-                                                <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[15px]">
+                                                <div key={comm.id} className="py-3 flex items-center justify-between gap-3 text-[0.9375rem]">
                                                     <div className="min-w-0 flex items-center gap-2.5">
                                                         {comm.can?.view === false ? (
                                                             <span className="font-medium text-slate-500 dark:text-slate-400 truncate">{comm.name}</span>
@@ -1408,13 +1577,13 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: FILES (Compact 2-Column Layout: Event Files + Shared Committee MOVs) ── */}
-                {activeTab === 'files' && (
+                {effectiveTab === 'files' && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
 
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div className="min-w-0">
-                                    <h2 className="text-[15px] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
+                                    <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                         Appointment letters, activity designs, and charters
                                     </p>
@@ -1565,7 +1734,7 @@ export default function ProjectShow({
 
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="pb-2.5 border-b border-[color:var(--border)]">
-                                <h2 className="text-[15px] font-bold text-[color:var(--text)]">Shared committee files</h2>
+                                <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Shared committee files</h2>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                     Read-only MOVs shared event-wide by Committee Chairs
                                 </p>
@@ -1602,7 +1771,7 @@ export default function ProjectShow({
                                                         {file.shared_at ? ` · ${file.shared_at}` : ''}
                                                     </p>
                                                     {file.remarks && (
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5">
+                                                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 italic mt-0.5">
                                                             {file.remarks}
                                                         </p>
                                                     )}
@@ -1645,14 +1814,14 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: GANTT ── */}
-                {activeTab === 'gantt' && (
+                {effectiveTab === 'gantt' && (
                     <div className="space-y-4">
                         <GanttTimeline timeline={timelineData} />
                     </div>
                 )}
 
                 {/* ── TAB: CALENDAR ── */}
-                {activeTab === 'calendar' && (
+                {effectiveTab === 'calendar' && (
                     <WorkspaceCalendarPanel
                         events={calendarEvents}
                         emptyTitle="No event deadlines scheduled for this day."
@@ -1660,7 +1829,7 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: COMMITTEES ── */}
-                {activeTab === 'committees' && (() => {
+                {effectiveTab === 'committees' && (() => {
                     const inlineAddCommitteeCard = canCreateCommittee && (
                         isInlineAddingCommittee ? (
                             <form
@@ -1683,7 +1852,7 @@ export default function ProjectShow({
                                             placeholder="Committee Name..."
                                             autoFocus
                                             required
-                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                            className="itask-borderless-input flex-1 min-w-0 bg-transparent text-[0.9375rem] font-semibold text-[color:var(--text)] placeholder:text-slate-400 dark:placeholder:text-slate-500"
                                         />
                                         <button
                                             type="submit"
@@ -1816,7 +1985,7 @@ export default function ProjectShow({
                                     <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this progress status</p>
                                     <button
                                         type="button"
-                                        onClick={() => setCommitteeProgressFilter('all')}
+                                        onClick={() => setCommitteeProgressFilter([])}
                                         className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                     >
                                         Show all committees
@@ -1913,6 +2082,261 @@ export default function ProjectShow({
                         </div>
                     );
                 })()}
+
+                {/* ── TAB: MEMBERS (Chairperson-level task & progress tracker) ── */}
+                {effectiveTab === 'members' && canViewMembers && (
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                                <div className="relative flex-1 min-w-[220px] max-w-md">
+                                    <Search className="w-4 h-4 text-[color:var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={memberSearch}
+                                        onChange={(e) => setMemberSearch(e.target.value)}
+                                        placeholder="Search member, role, committee, or task..."
+                                        aria-label="Search members"
+                                        className="w-full h-9 pl-9 pr-8 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-sm text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:outline-none focus:border-[color:var(--primary)] transition-colors"
+                                    />
+                                    {memberSearch && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setMemberSearch('')}
+                                            aria-label="Clear member search"
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+
+                                {allMemberOverview.length > 0 && (
+                                    <FilterPopover
+                                        label="Filter"
+                                        onReset={() => {
+                                            setMemberProgressFilter([]);
+                                            setMemberAssignmentFilter([]);
+                                        }}
+                                        groups={[memberProgressFilterGroup, memberAssignmentFilterGroup]}
+                                    />
+                                )}
+
+                                {expandableVisibleMemberIds.length > 0 && (
+                                    <div
+                                        role="group"
+                                        aria-label="Expand or collapse member tasks"
+                                        className="inline-flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] p-0.5 shrink-0"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={expandAllMembers}
+                                            className={`px-2.5 py-1 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                                areAllVisibleMembersExpanded
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-xs'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            Expand All
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={collapseAllMembers}
+                                            className={`px-2.5 py-1 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                                areAllVisibleMembersCollapsed
+                                                    ? 'bg-[color:var(--card)] text-[color:var(--text)] shadow-xs'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                            }`}
+                                        >
+                                            Collapse All
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            <span className="text-xs font-medium text-[color:var(--muted)] shrink-0">
+                                Showing {visibleMembers.length} of {allMemberOverview.length}{' '}
+                                {allMemberOverview.length === 1 ? 'member' : 'members'}
+                            </span>
+                        </div>
+
+                        {allMemberOverview.length === 0 ? (
+                            <EmptyState
+                                icon={<Users className="w-6 h-6" />}
+                                title="No members in this event yet"
+                                description="Assign Committee Chairs and members inside committees to track their assigned tasks and progress."
+                            />
+                        ) : visibleMembers.length === 0 ? (
+                            <Card padding="none" className="p-6 text-center space-y-2">
+                                <p className="text-sm font-semibold text-[color:var(--text)]">
+                                    No members match your search or progress filter
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMemberSearch('');
+                                        setMemberProgressFilter([]);
+                                        setMemberAssignmentFilter([]);
+                                    }}
+                                    className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                >
+                                    Reset filters
+                                </button>
+                            </Card>
+                        ) : (
+                            <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                {visibleMembers.map((member) => {
+                                    const hasTasks = member.tasks.length > 0;
+                                    const isExpanded = hasTasks && expandedMemberIds.has(member.id);
+                                    const mComplete = hasTasks && member.progress >= 100;
+                                    const mStyles = getProgressBarGradient(member.progress, mComplete);
+
+                                    return (
+                                        <div key={member.id}>
+                                            <div className="px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/35 transition-colors">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    {hasTasks ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleMemberExpanded(member.id)}
+                                                            aria-label={isExpanded ? `Collapse tasks for ${member.name}` : `Expand tasks for ${member.name}`}
+                                                            className="w-6 h-6 rounded-[6px] hover:bg-[color:var(--soft-surface)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors shrink-0 cursor-pointer"
+                                                        >
+                                                            {isExpanded ? (
+                                                                <ChevronDown className="w-4 h-4" />
+                                                            ) : (
+                                                                <ChevronRight className="w-4 h-4" />
+                                                            )}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="w-6 shrink-0" />
+                                                    )}
+
+                                                    {member.avatar_url ? (
+                                                        <img
+                                                            src={member.avatar_url}
+                                                            alt={member.name}
+                                                            className="w-9 h-9 rounded-full object-cover border border-[color:var(--border)] shrink-0"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-9 h-9 rounded-full bg-[color:var(--primary)]/12 text-[color:var(--primary)] border border-[color:var(--primary)]/20 flex items-center justify-center text-xs font-bold shrink-0">
+                                                            {getInitials(member.name)}
+                                                        </div>
+                                                    )}
+
+                                                    <div className="min-w-0 space-y-0.5">
+                                                        <Link
+                                                            href={`/users/${member.id}`}
+                                                            className="text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors block truncate"
+                                                        >
+                                                            {member.name}
+                                                        </Link>
+                                                        <p className="text-xs text-[color:var(--muted)] truncate">
+                                                            {member.roles.length > 0
+                                                                ? member.roles.join(' · ')
+                                                                : member.email}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center gap-3 sm:gap-4 pl-9 sm:pl-0 shrink-0">
+                                                    <span className="text-xs font-medium text-[color:var(--muted)] whitespace-nowrap">
+                                                        {hasTasks
+                                                            ? `${member.completed_tasks}/${member.total_tasks} ${member.total_tasks === 1 ? 'task' : 'tasks'}`
+                                                            : 'No tasks'}
+                                                    </span>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="w-24 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
+                                                            <div
+                                                                className={`h-full rounded-full transition-all duration-300 ${mStyles.barGradient}`}
+                                                                style={{ width: `${member.progress > 0 ? Math.max(4, member.progress) : 0}%` }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs font-bold text-[color:var(--text)] w-9 text-right shrink-0">
+                                                            {member.progress}%
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {isExpanded && (
+                                                <div className="divide-y divide-[color:var(--border)] bg-[color:var(--soft-surface)]/25 border-t border-[color:var(--border)] pl-14 pr-4 sm:pr-5">
+                                                    {member.tasks.map((task) => {
+                                                        const tComplete = task.status === 'Completed';
+                                                        const tStyles = getProgressBarGradient(task.progress, tComplete);
+                                                        return (
+                                                            <div
+                                                                key={`${member.id}-${task.id}`}
+                                                                className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                                            >
+                                                                <div className="min-w-0 space-y-0.5">
+                                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                                        <Link
+                                                                            href={task.url}
+                                                                            className="text-sm font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate"
+                                                                        >
+                                                                            {task.title}
+                                                                        </Link>
+                                                                        {task.status && task.status !== 'To Do' && (
+                                                                            <Badge
+                                                                                variant={
+                                                                                    tComplete
+                                                                                        ? 'success'
+                                                                                        : task.status === 'Returned'
+                                                                                            ? 'danger'
+                                                                                            : task.status === 'Under Review'
+                                                                                                ? 'warning'
+                                                                                                : 'primary'
+                                                                                }
+                                                                            >
+                                                                                {task.status}
+                                                                            </Badge>
+                                                                        )}
+                                                                    </div>
+                                                                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[color:var(--muted)]">
+                                                                        <span>{task.committee_name}</span>
+                                                                        <span>·</span>
+                                                                        <span>Deliverable: {task.activity_title}</span>
+                                                                        {task.due_date && (
+                                                                            <>
+                                                                                <span>·</span>
+                                                                                <span>Due {task.due_date}</span>
+                                                                            </>
+                                                                        )}
+                                                                        {task.checklist_total > 0 && (
+                                                                            <>
+                                                                                <span>·</span>
+                                                                                <span>
+                                                                                    {task.checklist_completed}/{task.checklist_total} checklist
+                                                                                </span>
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                    <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
+                                                                        <div
+                                                                            className={`h-full rounded-full ${tStyles.barGradient}`}
+                                                                            style={{ width: `${task.progress > 0 ? Math.max(4, task.progress) : 0}%` }}
+                                                                        />
+                                                                    </div>
+                                                                    <span className="text-xs font-semibold text-[color:var(--muted)] w-9 text-right">
+                                                                        {task.progress}%
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </Card>
+                        )}
+                    </div>
+                )}
                 </div>
             </div>
 
@@ -1939,7 +2363,7 @@ export default function ProjectShow({
                             rows={3}
                             value={editData.description}
                             onChange={(e) => setEditData('description', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
+                            className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px]"
                         />
                         <InputError message={editErrors.description} />
                     </div>
@@ -1971,7 +2395,7 @@ export default function ProjectShow({
                 maxWidth="sm"
             >
                 <div className="space-y-4">
-                    <p className="text-[14px] text-[color:var(--muted)]">
+                    <p className="text-sm text-[color:var(--muted)]">
                         Are you sure you want to archive <strong>{initialProject.title}</strong>? All deliverables and records will remain preserved for audit.
                     </p>
                     <div className="flex justify-end gap-2 pt-2">
@@ -2009,12 +2433,12 @@ export default function ProjectShow({
                 maxWidth="md"
             >
                 <form onSubmit={handleInitiateTransfer} className="space-y-4 pt-1">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                         Transfer event leadership to an eligible registered user. You will retain full Chairperson authority until the recipient explicitly accepts the invitation.
                     </p>
 
                     {transferError && (
-                        <div className="p-3 text-[13px] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
+                        <div className="p-3 text-[0.8125rem] rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400">
                             {transferError}
                         </div>
                     )}
@@ -2035,7 +2459,7 @@ export default function ProjectShow({
                                 </option>
                             ))}
                         </select>
-                        <p className="text-[11px] text-[color:var(--muted)] mt-1">
+                        <p className="text-[0.6875rem] text-[color:var(--muted)] mt-1">
                             Only registered accounts with verified institutional emails are eligible.
                         </p>
                     </div>
@@ -2052,7 +2476,7 @@ export default function ProjectShow({
                         />
                     </div>
 
-                    <div className="p-3 text-[12px] rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
+                    <div className="p-3 text-xs rounded-lg bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--muted)] space-y-1">
                         <p className="font-semibold text-[color:var(--text)]">Governance & Access Note:</p>
                         <p>• You retain all Chairperson permissions until the recipient accepts.</p>
                         <p>• Any specific committee roles you hold (Committee Chair, Co-Chair, Member) remain preserved.</p>
@@ -2094,7 +2518,7 @@ export default function ProjectShow({
                     <div>
                         <Label htmlFor="create-deliverable-committee" required>Target Committee</Label>
                         {eligibleCommitteesForDeliverable.length === 0 ? (
-                            <div className="p-3 text-[13px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                            <div className="p-3 text-[0.8125rem] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md">
                                 No active committees available where you have permission to create deliverables.
                             </div>
                         ) : (
@@ -2102,7 +2526,7 @@ export default function ProjectShow({
                                 id="create-deliverable-committee"
                                 value={deliverableData.committee_id || eligibleCommitteesForDeliverable[0]?.id || ''}
                                 onChange={(e) => setDeliverableData('committee_id', e.target.value)}
-                                className="w-full mt-1.5 py-2 px-3 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
+                                className="w-full mt-1.5 py-2 px-3 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 transition-colors cursor-pointer"
                                 required
                             >
                                 {eligibleCommitteesForDeliverable.map((c) => (
@@ -2138,7 +2562,7 @@ export default function ProjectShow({
                             rows={3}
                             value={deliverableData.description}
                             onChange={(e) => setDeliverableData('description', e.target.value)}
-                            className="w-full mt-1.5 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)]"
+                            className="w-full mt-1.5 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)]"
                             placeholder="Describe the scope, objectives, or key outputs of this deliverable..."
                             disabled={deliverableProcessing}
                         />
@@ -2205,17 +2629,17 @@ export default function ProjectShow({
                 maxWidth="md"
             >
                 <div className="space-y-5">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                         Designate existing event participants as Event-level Co-Chairs to support the Chairperson with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
                     </p>
 
                     {/* Current Event Co-Chairs */}
                     <div className="space-y-2">
-                        <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
                         </h4>
                         {(initialProject.eventCoChairs || []).length === 0 ? (
-                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-[12px] text-[color:var(--muted)]">
+                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-xs text-[color:var(--muted)]">
                                 No Event Co-Chairs currently designated.
                             </div>
                         ) : (
@@ -2228,11 +2652,11 @@ export default function ProjectShow({
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-bold text-[color:var(--text)]">{cc.name}</span>
-                                                <span className="text-[10px] px-1.5 py-0.2 rounded-full font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded-full font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
                                                     Event Co-Chair
                                                 </span>
                                             </div>
-                                            <span className="text-[11px] text-[color:var(--muted)]">{cc.email}</span>
+                                            <span className="text-[0.6875rem] text-[color:var(--muted)]">{cc.email}</span>
                                         </div>
                                         <Button
                                             type="button"
@@ -2252,12 +2676,12 @@ export default function ProjectShow({
 
                     {/* Form to designate new Event Co-Chair */}
                     <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                        <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Designate New Event Co-Chair
                         </h4>
 
                         {(initialProject.eligibleCoChairs || []).length === 0 ? (
-                            <p className="text-[12px] text-[color:var(--muted)] italic">
+                            <p className="text-xs text-[color:var(--muted)] italic">
                                 No eligible participants available to designate. All event participants are already designated or not eligible.
                             </p>
                         ) : (
@@ -2312,18 +2736,18 @@ export default function ProjectShow({
                 maxWidth="lg"
             >
                 <div className="space-y-5">
-                    <p className="text-[13px] text-[color:var(--muted)] leading-relaxed">
+                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                         View and manage designated leaders, staff, committee members, and participants for this event.
                     </p>
 
                     {/* Current Event Participants */}
                     <div className="space-y-2">
-                        <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                             Current Participants ({allEventParticipants.length})
                         </h4>
 
                         {allEventParticipants.length === 0 ? (
-                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-[12px] text-[color:var(--muted)]">
+                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-xs text-[color:var(--muted)]">
                                 No members assigned to this event yet.
                             </div>
                         ) : (
@@ -2341,11 +2765,11 @@ export default function ProjectShow({
                                                 >
                                                     {p.name}
                                                 </Link>
-                                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
+                                                <span className={`text-[0.625rem] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
                                                     {p.roleLabel}
                                                 </span>
                                             </div>
-                                            <p className="text-[11px] text-[color:var(--muted)] truncate">{p.email}</p>
+                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{p.email}</p>
                                         </div>
 
                                         {p.canRemove && (
@@ -2369,12 +2793,12 @@ export default function ProjectShow({
                     {/* Add Member Form (for Overall Chair) */}
                     {isLeader && (
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                            <h4 className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                                 Add Participant to Event
                             </h4>
 
                             {assignablePersonnel.length === 0 ? (
-                                <p className="text-[12px] text-[color:var(--muted)] italic">
+                                <p className="text-xs text-[color:var(--muted)] italic">
                                     All available institutional personnel have already been added to this event.
                                 </p>
                             ) : (
