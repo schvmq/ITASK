@@ -100,11 +100,11 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
     const [useOllama, setUseOllama] = useState(false);
     const [hasAnalyzed, setHasAnalyzed] = useState(false);
     const [recommendations, setRecommendations] = useState<DeliberationRecommendation[]>([]);
-    const [excludedCandidates, setExcludedCandidates] = useState<DeliberationRecommendation[]>([]);
     const [requiredSkills, setRequiredSkills] = useState<RequiredSkillInfo[]>([]);
     const [clarificationMessage, setClarificationMessage] = useState<string | null>(null);
     const [llmProvenance, setLlmProvenance] = useState<LlmProvenance | null>(null);
     const [analysisError, setAnalysisError] = useState<string | null>(null);
+    const [expandedReasonIds, setExpandedReasonIds] = useState<Record<number, boolean>>({});
 
     useEffect(() => {
         if (!open) {
@@ -121,12 +121,13 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
 
     const recommendationByUserId = useMemo(() => {
         const map = new Map<number, DeliberationRecommendation>();
-        recommendations.forEach((rec) => map.set(rec.user_id, rec));
-        excludedCandidates.forEach((rec) => {
-            if (!map.has(rec.user_id)) map.set(rec.user_id, rec);
+        recommendations.forEach((rec) => {
+            if ((rec.score ?? 0) >= 60 && rec.fit_level !== 'Excluded') {
+                map.set(rec.user_id, rec);
+            }
         });
         return map;
-    }, [recommendations, excludedCandidates]);
+    }, [recommendations]);
 
     const filteredMembers = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -138,7 +139,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
             );
         });
 
-        if (!hasAnalyzed || recommendationByUserId.size === 0) {
+        if (!hasAnalyzed) {
             return [...list].sort((a, b) => {
                 const aSelected = activeIds.includes(a.id) ? 0 : 1;
                 const bSelected = activeIds.includes(b.id) ? 0 : 1;
@@ -147,17 +148,14 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
             });
         }
 
-        return [...list].sort((a, b) => {
-            const recA = recommendationByUserId.get(a.id);
-            const recB = recommendationByUserId.get(b.id);
-            const excludedA = recA?.fit_level === 'Excluded' ? 1 : 0;
-            const excludedB = recB?.fit_level === 'Excluded' ? 1 : 0;
-            if (excludedA !== excludedB) return excludedA - excludedB;
-            const scoreA = recA?.score ?? -1;
-            const scoreB = recB?.score ?? -1;
-            if (scoreA !== scoreB) return scoreB - scoreA;
-            return a.name.localeCompare(b.name);
-        });
+        return [...list]
+            .filter((member) => recommendationByUserId.has(member.id))
+            .sort((a, b) => {
+                const scoreA = recommendationByUserId.get(a.id)?.score ?? -1;
+                const scoreB = recommendationByUserId.get(b.id)?.score ?? -1;
+                if (scoreA !== scoreB) return scoreB - scoreA;
+                return a.name.localeCompare(b.name);
+            });
     }, [members, searchQuery, hasAnalyzed, recommendationByUserId, activeIds]);
 
     const isDirty = Boolean(onCommit && !haveSameIds(draftIds, selectedIds));
@@ -237,14 +235,12 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                 const rawList = Array.isArray(res.data.recommendations)
                     ? res.data.recommendations
                     : [];
-                const normalized: DeliberationRecommendation[] = rawList.map(normalizeRecommendation);
+                const normalized: DeliberationRecommendation[] = rawList
+                    .map(normalizeRecommendation)
+                    .filter((rec: DeliberationRecommendation) => (rec.score ?? 0) >= 60 && rec.fit_level !== 'Excluded');
                 normalized.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
                 setRecommendations(normalized);
-
-                const rawExcluded = Array.isArray(res.data.excluded_candidates)
-                    ? res.data.excluded_candidates
-                    : [];
-                setExcludedCandidates(rawExcluded.map(normalizeRecommendation));
+                setExpandedReasonIds({});
                 setRequiredSkills(Array.isArray(res.data.required_skills) ? res.data.required_skills : []);
                 setClarificationMessage(
                     res.data.needs_clarification ? res.data.clarification_message || null : null
@@ -407,6 +403,13 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                 AI ranked
                                             </span>
                                         )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setHasAnalyzed(false)}
+                                            className="ml-auto text-[0.625rem] font-medium text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        >
+                                            Show all
+                                        </button>
                                     </div>
                                 )}
 
@@ -430,33 +433,53 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                     {/* Member Multi-Select List */}
                     <div className="max-h-[260px] overflow-y-auto divide-y divide-[color:var(--border)]/60">
                         {filteredMembers.length === 0 ? (
-                            <div className="px-3 py-6 text-center text-xs text-[color:var(--muted)]">
-                                {members.length === 0
-                                    ? 'No eligible members in this committee yet.'
-                                    : 'No members match your search.'}
+                            <div className="px-3 py-6 text-center text-xs text-[color:var(--muted)] space-y-2">
+                                <p>
+                                    {members.length === 0
+                                        ? 'No eligible members in this committee yet.'
+                                        : hasAnalyzed
+                                            ? 'No qualified personnel matched the task competencies.'
+                                            : 'No members match your search.'}
+                                </p>
+                                {hasAnalyzed && members.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setHasAnalyzed(false)}
+                                        className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                    >
+                                        Show all committee members
+                                    </button>
+                                )}
                             </div>
                         ) : (
                             filteredMembers.map((member) => {
                                 const checked = activeIds.includes(member.id);
                                 const rec = hasAnalyzed ? recommendationByUserId.get(member.id) : undefined;
-                                const isExcluded = rec?.fit_level === 'Excluded';
+                                const isReasonExpanded = Boolean(expandedReasonIds[member.id]);
+                                const canToggleReason = Boolean(rec?.reason && rec.reason.length > 75);
                                 const scoreBadgeTone =
                                     rec?.score !== null && rec?.score !== undefined
-                                        ? rec.score >= 70
+                                        ? rec.score >= 80
                                             ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                            : rec.score >= 45
-                                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                                : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
-                                        : '';
+                                            : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]';
 
                                 return (
-                                    <button
+                                    <div
                                         key={member.id}
-                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={checked}
+                                        tabIndex={0}
                                         onClick={() => toggleMember(member.id)}
-                                        className={`w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-[color:var(--soft-surface)]/70 ${
+                                        onKeyDown={(e) => {
+                                            if (e.key === ' ' || e.key === 'Enter') {
+                                                e.preventDefault();
+                                                toggleMember(member.id);
+                                            }
+                                        }}
+                                        className={`w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-[color:var(--soft-surface)]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--primary)] ${
                                             checked ? 'bg-[color:var(--primary)]/5' : ''
-                                        } ${isExcluded ? 'opacity-65' : ''}`}
+                                        }`}
                                     >
                                         <span
                                             className={`mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-[4px] border shrink-0 transition-colors ${
@@ -485,12 +508,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                             Co-Chair
                                                         </span>
                                                     )}
-                                                    {rec && isExcluded && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[0.625rem] font-semibold">
-                                                            Excluded
-                                                        </span>
-                                                    )}
-                                                    {rec && !isExcluded && rec.score !== null && (
+                                                    {rec && rec.score !== null && (
                                                         <span
                                                             className={`px-1.5 py-0.5 rounded text-[0.625rem] font-bold tabular-nums ${scoreBadgeTone}`}
                                                         >
@@ -503,9 +521,30 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                             {rec ? (
                                                 <div className="mt-0.5 space-y-1">
                                                     {rec.reason && (
-                                                        <p className="text-[0.6875rem] text-[color:var(--muted)] line-clamp-2">
-                                                            {rec.reason}
-                                                        </p>
+                                                        <div className="space-y-0.5">
+                                                            <p
+                                                                className={`text-[0.6875rem] text-[color:var(--muted)] leading-relaxed ${
+                                                                    isReasonExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                                                                }`}
+                                                            >
+                                                                {rec.reason}
+                                                            </p>
+                                                            {canToggleReason && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setExpandedReasonIds((prev) => ({
+                                                                            ...prev,
+                                                                            [member.id]: !prev[member.id],
+                                                                        }));
+                                                                    }}
+                                                                    className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                                                >
+                                                                    {isReasonExpanded ? 'Hide' : 'Show more'}
+                                                                </button>
+                                                            )}
+                                                        </div>
                                                     )}
                                                     {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
                                                         <div className="flex flex-wrap gap-1">
@@ -532,7 +571,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                                 )
                                             )}
                                         </div>
-                                    </button>
+                                    </div>
                                 );
                             })
                         )}

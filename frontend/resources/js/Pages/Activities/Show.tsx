@@ -48,6 +48,7 @@ import {
     Trash2,
     Upload,
     User,
+    UserPlus,
     AlertTriangle,
     X,
 } from 'lucide-react';
@@ -287,6 +288,7 @@ export default function ActivityShow({
         description: '',
         due_date: '',
         status: 'To Do' as TaskStatus,
+        priority: 'Medium' as 'Low' | 'Medium' | 'High',
         requires_review: false,
         assigned_to: '',
         assignee_ids: [] as number[],
@@ -307,6 +309,7 @@ export default function ActivityShow({
         description: '',
         due_date: '',
         status: 'To Do' as TaskStatus,
+        priority: 'Medium' as 'Low' | 'Medium' | 'High',
         requires_review: false,
         assigned_to: '',
         assignee_ids: [] as number[],
@@ -412,15 +415,15 @@ export default function ActivityShow({
     const handleOpenCreateTask = () => {
         resetTaskForm();
         clearTaskErrors();
-        const defaultIds = eligibleAssignees[0] ? [eligibleAssignees[0].id] : [];
         setTaskData({
             title: '',
             description: '',
             due_date: '',
             status: 'To Do',
+            priority: 'Medium',
             requires_review: false,
-            assigned_to: defaultIds[0] ? String(defaultIds[0]) : '',
-            assignee_ids: defaultIds,
+            assigned_to: '',
+            assignee_ids: [],
             required_skill_ids: [],
         });
         setShowInlineTaskExtras(false);
@@ -429,10 +432,6 @@ export default function ActivityShow({
 
     const handleCreateTaskSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!taskData.assigned_to && (!taskData.assignee_ids || taskData.assignee_ids.length === 0)) {
-            setTaskErrors('assigned_to', 'Please select at least one assigned member for this task.');
-            return;
-        }
         submitCreateTask(
             `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks`,
             {
@@ -1663,9 +1662,11 @@ export default function ActivityShow({
                                 </div>
                                 <InputError message={taskErrors.title} />
 
-                                {/* Inline Metadata Row */}
-                                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
-                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
+                                {/* Clean ClickUp-style attribute rows */}
+                                <div className="space-y-2 pt-1 text-xs">
+                                    {/* Add assignees */}
+                                    <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
+                                        <UserPlus className="w-3.5 h-3.5 shrink-0" />
                                         <InlineAssigneePopover
                                             members={eligibleAssignees.map((a) => ({
                                                 id: a.id,
@@ -1695,57 +1696,88 @@ export default function ActivityShow({
                                             ariaLabel="Select task assignees"
                                         />
                                     </div>
+                                    <InputError message={taskErrors.assigned_to} />
 
-                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
+                                    {/* Add dates */}
+                                    <div className="flex items-center gap-2 text-[color:var(--muted)]">
                                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                                         <input
                                             type="date"
                                             aria-label="Target due date"
                                             value={taskData.due_date}
                                             onChange={(e) => setTaskData('due_date', e.target.value)}
-                                            className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)]"
+                                            className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                         />
+                                        {!taskData.due_date && (
+                                            <span className="text-[0.6875rem] text-[color:var(--muted)] pointer-events-none">Add dates</span>
+                                        )}
+                                    </div>
+                                    <InputError message={taskErrors.due_date} />
+
+                                    {/* Add priority */}
+                                    <div className="flex items-center gap-2 text-[color:var(--muted)]">
+                                        <Flag className="w-3.5 h-3.5 shrink-0" />
+                                        <select
+                                            aria-label="Priority"
+                                            value={taskData.priority}
+                                            onChange={(e) => setTaskData('priority', e.target.value as 'Low' | 'Medium' | 'High')}
+                                            className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                        >
+                                            <option value="Low" className="bg-[color:var(--card)] text-[color:var(--text)]">Low priority</option>
+                                            <option value="Medium" className="bg-[color:var(--card)] text-[color:var(--text)]">Medium priority</option>
+                                            <option value="High" className="bg-[color:var(--card)] text-[color:var(--text)]">High priority</option>
+                                        </select>
                                     </div>
 
-                                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--text)] cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={taskData.requires_review}
-                                            onChange={(e) => setTaskData('requires_review', e.target.checked)}
-                                            className="h-3.5 w-3.5 rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer"
+                                    {/* Auto-expanding Description */}
+                                    <div className="flex items-start gap-2 text-[color:var(--muted)] pt-0.5">
+                                        <FileText className="w-3.5 h-3.5 shrink-0 mt-1" />
+                                        <textarea
+                                            rows={1}
+                                            value={taskData.description}
+                                            onChange={(e) => {
+                                                setTaskData('description', e.target.value);
+                                                e.currentTarget.style.height = 'auto';
+                                                e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                                            }}
+                                            placeholder="Add description..."
+                                            className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none overflow-hidden leading-relaxed py-0.5"
                                         />
-                                        <span>Requires Chair Review</span>
-                                    </label>
+                                    </div>
+                                </div>
 
+                                {/* Progressive Disclosure for Competencies & Chair Review */}
+                                <div className="pt-2 border-t border-[color:var(--border)]">
                                     <button
                                         type="button"
                                         onClick={() => setShowInlineTaskExtras((prev) => !prev)}
-                                        className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-auto"
+                                        className="text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
                                     >
-                                        {showInlineTaskExtras ? 'Hide details' : '+ Description & Skills'}
+                                        {showInlineTaskExtras ? '− Hide more options' : '+ Competencies & review setting'}
                                     </button>
-                                </div>
-                                <InputError message={taskErrors.assigned_to} />
-                                <InputError message={taskErrors.due_date} />
 
-                                {showInlineTaskExtras && (
-                                    <div className="pt-2 border-t border-[color:var(--border)] space-y-3">
-                                        <textarea
-                                            rows={2}
-                                            value={taskData.description}
-                                            onChange={(e) => setTaskData('description', e.target.value)}
-                                            placeholder="Add description or instructions (optional)..."
-                                            className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none"
-                                        />
-                                        <SkillRequirementPicker
-                                            skillCatalog={skillCatalog}
-                                            selectedIds={taskData.required_skill_ids}
-                                            onChange={(ids) => setTaskData('required_skill_ids', ids)}
-                                            disabled={taskProcessing}
-                                            label="Relevant Task Competencies (Optional)"
-                                        />
-                                    </div>
-                                )}
+                                    {showInlineTaskExtras && (
+                                        <div className="mt-3 space-y-3">
+                                            <SkillRequirementPicker
+                                                skillCatalog={skillCatalog}
+                                                selectedIds={taskData.required_skill_ids}
+                                                onChange={(ids) => setTaskData('required_skill_ids', ids)}
+                                                disabled={taskProcessing}
+                                                label="Relevant Task Competencies"
+                                            />
+
+                                            <label className="flex items-center gap-2 text-xs text-[color:var(--text)] cursor-pointer select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={taskData.requires_review}
+                                                    onChange={(e) => setTaskData('requires_review', e.target.checked)}
+                                                    className="rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer"
+                                                />
+                                                <span>Require MOV upload and Committee Chair review before completion</span>
+                                            </label>
+                                        </div>
+                                    )}
+                                </div>
                             </form>
                         );
 

@@ -9,7 +9,6 @@ import {
     Info,
     Sparkles,
     UserCheck,
-    UserX,
 } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 
@@ -113,17 +112,15 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
     const [hasDeliberated, setHasDeliberated] = useState(false);
     const [useOllama, setUseOllama] = useState(false);
     const [recommendations, setRecommendations] = useState<DeliberationRecommendation[]>([]);
-    const [excludedCandidates, setExcludedCandidates] = useState<DeliberationRecommendation[]>([]);
     const [requiredSkills, setRequiredSkills] = useState<RequiredSkillInfo[]>([]);
     const [needsClarification, setNeedsClarification] = useState(false);
     const [clarificationMessage, setClarificationMessage] = useState<string | null>(null);
     const [llmProvenance, setLlmProvenance] = useState<LlmProvenance | null>(null);
-    const [showExcluded, setShowExcluded] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [isExpanded, setIsExpanded] = useState(true);
+    const [expandedReasonIds, setExpandedReasonIds] = useState<Record<number, boolean>>({});
 
     const hasTitle = Boolean(taskTitle && taskTitle.trim().length > 0);
-    const hasHighMatch = recommendations.some((rec) => (rec.score ?? 0) >= 60);
 
     const handleDeliberate = async () => {
         if (!hasTitle || isLoading) return;
@@ -160,14 +157,12 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 const rawList = Array.isArray(response.data.recommendations)
                     ? response.data.recommendations
                     : [];
-                const normalized: DeliberationRecommendation[] = rawList.map(normalizeRecommendation);
+                const normalized: DeliberationRecommendation[] = rawList
+                    .map(normalizeRecommendation)
+                    .filter((rec: DeliberationRecommendation) => (rec.score ?? 0) >= 60 && rec.fit_level !== 'Excluded');
                 normalized.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
                 setRecommendations(normalized);
-                setExcludedCandidates(
-                    Array.isArray(response.data.excluded_candidates)
-                        ? response.data.excluded_candidates.map(normalizeRecommendation)
-                        : []
-                );
+                setExpandedReasonIds({});
                 setRequiredSkills(Array.isArray(response.data.required_skills) ? response.data.required_skills : []);
                 setNeedsClarification(Boolean(response.data.needs_clarification));
                 setClarificationMessage(response.data.clarification_message ?? null);
@@ -220,7 +215,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                             )}
                         </div>
                         <p className="text-[0.6875rem] text-[color:var(--muted)] leading-snug">
-                            Evaluates committee members using the deterministic 18-skill competency formula (&ge;60% fit, no 0/4 disqualifiers).
+                            Evaluates committee members using verified 18-skill competency ratings.
                         </p>
                     </div>
                 </div>
@@ -246,7 +241,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                         <Sparkles className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
                         <span>{isLoading ? 'Evaluating...' : 'Recommend Fit'}</span>
                     </button>
-                    {hasDeliberated && (recommendations.length > 0 || excludedCandidates.length > 0) && (
+                    {hasDeliberated && recommendations.length > 0 && (
                         <button
                             type="button"
                             onClick={() => setIsExpanded(!isExpanded)}
@@ -303,15 +298,6 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                         </div>
                     ) : recommendations.length > 0 ? (
                         <>
-                            {!hasHighMatch && (
-                                <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
-                                    <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                                    <span>
-                                        No committee members met the 60% qualifying threshold. You can still select any committee member manually below.
-                                    </span>
-                                </div>
-                            )}
-
                             <div
                                 role="list"
                                 aria-label="Recommended Assignees"
@@ -319,6 +305,8 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                             >
                                 {recommendations.map((rec) => {
                                     const scoreVal = rec.score ?? 0;
+                                    const isReasonExpanded = Boolean(expandedReasonIds[rec.user_id]);
+                                    const canToggleReason = Boolean(rec.reason && rec.reason.length > 90);
                                     const isSelected =
                                         selectedUserId !== undefined &&
                                         selectedUserId !== null &&
@@ -373,9 +361,29 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                 </div>
 
                                                 {rec.reason && (
-                                                    <p className="text-[0.6875rem] text-[color:var(--muted)] leading-snug">
-                                                        {rec.reason}
-                                                    </p>
+                                                    <div className="space-y-0.5">
+                                                        <p
+                                                            className={`text-[0.6875rem] text-[color:var(--muted)] leading-snug ${
+                                                                isReasonExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                                                            }`}
+                                                        >
+                                                            {rec.reason}
+                                                        </p>
+                                                        {canToggleReason && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setExpandedReasonIds((prev) => ({
+                                                                        ...prev,
+                                                                        [rec.user_id]: !prev[rec.user_id],
+                                                                    }))
+                                                                }
+                                                                className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                                            >
+                                                                {isReasonExpanded ? 'Hide' : 'Show more'}
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 )}
 
                                                 {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
@@ -425,53 +433,8 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                         <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
                             <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                             <span>
-                                No qualifying committee members met all competency criteria (&ge;60% alignment, no unrated required competencies, no 0/4 disqualifiers). Manual assignment remains available below.
+                                No qualifying committee members matched the selected competencies. Manual assignment remains available below.
                             </span>
-                        </div>
-                    )}
-
-                    {excludedCandidates.length > 0 && (
-                        <div className="pt-1">
-                            <button
-                                type="button"
-                                onClick={() => setShowExcluded((prev) => !prev)}
-                                className="text-[0.6875rem] font-semibold text-[color:var(--muted)] hover:text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                                {showExcluded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                                <span>Non-Qualifying / Unrated Committee Members ({excludedCandidates.length})</span>
-                            </button>
-                            {showExcluded && (
-                                <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                                    {excludedCandidates.map((cand) => (
-                                        <div
-                                            key={cand.user_id}
-                                            className="p-2.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                                        >
-                                            <div className="min-w-0 space-y-0.5">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-xs font-semibold text-[color:var(--text)]">
-                                                        {cand.name}
-                                                    </span>
-                                                    <span className="text-[0.625rem] font-semibold px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                                        {cand.fit_level}
-                                                        {cand.score !== null ? ` (${cand.score}%)` : ''}
-                                                    </span>
-                                                </div>
-                                                <p className="text-[0.6875rem] text-[color:var(--muted)]">
-                                                    {cand.reason}
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => onSelectAssignee(String(cand.user_id), { id: cand.user_id, name: cand.name, email: cand.email })}
-                                                className="h-7 px-2.5 rounded-[6px] text-[0.6875rem] font-medium border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] hover:border-[color:var(--primary)] cursor-pointer shrink-0 self-end sm:self-center"
-                                            >
-                                                Manual Assign
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
                         </div>
                     )}
                 </div>

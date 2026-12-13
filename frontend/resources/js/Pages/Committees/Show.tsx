@@ -475,7 +475,6 @@ export default function CommitteeShow({
 
     // AI Screening & Recommendation state
     const [recommendations, setRecommendations] = useState<MemberRecommendation[] | null>(null);
-    const [excludedRecommendations, setExcludedRecommendations] = useState<MemberRecommendation[]>([]);
     const [useOllamaForMembers, setUseOllamaForMembers] = useState(false);
     const [memberLlmProvenance, setMemberLlmProvenance] = useState<MemberLlmProvenance | null>(null);
     const [memberNeedsClarification, setMemberNeedsClarification] = useState(false);
@@ -502,8 +501,12 @@ export default function CommitteeShow({
             );
             const data = res.data;
             if (data.success) {
-                setRecommendations(Array.isArray(data.recommendations) ? data.recommendations : []);
-                setExcludedRecommendations(Array.isArray(data.excluded_candidates) ? data.excluded_candidates : []);
+                const rawRecs: MemberRecommendation[] = Array.isArray(data.recommendations)
+                    ? data.recommendations
+                    : [];
+                setRecommendations(
+                    rawRecs.filter((r) => (r.suitability_score ?? 0) >= 60 && !r.exclusion_reason)
+                );
                 setMemberLlmProvenance(data.llm_provenance ?? null);
                 setMemberNeedsClarification(Boolean(data.needs_clarification));
                 setMemberClarificationMessage(data.clarification_message ?? null);
@@ -648,15 +651,14 @@ export default function CommitteeShow({
     // Ensure best fit candidate always shows up first when recommendations are present
     const sortedEligibleMembers = React.useMemo(() => {
         const base = [...filteredEligibleMembers];
-        if (!recommendations && excludedRecommendations.length === 0) {
+        if (!recommendations || recommendations.length === 0) {
             return base;
         }
 
         const recMap = new Map<number, MemberRecommendation>();
-        (recommendations ?? []).forEach((r) => recMap.set(r.user_id, r));
-        excludedRecommendations.forEach((r) => {
-            if (!recMap.has(r.user_id)) recMap.set(r.user_id, r);
-        });
+        (recommendations ?? [])
+            .filter((r) => (r.suitability_score ?? 0) >= 60 && !r.exclusion_reason)
+            .forEach((r) => recMap.set(r.user_id, r));
 
         return base.sort((a, b) => {
             const scoreA = recMap.get(a.id)?.suitability_score ?? -1;
@@ -2756,7 +2758,7 @@ export default function CommitteeShow({
                                                 )}
                                             </h4>
                                             <p className="text-[0.6875rem] text-[color:var(--muted)]">
-                                                Ranks candidates against <strong>{committee.name}</strong> competencies using the deterministic 18-skill formula (&ge;60% fit, no 0/4 disqualifiers).{' '}
+                                                Ranks candidates against <strong>{committee.name}</strong> competencies using verified 18-skill ratings.{' '}
                                                 <Link
                                                     href="/profile?tab=skills"
                                                     className="text-[color:var(--primary)] underline hover:no-underline font-medium"
@@ -2798,6 +2800,12 @@ export default function CommitteeShow({
                                 {memberNeedsClarification && (
                                     <p className="text-[0.6875rem] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
                                         {memberClarificationMessage || 'No relevant competencies could be identified from the committee deliverables yet. Manual selection remains available below.'}
+                                    </p>
+                                )}
+
+                                {recommendations && recommendations.length === 0 && !memberNeedsClarification && (
+                                    <p className="text-[0.6875rem] text-[color:var(--muted)] pt-1 border-t border-[color:var(--border)]">
+                                        No qualified personnel matched the committee competencies. Manual selection remains available below.
                                     </p>
                                 )}
 
@@ -2864,8 +2872,12 @@ export default function CommitteeShow({
                             <div className="max-h-80 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-xl">
                                 {sortedEligibleMembers.map((member) => {
                                     const isSelected = assignData.user_ids.includes(member.id);
-                                    const rec = recommendations?.find((r) => r.user_id === member.id)
-                                        ?? excludedRecommendations.find((r) => r.user_id === member.id);
+                                    const rec = recommendations?.find(
+                                        (r) =>
+                                            r.user_id === member.id &&
+                                            (r.suitability_score ?? 0) >= 60 &&
+                                            !r.exclusion_reason
+                                    );
                                     const skills = rec?.extracted_skills || member.resume?.skills || [];
                                     const score = rec?.suitability_score ?? undefined;
                                     const status = rec?.eligibility_status || member.resume?.eligibility_status;
