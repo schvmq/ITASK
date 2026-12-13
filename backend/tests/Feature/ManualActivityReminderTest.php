@@ -156,36 +156,38 @@ class ManualActivityReminderTest extends TestCase
     }
 
     /**
-     * 1. Authorized Project Leader can send an activity reminder.
-     *    Only task assignees receive it — not all committee members.
+     * 1. Event Chairperson cannot send committee deliverable reminders; Committee Co-Chair CAN.
      */
     public function test_authorized_project_leader_can_send_activity_reminder(): void
     {
         Notification::fake();
 
+        // Chairperson is blocked (403) from sending committee-level deliverable reminders
         $response = $this->actingAs($this->leader)->post(
             route('projects.committees.activities.remind', [$this->project, $this->committee, $this->activity]),
             ['message' => 'Please wrap up the preparation before next week.']
         );
 
-        $response->assertRedirect(route('projects.committees.activities.show', [$this->project, $this->committee, $this->activity]));
-        $response->assertSessionHas('status');
+        $response->assertForbidden();
+        Notification::assertNothingSent();
 
-        // Task assignees receive the notification
-        Notification::assertSentTo(
-            $this->taskAssignee1,
-            ActivityReminderNotification::class,
-            function (ActivityReminderNotification $notif) {
-                return $notif->activity->id === $this->activity->id
-                    && $notif->sender->id === $this->leader->id
-                    && $notif->customMessage === 'Please wrap up the preparation before next week.';
-            }
+        // Designated Committee Co-Chair CAN send reminders within their committee
+        \App\Models\CoChairDesignation::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'user_id' => $this->committeeOnlyMember->id,
+            'designated_by' => $this->staff->id,
+        ]);
+
+        $coChairResponse = $this->actingAs($this->committeeOnlyMember)->post(
+            route('projects.committees.activities.remind', [$this->project, $this->committee, $this->activity]),
+            ['message' => 'Co-Chair follow up reminder.']
         );
 
+        $coChairResponse->assertRedirect(route('projects.committees.activities.show', [$this->project, $this->committee, $this->activity]));
+        Notification::assertSentTo($this->taskAssignee1, ActivityReminderNotification::class);
         Notification::assertSentTo($this->taskAssignee2, ActivityReminderNotification::class);
-
-        // The sender (leader) does NOT receive the reminder
-        Notification::assertNotSentTo($this->leader, ActivityReminderNotification::class);
+        Notification::assertNotSentTo($this->committeeOnlyMember, ActivityReminderNotification::class);
     }
 
     /**
@@ -452,21 +454,21 @@ class ManualActivityReminderTest extends TestCase
     }
 
     /**
-     * 13. Activity show page props expose sendReminder capability for Project Leader and Staff.
+     * 13. Activity show page props expose sendReminder for Committee Chair and Co-Chair, false for Event Chairperson.
      */
     public function test_activity_show_props_expose_send_reminder_capability_for_authorized_roles(): void
     {
-        // Project Leader sees can.sendReminder = true
+        // Event Chairperson sees can.sendReminder = false
         $responseLeader = $this->actingAs($this->leader)->get(
             route('projects.committees.activities.show', [$this->project, $this->committee, $this->activity])
         );
         $responseLeader->assertOk();
         $responseLeader->assertInertia(fn ($page) => $page
             ->component('Activities/Show')
-            ->where('activity.can.sendReminder', true)
+            ->where('activity.can.sendReminder', false)
         );
 
-        // Project Staff sees can.sendReminder = true
+        // Committee Chair sees can.sendReminder = true
         $responseStaff = $this->actingAs($this->staff)->get(
             route('projects.committees.activities.show', [$this->project, $this->committee, $this->activity])
         );

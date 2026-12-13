@@ -311,13 +311,16 @@ class ActivityTaskChecklistWorkflowTest extends TestCase
             'is_completed' => true,
         ]);
 
-        // Step 6: Assigned Member updates status: To Do -> In Progress -> Completed (no review required)
+        // Step 6: Assigned Member completes remaining checklist items, then updates status: To Do -> In Progress -> Completed
         $status1Response = $this->actingAs($member)->patch(
             route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
             ['status' => Task::STATUS_IN_PROGRESS]
         );
         $status1Response->assertRedirect();
         $this->assertEquals(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        $item2->update(['is_completed' => true]);
+        $item3->update(['is_completed' => true]);
 
         $status2Response = $this->actingAs($member)->patch(
             route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
@@ -357,7 +360,7 @@ class ActivityTaskChecklistWorkflowTest extends TestCase
         $freshTask = Task::with('checklistItems')->find($task->id);
         $this->assertEquals(Task::STATUS_COMPLETED, $freshTask->status);
         $this->assertEquals(3, $freshTask->checklistItems->count());
-        $this->assertEquals(1, $freshTask->checklistItems->where('is_completed', true)->count());
-        $this->assertEquals(2, $freshTask->checklistItems->where('is_completed', false)->count());
+        $this->assertEquals(3, $freshTask->checklistItems->where('is_completed', true)->count());
+        $this->assertEquals(0, $freshTask->checklistItems->where('is_completed', false)->count());
     }
 }

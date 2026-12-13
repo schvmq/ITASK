@@ -112,7 +112,7 @@ export function DeleteMessageModal({
                         <CheckSquare className="w-4 h-4 text-[color:var(--primary)] shrink-0 mt-0.5" />
                         <div className="space-y-0.5">
                             <span className="font-bold">Task preserved:</span>
-                            <p className="text-[11px] text-[color:var(--muted)]">
+                            <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                 The task will stay in My Tasks and will not be deleted.
                             </p>
                         </div>

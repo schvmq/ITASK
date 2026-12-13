@@ -48,10 +48,74 @@ export default function Login() {
         post('/login');
     };
 
+    const loginAside = (
+        <div className="space-y-7 max-w-2xl">
+            <div className="space-y-3">
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[#FDBA74]">
+                    CarSU CCIS · Institutional Task Force Platform
+                </p>
+                <h2
+                    className="font-heading text-[2.125rem] xl:text-[2.5rem] font-semibold tracking-[-0.025em] !text-white leading-[1.1]"
+                    style={{ color: '#FFFFFF' }}
+                >
+                    Where university events move from order to proof
+                </h2>
+                <p className="text-[0.90625rem] text-slate-200 leading-relaxed max-w-[52ch]">
+                    ITASK unites Special Orders, committee workflows, interactive task checklists, and verifiable Means of Verification in one institutional hub.
+                </p>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 pt-2">
+                {[
+                    {
+                        step: '01',
+                        title: 'S.O. Extraction',
+                        detail: 'Parse roles & committees with line-level source verification.',
+                        dotColor: 'bg-[#C94A0C]',
+                    },
+                    {
+                        step: '02',
+                        title: 'Committee Flow',
+                        detail: 'Track task milestones, comments, and member deliverables.',
+                        dotColor: 'bg-[#3B82F6]',
+                    },
+                    {
+                        step: '03',
+                        title: 'MOV Verification',
+                        detail: 'Collect reviewable proof and completion readiness metrics.',
+                        dotColor: 'bg-[#10B981]',
+                    },
+                ].map((item) => (
+                    <div
+                        key={item.step}
+                        className="p-4 rounded-[10px] bg-[#0F171E]/90 border border-white/15 space-y-1.5"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[0.6875rem] font-semibold text-slate-300">
+                                {item.step}
+                            </span>
+                            <span className={`w-2 h-2 rounded-full ${item.dotColor}`} aria-hidden="true" />
+                        </div>
+                        <p
+                            className="font-heading text-sm font-semibold !text-white leading-snug"
+                            style={{ color: '#FFFFFF' }}
+                        >
+                            {item.title}
+                        </p>
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                            {item.detail}
+                        </p>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+
     return (
         <GuestLayout
-            title="Sign in to your account"
-            subtitle="Access your course projects, committees, and deliverables."
+            title="Sign in to ITASK"
+            subtitle="Enter your @carsu.edu.ph institutional credentials"
+            aside={loginAside}
         >
             <Head title="Sign In" />
 
@@ -98,22 +162,22 @@ export default function Login() {
                     <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-8 text-[color:var(--muted)] hover:text-[color:var(--text)] text-[12px] transition cursor-pointer select-none"
-                        tabIndex={-1}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-[27px] min-h-[44px] min-w-[44px] px-2 flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] text-xs font-medium transition cursor-pointer select-none rounded-[6px]"
                     >
                         {showPassword ? 'Hide' : 'Show'}
                     </button>
                 </div>
 
-                <div className="flex items-center justify-between pt-1 text-[13px]">
+                <div className="flex items-center justify-between pt-1 text-[0.8125rem]">
                     <Checkbox
-                        label="Remember me"
+                        label="Keep me signed in"
                         checked={data.remember}
                         onChange={(e) => setData('remember', e.target.checked)}
                     />
 
-                    <span className="text-[12px] text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer">
-                        Forgot password?
+                    <span className="text-xs text-[color:var(--muted)]">
+                        @carsu.edu.ph access
                     </span>
                 </div>
 
@@ -125,13 +189,13 @@ export default function Login() {
                         isLoading={processing}
                         className="w-full justify-center"
                     >
-                        Sign in
+                        {processing ? 'Signing in...' : 'Sign in'}
                     </Button>
                 </div>
             </form>
 
             <div className="mt-6 pt-5 border-t border-[color:var(--border)] text-center space-y-2">
-                <p className="text-[13px] text-[color:var(--muted)]">
+                <p className="text-[0.8125rem] text-[color:var(--muted)]">
                     Don't have an account?{' '}
                     <Link
                         href="/register"
@@ -141,7 +205,7 @@ export default function Login() {
                     </Link>
                 </p>
 
-                <p className="text-[12px] text-[color:var(--muted)]">
+                <p className="text-xs text-[color:var(--muted)]">
                     New to ITASK?{' '}
                     <Link
                         href="/dev/showcase"

@@ -31,7 +31,7 @@ class OverallChairTransferInitiatedNotification extends Notification
         return (new MailMessage)
             ->subject("[ITASK] Leadership Transfer Invitation: {$this->project->title}")
             ->greeting("Hello {$notifiable->name},")
-            ->line("{$this->initiator->name} has invited you to take over as the Overall Chair for the event \"{$this->project->title}\".")
+            ->line("{$this->initiator->name} has invited you to take over as the Chairperson for the event \"{$this->project->title}\".")
             ->action('Review Invitation', $url)
             ->line('You may accept or decline this invitation in the event workspace.');
     }
@@ -40,8 +40,8 @@ class OverallChairTransferInitiatedNotification extends Notification
     {
         return [
             'type' => 'overall_chair_transfer_initiated',
-            'title' => 'Overall Chair Transfer Invitation',
-            'message' => "{$this->initiator->name} invited you to become the Overall Chair of \"{$this->project->title}\".",
+            'title' => 'Event Chairperson Transfer Invitation',
+            'message' => "{$this->initiator->name} invited you to become the Chairperson of \"{$this->project->title}\".",
             'project_id' => $this->project->id,
             'transfer_id' => $this->transfer->id,
             'url' => route('projects.show', $this->project->id),

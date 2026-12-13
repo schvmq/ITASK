@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\ProjectApprovalDocument;
 use App\Models\ProjectRoleAssignment;
 use App\Models\User;
+use App\Services\Cache\TabCache;
 use App\Services\SpecialOrder\SpecialOrderParserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,7 +35,13 @@ class SpecialOrderImportController extends Controller
      */
     public function create(Request $request): Response
     {
-        $allUsers = User::select('id', 'name', 'email')
+        if ($request->user()->isAdmin()) {
+            abort(403, 'System Administrators cannot access Special Order imports or create events.');
+        }
+
+        $allUsers = User::where('is_admin', false)
+            ->whereNotNull('email_verified_at')
+            ->select('id', 'name', 'email')
             ->orderBy('name')
             ->get();
 
@@ -48,10 +56,14 @@ class SpecialOrderImportController extends Controller
      */
     public function parse(Request $request): JsonResponse
     {
-        @set_time_limit(120);
+        if ($request->user()->isAdmin()) {
+            abort(403, 'System Administrators cannot access Special Order imports.');
+        }
+
+        @set_time_limit(240);
 
         try {
-            if ($request->boolean('sample') || ! $request->hasFile('file')) {
+            if ($request->boolean('sample')) {
                 $parsedData = $this->parserService->getSampleSO755Data();
                 return response()->json([
                     'success' => true,
@@ -60,8 +72,16 @@ class SpecialOrderImportController extends Controller
                 ]);
             }
 
+            $rawUploadError = $_FILES['file']['error'] ?? null;
+            if ($rawUploadError === UPLOAD_ERR_INI_SIZE || $rawUploadError === UPLOAD_ERR_FORM_SIZE) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Uploaded Special Order exceeds the maximum upload limit (20MB).',
+                ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
+            }
+
             $request->validate([
-                'file' => ['required', 'file', 'mimes:pdf,docx,txt', 'max:20480'],
+                'file' => ['required', 'file', 'mimes:pdf,docx,txt,png,jpg,jpeg', 'max:20480'],
             ]);
 
             $uploadedFile = $request->file('file');
@@ -78,12 +98,12 @@ class SpecialOrderImportController extends Controller
                 'data' => $parsedData,
                 'temp_file_path' => $tempPath,
                 'original_name' => $originalName,
-            ]);
+            ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'success' => false,
                 'message' => collect($e->errors())->flatten()->first() ?: 'Invalid Special Order file.',
-            ], 422);
+            ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
         } catch (\Throwable $e) {
             Log::error('Smart S.O. Parse error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
@@ -91,8 +111,8 @@ class SpecialOrderImportController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage() ?: 'Failed to parse the uploaded Special Order document.',
-            ], 422);
+                'message' => 'Unable to process this document automatically. Please check the file format or create the event manually.',
+            ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
         }
     }
 
@@ -101,9 +121,13 @@ class SpecialOrderImportController extends Controller
      */
     public function confirm(Request $request): RedirectResponse|JsonResponse
     {
+        if ($request->user()->isAdmin()) {
+            abort(403, 'System Administrators cannot create events via Special Order import.');
+        }
+
         $validated = $request->validate([
             'so_number' => ['required', 'string', 'max:255'],
-            'event_title' => ['required', 'string', 'max:255'],
+            'event_title' => ['required', 'string', 'max:2000'],
             'submission_deadline' => ['nullable', 'date'],
             'overall_chair_user_id' => ['required', 'exists:users,id'],
             'event_co_chair_user_ids' => ['nullable', 'array'],
@@ -111,7 +135,7 @@ class SpecialOrderImportController extends Controller
             'temp_file_path' => ['nullable', 'string'],
             'original_name' => ['nullable', 'string'],
             'committees' => ['required', 'array', 'min:1'],
-            'committees.*.name' => ['required', 'string', 'max:255'],
+            'committees.*.name' => ['required', 'string', 'max:1000'],
             'committees.*.description' => ['nullable', 'string'],
             'committees.*.chairperson_user_id' => ['nullable', 'exists:users,id'],
             'committees.*.co_chair_user_ids' => ['nullable', 'array'],
@@ -119,109 +143,148 @@ class SpecialOrderImportController extends Controller
             'committees.*.member_user_ids' => ['nullable', 'array'],
             'committees.*.member_user_ids.*' => ['exists:users,id'],
             'committees.*.deliverables' => ['nullable', 'array'],
-            'committees.*.deliverables.*.title' => ['required', 'string'],
+            'committees.*.deliverables.*.title' => ['required', 'string', 'max:2000'],
             'committees.*.deliverables.*.description' => ['nullable', 'string'],
             'committees.*.deliverables.*.due_date' => ['nullable', 'date'],
             'committees.*.deliverables.*.selected' => ['nullable', 'boolean'],
         ]);
 
-        $project = DB::transaction(function () use ($validated, $request) {
-            $currentUserId = Auth::id();
-            $overallChairUserId = (int) $validated['overall_chair_user_id'];
+        // Sanitize/clamp strings safely to Postgres column lengths before persistence
+        $validated['so_number'] = Str::limit(trim($validated['so_number']), 120, '');
+        $validated['event_title'] = Str::limit(trim($validated['event_title']), 250, '');
 
-            // 1. Create the Project
-            $project = Project::create([
-                'title' => $validated['event_title'],
-                'description' => "Event organized pursuant to {$validated['so_number']}.",
-                'start_date' => now()->toDateString(),
-                'end_date' => $validated['submission_deadline'] ?? now()->addMonths(3)->toDateString(),
-                'status' => Project::STATUS_PLANNING,
-                'created_by' => $currentUserId,
-            ]);
+        // Prevent selecting System Administrator accounts anywhere in the imported structure
+        $selectedUserIds = collect([
+            $validated['overall_chair_user_id'],
+            ...($validated['event_co_chair_user_ids'] ?? []),
+        ]);
+        foreach ($validated['committees'] as $cData) {
+            if (! empty($cData['chairperson_user_id'])) {
+                $selectedUserIds->push($cData['chairperson_user_id']);
+            }
+            $selectedUserIds = $selectedUserIds
+                ->merge($cData['co_chair_user_ids'] ?? [])
+                ->merge($cData['member_user_ids'] ?? []);
+        }
+        if (User::whereIn('id', $selectedUserIds->filter()->unique())->where('is_admin', true)->exists()) {
+            $msg = 'System Administrators cannot be assigned to event or committee roles.';
+            return $request->wantsJson()
+                ? response()->json(['success' => false, 'message' => $msg, 'errors' => ['overall_chair_user_id' => [$msg]]], 422)
+                : back()->withInput()->withErrors(['overall_chair_user_id' => $msg]);
+        }
 
-            // 2. Assign Overall Chair (Project Leader)
-            ProjectRoleAssignment::create([
-                'project_id' => $project->id,
-                'user_id' => $overallChairUserId,
-                'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
-                'committee_id' => null,
-            ]);
+        $duplicateGuard = app(\App\Services\DuplicateGuardService::class);
 
-            // If the user initiating the import is not the Overall Chair, assign them as leader or staff so they retain administrative access
-            if ($currentUserId !== $overallChairUserId) {
+        try {
+            $project = TabCache::withoutInvalidation(fn () => DB::transaction(function () use ($validated, $request, $duplicateGuard) {
+                $duplicateGuard->assertUniqueEvent($validated['event_title'], $validated['so_number']);
+
+                $currentUserId = Auth::id();
+                $overallChairUserId = (int) $validated['overall_chair_user_id'];
+
+                // 1. Create the Project
+                $project = Project::create([
+                    'title' => $validated['event_title'],
+                    'so_number' => $validated['so_number'],
+                    'description' => "Event organized pursuant to {$validated['so_number']}.",
+                    'start_date' => now()->toDateString(),
+                    'end_date' => $validated['submission_deadline'] ?? now()->addMonths(3)->toDateString(),
+                    'status' => Project::STATUS_PLANNING,
+                    'created_by' => $currentUserId,
+                ]);
+
+                // 2. Assign Event Chairperson
                 ProjectRoleAssignment::create([
                     'project_id' => $project->id,
-                    'user_id' => $currentUserId,
-                    'role' => ProjectRoleAssignment::ROLE_PROJECT_STAFF,
+                    'user_id' => $overallChairUserId,
+                    'role' => \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON,
                     'committee_id' => null,
                 ]);
-            }
 
-            // 3. Create Group Chat for Event
-            $chat = Chat::create([
-                'project_id' => $project->id,
-            ]);
-
-            $chat->messages()->create([
-                'sender_id' => null,
-                'type' => Message::TYPE_SYSTEM,
-                'body' => "Event structure initialized from {$validated['so_number']}.",
-            ]);
-
-            // 4. Assign Event Co-Chairs
-            $eventCoChairIds = array_unique(array_filter($validated['event_co_chair_user_ids'] ?? []));
-            foreach ($eventCoChairIds as $coChairUserId) {
-                $coChairUserId = (int) $coChairUserId;
-                if ($coChairUserId === $overallChairUserId) {
-                    continue; // Skip if they are already overall chair
+                // If the user initiating the import is not the Chairperson, include them as Member observer at event scope
+                if ($currentUserId !== $overallChairUserId) {
+                    ProjectRoleAssignment::create([
+                        'project_id' => $project->id,
+                        'user_id' => $currentUserId,
+                        'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+                        'committee_id' => null,
+                    ]);
                 }
 
-                // Ensure base membership assignment exists at project level
-                ProjectRoleAssignment::firstOrCreate(
-                    [
+                // 3. Create Group Chat for Event
+                $chat = Chat::create([
+                    'project_id' => $project->id,
+                ]);
+
+                $chat->messages()->create([
+                    'sender_id' => null,
+                    'type' => Message::TYPE_SYSTEM,
+                    'body' => "Event structure initialized from {$validated['so_number']}.",
+                ]);
+
+                // 4. Assign Event Co-Chairs
+                $eventCoChairIds = array_unique(array_filter($validated['event_co_chair_user_ids'] ?? []));
+                foreach ($eventCoChairIds as $coChairUserId) {
+                    $coChairUserId = (int) $coChairUserId;
+                    if ($coChairUserId === $overallChairUserId) {
+                        continue;
+                    }
+
+                    ProjectRoleAssignment::firstOrCreate(
+                        [
+                            'project_id' => $project->id,
+                            'user_id' => $coChairUserId,
+                            'committee_id' => null,
+                        ],
+                        [
+                            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+                        ]
+                    );
+
+                    CoChairDesignation::firstOrCreate([
                         'project_id' => $project->id,
-                        'user_id' => $coChairUserId,
                         'committee_id' => null,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_STAFF,
-                    ]
-                );
+                        'user_id' => $coChairUserId,
+                    ], [
+                        'designated_by' => $currentUserId,
+                    ]);
+                }
 
-                // Add formal Event-level CoChairDesignation
-                CoChairDesignation::firstOrCreate([
-                    'project_id' => $project->id,
-                    'committee_id' => null,
-                    'user_id' => $coChairUserId,
-                ], [
-                    'designated_by' => $currentUserId,
-                ]);
-            }
+                // 5. Store uploaded Special Order document if present
+                if (! empty($validated['temp_file_path']) && Storage::disk('local')->exists($validated['temp_file_path'])) {
+                    $targetDir = "project_approvals/{$project->id}";
+                    Storage::disk('local')->makeDirectory($targetDir);
 
-            // 5. Store uploaded Special Order document if present
-            if (! empty($validated['temp_file_path']) && Storage::disk('local')->exists($validated['temp_file_path'])) {
-                $targetDir = "project_approvals/{$project->id}";
-                Storage::disk('local')->makeDirectory($targetDir);
+                    $fileName = basename($validated['temp_file_path']);
+                    $newPath = "{$targetDir}/{$fileName}";
+                    Storage::disk('local')->move($validated['temp_file_path'], $newPath);
 
-                $fileName = basename($validated['temp_file_path']);
-                $newPath = "{$targetDir}/{$fileName}";
-                Storage::disk('local')->move($validated['temp_file_path'], $newPath);
+                    $originalName = $validated['original_name'] ?? "{$validated['so_number']}.pdf";
+                    $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+                    $detectedMime = Storage::disk('local')->mimeType($newPath) ?: match ($ext) {
+                        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'png' => 'image/png',
+                        'jpg', 'jpeg' => 'image/jpeg',
+                        'txt' => 'text/plain',
+                        default => 'application/pdf',
+                    };
 
-                ProjectApprovalDocument::create([
-                    'project_id' => $project->id,
-                    'uploaded_by' => $currentUserId,
-                    'original_name' => $validated['original_name'] ?? "{$validated['so_number']}.pdf",
-                    'file_path' => $newPath,
-                    'mime_type' => 'application/pdf',
-                    'file_size' => Storage::disk('local')->size($newPath),
-                ]);
-            }
+                    ProjectApprovalDocument::create([
+                        'project_id' => $project->id,
+                        'uploaded_by' => $currentUserId,
+                        'original_name' => $originalName,
+                        'file_path' => $newPath,
+                        'mime_type' => $detectedMime,
+                        'file_size' => Storage::disk('local')->size($newPath),
+                    ]);
+                }
 
             // 6. Create Committees, Assignments, and Deliverables
             foreach ($validated['committees'] as $cData) {
+                $committeeName = Str::limit(trim((string) $cData['name']), 250, '');
                 $committee = Committee::create([
                     'project_id' => $project->id,
-                    'name' => $cData['name'],
+                    'name' => $committeeName !== '' ? $committeeName : 'Committee',
                     'description' => $cData['description'] ?? null,
                 ]);
 
@@ -285,12 +348,13 @@ class SpecialOrderImportController extends Controller
                 if (! empty($cData['deliverables'])) {
                     foreach ($cData['deliverables'] as $deliv) {
                         $isSelected = $deliv['selected'] ?? true;
-                        if ($isSelected && ! empty($deliv['title'])) {
+                        $delivTitle = Str::limit(trim((string) ($deliv['title'] ?? '')), 250, '');
+                        if ($isSelected && $delivTitle !== '') {
                             Activity::create([
                                 'project_id' => $project->id,
                                 'committee_id' => $committee->id,
                                 'created_by' => $currentUserId,
-                                'title' => $deliv['title'],
+                                'title' => $delivTitle,
                                 'description' => $deliv['description'] ?? null,
                                 'status' => Activity::STATUS_TODO,
                                 'start_date' => now()->toDateString(),
@@ -302,7 +366,34 @@ class SpecialOrderImportController extends Controller
             }
 
             return $project;
-        });
+        }));
+            TabCache::forgetForProject($project);
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return $request->wantsJson()
+                ? response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'errors' => ['event_title' => [$e->getMessage()]],
+                    'existing_project' => $e->conflict,
+                ], 422)
+                : back()->withInput()
+                    ->withErrors(['event_title' => $e->getMessage()])
+                    ->with('duplicate_conflict', $e->conflict);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($dup = $duplicateGuard->convertUniqueViolation($e, $validated['event_title'], $validated['so_number'])) {
+                return $request->wantsJson()
+                    ? response()->json([
+                        'success' => false,
+                        'message' => $dup->getMessage(),
+                        'errors' => ['event_title' => [$dup->getMessage()]],
+                        'existing_project' => $dup->conflict,
+                    ], 422)
+                    : back()->withInput()
+                        ->withErrors(['event_title' => $dup->getMessage()])
+                        ->with('duplicate_conflict', $dup->conflict);
+            }
+            throw $e;
+        }
 
         if ($request->wantsJson()) {
             return response()->json([

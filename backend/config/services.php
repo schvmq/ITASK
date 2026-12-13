@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'ollama' => [
+        'host' => rtrim((string) env('OLLAMA_HOST', 'http://127.0.0.1:11434'), '/'),
+        'model' => (string) env('OLLAMA_TEXT_MODEL', env('OLLAMA_MODEL', 'llama3.2:latest')),
+        'vision_model' => (string) env('OLLAMA_VISION_MODEL', 'llama3.2-vision'),
+        'timeout' => (int) env('OLLAMA_TIMEOUT', 15),
+        'so_timeout' => (int) env('OLLAMA_SO_TIMEOUT', 90),
+        'allow_in_tests' => (bool) env('OLLAMA_ALLOW_IN_TESTS', false),
+    ],
+
 ];

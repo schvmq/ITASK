@@ -365,7 +365,7 @@ class CoChairDesignationTest extends TestCase
             'designated_by' => $this->staff1->id,
         ]);
 
-        // 1. Can create task
+        // 1. Committee Co-Chair CANNOT create tasks (reserved for Committee Chair)
         $createResponse = $this->actingAs($this->member1)
             ->post("/projects/{$this->project->id}/committees/{$this->committee1->id}/activities/{$this->activity1->id}/tasks", [
                 'title' => 'Chairs and Tables Task',
@@ -373,26 +373,47 @@ class CoChairDesignationTest extends TestCase
                 'priority' => 'High',
             ]);
 
-        $createResponse->assertStatus(302);
-        $this->assertDatabaseHas('tasks', [
+        $createResponse->assertStatus(403);
+        $this->assertDatabaseMissing('tasks', [
             'title' => 'Chairs and Tables Task',
             'activity_id' => $this->activity1->id,
         ]);
 
-        $task = Task::where('title', 'Chairs and Tables Task')->firstOrFail();
+        // Committee Chair creates the task
+        $task = Task::create([
+            'activity_id' => $this->activity1->id,
+            'title' => 'Chairs and Tables Task',
+            'description' => 'Initial coordination',
+            'status' => Task::STATUS_TO_DO,
+            'priority' => 'High',
+        ]);
 
-        // 2. Can update task configuration
-        $updateResponse = $this->actingAs($this->member1)
+        // 2. Committee Co-Chair CANNOT edit task configuration (title/priority)
+        $configResponse = $this->actingAs($this->member1)
             ->put("/projects/{$this->project->id}/committees/{$this->committee1->id}/activities/{$this->activity1->id}/tasks/{$task->id}", [
                 'title' => 'Updated Chairs and Tables Task',
-                'description' => 'Updated desc',
-                'priority' => 'Medium',
+                'priority' => 'Low',
+            ]);
+        $configResponse->assertStatus(403);
+
+        // 3. Committee Co-Chair CAN assist with assigning / reassigning committee tasks
+        $extraMember = User::factory()->create(['email_verified_at' => now()]);
+        ProjectRoleAssignment::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee1->id,
+            'user_id' => $extraMember->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+        ]);
+
+        $assignResponse = $this->actingAs($this->member1)
+            ->put("/projects/{$this->project->id}/committees/{$this->committee1->id}/activities/{$this->activity1->id}/tasks/{$task->id}", [
+                'assigned_to' => $extraMember->id,
             ]);
 
-        $updateResponse->assertStatus(302);
+        $assignResponse->assertStatus(302);
         $this->assertDatabaseHas('tasks', [
             'id' => $task->id,
-            'title' => 'Updated Chairs and Tables Task',
+            'assigned_to' => $extraMember->id,
         ]);
     }
 

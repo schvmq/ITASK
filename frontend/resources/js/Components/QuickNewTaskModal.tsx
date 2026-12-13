@@ -42,10 +42,10 @@ export function QuickNewTaskModal({
                             <CheckSquare className="w-4 h-4 stroke-[2px]" />
                         </div>
                         <div>
-                            <h3 className="text-[16px] font-semibold text-[color:var(--text)]">
+                            <h3 className="text-base font-semibold text-[color:var(--text)]">
                                 Create new task
                             </h3>
-                            <p className="text-[12px] text-[color:var(--muted)]">
+                            <p className="text-xs text-[color:var(--muted)]">
                                 Tasks are organized within committee deliverables
                             </p>
                         </div>
@@ -64,7 +64,7 @@ export function QuickNewTaskModal({
                 <div className="p-5 space-y-4">
                     {projects.length > 0 ? (
                         <>
-                            <p className="text-[13px] font-medium text-[color:var(--text)]">
+                            <p className="text-[0.8125rem] font-medium text-[color:var(--text)]">
                                 Select an event to add your task:
                             </p>
                             <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
@@ -80,7 +80,7 @@ export function QuickNewTaskModal({
                                     >
                                         <div className="flex items-center gap-2.5 min-w-0">
                                             <FolderOpen className="w-4 h-4 text-[color:var(--muted)] group-hover:text-[color:var(--primary)] shrink-0 stroke-[2px]" />
-                                            <span className="text-[13px] font-medium text-[color:var(--text)] truncate">
+                                            <span className="text-[0.8125rem] font-medium text-[color:var(--text)] truncate">
                                                 {proj.title}
                                             </span>
                                         </div>
@@ -93,10 +93,10 @@ export function QuickNewTaskModal({
                         <div className="text-center py-6 space-y-3">
                             <AlertCircle className="w-8 h-8 text-[color:var(--primary)] mx-auto stroke-[2px]" />
                             <div>
-                                <h4 className="text-[15px] font-semibold text-[color:var(--text)]">
+                                <h4 className="text-[0.9375rem] font-semibold text-[color:var(--text)]">
                                     No active events yet
                                 </h4>
-                                <p className="text-[12px] text-[color:var(--muted)] max-w-xs mx-auto mt-1">
+                                <p className="text-xs text-[color:var(--muted)] max-w-xs mx-auto mt-1">
                                     Tasks belong to committee deliverables. Create an event first to start adding tasks.
                                 </p>
                             </div>

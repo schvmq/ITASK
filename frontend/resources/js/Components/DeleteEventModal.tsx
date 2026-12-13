@@ -76,7 +76,7 @@ export const DeleteEventModal: React.FC<DeleteEventModalProps> = ({
             <form onSubmit={handleConfirmDelete} className="space-y-4">
                 <div className="flex items-start gap-3 p-3 rounded-[8px] bg-[color:var(--status-danger-bg)] border border-[color:var(--status-danger-border)]">
                     <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                    <div className="text-[13px] text-[color:var(--text)] leading-relaxed">
+                    <div className="text-[0.8125rem] text-[color:var(--text)] leading-relaxed">
                         <p className="font-semibold">
                             Are you sure you want to delete <span className="underline">{event.title}</span>?
                         </p>
@@ -89,10 +89,10 @@ export const DeleteEventModal: React.FC<DeleteEventModalProps> = ({
                 <div className="space-y-1.5">
                     <label
                         htmlFor="delete-event-code-input"
-                        className="block text-[13px] font-medium text-[color:var(--text)]"
+                        className="block text-[0.8125rem] font-medium text-[color:var(--text)]"
                     >
                         Type the event code{' '}
-                        <code className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] border border-[color:var(--border)] font-mono font-bold text-[12px] text-[color:var(--text)] select-all">
+                        <code className="px-1.5 py-0.5 rounded bg-[color:var(--soft-surface)] border border-[color:var(--border)] font-mono font-bold text-xs text-[color:var(--text)] select-all">
                             {expectedCode || 'N/A'}
                         </code>{' '}
                         to confirm deletion:
@@ -111,7 +111,7 @@ export const DeleteEventModal: React.FC<DeleteEventModalProps> = ({
                         autoFocus
                     />
                     {error && (
-                        <p className="text-[12px] text-rose-600 dark:text-rose-400 font-medium">
+                        <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
                             {error}
                         </p>
                     )}

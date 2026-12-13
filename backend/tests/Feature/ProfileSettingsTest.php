@@ -31,7 +31,7 @@ class ProfileSettingsTest extends TestCase
             ->where('account.email', 'faculty@carsu.edu.ph')
             ->has('categories')
             ->has('profile')
-            ->has('framework')
+            ->where('profile.has_resume', false)
         );
     }
 
@@ -71,7 +71,8 @@ class ProfileSettingsTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $file = UploadedFile::fake()->image('avatar.png', 200, 200);
+        $pngStub = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $file = UploadedFile::fake()->createWithContent('avatar.png', $pngStub);
 
         $uploadResponse = $this->actingAs($user)
             ->from(route('profile.edit'))
@@ -113,5 +114,22 @@ class ProfileSettingsTest extends TestCase
 
         $response->assertRedirect(route('profile.edit'));
         $this->assertTrue(Hash::check('NewPassword456!', $user->fresh()->password));
+    }
+
+    public function test_verified_user_can_view_settings_tab_via_profile_settings_route(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'settings@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('profile.settings'));
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Profile/Settings')
+            ->where('defaultTab', 'settings')
+            ->where('account.email', 'settings@carsu.edu.ph')
+        );
     }
 }

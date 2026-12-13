@@ -91,7 +91,11 @@ class ProjectTimelineService
                 'coChairDesignations',
                 'committees.roleAssignments',
                 'committees.coChairDesignations',
+                'committees.staffAssignment',
                 'committees.activities.tasks.assignee:id,name,email',
+                'committees.activities.tasks.assignees:id,name,email',
+                'committees.activities.tasks.checklistItems',
+                'committees.activities.tasks.evidences.uploader:id,name',
             ])
             ->latest()
             ->get();
@@ -108,10 +112,11 @@ class ProjectTimelineService
         $projectSummaries = $timelines->map(function (array $timeline) use ($projectsById, $userId) {
             $project = $projectsById->get((int) $timeline['id']);
             $userAssignment = $project?->roleAssignments->firstWhere('user_id', $userId);
-            $role = $userAssignment?->role
-                ?? ($project && (int) $project->created_by === (int) $userId
-                    ? ProjectRoleAssignment::ROLE_PROJECT_LEADER
-                    : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+            $role = $userAssignment
+                ? \App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role)
+                : ($project && (int) $project->created_by === (int) $userId
+                    ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                    : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER);
 
             return [
                 'id'               => $timeline['id'],
@@ -144,16 +149,17 @@ class ProjectTimelineService
             'coChairDesignations',
             'committees.roleAssignments',
             'committees.coChairDesignations',
+            'committees.staffAssignment',
             'committees.activities.tasks.assignee:id,name,email',
+            'committees.activities.tasks.assignees:id,name,email',
+            'committees.activities.tasks.checklistItems',
+            'committees.activities.tasks.evidences.uploader:id,name',
         ]);
 
         $userId = $user->id;
-        $isLeader = $project->roleAssignments
-            ->where('user_id', $userId)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-            ->isNotEmpty() || ((int) $project->created_by === (int) $userId);
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $hasEventWideVisibility = $authService->isProjectLeader($user, $project) || $authService->isEventCoChair($user, $project);
 
-        // 3. Project progress calculation
         $projectProgress = $this->progressService->calculateProjectProgress($project);
         $projectDurationDays = $this->calculateDuration($project->start_date, $project->end_date);
 
@@ -161,12 +167,10 @@ class ProjectTimelineService
         $committeesData = [];
 
         foreach ($project->committees as $committee) {
-            // Relationship verification: ensure committee strictly belongs to this project
             if ((int) $committee->project_id !== (int) $project->id) {
                 continue;
             }
 
-            // Committee authorization check
             if (! Gate::forUser($user)->allows('view', $committee)) {
                 continue;
             }
@@ -174,6 +178,11 @@ class ProjectTimelineService
             $committeeData = $this->buildCommitteeTimeline($committee, $project, $user);
             $committeesData[] = $committeeData;
         }
+
+        $scopedActivities = collect($committeesData)->sum('total_activities');
+        $scopedCompletedActivities = collect($committeesData)->sum('completed_activities');
+        $scopedTasks = collect($committeesData)->sum('total_tasks');
+        $scopedCompletedTasks = collect($committeesData)->sum('completed_tasks');
 
         return [
             'id' => (string) $project->id,
@@ -186,12 +195,12 @@ class ProjectTimelineService
             'end_date' => $project->end_date?->format('M d, Y'),
             'end_date_raw' => $project->end_date?->format('Y-m-d'),
             'duration_days' => $projectDurationDays,
-            'progress' => $projectProgress['progress'],
+            'progress' => $hasEventWideVisibility ? $projectProgress['progress'] : ($scopedActivities > 0 ? (int) round(($scopedCompletedActivities / $scopedActivities) * 100) : 0),
             'total_committees' => count($committeesData),
-            'total_activities' => $projectProgress['total_activities'],
-            'completed_activities' => $projectProgress['completed_activities'],
-            'total_tasks' => $projectProgress['total_tasks'],
-            'completed_tasks' => $projectProgress['completed_tasks'],
+            'total_activities' => $hasEventWideVisibility ? $projectProgress['total_activities'] : $scopedActivities,
+            'completed_activities' => $hasEventWideVisibility ? $projectProgress['completed_activities'] : $scopedCompletedActivities,
+            'total_tasks' => $hasEventWideVisibility ? $projectProgress['total_tasks'] : $scopedTasks,
+            'completed_tasks' => $hasEventWideVisibility ? $projectProgress['completed_tasks'] : $scopedCompletedTasks,
             'committees' => $committeesData,
             'parent_id' => null,
             'type' => 'project',
@@ -203,6 +212,12 @@ class ProjectTimelineService
      */
     protected function buildCommitteeTimeline(Committee $committee, Project $project, User $user): array
     {
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $hasCommitteeWideVisibility = $authService->isProjectLeader($user, $project)
+            || $authService->isEventCoChair($user, $project)
+            || $authService->isStaffInCommittee($user, $committee)
+            || $authService->isCommitteeCoChair($user, $committee);
+
         $activitiesData = [];
         $committeeDates = collect();
 
@@ -217,7 +232,12 @@ class ProjectTimelineService
                 continue;
             }
 
-            $activityData = $this->buildActivityTimeline($activity, $committee, $project, $user);
+            // Plain committee members only see deliverables with at least one task assigned to them
+            if (! $hasCommitteeWideVisibility && ! $activity->tasks->contains(fn ($t) => Gate::forUser($user)->allows('view', $t))) {
+                continue;
+            }
+
+            $activityData = $this->buildActivityTimeline($activity, $committee, $project, $user, $hasCommitteeWideVisibility);
             $activitiesData[] = $activityData;
 
             // Collect dates for committee date-range derivation
@@ -229,6 +249,9 @@ class ProjectTimelineService
             }
 
             foreach ($activity->tasks as $task) {
+                if (! $hasCommitteeWideVisibility && ! Gate::forUser($user)->allows('view', $task)) {
+                    continue;
+                }
                 if ($task->due_date) {
                     $committeeDates->push(Carbon::parse($task->due_date)->startOfDay());
                 }
@@ -241,6 +264,19 @@ class ProjectTimelineService
         $committeeDurationDays = $this->calculateDuration($derivedStartDate, $derivedEndDate);
 
         $committeeProgress = $this->progressService->calculateCommitteeProgress($committee);
+        $totalActivities = count($activitiesData);
+        $completedActivities = $hasCommitteeWideVisibility
+            ? $committeeProgress['completed_activities']
+            : collect($activitiesData)->where('status', Activity::STATUS_COMPLETED)->count();
+        $totalTasks = $hasCommitteeWideVisibility
+            ? $committeeProgress['total_tasks']
+            : collect($activitiesData)->sum('total_tasks');
+        $completedTasks = $hasCommitteeWideVisibility
+            ? $committeeProgress['completed_tasks']
+            : collect($activitiesData)->sum('completed_tasks');
+        $progress = $hasCommitteeWideVisibility
+            ? $committeeProgress['progress']
+            : ($totalActivities > 0 ? (int) round(($completedActivities / $totalActivities) * 100) : 0);
 
         return [
             'id' => (string) $committee->id,
@@ -252,11 +288,11 @@ class ProjectTimelineService
             'end_date' => $derivedEndDate?->format('M d, Y'),
             'end_date_raw' => $derivedEndDate?->format('Y-m-d'),
             'duration_days' => $committeeDurationDays,
-            'progress' => $committeeProgress['progress'],
-            'total_activities' => count($activitiesData),
-            'completed_activities' => $committeeProgress['completed_activities'],
-            'total_tasks' => $committeeProgress['total_tasks'],
-            'completed_tasks' => $committeeProgress['completed_tasks'],
+            'progress' => $progress,
+            'total_activities' => $totalActivities,
+            'completed_activities' => $completedActivities,
+            'total_tasks' => $totalTasks,
+            'completed_tasks' => $completedTasks,
             'activities' => $activitiesData,
             'parent_id' => (string) $project->id,
             'type' => 'committee',
@@ -266,7 +302,7 @@ class ProjectTimelineService
     /**
      * Build timeline node for an Activity and its child Tasks.
      */
-    protected function buildActivityTimeline(Activity $activity, Committee $committee, Project $project, User $user): array
+    protected function buildActivityTimeline(Activity $activity, Committee $committee, Project $project, User $user, bool $hasCommitteeWideVisibility = true): array
     {
         $tasksData = [];
 
@@ -281,11 +317,18 @@ class ProjectTimelineService
                 continue;
             }
 
-            $tasksData[] = $this->buildTaskTimeline($task, $activity, $committee, $project);
+            $tasksData[] = $this->buildTaskTimeline($task, $activity, $committee, $project, $user);
         }
 
         $activityDurationDays = $this->calculateDuration($activity->start_date, $activity->due_date);
         $activityProgress = $this->progressService->calculateActivityProgress($activity);
+        $totalTasks = count($tasksData);
+        $completedTasks = $hasCommitteeWideVisibility
+            ? $activityProgress['completed_tasks']
+            : collect($tasksData)->where('is_completed', true)->count();
+        $progress = $hasCommitteeWideVisibility
+            ? $activityProgress['progress']
+            : ($totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : 0);
 
         return [
             'id' => (string) $activity->id,
@@ -302,9 +345,9 @@ class ProjectTimelineService
             'end_date' => $activity->due_date?->format('M d, Y'),
             'end_date_raw' => $activity->due_date?->format('Y-m-d'),
             'duration_days' => $activityDurationDays,
-            'progress' => $activityProgress['progress'],
-            'total_tasks' => count($tasksData),
-            'completed_tasks' => $activityProgress['completed_tasks'],
+            'progress' => $progress,
+            'total_tasks' => $totalTasks,
+            'completed_tasks' => $completedTasks,
             'tasks' => $tasksData,
             'parent_id' => (string) $committee->id,
             'type' => 'activity',
@@ -314,12 +357,60 @@ class ProjectTimelineService
     /**
      * Build timeline node for a Task.
      */
-    protected function buildTaskTimeline(Task $task, Activity $activity, Committee $committee, Project $project): array
+    protected function buildTaskTimeline(Task $task, Activity $activity, Committee $committee, Project $project, User $user): array
     {
         $taskProgress = $this->progressService->calculateTaskProgress($task);
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
-        // A task with a due date is represented on its due date; duration is 1 day milestone if due_date is present
-        $durationDays = $task->due_date ? 1 : null;
+        $startedDate = $task->started_at;
+        $endDate = $task->due_date ?? $startedDate;
+        $durationDays = ($startedDate && $task->due_date)
+            ? $this->calculateDuration($startedDate, $task->due_date)
+            : ($endDate ? 1 : null);
+
+        $assigneeNames = collect();
+        if ($task->assignee) {
+            $assigneeNames->push($task->assignee->name);
+        }
+        if ($task->relationLoaded('assignees')) {
+            foreach ($task->assignees as $extra) {
+                $assigneeNames->push($extra->name);
+            }
+        }
+        $uniqueNames = $assigneeNames->filter()->unique()->values();
+        $hasAssignee = $uniqueNames->isNotEmpty() || $task->assigned_to !== null;
+
+        $checklistItems = $task->checklistItems->sortBy('order')->values();
+        $evidences = $task->evidences->map(function ($ev) use ($user, $project, $committee, $activity, $task, $authService) {
+            $bytes = (int) $ev->file_size;
+            $sizeFormatted = $bytes >= 1048576
+                ? number_format($bytes / 1048576, 1) . ' MB'
+                : ($bytes >= 1024 ? number_format($bytes / 1024, 1) . ' KB' : $bytes . ' B');
+
+            return [
+                'id' => (string) $ev->id,
+                'original_name' => $ev->original_name,
+                'file_size' => $bytes,
+                'file_size_formatted' => $sizeFormatted,
+                'mime_type' => $ev->mime_type,
+                'remarks' => $ev->remarks,
+                'uploaded_at' => $ev->created_at?->format('M d, Y, g:i A'),
+                'uploader' => $ev->uploader ? [
+                    'id' => $ev->uploader->id,
+                    'name' => $ev->uploader->name,
+                ] : null,
+                'download_url' => route('projects.committees.activities.tasks.evidence.download', [
+                    'project' => $project->id,
+                    'committee' => $committee->id,
+                    'activity' => $activity->id,
+                    'task' => $task->id,
+                    'evidence' => $ev->id,
+                ]),
+                'can' => [
+                    'delete' => $authService->canDeleteEvidence($user, $task, $ev),
+                ],
+            ];
+        })->values()->all();
 
         return [
             'id' => (string) $task->id,
@@ -330,21 +421,49 @@ class ProjectTimelineService
             'name' => $task->title,
             'description' => $task->description ?? '',
             'status' => $task->status,
+            'priority' => $task->priority ?? 'Medium',
             'due_date' => $task->due_date?->format('M d, Y'),
             'due_date_raw' => $task->due_date?->format('Y-m-d'),
             'end_date' => $task->due_date?->format('M d, Y'),
             'end_date_raw' => $task->due_date?->format('Y-m-d'),
-            'start_date' => null,
-            'start_date_raw' => null,
+            'started_at' => $startedDate?->format('M d, Y g:i A'),
+            'started_at_date' => $startedDate?->format('M d, Y'),
+            'start_date' => $startedDate?->format('M d, Y'),
+            'start_date_raw' => $startedDate?->format('Y-m-d'),
             'duration_days' => $durationDays,
             'requires_review' => (bool) $task->requires_review,
             'progress' => $taskProgress['progress'],
             'is_completed' => $taskProgress['is_completed'],
+            'is_assigned_to_me' => $authService->isUserAssignedToTask($user, $task),
+            'assignee' => $task->assignee ? [
+                'id' => $task->assignee->id,
+                'name' => $task->assignee->name,
+                'email' => $task->assignee->email,
+            ] : null,
+            'assignees' => $task->relationLoaded('assignees') && $task->assignees->isNotEmpty()
+                ? $task->assignees->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values()->all()
+                : ($task->assignee ? [['id' => $task->assignee->id, 'name' => $task->assignee->name, 'email' => $task->assignee->email]] : []),
             'assigned_user' => $task->assignee ? [
                 'id' => $task->assignee->id,
                 'name' => $task->assignee->name,
                 'email' => $task->assignee->email,
             ] : null,
+            'assignee_name' => $uniqueNames->isNotEmpty() ? $uniqueNames->join(', ') : null,
+            'checklist_items' => $checklistItems->map(fn ($ci) => [
+                'id' => (string) $ci->id,
+                'content' => $ci->content,
+                'is_completed' => (bool) $ci->is_completed,
+                'order' => (int) $ci->order,
+            ])->all(),
+            'evidences' => $evidences,
+            'can_remind' => $hasAssignee && $authService->canSendTaskReminder($user, $task),
+            'remind_url' => route('projects.committees.activities.tasks.remind', [
+                'project' => $project->id,
+                'committee' => $committee->id,
+                'activity' => $activity->id,
+                'task' => $task->id,
+            ]),
+            'can' => $authService->getTaskCapabilities($user, $task),
             'parent_id' => (string) $activity->id,
             'type' => 'task',
         ];

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateProjectRequest;
 use App\Events\MessageSent;
+use App\Models\Activity;
 use App\Models\Chat;
 use App\Models\Message;
 use App\Models\Project;
@@ -12,6 +13,7 @@ use App\Models\ProjectApprovalDocument;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -125,7 +127,7 @@ class ProjectController extends Controller
     /**
      * Store a newly created project in storage with its required approval document.
      */
-    public function store(StoreProjectRequest $request): RedirectResponse
+    public function store(StoreProjectRequest $request): RedirectResponse|JsonResponse
     {
         if ($request->user()->isAdmin()) {
             abort(403, 'Administrators cannot create projects. Administrator accounts are restricted to system administration.');
@@ -133,11 +135,17 @@ class ProjectController extends Controller
 
         $file = $request->file('approval_document');
         $storedFilePath = null;
+        $duplicateGuard = app(\App\Services\DuplicateGuardService::class);
+        $titleInput = (string) $request->validated('title');
+        $soNumberInput = $request->validated('so_number');
 
         try {
-            $project = DB::transaction(function () use ($request, $file, &$storedFilePath) {
+            $project = DB::transaction(function () use ($request, $file, &$storedFilePath, $duplicateGuard, $titleInput, $soNumberInput) {
+                $duplicateGuard->assertUniqueEvent($titleInput, $soNumberInput);
+
                 $project = Project::create([
-                    'title' => $request->validated('title'),
+                    'title' => $titleInput,
+                    'so_number' => $soNumberInput,
                     'description' => $request->validated('description'),
                     'start_date' => $request->validated('start_date'),
                     'end_date' => $request->validated('end_date'),
@@ -148,7 +156,7 @@ class ProjectController extends Controller
                 ProjectRoleAssignment::create([
                     'project_id' => $project->id,
                     'user_id' => $request->user()->id,
-                    'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
+                    'role' => \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON,
                     'committee_id' => null,
                 ]);
 
@@ -174,12 +182,15 @@ class ProjectController extends Controller
                 )));
 
                 if (! empty($uniqueMemberIds)) {
-                    $selectedUsers = User::whereIn('id', $uniqueMemberIds)->get(['id', 'name', 'email']);
+                    $selectedUsers = User::whereIn('id', $uniqueMemberIds)
+                        ->where('is_admin', false)
+                        ->get(['id', 'name', 'email']);
 
                     foreach ($selectedUsers as $memberUser) {
-                        $role = $memberRoles[$memberUser->id] ?? ProjectRoleAssignment::ROLE_PROJECT_MEMBER;
-                        if (! in_array($role, [ProjectRoleAssignment::ROLE_PROJECT_MEMBER, ProjectRoleAssignment::ROLE_PROJECT_STAFF])) {
-                            $role = ProjectRoleAssignment::ROLE_PROJECT_MEMBER;
+                        $rawRole = $memberRoles[$memberUser->id] ?? \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
+                        $role = \App\Services\Authorization\RoleRegistry::normalizeRole($rawRole) ?? \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
+                        if (! in_array($role, [\App\Services\Authorization\RoleRegistry::ROLE_MEMBER, \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR], true)) {
+                            $role = \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
                         }
 
                         ProjectRoleAssignment::create([
@@ -198,24 +209,64 @@ class ProjectController extends Controller
                     }
                 }
 
-                // Store approval document on the PRIVATE 'local' disk under project_approvals/{project_id}
-                $directory = "project_approvals/{$project->id}";
-                $storedFilePath = $file->store($directory, 'local');
+                // Store optional approval document on the PRIVATE 'local' disk under project_approvals/{project_id}
+                if ($file) {
+                    $directory = "project_approvals/{$project->id}";
+                    $storedFilePath = $file->store($directory, 'local');
 
-                ProjectApprovalDocument::create([
-                    'project_id' => $project->id,
-                    'uploaded_by' => $request->user()->id,
-                    'original_name' => $file->getClientOriginalName(),
-                    'file_path' => $storedFilePath,
-                    'file_size' => $file->getSize(),
-                    'mime_type' => $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream'),
-                ]);
+                    ProjectApprovalDocument::create([
+                        'project_id' => $project->id,
+                        'uploaded_by' => $request->user()->id,
+                        'original_name' => $file->getClientOriginalName(),
+                        'file_path' => $storedFilePath,
+                        'file_size' => $file->getSize(),
+                        'mime_type' => $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream'),
+                    ]);
+                }
 
                 return $project;
             });
 
             TabCache::forgetUserTabs($request->user()->id, [TabCache::HOME, TabCache::EVENTS, TabCache::CALENDAR]);
             SharedPropsService::forgetWorkCountsCache($request->user()->id);
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            if ($storedFilePath && Storage::disk('local')->exists($storedFilePath)) {
+                Storage::disk('local')->delete($storedFilePath);
+            }
+
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'errors' => [$e->field => [$e->getMessage()]],
+                    'existing_project' => $e->conflict,
+                ], 422);
+            }
+
+            return back()
+                ->withInput()
+                ->withErrors([$e->field => $e->getMessage()])
+                ->with('duplicate_conflict', $e->conflict);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($storedFilePath && Storage::disk('local')->exists($storedFilePath)) {
+                Storage::disk('local')->delete($storedFilePath);
+            }
+
+            if ($dup = $duplicateGuard->convertUniqueViolation($e, $titleInput, $soNumberInput)) {
+                if ($request->wantsJson()) {
+                    return response()->json([
+                        'message' => $dup->getMessage(),
+                        'errors' => [$dup->field => [$dup->getMessage()]],
+                        'existing_project' => $dup->conflict,
+                    ], 422);
+                }
+
+                return back()
+                    ->withInput()
+                    ->withErrors([$dup->field => $dup->getMessage()])
+                    ->with('duplicate_conflict', $dup->conflict);
+            }
+
+            throw $e;
         } catch (Throwable $e) {
             // Clean up stored file if database transaction fails after file storage
             if ($storedFilePath && Storage::disk('local')->exists($storedFilePath)) {
@@ -248,6 +299,7 @@ class ProjectController extends Controller
                 'eventCoChairDesignations.user',
                 'activities.creator',
                 'activities.tasks.assignee',
+                'activities.tasks.assignees',
                 'activities.tasks.checklistItems',
                 'activities.tasks.evidences.uploader',
             ])->findOrFail($project)
@@ -285,8 +337,18 @@ class ProjectController extends Controller
                 ->first()
             : null;
 
-        $userRole = $userAssignment?->role
-            ?? ($projectModel && (int) $projectModel->created_by === (int) $user?->id ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : null);
+        $eventCoChairUserIds = $projectModel ? $projectModel->eventCoChairDesignations->pluck('user_id')->all() : [];
+        $isEventCoChair = ($user && in_array($user->id, $eventCoChairUserIds, true));
+        $isLeader = ($user && $projectModel && $this->authService->isProjectLeader($user, $projectModel));
+        $hasEventWideVisibility = $isLeader || $isEventCoChair;
+
+        $userRole = $isLeader
+            ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+            : ($isEventCoChair
+                ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                : ($userAssignment
+                    ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                    : null));
 
         $userCommittee = ($userAssignment && $userAssignment->committee_id)
             ? [
@@ -295,11 +357,7 @@ class ProjectController extends Controller
             ]
             : null;
 
-        $eventCoChairUserIds = $projectModel ? $projectModel->eventCoChairDesignations->pluck('user_id')->all() : [];
-        $isEventCoChair = ($user && in_array($user->id, $eventCoChairUserIds, true));
-        $isLeader = ($user && $projectModel && $this->authService->isProjectLeader($user, $projectModel));
-
-        // Committee IDs where user is Chairperson or Committee Co-Chair
+        // Committee IDs where user is Committee Chair or Committee Co-Chair
         $managedCommitteeIds = ($user && $projectModel)
             ? $projectModel->committees->filter(function ($c) use ($user) {
                 return $this->authService->isStaffInCommittee($user, $c) || $this->authService->isCommitteeCoChair($user, $c);
@@ -316,16 +374,31 @@ class ProjectController extends Controller
         $projectProgress = $projectModel ? $this->progressService->calculateProjectProgress($projectModel) : null;
 
         $currentTab = $initialTab ?? request('tab');
-        if ($currentTab === 'tasks') {
-            $currentTab = 'deliverables';
+        if ($currentTab === 'tasks' || $currentTab === 'deliverables') {
+            $currentTab = 'committees';
+        } elseif ($currentTab === 'timeline') {
+            $currentTab = 'gantt';
         }
 
-        // Defer expensive Gantt timeline data when user is not viewing the Timeline tab
+        // Defer expensive Gantt timeline data when user is not viewing the Gantt tab
         $timelineData = ($projectModel && $user)
-            ? (($currentTab === 'timeline')
+            ? (($currentTab === 'gantt')
                 ? $this->timelineService->getTimelineData($projectModel, $user)
                 : Inertia::defer(fn () => $this->timelineService->getTimelineData($projectModel, $user)))
             : null;
+
+        $calendarEvents = ($projectModel && $user)
+            ? app(\App\Services\Calendar\CalendarEventService::class)
+                ->getDeadlineEventsForUser($user)
+                ->filter(function ($ev) use ($projectModel) {
+                    if ($ev['id'] === "project-end-{$projectModel->id}") {
+                        return true;
+                    }
+                    return (string) ($ev['project']['id'] ?? '') === (string) $projectModel->id;
+                })
+                ->values()
+                ->all()
+            : [];
 
         $eventCoChairs = $projectModel ? $projectModel->eventCoChairDesignations->map(fn ($d) => [
             'id' => $d->user->id,
@@ -334,9 +407,17 @@ class ProjectController extends Controller
             'designated_at' => $d->created_at?->format('M d, Y'),
         ])->values()->all() : [];
 
+        $viewableCommitteeIds = $projectModel
+            ? $projectModel->committees
+                ->filter(fn ($c) => $user && $this->authService->canViewCommittee($user, $c))
+                ->pluck('id')
+                ->all()
+            : [];
+
         $projectData = $projectModel ? [
             'id' => (string) $projectModel->id,
             'title' => $projectModel->title,
+            'so_number' => $projectModel->so_number,
             'description' => $projectModel->description,
             'status' => $projectModel->status,
             'progress' => $projectProgress ? $projectProgress['progress'] : 0,
@@ -354,12 +435,14 @@ class ProjectController extends Controller
             'can' => [
                 'update'          => $user ? $this->authService->canUpdateProject($user, $projectModel) : false,
                 'archive'         => $user ? $this->authService->canArchiveProject($user, $projectModel) : false,
-                'delete'          => $user ? ((int) $projectModel->created_by === (int) $user->id) : false,
-                'uploadDocument'  => $user ? ($this->authService->isProjectLeader($user, $projectModel) || $this->authService->isEventCoChair($user, $projectModel)) : false,
+                'delete'          => $user ? $this->authService->isProjectLeader($user, $projectModel) : false,
+                'uploadDocument'  => $user ? $this->authService->canUpdateProject($user, $projectModel) : false,
                 'createCommittee' => $user ? $this->authService->canCreateCommittee($user, $projectModel) : false,
-                'createTask'      => $user ? $this->authService->canCreateProjectTask($user, $projectModel) : false,
-                'createActivity'  => $user ? ($this->authService->isProjectLeader($user, $projectModel) || $projectModel->committees->contains(fn ($c) => $this->authService->canCreateActivity($user, $c))) : false,
+                'createTask'      => false,
+                'createActivity'  => false,
                 'designateCoChair'=> $user ? $this->authService->canDesignateEventCoChair($user, $projectModel) : false,
+                'viewMembers'     => $hasEventWideVisibility,
+                'viewGantt'       => $hasEventWideVisibility || ! empty($managedCommitteeIds),
             ],
             'committeesForDeliverable' => ($user && $projectModel)
                 ? $projectModel->committees
@@ -380,21 +463,44 @@ class ProjectController extends Controller
                 'name' => $projectModel->leaderAssignment->user->name,
                 'email' => $projectModel->leaderAssignment->user->email,
             ] : null,
-            'committees' => $projectModel->committees->sortBy('id')->values()->map(function ($committee) use ($user) {
+            'committees' => $projectModel->committees->sortBy('id')->values()->map(function ($committee) use ($user, $hasEventWideVisibility) {
                 $canView = $user ? $this->authService->canViewCommittee($user, $committee) : false;
                 $canManage = $user ? $this->authService->canManageCommittee($user, $committee) : false;
+                $hasCommitteeWideVisibility = $hasEventWideVisibility || ($user && (
+                    $this->authService->isStaffInCommittee($user, $committee)
+                    || $this->authService->isCommitteeCoChair($user, $committee)
+                ));
+                $visibleCommitteeActivities = ! $canView
+                    ? collect()
+                    : ($hasCommitteeWideVisibility
+                        ? $committee->activities
+                        : $committee->activities
+                            ->filter(fn ($act) => $user && $act->tasks->contains(fn ($t) => $this->authService->canViewTask($user, $t)))
+                            ->values());
+
+                $cProgress = $hasCommitteeWideVisibility || ! $canView
+                    ? $this->progressService->calculateCommitteeProgress($committee)['progress']
+                    : ($visibleCommitteeActivities->isNotEmpty()
+                        ? (int) round(($visibleCommitteeActivities->where('status', Activity::STATUS_COMPLETED)->count() / $visibleCommitteeActivities->count()) * 100)
+                        : 0);
+                $generalStatus = $cProgress >= 100
+                    ? 'Completed'
+                    : ($committee->activities->contains(fn ($a) => $a->status !== Activity::STATUS_TO_DO) || $cProgress > 0 ? 'In Progress' : 'To Do');
 
                 return [
                     'id' => (string) $committee->id,
                     'name' => $committee->name,
-                    'description' => $committee->description,
-                    'progress' => $this->progressService->calculateCommitteeProgress($committee)['progress'],
-                    'membersCount' => $committee->memberAssignments->count(),
-                    'activitiesCount' => $committee->activities->count(),
-                    'activities' => $committee->activities->map(fn ($act) => [
-                        'id' => (string) $act->id,
-                        'title' => $act->title,
-                    ])->values()->all(),
+                    'description' => $canView ? $committee->description : null,
+                    'progress' => $cProgress,
+                    'generalStatus' => $generalStatus,
+                    'membersCount' => $canView ? $committee->memberAssignments->count() : 0,
+                    'activitiesCount' => $canView ? $visibleCommitteeActivities->count() : 0,
+                    'activities' => $canView
+                        ? $visibleCommitteeActivities->map(fn ($act) => [
+                            'id' => (string) $act->id,
+                            'title' => $act->title,
+                        ])->values()->all()
+                        : [],
                     'leadName' => $canView
                         ? ($committee->staffAssignment?->user?->name ?? 'Unassigned')
                         : null,
@@ -417,10 +523,33 @@ class ProjectController extends Controller
                 ];
             })->values()->all(),
             'activities' => $projectModel->activities
-                ->filter(fn ($act) => ! $user || $this->authService->canViewActivity($user, $act))
-                ->map(function ($act) use ($projectModel) {
-                    $activityProgress = $this->progressService->calculateActivityProgress($act);
+                ->filter(function ($act) use ($user, $projectModel, $hasEventWideVisibility) {
+                    if (! $user || ! $this->authService->canViewActivity($user, $act)) {
+                        return false;
+                    }
+                    if ($hasEventWideVisibility) {
+                        return true;
+                    }
                     $comm = $projectModel->committees->firstWhere('id', $act->committee_id) ?? $act->committee;
+                    if ($comm && ($this->authService->isStaffInCommittee($user, $comm) || $this->authService->isCommitteeCoChair($user, $comm))) {
+                        return true;
+                    }
+                    return $act->tasks->contains(fn ($t) => $this->authService->canViewTask($user, $t));
+                })
+                ->map(function ($act) use ($projectModel, $user, $hasEventWideVisibility) {
+                    $comm = $projectModel->committees->firstWhere('id', $act->committee_id) ?? $act->committee;
+                    $hasCommitteeWideVisibility = $hasEventWideVisibility || ($user && $comm && (
+                        $this->authService->isStaffInCommittee($user, $comm)
+                        || $this->authService->isCommitteeCoChair($user, $comm)
+                    ));
+                    $scopedTasks = $hasCommitteeWideVisibility
+                        ? $act->tasks
+                        : $act->tasks->filter(fn ($t) => $user && $this->authService->canViewTask($user, $t))->values();
+                    $tasksCount = $scopedTasks->count();
+                    $completedTasksCount = $scopedTasks->where('status', Task::STATUS_COMPLETED)->count();
+                    $actProgress = $hasCommitteeWideVisibility
+                        ? $this->progressService->calculateActivityProgress($act)['progress']
+                        : ($tasksCount > 0 ? (int) round(($completedTasksCount / $tasksCount) * 100) : 0);
                     $staffUser = $comm?->staffAssignment?->user;
 
                     return [
@@ -428,7 +557,7 @@ class ProjectController extends Controller
                         'title' => $act->title,
                         'description' => $act->description,
                         'status' => $act->status,
-                        'progress' => $activityProgress['progress'],
+                        'progress' => $actProgress,
                         'start_date' => $act->start_date?->format('M d, Y'),
                         'start_date_raw' => $act->start_date?->format('Y-m-d'),
                         'due_date' => $act->due_date?->format('M d, Y'),
@@ -447,89 +576,101 @@ class ProjectController extends Controller
                             'committee' => $act->committee_id,
                             'activity' => $act->id,
                         ]),
-                        'tasksCount' => $act->tasks->count(),
-                        'completedTasksCount' => $act->tasks->where('status', Task::STATUS_COMPLETED)->count(),
+                        'tasksCount' => $tasksCount,
+                        'completedTasksCount' => $completedTasksCount,
                         'creator' => $act->creator ? [
                             'id' => $act->creator->id,
                             'name' => $act->creator->name,
                         ] : null,
                     ];
                 })->values()->all(),
-            'tasks' => $projectModel->activities->flatMap(function ($act) use ($user, $projectModel) {
-                return $act->tasks->map(function ($task) use ($act, $user, $projectModel) {
-                    $isAssignedToMe = $user && (int) $task->assigned_to === (int) $user->id;
+            'tasks' => $projectModel->activities
+                ->filter(fn ($act) => $user && $this->authService->canViewActivity($user, $act))
+                ->flatMap(function ($act) use ($user) {
+                    return $act->tasks
+                        ->filter(fn ($task) => $user && $this->authService->canViewTask($user, $task))
+                        ->map(function ($task) use ($act, $user) {
+                            $isAssignedToMe = $user && $this->authService->isUserAssignedToTask($user, $task);
 
-                    return [
-                        'id' => (string) $task->id,
-                        'title' => $task->title,
-                        'description' => $task->description,
-                        'status' => $task->status,
-                        'priority' => $task->priority ?? 'Medium',
-                        'requires_review' => (bool) $task->requires_review,
-                        'due_date' => $task->due_date?->format('M d, Y'),
-                        'due_date_raw' => $task->due_date?->format('Y-m-d'),
-                        'is_assigned_to_me' => $isAssignedToMe,
-                        'activity' => [
-                            'id' => (string) $act->id,
-                            'title' => $act->title,
-                        ],
-                        'committee' => [
-                            'id' => (string) $act->committee_id,
-                            'name' => $act->committee?->name ?? 'Unknown Committee',
-                        ],
-                        'assignee' => $task->assignee ? [
-                            'id' => $task->assignee->id,
-                            'name' => $task->assignee->name,
-                            'email' => $task->assignee->email,
-                        ] : null,
-                        'checklist_items' => $task->checklistItems->map(fn ($item) => [
-                            'id' => (string) $item->id,
-                            'content' => $item->content,
-                            'is_completed' => (bool) $item->is_completed,
-                            'order' => $item->order,
-                        ])->values()->all(),
-                        'checklist_total' => $task->checklistItems->count(),
-                        'checklist_completed' => $task->checklistItems->where('is_completed', true)->count(),
-                        'evidences' => $task->evidences->map(function ($ev) use ($user, $task) {
                             return [
-                                'id' => (string) $ev->id,
-                                'original_name' => $ev->original_name,
-                                'file_size' => $ev->file_size,
-                                'file_size_formatted' => $this->formatFileSize($ev->file_size),
-                                'mime_type' => $ev->mime_type,
-                                'remarks' => $ev->remarks,
-                                'uploaded_at' => $ev->created_at?->format('M d, Y, g:i A'),
-                                'uploader' => $ev->uploader ? [
-                                    'id' => $ev->uploader->id,
-                                    'name' => $ev->uploader->name,
+                                'id' => (string) $task->id,
+                                'title' => $task->title,
+                                'description' => $task->description,
+                                'status' => $task->status,
+                                'priority' => $task->priority ?? 'Medium',
+                                'requires_review' => (bool) $task->requires_review,
+                                'due_date' => $task->due_date?->format('M d, Y'),
+                                'due_date_raw' => $task->due_date?->format('Y-m-d'),
+                                'is_assigned_to_me' => $isAssignedToMe,
+                                'activity' => [
+                                    'id' => (string) $act->id,
+                                    'title' => $act->title,
+                                ],
+                                'committee' => [
+                                    'id' => (string) $act->committee_id,
+                                    'name' => $act->committee?->name ?? 'Unknown Committee',
+                                ],
+                                'assignee' => $task->assignee ? [
+                                    'id' => $task->assignee->id,
+                                    'name' => $task->assignee->name,
+                                    'email' => $task->assignee->email,
                                 ] : null,
-                                'download_url' => route('projects.committees.activities.tasks.evidence.download', [
-                                    'project' => $task->activity->project_id,
-                                    'committee' => $task->activity->committee_id,
-                                    'activity' => $task->activity->id,
-                                    'task' => $task->id,
-                                    'evidence' => $ev->id,
-                                ]),
-                                'can' => [
-                                    'delete' => $user ? $this->authService->canDeleteEvidence($user, $task, $ev) : false,
+                                'checklist_items' => $task->checklistItems->map(fn ($item) => [
+                                    'id' => (string) $item->id,
+                                    'content' => $item->content,
+                                    'is_completed' => (bool) $item->is_completed,
+                                    'order' => $item->order,
+                                ])->values()->all(),
+                                'checklist_total' => $task->checklistItems->count(),
+                                'checklist_completed' => $task->checklistItems->where('is_completed', true)->count(),
+                                'evidences' => $task->evidences->map(function ($ev) use ($user, $task) {
+                                    return [
+                                        'id' => (string) $ev->id,
+                                        'original_name' => $ev->original_name,
+                                        'file_size' => $ev->file_size,
+                                        'file_size_formatted' => $this->formatFileSize($ev->file_size),
+                                        'mime_type' => $ev->mime_type,
+                                        'remarks' => $ev->remarks,
+                                        'is_shared_event_wide' => (bool) $ev->is_shared_event_wide,
+                                        'uploaded_at' => $ev->created_at?->format('M d, Y, g:i A'),
+                                        'uploader' => $ev->uploader ? [
+                                            'id' => $ev->uploader->id,
+                                            'name' => $ev->uploader->name,
+                                        ] : null,
+                                        'download_url' => route('projects.committees.activities.tasks.evidence.download', [
+                                            'project' => $task->activity->project_id,
+                                            'committee' => $task->activity->committee_id,
+                                            'activity' => $task->activity->id,
+                                            'task' => $task->id,
+                                            'evidence' => $ev->id,
+                                        ]),
+                                        'can' => [
+                                            'delete' => $user ? $this->authService->canDeleteEvidence($user, $task, $ev) : false,
+                                            'toggleShare' => $user ? $this->authService->canToggleEventWideFileSharing($user, $ev) : false,
+                                        ],
+                                    ];
+                                })->values()->all(),
+                                'can' => $user ? $this->authService->getTaskCapabilities($user, $task) : [
+                                    'update' => false,
+                                    'updateStatus' => false,
+                                    'manageConfig' => false,
+                                    'editDetails' => false,
+                                    'assign' => false,
+                                    'assistAssignment' => false,
+                                    'delete' => false,
+                                    'manageChecklist' => false,
+                                    'uploadEvidence' => false,
+                                    'submit' => false,
+                                    'submitReview' => false,
+                                    'review' => false,
+                                    'resubmit' => false,
                                 ],
                             ];
-                        })->values()->all(),
-                        'can' => [
-                            'update'          => $user ? $this->authService->canUpdateTask($user, $task) : false,
-                            'delete'          => $user ? $this->authService->canDeleteTask($user, $task) : false,
-                            'updateStatus'    => $user ? $this->authService->canUpdateTaskStatus($user, $task) : false,
-                            'manageChecklist' => $user ? $this->authService->canManageChecklist($user, $task) : false,
-                            'uploadEvidence'  => $user ? $this->authService->canUploadEvidence($user, $task) : false,
-                            'submitReview'    => $user ? $this->authService->canSubmitTaskReview($user, $task) : false,
-                            'review'          => $user ? $this->authService->canReviewTask($user, $task) : false,
-                            'resubmit'        => $user ? $this->authService->canResubmitTask($user, $task) : false,
-                        ],
-                    ];
-                });
-            })->values()->all(),
+                        });
+                })->values()->all(),
             'projectStaff' => $projectModel->roleAssignments
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
+                ->filter(fn ($a) => $hasEventWideVisibility || ! $a->committee_id || in_array($a->committee_id, $viewableCommitteeIds, true))
                 ->map(fn ($assignment) => [
                     'id' => $assignment->user->id,
                     'name' => $assignment->user->name,
@@ -538,7 +679,8 @@ class ProjectController extends Controller
                     'is_co_chair' => in_array($assignment->user->id, $eventCoChairUserIds, true),
                 ])->values()->all(),
             'projectMembers' => $projectModel->roleAssignments
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER)
+                ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_MEMBER)
+                ->filter(fn ($a) => $hasEventWideVisibility || ! $a->committee_id || in_array($a->committee_id, $viewableCommitteeIds, true))
                 ->map(fn ($assignment) => [
                     'id' => $assignment->user->id,
                     'name' => $assignment->user->name,
@@ -546,20 +688,24 @@ class ProjectController extends Controller
                     'committee_id' => $assignment->committee_id ? (string) $assignment->committee_id : null,
                     'is_co_chair' => in_array($assignment->user->id, $eventCoChairUserIds, true),
                 ])->values()->all(),
+            'memberOverview' => ($user && $hasEventWideVisibility)
+                ? $this->buildMemberOverview($projectModel)
+                : [],
             'eligibleCoChairs' => ($user && $isLeader)
                 ? $projectModel->roleAssignments
-                    ->where('role', '!=', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) !== \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->filter(fn ($a) => (int) $a->user_id !== (int) $projectModel->created_by && ! in_array($a->user_id, $eventCoChairUserIds, true))
                     ->unique('user_id')
                     ->map(fn ($a) => [
                         'id' => $a->user->id,
                         'name' => $a->user->name,
                         'email' => $a->user->email,
-                        'role' => $a->role,
+                        'role' => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) ?? $a->role,
                     ])->values()->all()
                 : [],
             'availablePersonnel' => ($user && $isLeader)
                 ? User::whereNotNull('email_verified_at')
+                    ->where('is_admin', false)
                     ->whereNotIn('id', $projectModel->roleAssignments->pluck('user_id'))
                     ->select(['id', 'name', 'email'])
                     ->limit(50)
@@ -584,6 +730,31 @@ class ProjectController extends Controller
                     ]),
                 ];
             })->values()->all(),
+            'sharedFiles' => $projectModel->activities
+                ->flatMap(function ($act) use ($projectModel) {
+                    $commName = $act->committee?->name ?? 'Committee';
+                    return $act->tasks->flatMap(function ($task) use ($projectModel, $commName) {
+                        return $task->evidences
+                            ->where('is_shared_event_wide', true)
+                            ->map(fn ($ev) => [
+                                'id' => (string) $ev->id,
+                                'original_name' => $ev->original_name,
+                                'file_size' => $ev->file_size,
+                                'file_size_formatted' => $this->formatFileSize($ev->file_size),
+                                'mime_type' => $ev->mime_type,
+                                'remarks' => $ev->remarks,
+                                'committee_name' => $commName,
+                                'uploader_name' => $ev->uploader?->name ?? 'Faculty Member',
+                                'shared_at' => $ev->shared_at?->format('M d, Y'),
+                                'download_url' => route('projects.shared-files.download', [
+                                    'project' => $projectModel->id,
+                                    'evidence' => $ev->id,
+                                ]),
+                            ]);
+                    });
+                })
+                ->values()
+                ->all(),
             'pendingTransfer' => $projectModel->pendingLeaderTransfer ? [
                 'id' => $projectModel->pendingLeaderTransfer->id,
                 'initiated_by' => $projectModel->pendingLeaderTransfer->initiated_by,
@@ -599,6 +770,7 @@ class ProjectController extends Controller
             'canTransferLeadership' => (bool) $isLeader,
             'transferCandidates' => ($user && $isLeader)
                 ? User::whereNotNull('email_verified_at')
+                    ->where('is_admin', false)
                     ->where('id', '!=', $projectModel->created_by)
                     ->select(['id', 'name', 'email'])
                     ->orderBy('name')
@@ -615,7 +787,9 @@ class ProjectController extends Controller
             'projectId' => $project,
             'project' => $projectData,
             'timeline' => $timelineData,
+            'calendarEvents' => $calendarEvents,
             'initialTab' => $currentTab,
+            'skillCatalog' => app(\App\Services\Skills\SkillProfileService::class)->getCatalogForPicker(),
         ]);
     }
 
@@ -930,5 +1104,178 @@ class ProjectController extends Controller
             return number_format($bytes / 1024, 2) . ' KB';
         }
         return $bytes . ' B';
+    }
+
+    /**
+     * Build Chairperson-level member overview with all assigned tasks and completion metrics across the event.
+     */
+    protected function buildMemberOverview(Project $projectModel): array
+    {
+        $usersById = [];
+        $rolesByUser = [];
+        $committeesByUser = [];
+        $tasksByUser = [];
+
+        $registerUser = function (?User $memberUser) use (&$usersById, &$rolesByUser, &$committeesByUser, &$tasksByUser): void {
+            if (! $memberUser) {
+                return;
+            }
+            $uid = (int) $memberUser->id;
+            if (! isset($usersById[$uid])) {
+                $usersById[$uid] = $memberUser;
+                $rolesByUser[$uid] = [];
+                $committeesByUser[$uid] = [];
+                $tasksByUser[$uid] = [];
+            }
+        };
+
+        $addRole = function (int $uid, string $label) use (&$rolesByUser): void {
+            if (! in_array($label, $rolesByUser[$uid], true)) {
+                $rolesByUser[$uid][] = $label;
+            }
+        };
+
+        $leaderUser = $projectModel->leaderAssignment?->user ?? $projectModel->creator;
+        if ($leaderUser) {
+            $registerUser($leaderUser);
+            $addRole((int) $leaderUser->id, 'Chairperson');
+        }
+
+        foreach ($projectModel->eventCoChairDesignations as $designation) {
+            if ($designation->user) {
+                $registerUser($designation->user);
+                $addRole((int) $designation->user->id, 'Event Co-Chair');
+            }
+        }
+
+        foreach ($projectModel->roleAssignments as $assignment) {
+            if (! $assignment->user) {
+                continue;
+            }
+            $registerUser($assignment->user);
+            $uid = (int) $assignment->user->id;
+            $normRole = \App\Services\Authorization\RoleRegistry::normalizeRole($assignment->role) ?? $assignment->role;
+            if (! $assignment->committee_id && $normRole === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON) {
+                $addRole($uid, 'Chairperson');
+            } elseif (! $assignment->committee_id && $normRole === \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR) {
+                $addRole($uid, 'Event Co-Chair');
+            }
+        }
+
+        foreach ($projectModel->committees as $comm) {
+            if ($comm->staffAssignment?->user) {
+                $registerUser($comm->staffAssignment->user);
+                $uid = (int) $comm->staffAssignment->user->id;
+                $committeesByUser[$uid][$comm->id] = $comm->name;
+                $addRole($uid, "Committee Chair · {$comm->name}");
+            }
+
+            foreach ($comm->coChairDesignations as $coChair) {
+                if ($coChair->user) {
+                    $registerUser($coChair->user);
+                    $uid = (int) $coChair->user->id;
+                    $committeesByUser[$uid][$comm->id] = $comm->name;
+                    $addRole($uid, "Committee Co-Chair · {$comm->name}");
+                }
+            }
+
+            foreach ($comm->memberAssignments as $memberAssignment) {
+                if ($memberAssignment->user) {
+                    $registerUser($memberAssignment->user);
+                    $uid = (int) $memberAssignment->user->id;
+                    $committeesByUser[$uid][$comm->id] = $comm->name;
+                    $addRole($uid, "Member · {$comm->name}");
+                }
+            }
+        }
+
+        $committeesById = $projectModel->committees->keyBy('id');
+
+        foreach ($projectModel->activities as $act) {
+            $comm = $committeesById->get($act->committee_id) ?? $act->committee;
+            $commName = $comm?->name ?? 'Committee';
+
+            foreach ($act->tasks as $task) {
+                $assigneeUsers = [];
+                if ($task->assignee) {
+                    $assigneeUsers[(int) $task->assignee->id] = $task->assignee;
+                }
+                foreach ($task->assignees as $extraAssignee) {
+                    $assigneeUsers[(int) $extraAssignee->id] = $extraAssignee;
+                }
+
+                if ($assigneeUsers === []) {
+                    continue;
+                }
+
+                $checklistTotal = $task->checklistItems->count();
+                $checklistCompleted = $task->checklistItems->where('is_completed', true)->count();
+                $isDone = $task->status === Task::STATUS_COMPLETED;
+                $taskProgress = $isDone
+                    ? 100
+                    : ($checklistTotal > 0 ? (int) round(($checklistCompleted / $checklistTotal) * 100) : 0);
+
+                $taskPayload = [
+                    'id' => (string) $task->id,
+                    'title' => $task->title,
+                    'status' => $task->status,
+                    'progress' => $taskProgress,
+                    'priority' => $task->priority ?? 'Medium',
+                    'due_date' => $task->due_date?->format('M d, Y'),
+                    'due_date_raw' => $task->due_date?->format('Y-m-d'),
+                    'checklist_total' => $checklistTotal,
+                    'checklist_completed' => $checklistCompleted,
+                    'committee_id' => (string) $act->committee_id,
+                    'committee_name' => $commName,
+                    'activity_id' => (string) $act->id,
+                    'activity_title' => $act->title,
+                    'url' => route('projects.committees.activities.show', [
+                        'project' => $projectModel->id,
+                        'committee' => $act->committee_id,
+                        'activity' => $act->id,
+                    ]),
+                ];
+
+                foreach ($assigneeUsers as $uid => $assignedUser) {
+                    $registerUser($assignedUser);
+                    $tasksByUser[$uid][] = $taskPayload;
+                }
+            }
+        }
+
+        return collect($usersById)
+            ->map(function (User $memberUser, int $uid) use ($rolesByUser, $committeesByUser, $tasksByUser) {
+                $assignedTasks = collect($tasksByUser[$uid] ?? [])
+                    ->sortBy(fn ($t) => sprintf(
+                        '%d|%s|%s',
+                        Task::statusSortRank($t['status'] ?? null),
+                        $t['due_date_raw'] ?? '9999-12-31',
+                        $t['title'] ?? ''
+                    ))
+                    ->values()
+                    ->all();
+
+                $totalTasks = count($assignedTasks);
+                $completedTasks = collect($assignedTasks)->where('status', Task::STATUS_COMPLETED)->count();
+                $progress = $totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : 0;
+
+                return [
+                    'id' => $uid,
+                    'name' => $memberUser->name,
+                    'email' => $memberUser->email,
+                    'avatar_url' => $memberUser->avatar_url,
+                    'position_title' => $memberUser->position_title,
+                    'department' => $memberUser->department,
+                    'roles' => $rolesByUser[$uid] ?? [],
+                    'committees' => array_values($committeesByUser[$uid] ?? []),
+                    'total_tasks' => $totalTasks,
+                    'completed_tasks' => $completedTasks,
+                    'progress' => $progress,
+                    'tasks' => $assignedTasks,
+                ];
+            })
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
     }
 }

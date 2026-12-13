@@ -149,13 +149,22 @@ class ChatDynamicMembershipAndAuthorizationTest extends TestCase
         $this->assertFalse($eventChat->hasActiveMember($coChair->id));
     }
 
-    public function test_event_co_chairs_without_qualifying_designations_are_denied_event_chat(): void
+    public function test_event_co_chairs_can_access_event_chat_and_revoke_dynamically(): void
     {
         $leader = $this->createUser('Leader');
         $eventCoChair = $this->createUser('EventCoChair');
         $project = $this->createProject($leader);
+        $committee = $this->createCommittee($project, 'Logistics');
 
-        CoChairDesignation::create([
+        // Underlying participation in committee plus Event-level Co-Chair designation
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'user_id' => $eventCoChair->id,
+            'role' => RoleRegistry::ROLE_MEMBER,
+            'committee_id' => $committee->id,
+        ]);
+
+        $designation = CoChairDesignation::create([
             'project_id' => $project->id,
             'committee_id' => null, // Event-level Co-Chair
             'user_id' => $eventCoChair->id,
@@ -164,9 +173,29 @@ class ChatDynamicMembershipAndAuthorizationTest extends TestCase
 
         $eventChat = $this->provisioningService->getOrCreateEventChat($project);
 
+        $this->assertTrue($this->authService->isEventCoChair($eventCoChair, $project));
+        $this->assertTrue($this->authService->canAccessEventChat($eventCoChair, $project));
+        $this->assertTrue($this->authService->canAccessChat($eventCoChair, $eventChat));
+        $this->assertTrue($eventChat->hasActiveMember($eventCoChair->id));
+
+        // Conversation listing includes event_chat for Event-level Co-Chair
+        $this->actingAs($eventCoChair)
+            ->getJson("/chat/{$project->id}/conversations")
+            ->assertOk()
+            ->assertJsonPath('event_chat.id', $eventChat->id);
+
+        // Revoking Event-level Co-Chair designation immediately removes Event Leadership Chat access
+        $designation->delete();
+
+        $this->assertFalse($this->authService->isEventCoChair($eventCoChair, $project));
         $this->assertFalse($this->authService->canAccessEventChat($eventCoChair, $project));
         $this->assertFalse($this->authService->canAccessChat($eventCoChair, $eventChat));
         $this->assertFalse($eventChat->hasActiveMember($eventCoChair->id));
+
+        $this->actingAs($eventCoChair)
+            ->getJson("/chat/{$project->id}/conversations")
+            ->assertOk()
+            ->assertJsonPath('event_chat', null);
     }
 
     public function test_personnel_from_unrelated_events_are_denied_event_chat(): void
@@ -610,25 +639,44 @@ class ChatDynamicMembershipAndAuthorizationTest extends TestCase
     public function test_eligible_participants_list_contains_only_authorized_personnel(): void
     {
         $leader = $this->createUser('Leader');
+        $eventCoChair = $this->createUser('EventCoChair');
         $chair1 = $this->createUser('Chair1');
         $chair2 = $this->createUser('Chair2');
+        $committeeCoChair = $this->createUser('CommitteeCoChair');
         $member1 = $this->createUser('Member1');
         $project = $this->createProject($leader);
         $committee = $this->createCommittee($project, 'Testing');
 
         ProjectRoleAssignment::create(['project_id' => $project->id, 'user_id' => $chair1->id, 'role' => RoleRegistry::ROLE_PROJECT_COMMITTEE, 'committee_id' => $committee->id]);
         ProjectRoleAssignment::create(['project_id' => $project->id, 'user_id' => $chair2->id, 'role' => RoleRegistry::ROLE_PROJECT_STAFF, 'committee_id' => $committee->id]);
+        ProjectRoleAssignment::create(['project_id' => $project->id, 'user_id' => $committeeCoChair->id, 'role' => RoleRegistry::ROLE_MEMBER, 'committee_id' => $committee->id]);
         ProjectRoleAssignment::create(['project_id' => $project->id, 'user_id' => $member1->id, 'role' => RoleRegistry::ROLE_PROJECT_MEMBER, 'committee_id' => $committee->id]);
+
+        CoChairDesignation::create([
+            'project_id' => $project->id,
+            'committee_id' => null,
+            'user_id' => $eventCoChair->id,
+            'designated_by' => $leader->id,
+        ]);
+        CoChairDesignation::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'user_id' => $committeeCoChair->id,
+            'designated_by' => $leader->id,
+        ]);
 
         $eventChat = $this->provisioningService->getOrCreateEventChat($project);
         $participants = $this->authService->getEligibleParticipants($eventChat);
 
         $participantIds = $participants->pluck('id')->all();
 
-        // Event Chat must include Overall Chair and Chairpersons, but NOT Member
+        // Event Chat must include Overall Chair, Event-level Co-Chair, and Committee Chairpersons,
+        // but NOT Committee-level Co-Chair or regular Member.
         $this->assertContains($leader->id, $participantIds);
+        $this->assertContains($eventCoChair->id, $participantIds);
         $this->assertContains($chair1->id, $participantIds);
         $this->assertContains($chair2->id, $participantIds);
+        $this->assertNotContains($committeeCoChair->id, $participantIds);
         $this->assertNotContains($member1->id, $participantIds);
     }
 }

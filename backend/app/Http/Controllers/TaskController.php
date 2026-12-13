@@ -15,13 +15,17 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskAssignedNotification;
+use App\Notifications\TaskReminderNotification;
 use App\Notifications\TaskReviewedNotification;
 use App\Notifications\TaskSubmittedForReviewNotification;
 use App\Services\AI\OllamaResumeScreeningService;
 use App\Services\Authorization\AuthorizationService;
+use App\Services\Cache\TabCache;
+use App\Support\SafeNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -61,30 +65,42 @@ class TaskController extends Controller
             }
         }
 
-        // Auto-provision committee and activity if project has none yet or none selected
         if (! $committee) {
-            $committee = $project->committees()->first();
+            $authService = app(AuthorizationService::class);
+            $committee = $project->committees->first(fn ($c) => $authService->isStaffInCommittee($user, $c));
             if (! $committee) {
-                $committee = $project->committees()->create([
-                    'name' => 'General Committee',
-                    'description' => 'Default committee for project activities',
-                ]);
+                abort(403, 'Only a Committee Chair may create tasks inside their committee.');
             }
         }
 
         if (! $activity) {
             $activity = $committee->activities()->first();
             if (! $activity) {
+                Gate::authorize('create', [Activity::class, $committee]);
                 $activity = $committee->activities()->create([
                     'project_id' => $project->id,
                     'created_by' => $user->id,
-                    'title' => 'General Project Tasks',
-                    'description' => 'Default activity for project tasks and deliverables',
+                    'title' => 'General Committee Tasks',
+                    'description' => 'Default deliverable for committee tasks',
                     'status' => Activity::STATUS_TO_DO,
                     'start_date' => now()->toDateString(),
                     'due_date' => $request->validated('due_date') ?? now()->addDays(14)->toDateString(),
                 ]);
             }
+        }
+
+        Gate::authorize('create', [Task::class, $activity]);
+
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee(
+                $committee,
+                (string) $request->validated('title')
+            );
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['title' => $e->getMessage()])
+                ->with('duplicate_conflict', $e->conflict);
         }
 
         $description = $request->validated('description');
@@ -94,33 +110,27 @@ class TaskController extends Controller
             $description = $description ? ($description . $guidelineBlock) : trim($deliverableGuidelines);
         }
 
-        $task = DB::transaction(function () use ($activity, $request, $description) {
+        $assigneeIds = $this->resolveRequestedAssigneeIds($request);
+
+        $task = DB::transaction(function () use ($activity, $request, $description, $project, $committee, $assigneeIds) {
             $task = $activity->tasks()->create([
                 'title' => $request->validated('title'),
                 'description' => $description,
                 'due_date' => $request->validated('due_date'),
                 'status' => Task::STATUS_TO_DO,
-                'assigned_to' => $request->validated('assigned_to'),
+                'assigned_to' => $assigneeIds[0] ?? null,
                 'requires_review' => $request->boolean('requires_review', false),
                 'priority' => $request->input('priority', 'Medium'),
             ]);
 
-            if ($task->assigned_to) {
-                DB::table('task_assignees')->updateOrInsert(
-                    ['task_id' => $task->id, 'user_id' => $task->assigned_to],
-                    ['created_at' => now(), 'updated_at' => now()]
-                );
+            if (! empty($assigneeIds)) {
+                $task->assignees()->sync($assigneeIds);
+            }
 
-                // Ensure the assigned user is formally enrolled in this committee
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $task->assigned_to,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
+            if ($request->filled('required_skill_ids')) {
+                app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                    $task,
+                    $request->validated('required_skill_ids') ?? []
                 );
             }
 
@@ -139,13 +149,13 @@ class TaskController extends Controller
                 }
             }
 
+            $activity->reopenToInProgressIfIncomplete();
+
             return $task;
         });
 
-        // Notify assigned member if assigned upon creation
-        if ($task->assigned_to && $task->assignee) {
-            $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-        }
+        // Notify assigned member(s) if assigned upon creation
+        $this->notifyTaskAssignees($task, $assigneeIds, $activity, $committee, $project);
 
         return redirect()->route('projects.show', [
             'project' => $project->id,
@@ -170,33 +180,39 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('create', [Task::class, $activity]);
 
-        $task = DB::transaction(function () use ($activity, $request, $project, $committee) {
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee(
+                $committee,
+                (string) $request->validated('title')
+            );
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['title' => $e->getMessage()])
+                ->with('duplicate_conflict', $e->conflict);
+        }
+
+        $assigneeIds = $this->resolveRequestedAssigneeIds($request);
+
+        $task = DB::transaction(function () use ($activity, $request, $project, $committee, $assigneeIds) {
             $task = $activity->tasks()->create([
                 'title' => $request->validated('title'),
                 'description' => $request->validated('description'),
                 'due_date' => $request->validated('due_date'),
                 'status' => Task::STATUS_TO_DO,
-                'assigned_to' => $request->validated('assigned_to'),
+                'assigned_to' => $assigneeIds[0] ?? null,
                 'requires_review' => $request->boolean('requires_review', false),
                 'priority' => $request->input('priority', 'Medium'),
             ]);
 
-            if ($task->assigned_to) {
-                DB::table('task_assignees')->updateOrInsert(
-                    ['task_id' => $task->id, 'user_id' => $task->assigned_to],
-                    ['created_at' => now(), 'updated_at' => now()]
-                );
+            if (! empty($assigneeIds)) {
+                $task->assignees()->sync($assigneeIds);
+            }
 
-                // Ensure the assigned user is formally enrolled in this committee
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $task->assigned_to,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
+            if ($request->filled('required_skill_ids')) {
+                app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                    $task,
+                    $request->validated('required_skill_ids') ?? []
                 );
             }
 
@@ -215,13 +231,13 @@ class TaskController extends Controller
                 }
             }
 
+            $activity->reopenToInProgressIfIncomplete();
+
             return $task;
         });
 
-        // Notify assigned member if assigned upon creation
-        if ($task->assigned_to && $task->assignee) {
-            $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-        }
+        // Notify assigned member(s) if assigned upon creation
+        $this->notifyTaskAssignees($task, $assigneeIds, $activity, $committee, $project);
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task created successfully.');
     }
@@ -247,58 +263,74 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('update', $task);
 
-        $authService = app(\App\Services\Authorization\AuthorizationService::class);
-        $canEditDetails = $authService->isAdmin($request->user())
-            || $authService->isProjectLeader($request->user(), $project)
-            || $authService->isEventCoChair($request->user(), $project)
-            || $authService->isStaffInCommittee($request->user(), $committee)
-            || $authService->isCommitteeCoChair($request->user(), $committee);
+        $authService = app(AuthorizationService::class);
+        $canManageConfig = $authService->canManageTaskConfiguration($request->user(), $task);
+        $canAssistAssign = $authService->canAssistTaskAssignment($request->user(), $task);
 
         $validated = $request->validated();
-        if (! $canEditDetails) {
-            $restrictedKeys = array_intersect(
+        if (! $canManageConfig) {
+            $configKeys = array_intersect(
                 array_keys($validated),
-                ['title', 'description', 'due_date', 'assigned_to', 'requires_review']
+                ['title', 'description', 'due_date', 'priority', 'requires_review']
             );
-            if (! empty($restrictedKeys)) {
-                abort(403, 'Members cannot edit assigned task details.');
-            }
-
-            if ($task->requires_review && isset($validated['status'])) {
-                if ($validated['status'] === Task::STATUS_COMPLETED) {
-                    return back()->withErrors([
-                        'status' => 'Tasks requiring review must be submitted for Chairperson approval.',
-                    ]);
-                }
-                if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->count() === 0) {
-                    return back()->withErrors([
-                        'status' => 'Please attach at least one Evidence / MOV file before submitting for review.',
-                    ]);
-                }
+            if (! empty($configKeys)) {
+                abort(403, 'Only the Committee Chair may edit task requirements and schedule.');
             }
         }
 
-        $oldAssigneeId = $task->assigned_to;
+        if (! $canAssistAssign && (array_key_exists('assigned_to', $validated) || array_key_exists('assignee_ids', $validated))) {
+            abort(403, 'Members cannot assign tasks to others.');
+        }
+
+        if ($task->requires_review && isset($validated['status'])) {
+            if ($validated['status'] === Task::STATUS_COMPLETED) {
+                return back()->withErrors([
+                    'status' => 'Tasks requiring review must be approved by the Committee Chair.',
+                ]);
+            }
+            if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->count() === 0) {
+                return back()->withErrors([
+                    'status' => 'Please attach at least one Evidence / MOV file before submitting for review.',
+                ]);
+            }
+        }
+
+        $oldAssigneeIds = $task->assignees()->pluck('users.id')
+            ->when($task->assigned_to, fn ($c) => $c->push($task->assigned_to))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $hasAssignmentChange = $request->has('assignee_ids') || array_key_exists('assigned_to', $validated);
+        $newAssigneeIds = $hasAssignmentChange ? $this->resolveRequestedAssigneeIds($request) : $oldAssigneeIds;
+
+        if ($hasAssignmentChange) {
+            $validated['assigned_to'] = $newAssigneeIds[0] ?? null;
+        }
+        unset($validated['assignee_ids']);
+
         $task->update($validated);
 
-        // Notify newly assigned member if assignment changed
-        if ($request->has('assigned_to')) {
-            $newAssigneeId = $task->assigned_to;
-            if ($newAssigneeId) {
-                ProjectRoleAssignment::firstOrCreate(
-                    [
-                        'project_id' => $project->id,
-                        'committee_id' => $committee->id,
-                        'user_id' => $newAssigneeId,
-                    ],
-                    [
-                        'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
-                    ]
-                );
-            }
-            if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
-                $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-            }
+        if ($task->status !== Task::STATUS_COMPLETED) {
+            $activity->reopenToInProgressIfIncomplete();
+        }
+
+        if ($hasAssignmentChange) {
+            $task->assignees()->sync($newAssigneeIds);
+        }
+
+        if ($request->has('required_skill_ids') && $canManageConfig) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                $task,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
+        // Notify newly assigned members (no indirect committee enrollment)
+        if ($hasAssignmentChange) {
+            $newlyAddedIds = array_values(array_diff($newAssigneeIds, $oldAssigneeIds));
+            $this->notifyTaskAssignees($task, $newlyAddedIds, $activity, $committee, $project);
         }
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task updated successfully.');
@@ -328,6 +360,262 @@ class TaskController extends Controller
         $task->delete();
 
         return $this->redirectAfterTaskAction(request(), $project, $committee, $activity, 'Task deleted successfully.');
+    }
+
+    /**
+     * Send a manual reminder to assigned member(s) of an incomplete task.
+     */
+    public function remind(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): RedirectResponse|JsonResponse
+    {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        if ((int) $activity->committee_id !== (int) $committee->id || (int) $activity->project_id !== (int) $project->id) {
+            abort(404, 'Activity not found in this committee.');
+        }
+
+        if ((int) $task->activity_id !== (int) $activity->id) {
+            abort(404, 'Task not found in this activity.');
+        }
+
+        if ($task->status === Task::STATUS_COMPLETED) {
+            $msg = 'Reminders cannot be sent for completed tasks.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->withErrors(['error' => $msg]);
+        }
+
+        Gate::authorize('sendReminder', $task);
+
+        $validated = $request->validate([
+            'message' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $lockKey = "task_reminder_{$task->id}_{$request->user()->id}";
+        $lock = Cache::lock($lockKey, 5);
+
+        if (! $lock->get()) {
+            $msg = 'A reminder was already sent recently for this task.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $msg], 429);
+            }
+            return back()->with('status', $msg);
+        }
+
+        $task->loadMissing(['assignee', 'assignees']);
+
+        $recipients = collect();
+        if ($task->assignee) {
+            $recipients->push($task->assignee);
+        }
+        foreach ($task->assignees as $extra) {
+            $recipients->push($extra);
+        }
+
+        $recipients = $recipients
+            ->filter()
+            ->unique('id')
+            ->reject(fn (User $u) => (int) $u->id === (int) $request->user()->id)
+            ->values();
+
+        if ($recipients->isEmpty()) {
+            $msg = 'No assigned member to remind for this task.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->withErrors(['error' => $msg]);
+        }
+
+        $customMessage = $validated['message'] ?? null;
+
+        foreach ($recipients as $recipient) {
+            SafeNotifier::send($recipient, new TaskReminderNotification(
+                $task,
+                $activity,
+                $committee,
+                $project,
+                $request->user(),
+                $customMessage
+            ));
+            TabCache::forgetUser(TabCache::NOTIFICATIONS, $recipient->id);
+        }
+
+        $names = $recipients->pluck('name')->join(', ');
+        $statusMsg = "Reminder sent to {$names}.";
+
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'message' => $statusMsg,
+                'notified_count' => $recipients->count(),
+            ]);
+        }
+
+        return back()->with('status', $statusMsg);
+    }
+
+    /**
+     * Send manual reminders to all assignees of To Do and In Progress tasks in a committee.
+     */
+    public function remindCommitteeIncomplete(
+        Request $request,
+        Project $project,
+        Committee $committee,
+        AuthorizationService $authService
+    ): RedirectResponse|JsonResponse {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        $sender = $request->user();
+        $authorized = $sender
+            && ! $authService->isAdmin($sender)
+            && ($authService->isStaffInCommittee($sender, $committee) || $authService->isCommitteeCoChair($sender, $committee));
+
+        if (! $authorized) {
+            abort(403, 'Only the Committee Chair or Committee Co-Chair may send committee task reminders.');
+        }
+
+        $hasScopedSelection = $request->has('activity_ids') || $request->has('task_ids');
+        $validated = $request->validate([
+            'activity_ids' => ['nullable', 'array'],
+            'activity_ids.*' => ['integer'],
+            'task_ids' => ['nullable', 'array'],
+            'task_ids.*' => ['integer'],
+        ]);
+
+        $selectedActivityIds = collect($validated['activity_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $selectedTaskIds = collect($validated['task_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($hasScopedSelection && empty($selectedActivityIds) && empty($selectedTaskIds)) {
+            $message = 'Select at least one deliverable or task to send reminders.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return back()->withErrors(['task_ids' => $message]);
+        }
+
+        $tasksQuery = Task::query()
+            ->whereHas('activity', fn ($q) => $q->where('committee_id', $committee->id)->where('project_id', $project->id))
+            ->whereIn('status', [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS])
+            ->with(['activity', 'assignee', 'assignees']);
+
+        if (! empty($selectedActivityIds) && ! empty($selectedTaskIds)) {
+            $tasksQuery->where(function ($q) use ($selectedActivityIds, $selectedTaskIds) {
+                $q->whereIn('activity_id', $selectedActivityIds)
+                    ->orWhereIn('id', $selectedTaskIds);
+            });
+        } elseif (! empty($selectedActivityIds)) {
+            $tasksQuery->whereIn('activity_id', $selectedActivityIds);
+        } elseif (! empty($selectedTaskIds)) {
+            $tasksQuery->whereIn('id', $selectedTaskIds);
+        }
+
+        $tasks = $tasksQuery->get();
+
+        $tasksReminded = 0;
+        $notifiedUserIds = [];
+
+        foreach ($tasks as $task) {
+            $recipients = collect();
+            if ($task->assignee) {
+                $recipients->push($task->assignee);
+            }
+            foreach ($task->assignees as $extra) {
+                $recipients->push($extra);
+            }
+
+            $recipients = $recipients
+                ->filter()
+                ->unique('id')
+                ->reject(fn (User $u) => (int) $u->id === (int) $sender->id)
+                ->values();
+
+            if ($recipients->isEmpty()) {
+                continue;
+            }
+
+            $tasksReminded++;
+            foreach ($recipients as $recipient) {
+                SafeNotifier::send($recipient, new TaskReminderNotification(
+                    $task,
+                    $task->activity,
+                    $committee,
+                    $project,
+                    $sender
+                ));
+                $notifiedUserIds[$recipient->id] = true;
+                TabCache::forgetUser(TabCache::NOTIFICATIONS, $recipient->id);
+            }
+        }
+
+        $recipientCount = count($notifiedUserIds);
+        $message = $tasksReminded > 0
+            ? "Sent reminders for {$tasksReminded} To Do / In Progress task(s) to {$recipientCount} assignee(s)."
+            : 'No assigned To Do or In Progress tasks found to remind.';
+
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'tasks_reminded' => $tasksReminded,
+                'recipients_notified' => $recipientCount,
+            ]);
+        }
+
+        return back()->with('status', $message);
+    }
+
+    /**
+     * Normalize requested assignee_ids or single assigned_to into unique user IDs.
+     *
+     * @return array<int, int>
+     */
+    protected function resolveRequestedAssigneeIds(Request $request): array
+    {
+        if ($request->has('assignee_ids')) {
+            return collect($request->input('assignee_ids', []))
+                ->filter(fn ($id) => $id !== null && $id !== '')
+                ->map(fn ($id) => (int) $id)
+                ->filter(fn (int $id) => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        $single = $request->input('assigned_to');
+        return $single ? [(int) $single] : [];
+    }
+
+    /**
+     * Send TaskAssignedNotification to newly assigned user IDs.
+     *
+     * @param  array<int, int>  $userIds
+     */
+    protected function notifyTaskAssignees(Task $task, array $userIds, Activity $activity, Committee $committee, Project $project): void
+    {
+        if (empty($userIds)) {
+            return;
+        }
+
+        $users = User::whereIn('id', $userIds)->get();
+        foreach ($users as $assigneeUser) {
+            SafeNotifier::send($assigneeUser, new TaskAssignedNotification($task, $activity, $committee, $project));
+        }
     }
 
     /**
@@ -362,9 +650,9 @@ class TaskController extends Controller
                 'status' => Task::STATUS_UNDER_REVIEW,
             ]);
 
-            // Notify committee staff reviewer(s)
+            // Notify Committee Chair reviewer(s)
             $staffUsers = $committee->roleAssignments()
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                 ->with('user')
                 ->get()
                 ->pluck('user')
@@ -372,7 +660,7 @@ class TaskController extends Controller
 
             foreach ($staffUsers as $staff) {
                 if ($staff->id !== $request->user()->id) {
-                    $staff->notify(new TaskSubmittedForReviewNotification(
+                    SafeNotifier::send($staff, new TaskSubmittedForReviewNotification(
                         $task,
                         $activity,
                         $committee,
@@ -383,7 +671,46 @@ class TaskController extends Controller
             }
         });
 
+        TabCache::forgetForTask($task);
+
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task submitted for review successfully.');
+    }
+
+    /**
+     * Cancel/withdraw a pending review submission and return the task to In Progress.
+     */
+    public function withdrawReview(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): RedirectResponse
+    {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        if ((int) $activity->committee_id !== (int) $committee->id || (int) $activity->project_id !== (int) $project->id) {
+            abort(404, 'Activity not found in this committee.');
+        }
+
+        if ((int) $task->activity_id !== (int) $activity->id) {
+            abort(404, 'Task not found in this activity.');
+        }
+
+        Gate::authorize('withdrawReview', $task);
+
+        if ($task->status !== Task::STATUS_UNDER_REVIEW) {
+            return back()->withErrors([
+                'status' => 'Only tasks currently under review can have their review submission canceled.',
+            ]);
+        }
+
+        DB::transaction(function () use ($task, $activity) {
+            $task->update([
+                'status' => Task::STATUS_IN_PROGRESS,
+            ]);
+            $activity->reopenToInProgressIfIncomplete();
+        });
+
+        TabCache::forgetForTask($task);
+
+        return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Review submission canceled. Task moved back to In Progress.');
     }
 
     /**
@@ -414,7 +741,7 @@ class TaskController extends Controller
 
             // Notify assigned member
             if ($task->assigned_to && $task->assignee && $task->assignee->id !== $request->user()->id) {
-                $task->assignee->notify(new TaskReviewedNotification(
+                SafeNotifier::send($task->assignee, new TaskReviewedNotification(
                     $task,
                     $activity,
                     $committee,
@@ -456,10 +783,11 @@ class TaskController extends Controller
             $task->update([
                 'status' => Task::STATUS_RETURNED,
             ]);
+            $activity->reopenToInProgressIfIncomplete();
 
             // Notify assigned member with review feedback
             if ($task->assigned_to && $task->assignee && $task->assignee->id !== $request->user()->id) {
-                $task->assignee->notify(new TaskReviewedNotification(
+                SafeNotifier::send($task->assignee, new TaskReviewedNotification(
                     $task,
                     $activity,
                     $committee,
@@ -495,10 +823,11 @@ class TaskController extends Controller
         // 2. Authorize
         Gate::authorize('resubmit', $task);
 
-        DB::transaction(function () use ($task) {
+        DB::transaction(function () use ($task, $activity) {
             $task->update([
                 'status' => Task::STATUS_IN_PROGRESS,
             ]);
+            $activity->reopenToInProgressIfIncomplete();
         });
 
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task resubmitted and moved to in progress.');
@@ -515,11 +844,15 @@ class TaskController extends Controller
     ): JsonResponse {
         $user = $request->user();
 
-        $canAccessProjectRecommendations = $authService->canCreateProjectTask($user, $project)
-            || $authService->isEventCoChair($user, $project)
-            || ($user && $project->coChairDesignations()->where('user_id', $user->id)->exists());
+        if (! $user || $authService->isAdmin($user)) {
+            abort(403, 'System Administrators cannot deliberate task assignees.');
+        }
 
-        if (! $canAccessProjectRecommendations) {
+        $hasCommitteeLeadershipInProject = $project->committees->contains(function ($c) use ($user, $authService) {
+            return $authService->isStaffInCommittee($user, $c) || $authService->isCommitteeCoChair($user, $c);
+        });
+
+        if (! $hasCommitteeLeadershipInProject) {
             abort(403, 'Unauthorized to deliberate task assignees.');
         }
 
@@ -527,6 +860,10 @@ class TaskController extends Controller
             'task_title' => ['required', 'string', 'max:255'],
             'task_description' => ['nullable', 'string', 'max:5000'],
             'committee_id' => ['nullable', 'integer', 'exists:committees,id'],
+            'activity_id' => ['nullable', 'integer', 'exists:activities,id'],
+            'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'use_ollama' => ['nullable', 'boolean'],
         ]);
 
@@ -537,47 +874,71 @@ class TaskController extends Controller
                 abort(404, 'Selected committee not found in this project.');
             }
 
-            $authorized = $authService->isAdmin($user)
-                || $authService->isProjectLeader($user, $project)
-                || $authService->isEventCoChair($user, $project)
-                || $authService->isStaffInCommittee($user, $committee)
+            $authorized = $authService->isStaffInCommittee($user, $committee)
                 || $authService->isCommitteeCoChair($user, $committee);
+
+            if (! $authorized) {
+                abort(403, 'Unauthorized to deliberate task assignees.');
+            }
         } else {
-            $authorized = $authService->canCreateProjectTask($user, $project)
-                || $authService->isEventCoChair($user, $project);
+            $committee = $project->committees->first(function ($c) use ($user, $authService) {
+                return $authService->isStaffInCommittee($user, $c) || $authService->isCommitteeCoChair($user, $c);
+            });
+
+            if (! $committee) {
+                abort(403, 'Unauthorized to deliberate task assignees.');
+            }
         }
 
-        if (! $authorized) {
-            abort(403, 'Unauthorized to deliberate task assignees.');
+        $activityId = null;
+        if (! empty($validated['activity_id'])) {
+            $activityModel = $committee->activities()->where('id', (int) $validated['activity_id'])->first();
+            if (! $activityModel) {
+                abort(404, 'Selected deliverable not found in this committee.');
+            }
+            $activityId = (int) $activityModel->id;
         }
 
-        if ($committee) {
-            $candidateIds = $committee->roleAssignments()->pluck('user_id')
-                ->merge($committee->coChairDesignations()->pluck('user_id'))
-                ->unique()
-                ->values();
-        } else {
-            $candidateIds = $project->roleAssignments()->pluck('user_id')
-                ->merge($project->coChairDesignations()->pluck('user_id'))
-                ->push($project->created_by)
-                ->filter()
-                ->unique()
-                ->values();
+        $taskId = null;
+        if (! empty($validated['task_id'])) {
+            $taskModel = \App\Models\Task::query()
+                ->where('id', (int) $validated['task_id'])
+                ->whereHas('activity', fn ($q) => $q->where('committee_id', $committee->id))
+                ->first();
+            if (! $taskModel) {
+                abort(404, 'Selected task not found in this committee.');
+            }
+            $taskId = (int) $taskModel->id;
+            $activityId = $activityId ?? (int) $taskModel->activity_id;
         }
+
+        $candidateIds = $committee->memberAssignments()->pluck('user_id')
+            ->merge($committee->coChairDesignations()->pluck('user_id'))
+            ->unique()
+            ->values();
 
         $candidates = User::query()
             ->whereIn('id', $candidateIds)
             ->whereNotNull('email_verified_at')
             ->where('is_admin', false)
-            ->with('resume')
+            ->with(['resume', 'skillRatings.skill'])
             ->get();
 
-        $recommendations = $screeningService->rankCandidatesForTask(
+        $resolvedReq = $screeningService->resolveSkillRequirementsWithSource(
+            trim($validated['task_title'] . ' ' . ($validated['task_description'] ?? '')),
+            $taskId,
+            $activityId,
+            $validated['required_skill_ids'] ?? null
+        );
+
+        $deliberation = $screeningService->deliberateCandidatesForTask(
             $validated['task_title'],
             $validated['task_description'] ?? null,
             $committee?->name,
             $candidates,
-            (bool) ($validated['use_ollama'] ?? false)
+            (bool) ($validated['use_ollama'] ?? false),
+            $resolvedReq['requirements'],
+            $resolvedReq['source']
         );
 
         $eventParticipantUserIds = ProjectRoleAssignment::where('project_id', $project->id)
@@ -586,24 +947,46 @@ class TaskController extends Controller
         $coChairUserIds = $project->coChairDesignations()->pluck('user_id')->all();
         $allEventUserIds = array_map('intval', array_unique(array_merge($eventParticipantUserIds, $coChairUserIds, [(int) $project->created_by])));
 
-        $recommendations = $recommendations->map(function ($rec) use ($allEventUserIds) {
+        $mapParticipant = function ($rec) use ($allEventUserIds) {
             $rec['is_event_participant'] = in_array((int) ($rec['user_id'] ?? 0), $allEventUserIds, true);
+
             return $rec;
-        });
+        };
+
+        $recommendations = $deliberation['recommendations']->map($mapParticipant)->values();
+        $excludedCandidates = $deliberation['excluded_candidates']->map($mapParticipant)->values();
 
         return response()->json([
             'success' => true,
-            'ollama_active' => $screeningService->isAvailable(),
+            'ollama_active' => $deliberation['llm_provenance']['server_reachable'],
+            'needs_clarification' => $deliberation['needs_clarification'],
+            'clarification_message' => $deliberation['clarification_message'],
+            'required_skills' => $deliberation['required_skills'],
             'recommendations' => $recommendations,
+            'excluded_candidates' => $excludedCandidates,
+            'llm_provenance' => $deliberation['llm_provenance'],
         ]);
     }
 
     /**
-     * Helper to redirect either back to project tasks tab or to activity show depending on referer.
+     * Helper to redirect back to My Tasks, project tasks tab, or activity show depending on referer.
      */
     protected function redirectAfterTaskAction($request, Project $project, Committee $committee, Activity $activity, string $statusMessage): RedirectResponse
     {
         $referer = $request->header('referer');
+        $refererPath = $referer ? (parse_url($referer, PHP_URL_PATH) ?: '') : '';
+        if (
+            $referer &&
+            (
+                $refererPath === '/' ||
+                str_contains($referer, '/dashboard') ||
+                str_contains($referer, '/my-tasks') ||
+                (str_contains($referer, '/committees/') && ! str_contains($referer, '/activities/'))
+            )
+        ) {
+            return redirect()->back()->with('status', $statusMessage);
+        }
+
         if ($referer && str_contains($referer, '/projects/' . $project->id) && ! str_contains($referer, '/activities/')) {
             return redirect()->route('projects.show', [
                 'project' => $project->id,

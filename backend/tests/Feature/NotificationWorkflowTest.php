@@ -7,6 +7,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Models\TaskEvidence;
 use App\Models\User;
 use App\Notifications\ActivityAssignedNotification;
 use App\Notifications\ActivityReviewedNotification;
@@ -201,6 +202,15 @@ class NotificationWorkflowTest extends TestCase
             'due_date' => '2026-10-10',
         ]);
 
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'original_name' => 'itinerary.pdf',
+            'file_path' => 'evidences/itinerary.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
+
         Notification::fake();
 
         $response = $this->actingAs($this->member1)->post(
@@ -299,7 +309,7 @@ class NotificationWorkflowTest extends TestCase
         Task::create([
             'activity_id' => $this->activity->id,
             'title' => 'Member Task',
-            'status' => Task::STATUS_IN_PROGRESS,
+            'status' => Task::STATUS_COMPLETED,
             'assigned_to' => $this->member1->id,
             'requires_review' => false,
         ]);
@@ -476,6 +486,15 @@ class NotificationWorkflowTest extends TestCase
             'assigned_to' => $this->member1->id,
             'requires_review' => true,
             'due_date' => '2026-10-10',
+        ]);
+
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'original_name' => 'scoped_mov.pdf',
+            'file_path' => 'evidences/scoped_mov.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
         ]);
 
         Notification::fake();
@@ -805,6 +824,15 @@ class NotificationWorkflowTest extends TestCase
             'due_date' => '2026-10-10',
         ]);
 
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $this->member1->id,
+            'original_name' => 'review_doc.pdf',
+            'file_path' => 'evidences/review_doc.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
+
         Notification::fake();
 
         $this->actingAs($this->member1)->post(
@@ -894,5 +922,53 @@ class NotificationWorkflowTest extends TestCase
         $actChannels = $activityCompletedNotif->via($this->member1);
         $this->assertContains('database', $actChannels);
         $this->assertNotContains('mail', $actChannels, 'Activity completion must NOT send email.');
+    }
+
+    public function test_shared_props_automatically_syncs_closing_deadline_reminders_without_duplicating(): void
+    {
+        $dueTodayTask = Task::create([
+            'activity_id' => $this->activity->id,
+            'title' => 'Due Today Task',
+            'status' => Task::STATUS_IN_PROGRESS,
+            'assigned_to' => $this->member1->id,
+            'requires_review' => false,
+            'due_date' => now()->startOfDay()->toDateString(),
+        ]);
+
+        $dueInTwoDaysTask = Task::create([
+            'activity_id' => $this->activity->id,
+            'title' => 'Due In Two Days Task',
+            'status' => Task::STATUS_TO_DO,
+            'assigned_to' => $this->member1->id,
+            'requires_review' => false,
+            'due_date' => now()->startOfDay()->addDays(2)->toDateString(),
+        ]);
+
+        Task::create([
+            'activity_id' => $this->activity->id,
+            'title' => 'Completed Closing Task',
+            'status' => Task::STATUS_COMPLETED,
+            'assigned_to' => $this->member1->id,
+            'requires_review' => false,
+            'due_date' => now()->startOfDay()->addDay()->toDateString(),
+        ]);
+
+        $sharedProps = app(\App\Services\SharedPropsService::class);
+        $sent = $sharedProps->ensureClosingDeadlineNotifications($this->member1);
+
+        $this->assertSame(2, $sent);
+        $this->assertSame(2, $this->member1->notifications()->count());
+
+        $taskIds = $this->member1->notifications()
+            ->get()
+            ->map(fn ($n) => (int) ($n->data['task_id'] ?? 0))
+            ->sort()
+            ->values()
+            ->all();
+        $this->assertSame([$dueTodayTask->id, $dueInTwoDaysTask->id], $taskIds);
+
+        // Re-running must be idempotent
+        $this->assertSame(0, $sharedProps->ensureClosingDeadlineNotifications($this->member1));
+        $this->assertSame(2, $this->member1->notifications()->count());
     }
 }

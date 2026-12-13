@@ -48,35 +48,42 @@ class UpdateCommitteeRequest extends FormRequest
 
                     $user = User::find($value);
                     if (! $user || ! $user->hasVerifiedEmail()) {
-                        $fail('The selected staff member must have a verified institutional email address.');
+                        $fail('The selected Committee Chair must have a verified institutional email address.');
+                        return;
+                    }
+
+                    if ($user->isAdmin()) {
+                        $fail('System Administrators cannot be assigned as Committee Chair.');
                         return;
                     }
 
                     $project = $projectId ? Project::find($projectId) : null;
                     if ($project && (int) $value === (int) $project->created_by) {
-                        $fail('The Overall Chair cannot be assigned as a Committee Chairperson.');
+                        $fail('The Event Chairperson cannot be assigned as a Committee Chair.');
                         return;
                     }
 
                     if ($projectId) {
                         $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
                             ->where('user_id', $value)
-                            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
                             ->exists();
                         if ($isLeader) {
-                            $fail('The Overall Chair cannot be assigned as a Committee Chairperson.');
+                            $fail('The Event Chairperson cannot be assigned as a Committee Chair.');
                             return;
                         }
 
-                        $isParticipant = ProjectRoleAssignment::where('project_id', $projectId)
+                        $isEligibleChair = ProjectRoleAssignment::where('project_id', $projectId)
                             ->where('user_id', $value)
+                            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                             ->exists()
                             || \App\Models\CoChairDesignation::where('project_id', $projectId)
+                                ->whereNull('committee_id')
                                 ->where('user_id', $value)
                                 ->exists();
 
-                        if (! $isParticipant) {
-                            $fail('The selected user must be an assigned participant of this event.');
+                        if (! $isEligibleChair) {
+                            $fail('The selected user must hold an eligible Committee Chair or Event Co-Chair role in this event.');
                         }
                     }
                 },

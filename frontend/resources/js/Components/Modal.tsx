@@ -9,7 +9,7 @@ export interface ModalProps {
     description?: string;
     children: React.ReactNode;
     footer?: React.ReactNode;
-    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | 'popup';
 }
 
 const maxWidthStyles = {
@@ -18,6 +18,10 @@ const maxWidthStyles = {
     lg: 'max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+    '4xl': 'max-w-4xl',
+    '5xl': 'max-w-5xl',
+    popup: 'max-w-[620px]',
 };
 
 export const Modal: React.FC<ModalProps> = ({
@@ -77,7 +81,7 @@ export const Modal: React.FC<ModalProps> = ({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.96, y: 12 }}
                             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                            className={`relative w-full ${maxWidthStyles[maxWidth]} transform overflow-hidden rounded-[12px] bg-[color:var(--card)] text-[color:var(--text)] text-left border border-[color:var(--border)] my-8`}
+                            className={`relative w-full ${maxWidthStyles[maxWidth]} max-h-[90vh] flex flex-col transform overflow-hidden rounded-[12px] bg-[color:var(--card)] text-[color:var(--text)] text-left border border-[color:var(--border)] my-4`}
                             style={{ boxShadow: 'none' }}
                         >
                             {/* Header */}
@@ -85,12 +89,12 @@ export const Modal: React.FC<ModalProps> = ({
                                 <div className="px-5 py-4 border-b border-[color:var(--border)] flex items-start justify-between gap-3">
                                     <div>
                                         {title && (
-                                            <h3 id="modal-title" className="text-[16px] font-semibold text-[color:var(--text)] leading-snug">
+                                            <h3 id="modal-title" className="text-base font-semibold text-[color:var(--text)] leading-snug">
                                                 {title}
                                             </h3>
                                         )}
                                         {description && (
-                                            <p className="text-[13px] text-[color:var(--muted)] mt-0.5 leading-normal">
+                                            <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5 leading-normal">
                                                 {description}
                                             </p>
                                         )}
@@ -98,7 +102,7 @@ export const Modal: React.FC<ModalProps> = ({
                                     <button
                                         type="button"
                                         onClick={onClose}
-                                        className="text-[color:var(--muted)] hover:text-[color:var(--text)] p-1.5 rounded-[6px] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 shrink-0"
+                                        className="text-[color:var(--muted)] hover:text-[color:var(--text)] min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] hover:bg-[color:var(--soft-surface)] transition cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 shrink-0"
                                         aria-label="Close modal"
                                     >
                                         <X className="w-[18px] h-[18px] stroke-[2px]" />
@@ -107,7 +111,7 @@ export const Modal: React.FC<ModalProps> = ({
                             )}
 
                             {/* Body */}
-                            <div className="px-5 py-4 text-[14px] text-[color:var(--text)]">{children}</div>
+                            <div className="px-5 py-4 text-sm text-[color:var(--text)] overflow-y-auto flex-1">{children}</div>
 
                             {/* Footer */}
                             {footer && (

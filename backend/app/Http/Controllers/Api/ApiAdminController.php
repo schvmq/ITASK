@@ -187,12 +187,27 @@ class ApiAdminController extends Controller
         $validated = $request->validate([
             'is_admin' => ['nullable', 'boolean'],
             'project_id' => ['nullable', 'exists:projects,id'],
-            'role' => ['nullable', 'in:Project Leader,Project Staff,Project Member'],
+            'committee_id' => ['nullable', 'exists:committees,id'],
+            'role' => ['nullable', \Illuminate\Validation\Rule::in([
+                \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON,
+                \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+                'Project Leader',
+                'Project Committee',
+                'Project Staff',
+                'Committee Staff',
+                'Project Member',
+            ])],
             'remove_assignment_id' => ['nullable', 'exists:project_role_assignments,id'],
         ]);
 
         if (isset($validated['is_admin']) && $user->id === $request->user()->id && ! $validated['is_admin']) {
             return response()->json(['message' => 'You cannot revoke your own administrator status.'], 403);
+        }
+
+        $becomesAdmin = array_key_exists('is_admin', $validated) ? (bool) $validated['is_admin'] : $user->isAdmin();
+        if (! empty($validated['project_id']) && ! empty($validated['role']) && $becomesAdmin) {
+            return response()->json(['message' => 'System Administrators cannot be assigned event or committee roles.'], 422);
         }
 
         DB::transaction(function () use ($validated, $user) {
@@ -211,9 +226,10 @@ class ApiAdminController extends Controller
                     [
                         'project_id' => $validated['project_id'],
                         'user_id' => $user->id,
+                        'committee_id' => $validated['committee_id'] ?? null,
                     ],
                     [
-                        'role' => $validated['role'],
+                        'role' => \App\Services\Authorization\RoleRegistry::normalizeRole($validated['role']) ?? $validated['role'],
                     ]
                 );
             }

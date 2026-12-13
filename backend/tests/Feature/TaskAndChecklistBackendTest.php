@@ -592,7 +592,7 @@ class TaskAndChecklistBackendTest extends TestCase
         $this->assertDatabaseHas('tasks', ['title' => 'Staff Task']);
     }
 
-    /** 27. Project Leader can create task in any committee. */
+    /** 27. Event Chairperson cannot create committee tasks. */
     public function test_project_leader_can_create_task(): void
     {
         $leader    = $this->createVerifiedUser();
@@ -603,9 +603,9 @@ class TaskAndChecklistBackendTest extends TestCase
 
         $this->actingAs($leader)
             ->post($this->taskRoute($project, $committee, $activity), ['title' => 'Leader Task', 'status' => Task::STATUS_TO_DO])
-            ->assertSessionDoesntHaveErrors();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('tasks', ['title' => 'Leader Task']);
+        $this->assertDatabaseMissing('tasks', ['title' => 'Leader Task']);
     }
 
     /** 28. Project Staff cannot create task in another committee. */
@@ -693,7 +693,7 @@ class TaskAndChecklistBackendTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'title' => 'Staff Updated Task']);
     }
 
-    /** 33. Project Leader can update task in any committee. */
+    /** 33. Event Chairperson cannot update committee tasks. */
     public function test_project_leader_can_update_task(): void
     {
         $leader    = $this->createVerifiedUser();
@@ -707,9 +707,9 @@ class TaskAndChecklistBackendTest extends TestCase
             ->patch($this->taskUpdateRoute($project, $committee, $activity, $task), [
                 'title' => 'Leader Updated Task',
             ])
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'title' => 'Leader Updated Task']);
+        $this->assertDatabaseMissing('tasks', ['id' => $task->id, 'title' => 'Leader Updated Task']);
     }
 
     /** 34. Assigned project member can update task status only. */
@@ -1019,7 +1019,7 @@ class TaskAndChecklistBackendTest extends TestCase
     // SECTION 12 — CHECKLIST AUTHORIZATION
     // =========================================================================
 
-    /** 49. Project Leader can create checklist items on project tasks. */
+    /** 49. Event Chairperson cannot create checklist items on committee tasks. */
     public function test_project_leader_cannot_create_checklist_item_on_assigned_member_task(): void
     {
         $leader    = $this->createVerifiedUser();
@@ -1033,9 +1033,9 @@ class TaskAndChecklistBackendTest extends TestCase
 
         $this->actingAs($leader)
             ->post($this->checklistRoute($project, $committee, $activity, $task), ['content' => 'Leader checklist item'])
-            ->assertRedirect();
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('checklist_items', ['task_id' => $task->id, 'content' => 'Leader checklist item']);
+        $this->assertDatabaseMissing('checklist_items', ['task_id' => $task->id, 'content' => 'Leader checklist item']);
     }
 
     /** 50. Project Staff can create checklist items on committee tasks. */
@@ -1295,5 +1295,147 @@ class TaskAndChecklistBackendTest extends TestCase
             ->where('activity.tasks.0.checklist_items.1.content', 'Second item')
             ->where('activity.tasks.0.checklist_items.1.is_completed', true)
         );
+    }
+
+    public function test_task_with_incomplete_checklist_items_cannot_be_marked_completed_or_submitted_for_review(): void
+    {
+        $leader    = $this->createVerifiedUser();
+        $project   = $this->createProjectWithLeader($leader);
+        $staff     = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $member    = $this->createVerifiedUser();
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity  = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+
+        // 1. Standard task with incomplete checklist item cannot be marked Completed (422)
+        $standardTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => false,
+        ]);
+        $itemA = $this->createChecklistItem($standardTask, ['content' => 'Step 1', 'is_completed' => false]);
+
+        $this->actingAs($member)
+            ->patchJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$standardTask->id}", [
+                'status' => Task::STATUS_COMPLETED,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('checklist');
+
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $standardTask->fresh()->status);
+
+        // Once checklist item is completed, marking Completed succeeds
+        $itemA->update(['is_completed' => true]);
+        $this->actingAs($member)
+            ->patchJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$standardTask->id}", [
+                'status' => Task::STATUS_COMPLETED,
+            ])
+            ->assertRedirect();
+        $this->assertSame(Task::STATUS_COMPLETED, $standardTask->fresh()->status);
+
+        // 2. Review-required task with incomplete checklist item cannot be submitted for review (422)
+        $reviewTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => true,
+        ]);
+        $itemB = $this->createChecklistItem($reviewTask, ['content' => 'Step 2', 'is_completed' => false]);
+        \App\Models\TaskEvidence::create([
+            'task_id' => $reviewTask->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'mov.pdf',
+            'file_path' => 'task_evidences/mov.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 128,
+        ]);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}/submit")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('checklist');
+
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $reviewTask->fresh()->status);
+
+        // Completing checklist allows submission
+        $itemB->update(['is_completed' => true]);
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}/submit")
+            ->assertRedirect();
+        $this->assertSame(Task::STATUS_UNDER_REVIEW, $reviewTask->fresh()->status);
+    }
+
+    public function test_submit_for_review_reports_both_checklist_and_evidence_errors_and_rejects_non_review_tasks(): void
+    {
+        $leader    = $this->createVerifiedUser();
+        $project   = $this->createProjectWithLeader($leader);
+        $staff     = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $member    = $this->createVerifiedUser();
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity  = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+
+        // Review task missing BOTH checklist completion and evidence reports both errors
+        $reviewTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => true,
+        ]);
+        $this->createChecklistItem($reviewTask, ['content' => 'Unfinished step', 'is_completed' => false]);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}/submit")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['checklist', 'evidence']);
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $reviewTask->fresh()->status);
+
+        // Task without requires_review cannot be submitted for review and exposes submit = false
+        $standardTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => false,
+        ]);
+
+        $caps = app(\App\Services\Authorization\AuthorizationService::class)->getTaskCapabilities($member, $standardTask);
+        $this->assertFalse($caps['submit']);
+        $this->assertFalse($caps['submitReview']);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$standardTask->id}/submit")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('requires_review');
+    }
+
+    public function test_assigned_member_can_withdraw_pending_review_submission_back_to_in_progress(): void
+    {
+        $leader      = $this->createVerifiedUser();
+        $project     = $this->createProjectWithLeader($leader);
+        $staff       = $this->createVerifiedUser();
+        $committee   = $this->createCommitteeWithStaff($project, $staff);
+        $member      = $this->createVerifiedUser();
+        $otherMember = $this->createVerifiedUser();
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $this->assignRole($project, $otherMember, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity    = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+
+        $task = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_UNDER_REVIEW,
+            'requires_review' => true,
+        ]);
+
+        $caps = app(\App\Services\Authorization\AuthorizationService::class)->getTaskCapabilities($member, $task);
+        $this->assertTrue($caps['withdrawReview']);
+
+        // Unassigned member cannot cancel another member's submission
+        $this->actingAs($otherMember)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$task->id}/withdraw-review")
+            ->assertStatus(403);
+        $this->assertSame(Task::STATUS_UNDER_REVIEW, $task->fresh()->status);
+
+        // Assigned member cancels review submission via web endpoint -> moves back to In Progress
+        $this->actingAs($member)
+            ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$task->id}/withdraw-review")
+            ->assertRedirect();
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        // Canceling again when already In Progress is forbidden by policy/status check
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$task->id}/withdraw-review")
+            ->assertStatus(403);
     }
 }

@@ -131,35 +131,35 @@ class RoleNavigationAndChecklistAuthorizationTest extends TestCase
      */
     public function test_global_inertia_shares_primary_role_and_user_roles(): void
     {
-        // Leader
+        // Leader -> Chairperson
         $response = $this->actingAs($this->leader)->get('/dashboard');
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
-            ->where('primaryRole', 'Project Leader')
+            ->where('primaryRole', 'Chairperson')
             ->has('userRoles')
         );
 
-        // Staff
+        // Staff -> Committee Chair
         $response = $this->actingAs($this->staff)->get('/dashboard');
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
-            ->where('primaryRole', 'Project Staff')
+            ->where('primaryRole', 'Committee Chair')
         );
 
-        // Member
+        // Member -> Member
         $response = $this->actingAs($this->member)->get('/dashboard');
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
-            ->where('primaryRole', 'Project Member')
+            ->where('primaryRole', 'Member')
         );
     }
 
     /**
-     * 2. Checklist: Project Leader can create, update, and toggle checklist items (no 403).
+     * 2. Checklist: Event Chairperson is blocked from committee checklist mutations (403).
      */
     public function test_project_leader_can_manage_checklist_items_without_403(): void
     {
-        // Create checklist item
+        // Create checklist item fails with 403
         $response = $this->actingAs($this->leader)->post(
             "/projects/{$this->project->id}/committees/{$this->committee->id}/activities/{$this->activity->id}/tasks/{$this->task->id}/checklist",
             [
@@ -168,25 +168,10 @@ class RoleNavigationAndChecklistAuthorizationTest extends TestCase
                 'order' => 0,
             ]
         );
-        $response->assertRedirect();
-        $this->assertDatabaseHas('checklist_items', [
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('checklist_items', [
             'task_id' => $this->task->id,
             'content' => 'Review technical specifications',
-        ]);
-
-        $item = ChecklistItem::where('task_id', $this->task->id)->firstOrFail();
-
-        // Update / Toggle checklist item
-        $patchResponse = $this->actingAs($this->leader)->patch(
-            "/projects/{$this->project->id}/committees/{$this->committee->id}/activities/{$this->activity->id}/tasks/{$this->task->id}/checklist/{$item->id}",
-            [
-                'is_completed' => true,
-            ]
-        );
-        $patchResponse->assertRedirect();
-        $this->assertDatabaseHas('checklist_items', [
-            'id' => $item->id,
-            'is_completed' => true,
         ]);
     }
 
@@ -250,7 +235,7 @@ class RoleNavigationAndChecklistAuthorizationTest extends TestCase
     }
 
     /**
-     * 5. Checklist: Committee member can manage checklist items on an unassigned task.
+     * 5. Checklist: Unassigned committee member cannot manage checklist items on unassigned task.
      */
     public function test_committee_member_can_manage_checklist_on_unassigned_task(): void
     {
@@ -262,8 +247,8 @@ class RoleNavigationAndChecklistAuthorizationTest extends TestCase
                 'order' => 0,
             ]
         );
-        $response->assertRedirect();
-        $this->assertDatabaseHas('checklist_items', [
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('checklist_items', [
             'task_id' => $this->unassignedTask->id,
             'content' => 'Initial unassigned checklist item',
         ]);

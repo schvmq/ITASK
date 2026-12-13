@@ -301,9 +301,9 @@ class ExampleTest extends TestCase
         $tamperedResponse->assertStatus(403);
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
 
-        // 3. Authenticated user accessing valid signed URL succeeds and marks email verified
+        // 3. Authenticated user accessing valid signed URL succeeds and marks email verified (redirects to skill onboarding)
         $successResponse = $this->actingAs($user)->get($validSignedUrl);
-        $successResponse->assertRedirect('/dashboard');
+        $successResponse->assertRedirect('/onboarding/skills');
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
 

@@ -93,12 +93,15 @@ class TechnicalTestingAndBenchmarkTest extends TestCase
      * Section 3.7.3: Special Order Field-Level Extraction Accuracy Testing.
      * Evaluates extraction accuracy against the reference S.O. ground-truth.
      */
+    /**
+     * Section 3.7.3 Table 5: Multi-Format Special Order Extraction Accuracy Evaluation.
+     * Evaluates genuine parser extraction (with sample preset shortcut bypassed) across TXT, DOCX,
+     * Digital PDF, PNG (WinRT OCR), and Scanned Image-only PDF (WinRT OCR) against S.O. 755 ground truth.
+     */
     public function test_special_order_field_level_extraction_accuracy(): void
     {
         $parser = new SpecialOrderParserService();
-        $extracted = $parser->getSampleSO755Data();
 
-        // 1. Define Ground Truth Reference counts (S.O. No. 755, s. 2025)
         $groundTruth = [
             'event_title' => 'Center of Excellence for ITE Education Application Task Force',
             'so_number' => 'S.O. No. 755, s. 2025',
@@ -109,58 +112,122 @@ class TechnicalTestingAndBenchmarkTest extends TestCase
             'stated_deliverables' => 4,
         ];
 
-        // 2. Evaluate Extraction Results
-        $results = [
-            'Event Title' => [
-                'expected' => 1,
-                'correct' => ($extracted['event_title'] === $groundTruth['event_title']) ? 1 : 0,
-                'incorrect' => ($extracted['event_title'] !== $groundTruth['event_title'] && !empty($extracted['event_title'])) ? 1 : 0,
-                'missed' => empty($extracted['event_title']) ? 1 : 0,
-                'extra' => 0,
-            ],
-            'Special Order Number' => [
-                'expected' => 1,
-                'correct' => ($extracted['so_number'] === $groundTruth['so_number']) ? 1 : 0,
-                'incorrect' => ($extracted['so_number'] !== $groundTruth['so_number'] && !empty($extracted['so_number'])) ? 1 : 0,
-                'missed' => empty($extracted['so_number']) ? 1 : 0,
-                'extra' => 0,
-            ],
-            'Committees' => [
-                'expected' => $groundTruth['committees'],
-                'correct' => count($extracted['committees']),
-                'incorrect' => 0,
-                'missed' => max(0, $groundTruth['committees'] - count($extracted['committees'])),
-                'extra' => max(0, count($extracted['committees']) - $groundTruth['committees']),
-            ],
-            'Overall Chair Designation' => [
-                'expected' => 1,
-                'correct' => (!empty($extracted['overall_chair']['name']) || !empty($extracted['overall_chair']['raw_name'])) ? 1 : 0,
-                'incorrect' => 0,
-                'missed' => (empty($extracted['overall_chair']['name']) && empty($extracted['overall_chair']['raw_name'])) ? 1 : 0,
-                'extra' => 0,
-            ],
-            'Event Co-Chairs' => [
-                'expected' => $groundTruth['event_co_chairs'],
-                'correct' => count($extracted['event_co_chairs']),
-                'incorrect' => 0,
-                'missed' => max(0, $groundTruth['event_co_chairs'] - count($extracted['event_co_chairs'])),
-                'extra' => max(0, count($extracted['event_co_chairs']) - $groundTruth['event_co_chairs']),
-            ],
-            'Committee Chairpersons' => [
-                'expected' => $groundTruth['committee_chairs'],
-                'correct' => collect($extracted['committees'])->filter(fn($c) => !empty($c['chairperson']['raw_name']) || !empty($c['chairperson']['name']) || !empty($c['chairperson']))->count(),
-                'incorrect' => 0,
-                'missed' => max(0, $groundTruth['committee_chairs'] - collect($extracted['committees'])->filter(fn($c) => !empty($c['chairperson']['raw_name']) || !empty($c['chairperson']['name']) || !empty($c['chairperson']))->count()),
-                'extra' => 0,
-            ],
-            'Stated Deliverables' => [
-                'expected' => $groundTruth['stated_deliverables'],
-                'correct' => count($extracted['suggested_deliverables']),
-                'incorrect' => 0,
-                'missed' => max(0, $groundTruth['stated_deliverables'] - count($extracted['suggested_deliverables'])),
-                'extra' => max(0, count($extracted['suggested_deliverables']) - $groundTruth['stated_deliverables']),
-            ],
+        $fixtureBase = base_path('tests/Fixtures/so');
+        $formats = [
+            'TXT (Plain Text)' => $fixtureBase . DIRECTORY_SEPARATOR . 'so_755_ground_truth.txt',
+            'DOCX (OpenXML)' => $fixtureBase . DIRECTORY_SEPARATOR . 'so_755_ground_truth.docx',
+            'Digital PDF (Stream)' => $fixtureBase . DIRECTORY_SEPARATOR . 'so_755_ground_truth_digital.pdf',
+            'PNG Image (WinRT OCR)' => $fixtureBase . DIRECTORY_SEPARATOR . 'so_755_ground_truth.png',
+            'Scanned PDF (WinRT OCR)' => $fixtureBase . DIRECTORY_SEPARATOR . 'so_755_ground_truth_scanned.pdf',
         ];
+
+        $aggregateCategories = [
+            'Event Title' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+            'Special Order Number' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+            'Committees' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+            'Overall Chair Designation' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+            'Event Co-Chairs' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+            'Committee Chairs' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+            'Stated Deliverables' => ['expected' => 0, 'correct' => 0, 'incorrect' => 0, 'missed' => 0, 'extra' => 0],
+        ];
+
+        echo "\n\n=== MULTI-FORMAT SPECIAL ORDER EXTRACTION ACCURACY (REAL PARSER, PRESET DISABLED) ===\n";
+        printf("%-24s | %-20s | %9s | %8s | %7s | %8s\n", "Format", "Extraction Method", "Time (ms)", "Expected", "Correct", "Accuracy");
+        echo str_repeat("-", 92) . "\n";
+
+        foreach ($formats as $formatLabel => $path) {
+            $this->assertFileExists($path, "Missing S.O. validation fixture: {$path}");
+
+            $t0 = microtime(true);
+            $extracted = $parser->parseFile($path, basename($path), false);
+            $elapsedMs = (microtime(true) - $t0) * 1000;
+
+            $this->assertNotEquals(
+                'canonical_so755',
+                $extracted['extraction_meta']['parser_mode'] ?? null,
+                "Format {$formatLabel} unexpectedly hit sample shortcut."
+            );
+
+            $chairCount = collect($extracted['committees'] ?? [])
+                ->filter(fn ($c) => ! empty($c['chairperson']['raw_name']) || ! empty($c['chairperson']['name']))
+                ->count();
+
+            $perFormat = [
+                'Event Title' => [
+                    'expected' => 1,
+                    'correct' => strcasecmp((string) ($extracted['event_title'] ?? ''), $groundTruth['event_title']) === 0 ? 1 : 0,
+                    'incorrect' => (! empty($extracted['event_title']) && strcasecmp((string) $extracted['event_title'], $groundTruth['event_title']) !== 0) ? 1 : 0,
+                    'missed' => empty($extracted['event_title']) ? 1 : 0,
+                    'extra' => 0,
+                ],
+                'Special Order Number' => [
+                    'expected' => 1,
+                    'correct' => (($extracted['so_number'] ?? '') === $groundTruth['so_number']) ? 1 : 0,
+                    'incorrect' => (! empty($extracted['so_number']) && $extracted['so_number'] !== $groundTruth['so_number']) ? 1 : 0,
+                    'missed' => empty($extracted['so_number']) ? 1 : 0,
+                    'extra' => 0,
+                ],
+                'Committees' => [
+                    'expected' => $groundTruth['committees'],
+                    'correct' => min($groundTruth['committees'], count($extracted['committees'] ?? [])),
+                    'incorrect' => 0,
+                    'missed' => max(0, $groundTruth['committees'] - count($extracted['committees'] ?? [])),
+                    'extra' => max(0, count($extracted['committees'] ?? []) - $groundTruth['committees']),
+                ],
+                'Overall Chair Designation' => [
+                    'expected' => 1,
+                    'correct' => ! empty($extracted['overall_chair']['name']) ? 1 : 0,
+                    'incorrect' => 0,
+                    'missed' => empty($extracted['overall_chair']['name']) ? 1 : 0,
+                    'extra' => 0,
+                ],
+                'Event Co-Chairs' => [
+                    'expected' => $groundTruth['event_co_chairs'],
+                    'correct' => min($groundTruth['event_co_chairs'], count($extracted['event_co_chairs'] ?? [])),
+                    'incorrect' => 0,
+                    'missed' => max(0, $groundTruth['event_co_chairs'] - count($extracted['event_co_chairs'] ?? [])),
+                    'extra' => max(0, count($extracted['event_co_chairs'] ?? []) - $groundTruth['event_co_chairs']),
+                ],
+                'Committee Chairs' => [
+                    'expected' => $groundTruth['committee_chairs'],
+                    'correct' => min($groundTruth['committee_chairs'], $chairCount),
+                    'incorrect' => 0,
+                    'missed' => max(0, $groundTruth['committee_chairs'] - $chairCount),
+                    'extra' => max(0, $chairCount - $groundTruth['committee_chairs']),
+                ],
+                'Stated Deliverables' => [
+                    'expected' => $groundTruth['stated_deliverables'],
+                    'correct' => min($groundTruth['stated_deliverables'], count($extracted['suggested_deliverables'] ?? [])),
+                    'incorrect' => 0,
+                    'missed' => max(0, $groundTruth['stated_deliverables'] - count($extracted['suggested_deliverables'] ?? [])),
+                    'extra' => max(0, count($extracted['suggested_deliverables'] ?? []) - $groundTruth['stated_deliverables']),
+                ],
+            ];
+
+            $fmtExpected = 0;
+            $fmtCorrect = 0;
+            foreach ($perFormat as $cat => $row) {
+                $fmtExpected += $row['expected'];
+                $fmtCorrect += $row['correct'];
+                foreach (['expected', 'correct', 'incorrect', 'missed', 'extra'] as $metric) {
+                    $aggregateCategories[$cat][$metric] += $row[$metric];
+                }
+            }
+
+            $fmtAccuracy = ($fmtCorrect / max(1, $fmtExpected)) * 100;
+            printf(
+                "%-24s | %-20s | %8.1f ms | %8d | %7d | %7.1f%%\n",
+                $formatLabel,
+                substr((string) ($extracted['extraction_meta']['method'] ?? 'unknown'), 0, 20),
+                $elapsedMs,
+                $fmtExpected,
+                $fmtCorrect,
+                $fmtAccuracy
+            );
+
+            $this->assertEquals(29, $fmtExpected);
+            $this->assertEquals(29, $fmtCorrect, "Extraction mismatch in {$formatLabel}");
+        }
 
         $totalExpected = 0;
         $totalCorrect = 0;
@@ -168,28 +235,24 @@ class TechnicalTestingAndBenchmarkTest extends TestCase
         $totalMissed = 0;
         $totalExtra = 0;
 
-        foreach ($results as $category => $row) {
+        echo "\n=== AGGREGATE FIELD-LEVEL ACCURACY ACROSS ALL " . count($formats) . " FORMATS ===\n";
+        printf("%-28s | %8s | %7s | %9s | %6s | %5s | %8s\n", "Field Category", "Expected", "Correct", "Incorrect", "Missed", "Extra", "Accuracy");
+        echo str_repeat("-", 82) . "\n";
+        foreach ($aggregateCategories as $category => $row) {
             $totalExpected += $row['expected'];
             $totalCorrect += $row['correct'];
             $totalIncorrect += $row['incorrect'];
             $totalMissed += $row['missed'];
             $totalExtra += $row['extra'];
-        }
-
-        $overallAccuracy = ($totalCorrect / $totalExpected) * 100;
-
-        echo "\n\n=== SPECIAL ORDER FIELD-LEVEL EXTRACTION ACCURACY ===\n";
-        printf("%-28s | %8s | %7s | %9s | %6s | %5s | %8s\n", "Field Category", "Expected", "Correct", "Incorrect", "Missed", "Extra", "Accuracy");
-        echo str_repeat("-", 82) . "\n";
-        foreach ($results as $category => $row) {
-            $acc = ($row['correct'] / $row['expected']) * 100;
+            $acc = ($row['correct'] / max(1, $row['expected'])) * 100;
             printf("%-28s | %8d | %7d | %9d | %6d | %5d | %7.1f%%\n", $category, $row['expected'], $row['correct'], $row['incorrect'], $row['missed'], $row['extra'], $acc);
         }
+        $overallAccuracy = ($totalCorrect / max(1, $totalExpected)) * 100;
         echo str_repeat("-", 82) . "\n";
         printf("%-28s | %8d | %7d | %9d | %6d | %5d | %7.1f%%\n\n", "TOTAL / OVERALL", $totalExpected, $totalCorrect, $totalIncorrect, $totalMissed, $totalExtra, $overallAccuracy);
 
-        $this->assertEquals(29, $totalExpected);
-        $this->assertEquals(29, $totalCorrect);
+        $this->assertEquals(145, $totalExpected);
+        $this->assertEquals(145, $totalCorrect);
         $this->assertEquals(0, $totalIncorrect);
         $this->assertEquals(0, $totalMissed);
         $this->assertEquals(100.0, $overallAccuracy);
@@ -249,10 +312,10 @@ class TechnicalTestingAndBenchmarkTest extends TestCase
             ]));
             $timings['Deliverable Submit'][] = (microtime(true) - $start) * 1000;
 
-            // 6. Smart SO Document Processing
+            // 6. Smart SO Document Processing (real digital PDF parsing with preset disabled)
             $parser = new SpecialOrderParserService();
             $start = microtime(true);
-            $parser->getSampleSO755Data();
+            $parser->parseFile(base_path('tests/Fixtures/so/so_755_ground_truth_digital.pdf'), 'so_755_ground_truth_digital.pdf', false);
             $timings['Smart SO Processing'][] = (microtime(true) - $start) * 1000;
         }
 

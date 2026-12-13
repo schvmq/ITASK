@@ -41,13 +41,19 @@ export interface MyTask {
     description: string | null;
     status: string;
     priority?: string;
+    started_at?: string | null;
+    started_at_date?: string | null;
     due_date: string | null;
+    due_date_raw?: string | null;
     due_date_formatted: string | null;
     requires_review: boolean;
+    review_feedback?: string | null;
     is_overdue: boolean;
     is_approaching: boolean;
     is_mine: boolean;
+    is_assigned_to_me?: boolean;
     assignee: { id: number; name: string } | null;
+    assignees?: Array<{ id: number; name: string }>;
     project: TaskProject;
     committee: TaskCommittee;
     activity: TaskActivity;
@@ -56,7 +62,20 @@ export interface MyTask {
     checklist_items?: ChecklistItem[];
     evidences?: TaskEvidenceItem[];
     can?: {
+        update?: boolean;
+        updateStatus?: boolean;
+        manageConfig?: boolean;
+        editDetails?: boolean;
+        assign?: boolean;
+        assistAssignment?: boolean;
+        delete?: boolean;
+        manageChecklist?: boolean;
         uploadEvidence?: boolean;
+        submit?: boolean;
+        submitReview?: boolean;
+        withdrawReview?: boolean;
+        review?: boolean;
+        resubmit?: boolean;
     };
     action_url: string;
 }

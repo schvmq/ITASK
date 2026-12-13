@@ -28,7 +28,8 @@ function laravelHotFilePlugin() {
     };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+    base: command === 'build' ? '/build/' : '/',
     plugins: [
         react(),
         tailwindcss(),
@@ -82,4 +83,4 @@ export default defineConfig({
             },
         },
     },
-});
+}));

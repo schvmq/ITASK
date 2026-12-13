@@ -63,3 +63,12 @@ export interface SkillProfileData {
     skill_onboarding_acknowledged_at: string | null;
     skill_assessment_completed_at: string | null;
 }
+
+export interface CvProfileData {
+    has_resume: boolean;
+    original_name: string | null;
+    extracted_skills: string[];
+    certifications: string[];
+    experience_summary: string | null;
+    eligibility_status: string | null;
+}

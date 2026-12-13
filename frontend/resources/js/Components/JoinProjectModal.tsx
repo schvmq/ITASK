@@ -73,10 +73,10 @@ export function JoinProjectModal({ isOpen, onClose }: JoinProjectModalProps) {
                             <KeyRound className="w-4 h-4 stroke-[2px]" />
                         </div>
                         <div>
-                            <h3 className="text-[16px] font-semibold text-[color:var(--text)]">
+                            <h3 className="text-base font-semibold text-[color:var(--text)]">
                                 Join with a code
                             </h3>
-                            <p className="text-[12px] text-[color:var(--muted)]">
+                            <p className="text-xs text-[color:var(--muted)]">
                                 Enter the event invitation code shared by your chair
                             </p>
                         </div>
@@ -96,7 +96,7 @@ export function JoinProjectModal({ isOpen, onClose }: JoinProjectModalProps) {
                 <div className="p-5">
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
-                            <label className="block text-[13px] font-medium text-[color:var(--text)] mb-1">
+                            <label className="block text-[0.8125rem] font-medium text-[color:var(--text)] mb-1">
                                 Event invitation code
                             </label>
                             <input
@@ -108,17 +108,17 @@ export function JoinProjectModal({ isOpen, onClose }: JoinProjectModalProps) {
                                     if (errorMessage) setErrorMessage(null);
                                 }}
                                 placeholder="e.g. EVT-7K3M9P"
-                                className="w-full px-3.5 py-2 text-[14px] font-mono tracking-wider uppercase rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                className="w-full px-3.5 py-2 text-sm font-mono tracking-wider uppercase rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                             />
                             {errorMessage && (
-                                <p className="mt-1.5 text-[12px] text-[color:var(--status-danger-text)] flex items-center gap-1.5">
+                                <p className="mt-1.5 text-xs text-[color:var(--status-danger-text)] flex items-center gap-1.5">
                                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                                     <span>{errorMessage}</span>
                                 </p>
                             )}
                         </div>
 
-                        <div className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[12px] text-[color:var(--muted)]">
+                        <div className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-xs text-[color:var(--muted)]">
                             <Info className="w-4 h-4 text-[color:var(--secondary)] shrink-0 mt-0.5 stroke-[2px]" />
                             <p className="leading-snug">
                                 Entering a valid event code enrolls you immediately as an Event Member so you can view deliverables and be assigned to committees.

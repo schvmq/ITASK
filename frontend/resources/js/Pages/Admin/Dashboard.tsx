@@ -38,6 +38,8 @@ import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
+import { StatusProgressBar } from '@/Components/StatusProgressBar';
+import { calculateProgressPercentage } from '@/lib/progress';
 import { formatRole } from '@/Config/navigation';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
@@ -117,7 +119,7 @@ export default function AdminDashboard({
     users = [],
     stats,
     projects = [],
-    availableRoles = ['Project Leader', 'Project Staff', 'Project Member'],
+    availableRoles = ['Chairperson', 'Committee Chair', 'Member'],
     activeTab = 'all',
     filters = {},
 }: AdminDashboardProps) {
@@ -176,7 +178,7 @@ export default function AdminDashboard({
 
     // Role assignment form state
     const [selectedProject, setSelectedProject] = useState<string>('');
-    const [selectedRole, setSelectedRole] = useState<string>('Project Member');
+    const [selectedRole, setSelectedRole] = useState<string>('Member');
     const [isAdminChecked, setIsAdminChecked] = useState<boolean>(false);
     const [isSubmittingRole, setIsSubmittingRole] = useState<boolean>(false);
     const [isDeletingUser, setIsDeletingUser] = useState<boolean>(false);
@@ -225,13 +227,17 @@ export default function AdminDashboard({
                 if (selectedRoleFilter === 'leader') {
                     const isLeader =
                         u.created_projects_count > 0 ||
-                        u.project_role_assignments.some((r) => r.role === 'Project Leader');
+                        u.project_role_assignments.some((r) => r.role === 'Chairperson' || r.role === 'Project Leader');
                     if (!isLeader) return false;
                 } else if (selectedRoleFilter === 'staff') {
-                    const isStaff = u.project_role_assignments.some((r) => r.role === 'Project Staff');
+                    const isStaff = u.project_role_assignments.some(
+                        (r) => r.role === 'Committee Chair' || r.role === 'Project Staff' || r.role === 'Project Committee'
+                    );
                     if (!isStaff) return false;
                 } else if (selectedRoleFilter === 'member') {
-                    const isMember = u.project_role_assignments.some((r) => r.role === 'Project Member');
+                    const isMember = u.project_role_assignments.some(
+                        (r) => r.role === 'Member' || r.role === 'Project Member' || r.role === 'Committee Staff'
+                    );
                     if (!isMember) return false;
                 }
             }
@@ -298,7 +304,7 @@ export default function AdminDashboard({
         setRoleModalUser(user);
         setIsAdminChecked(user.is_admin);
         setSelectedProject(projects.length > 0 ? String(projects[0].id) : '');
-        setSelectedRole('Project Member');
+        setSelectedRole('Member');
     };
 
     const handleSaveRoleAssignments = (e: React.FormEvent) => {
@@ -401,33 +407,40 @@ export default function AdminDashboard({
             <Head title="User Management & Verification · Admin Console" />
 
             <div className="space-y-6 pb-12 max-w-7xl mx-auto">
-                {/* ══ 1. Header Banner ══ */}
-                <div className="p-5 rounded-[12px] bg-gradient-to-r from-purple-900/10 via-indigo-900/10 to-transparent border border-purple-500/20 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                {/* ══ 1. Clean Enterprise Header Banner ══ */}
+                <div className="p-5 rounded-[12px] bg-[color:var(--surface)] border border-[color:var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-start sm:items-center gap-3.5">
-                        <div className="w-11 h-11 rounded-[10px] bg-purple-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                            <Users className="w-6 h-6 stroke-[2.2]" />
+                        <div className="w-11 h-11 rounded-[10px] bg-[color:var(--ink)] text-white flex items-center justify-center shrink-0">
+                            <Users className="w-5 h-5 stroke-[2px]" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                                <h1 className="text-[18px] font-bold text-[color:var(--text)] tracking-tight">
-                                    User Management & Verification Console
+                                <h1 className="font-heading text-lg font-semibold text-[color:var(--text)] tracking-tight">
+                                    User Management &amp; Verification Console
                                 </h1>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30">
-                                    <Lock className="w-3 h-3 stroke-[2.5]" />
+                                <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold px-2.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]">
+                                    <Lock className="w-3 h-3 stroke-[2]" />
                                     Admin Role
                                 </span>
                             </div>
-                            <p className="text-[12px] text-[color:var(--muted)] mt-0.5">
-                                Sole administrative responsibility: decide new user registrations, verify or deny access, and manage user roles.
+                            <p className="text-[0.78125rem] text-[color:var(--muted)] mt-0.5">
+                                Decide new user registrations, verify institutional access, and manage role designations.
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
-                        <span className="text-[11px] text-[color:var(--muted)] font-medium hidden lg:inline">
-                            Institution Whitelist:
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-[6px] bg-[color:var(--card)] border border-[color:var(--border)] text-emerald-600 dark:text-emerald-400">
+                    <div className="flex items-center gap-3 shrink-0 self-start md:self-center">
+                        <div className="w-40 hidden sm:block">
+                            <StatusProgressBar
+                                progress={calculateProgressPercentage(counts.verified, counts.total)}
+                                isCompleted={counts.total > 0 && counts.verified >= counts.total}
+                                size="xs"
+                                showLabel
+                                labelText={`${counts.verified}/${counts.total} verified`}
+                                ariaLabel="Account verification ratio"
+                            />
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[0.6875rem] font-mono font-semibold px-2.5 py-1 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[color:var(--status-success-text)]">
                             <Globe className="w-3 h-3 stroke-[2]" />
                             @carsu.edu.ph
                         </span>
@@ -437,125 +450,126 @@ export default function AdminDashboard({
                 {/* ══ 2. Primary Metrics Cards ══ */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {/* Total Registered Accounts */}
-                    <div
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('all')}
-                        className={`p-5 rounded-[12px] bg-[color:var(--card)] border transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] bg-[color:var(--card)] border transition-[border-color,background-color] cursor-pointer ${
                             currentView === 'all'
-                                ? 'border-[color:var(--primary)] ring-1 ring-[color:var(--primary)]/20 shadow-xs'
-                                : 'border-[color:var(--border)] hover:border-[color:var(--primary)]/50'
+                                ? 'border-[color:var(--accent)] bg-[color:var(--soft-surface)]/40'
+                                : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                         }`}
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                                Total Accounts
+                            <span className="text-xs font-semibold text-[color:var(--muted)]">
+                                Total accounts
                             </span>
-                            <div className="w-8 h-8 rounded-[8px] bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[8px] bg-[#EFF6FF] dark:bg-blue-950/40 text-[#1D4ED8] dark:text-blue-400 flex items-center justify-center">
                                 <Users className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-[color:var(--text)] tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.total}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-1 font-medium">
-                                Total registered accounts in directory
+                            <p className="text-[0.71875rem] text-[color:var(--muted)] mt-1">
+                                Registered directory accounts
                             </p>
                         </div>
-                    </div>
+                    </button>
 
-                    {/* Pending Verifications (Highlight if > 0) */}
-                    <div
+                    {/* Pending Verifications */}
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('pending')}
-                        className={`p-5 rounded-[12px] transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] border transition-[border-color,background-color] cursor-pointer ${
                             counts.pending > 0
-                                ? 'bg-amber-500/10 border border-amber-500/30 ring-1 ring-amber-500/20'
-                                : 'bg-[color:var(--card)] border border-[color:var(--border)]'
-                        } ${currentView === 'pending' ? 'ring-2 ring-amber-500' : 'hover:border-amber-500/50'}`}
+                                ? 'bg-[color:var(--status-neutral-bg)] border-[color:var(--status-neutral-border)]'
+                                : 'bg-[color:var(--card)] border-[color:var(--border)]'
+                        } ${currentView === 'pending' ? 'border-[color:var(--accent)]' : 'hover:border-[color:var(--border-strong)]'}`}
                     >
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[12px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                                    Pending Approvals
+                                <span className="text-xs font-semibold text-[color:var(--status-neutral-text)]">
+                                    Pending approvals
                                 </span>
                                 {counts.pending > 0 && (
-                                    <span className="relative flex h-2 w-2">
-                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                                    </span>
+                                    <span className="w-2 h-2 rounded-full bg-[color:var(--accent)]" aria-hidden="true" />
                                 )}
                             </div>
-                            <div className="w-8 h-8 rounded-[8px] bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                                <Clock className="w-4 h-4 stroke-[2.2]" />
+                            <div className="w-8 h-8 rounded-[8px] bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center">
+                                <Clock className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-amber-900 dark:text-amber-300 tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.pending}
                             </div>
-                            <p className="text-[11px] text-amber-700/80 dark:text-amber-400/80 mt-1 font-medium">
+                            <p className="text-[0.71875rem] text-[color:var(--muted)] mt-1">
                                 {counts.pending > 0
-                                    ? 'Awaiting your verification or denial'
+                                    ? 'Awaiting verification decision'
                                     : 'Zero pending accounts'}
                             </p>
                         </div>
-                    </div>
+                    </button>
 
                     {/* Verified Active Users */}
-                    <div
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('verified')}
-                        className={`p-5 rounded-[12px] bg-[color:var(--card)] border transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] bg-[color:var(--card)] border transition-[border-color,background-color] cursor-pointer ${
                             currentView === 'verified'
-                                ? 'border-emerald-500 ring-1 ring-emerald-500/20 shadow-xs'
-                                : 'border-[color:var(--border)] hover:border-emerald-500/50'
+                                ? 'border-[#126B46]'
+                                : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                         }`}
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                                Verified Users
+                            <span className="text-xs font-semibold text-[color:var(--muted)]">
+                                Verified users
                             </span>
-                            <div className="w-8 h-8 rounded-[8px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] flex items-center justify-center">
                                 <CheckCircle2 className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-[color:var(--text)] tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.verified}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-1 font-medium">
-                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <p className="text-[0.71875rem] text-[color:var(--muted)] mt-1">
+                                <span className="text-[color:var(--status-success-text)] font-semibold">
                                     Approved
                                 </span>{' '}
-                                & eligible to access events
+                                &amp; eligible for events
                             </p>
                         </div>
-                    </div>
+                    </button>
 
                     {/* System Administrators */}
-                    <div
+                    <button
+                        type="button"
                         onClick={() => handleSwitchView('admins')}
-                        className={`p-5 rounded-[12px] bg-[color:var(--card)] border transition-all cursor-pointer ${
+                        className={`text-left p-5 rounded-[12px] bg-[color:var(--card)] border transition-[border-color,background-color] cursor-pointer ${
                             currentView === 'admins'
-                                ? 'border-purple-500 ring-1 ring-purple-500/20 shadow-xs'
-                                : 'border-[color:var(--border)] hover:border-purple-500/50'
+                                ? 'border-[color:var(--accent)]'
+                                : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                         }`}
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                            <span className="text-xs font-semibold text-[color:var(--muted)]">
                                 Administrators
                             </span>
-                            <div className="w-8 h-8 rounded-[8px] bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center justify-center">
                                 <ShieldCheck className="w-4 h-4 stroke-[2px]" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-2xl font-bold text-[color:var(--text)] tracking-tight">
+                            <div className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight tabular-nums">
                                 {counts.admins}
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)] mt-1 font-medium">
-                                Sole role: User management
+                            <p className="text-[0.71875rem] text-[color:var(--muted)] mt-1">
+                                User directory governance
                             </p>
                         </div>
-                    </div>
+                    </button>
                 </div>
 
                 {/* ══ 3. High-Attention Pending Registration Banner (Conditional) ══ */}
@@ -566,10 +580,10 @@ export default function AdminDashboard({
                                 <ShieldAlert className="w-5 h-5 stroke-[2.2]" />
                             </div>
                             <div>
-                                <h3 className="text-[13px] font-bold text-amber-900 dark:text-amber-200">
+                                <h3 className="text-[0.8125rem] font-bold text-amber-900 dark:text-amber-200">
                                     {counts.pending} Registration{counts.pending > 1 ? 's' : ''} Awaiting Admin Decision
                                 </h3>
-                                <p className="text-[12px] text-amber-700/90 dark:text-amber-300/80 mt-0.5">
+                                <p className="text-xs text-amber-700/90 dark:text-amber-300/80 mt-0.5">
                                     New accounts must be verified by you before the user can log in or access any event.
                                 </p>
                             </div>
@@ -599,7 +613,7 @@ export default function AdminDashboard({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => handleSwitchView(tab.key)}
-                                        className={`relative px-3.5 py-1.5 text-[13px] font-semibold rounded-[8px] transition-colors cursor-pointer flex items-center gap-2 ${
+                                        className={`relative px-3.5 py-1.5 text-[0.8125rem] font-semibold rounded-[8px] transition-colors cursor-pointer flex items-center gap-2 ${
                                             isActive
                                                 ? 'text-[color:var(--text)] font-bold'
                                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -615,7 +629,7 @@ export default function AdminDashboard({
                                         )}
                                         <span className="relative z-10">{tab.label}</span>
                                         <span
-                                            className={`relative z-10 text-[11px] font-bold px-1.5 py-0.2 rounded-full tabular-nums ${
+                                            className={`relative z-10 text-[0.6875rem] font-bold px-1.5 py-0.2 rounded-full tabular-nums ${
                                                 tab.badgeColor === 'amber'
                                                     ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                                                     : isActive
@@ -630,7 +644,7 @@ export default function AdminDashboard({
                             })}
                         </div>
 
-                        <div className="flex items-center gap-2 text-[12px] text-[color:var(--muted)] font-medium">
+                        <div className="flex items-center gap-2 text-xs text-[color:var(--muted)] font-medium">
                             <span>
                                 Showing <strong className="text-[color:var(--text)]">{filteredUsers.length}</strong> of{' '}
                                 <strong className="text-[color:var(--text)]">{counts.total}</strong> accounts
@@ -639,7 +653,7 @@ export default function AdminDashboard({
                                 <button
                                     type="button"
                                     onClick={handleClearFilters}
-                                    className="text-[12px] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                    className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                 >
                                     Reset
                                 </button>
@@ -660,7 +674,7 @@ export default function AdminDashboard({
                                         setSearchTerm(e.target.value);
                                         setUserCurrentPage(1);
                                     }}
-                                    className="w-full h-10 pl-9 pr-9 text-[13px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus:outline-none focus:border-[color:var(--primary)] transition-colors"
+                                    className="w-full h-10 pl-9 pr-9 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[color:var(--text)] placeholder-[color:var(--muted)] focus:outline-none focus:border-[color:var(--primary)] transition-colors"
                                 />
                                 {searchTerm && (
                                     <button
@@ -678,13 +692,13 @@ export default function AdminDashboard({
 
                             {/* Role Filter Pills */}
                             <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider mr-1 flex items-center gap-1">
+                                <span className="text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider mr-1 flex items-center gap-1">
                                     <Filter className="w-3 h-3" /> Role:
                                 </span>
                                 {[
                                     { key: 'all', label: 'All Roles' },
-                                    { key: 'leader', label: 'Overall Chairs' },
-                                    { key: 'staff', label: 'Chairpersons' },
+                                    { key: 'leader', label: 'Chairpersons' },
+                                    { key: 'staff', label: 'Committee Chairs' },
                                     { key: 'member', label: 'Members' },
                                 ].map((filter) => {
                                     const isActive = selectedRoleFilter === filter.key;
@@ -696,7 +710,7 @@ export default function AdminDashboard({
                                                 setSelectedRoleFilter(filter.key);
                                                 setUserCurrentPage(1);
                                             }}
-                                            className={`px-2.5 py-1 text-[12px] font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                            className={`px-2.5 py-1 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
                                                 isActive
                                                     ? 'bg-[color:var(--primary)] text-white shadow-2xs font-semibold'
                                                     : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--border)]'
@@ -715,12 +729,12 @@ export default function AdminDashboard({
                         {filteredUsers.length === 0 ? (
                             <div className="p-12 text-center">
                                 <Users className="w-8 h-8 text-[color:var(--muted)] mx-auto mb-2 opacity-50" />
-                                <h3 className="text-[14px] font-semibold text-[color:var(--text)]">
+                                <h3 className="text-sm font-semibold text-[color:var(--text)]">
                                     {currentView === 'pending'
                                         ? 'No registrations currently pending approval'
                                         : 'No users match your criteria'}
                                 </h3>
-                                <p className="text-[12px] text-[color:var(--muted)] mt-1">
+                                <p className="text-xs text-[color:var(--muted)] mt-1">
                                     {currentView === 'pending'
                                         ? 'All registered institutional accounts have been verified.'
                                         : 'Try broadening your search term or selecting All Roles.'}
@@ -732,7 +746,7 @@ export default function AdminDashboard({
                                             handleClearFilters();
                                             handleSwitchView('all');
                                         }}
-                                        className="mt-3 px-3 py-1.5 text-[12px] font-semibold rounded-[6px] bg-[color:var(--soft-surface)] text-[color:var(--text)] hover:bg-[color:var(--border)] transition-colors cursor-pointer"
+                                        className="mt-3 px-3 py-1.5 text-xs font-semibold rounded-[6px] bg-[color:var(--soft-surface)] text-[color:var(--text)] hover:bg-[color:var(--border)] transition-colors cursor-pointer"
                                     >
                                         View All Accounts
                                     </button>
@@ -742,7 +756,7 @@ export default function AdminDashboard({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wider">
+                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[0.6875rem] font-bold text-[color:var(--muted)] uppercase tracking-wider">
                                             <th className="py-3 px-4">User</th>
                                             <th className="py-3 px-4">Institutional Email</th>
                                             <th className="py-3 px-4">Registration Status</th>
@@ -752,7 +766,7 @@ export default function AdminDashboard({
                                             <th className="py-3 px-4 text-right">Admin Decisions & Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-[color:var(--border)] text-[13px]">
+                                    <tbody className="divide-y divide-[color:var(--border)] text-[0.8125rem]">
                                         {paginatedUsers.map((u) => {
                                             const isCurrentUser = u.id === currentUserId;
                                             const isPending = !u.email_verified_at;
@@ -770,7 +784,7 @@ export default function AdminDashboard({
                                                         <div className="flex items-center gap-3">
                                                             <Avatar size="sm" className="w-8 h-8 shrink-0">
                                                                 <AvatarFallback
-                                                                    className={`text-[11px] font-bold text-white ${
+                                                                    className={`text-[0.6875rem] font-bold text-white ${
                                                                         u.is_admin
                                                                             ? 'bg-purple-600'
                                                                             : isPending
@@ -787,12 +801,12 @@ export default function AdminDashboard({
                                                                         {u.name}
                                                                     </span>
                                                                     {isCurrentUser && (
-                                                                        <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">
+                                                                        <span className="px-1.5 py-0.2 rounded text-[0.625rem] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">
                                                                             You
                                                                         </span>
                                                                     )}
                                                                 </div>
-                                                                <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
+                                                                <div className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
                                                                     <span>Joined {u.created_at_formatted}</span>
                                                                 </div>
                                                             </div>
@@ -800,19 +814,19 @@ export default function AdminDashboard({
                                                     </td>
 
                                                     {/* Email */}
-                                                    <td className="py-3.5 px-4 font-mono text-[12px] text-[color:var(--muted)]">
+                                                    <td className="py-3.5 px-4 font-mono text-xs text-[color:var(--muted)]">
                                                         {u.email}
                                                     </td>
 
                                                     {/* Registration Status (Verified vs Pending) */}
                                                     <td className="py-3.5 px-4">
                                                         {isPending ? (
-                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
                                                                 <Clock className="w-3 h-3 stroke-[2.5] animate-pulse" />
                                                                 Pending Approval
                                                             </span>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                                                                 <CheckCircle2 className="w-3 h-3 stroke-[2.5]" />
                                                                 Verified Active
                                                             </span>
@@ -822,12 +836,12 @@ export default function AdminDashboard({
                                                     {/* System Role */}
                                                     <td className="py-3.5 px-4">
                                                         {u.is_admin ? (
-                                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30">
+                                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30">
                                                                 <ShieldCheck className="w-3.5 h-3.5 stroke-[2.5]" />
                                                                 <span>Administrator</span>
                                                             </div>
                                                         ) : (
-                                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]">
+                                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]">
                                                                 <Shield className="w-3.5 h-3.5 stroke-[2px]" />
                                                                 <span>Standard User</span>
                                                             </div>
@@ -838,31 +852,31 @@ export default function AdminDashboard({
                                                     <td className="py-3.5 px-4">
                                                         <div className="flex flex-wrap gap-1.5 max-w-xs">
                                                             {u.project_role_assignments.length === 0 && u.created_projects_count === 0 ? (
-                                                                <span className="text-[11px] text-[color:var(--muted)] italic">
+                                                                <span className="text-[0.6875rem] text-[color:var(--muted)] italic">
                                                                     No Event Roles
                                                                 </span>
                                                             ) : (
                                                                 <>
                                                                     {u.created_projects_count > 0 && (
-                                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[0.6875rem] font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
                                                                             <Crown className="w-3 h-3 text-indigo-500" />
-                                                                            Overall Chair ({u.created_projects_count})
+                                                                            Chairperson ({u.created_projects_count})
                                                                         </span>
                                                                     )}
                                                                     {u.project_role_assignments.map((pra) => (
                                                                         <span
                                                                             key={pra.id}
-                                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-medium border ${
-                                                                                pra.role === 'Project Leader'
+                                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[0.6875rem] font-medium border ${
+                                                                                pra.role === 'Chairperson' || pra.role === 'Project Leader'
                                                                                     ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
-                                                                                    : pra.role === 'Project Staff'
+                                                                                    : pra.role === 'Committee Chair' || pra.role === 'Project Staff' || pra.role === 'Project Committee'
                                                                                     ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
                                                                                     : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)]'
                                                                             }`}
                                                                             title={`Role in ${pra.project_title}`}
                                                                         >
                                                                             <span className="font-semibold">{formatRole(pra.role)}</span>
-                                                                            <span className="text-[10px] opacity-75">
+                                                                            <span className="text-[0.625rem] opacity-75">
                                                                                 @{pra.project_title}
                                                                             </span>
                                                                         </span>
@@ -873,7 +887,7 @@ export default function AdminDashboard({
                                                     </td>
 
                                                     {/* Workload */}
-                                                    <td className="py-3.5 px-4 text-[12px] text-[color:var(--muted)]">
+                                                    <td className="py-3.5 px-4 text-xs text-[color:var(--muted)]">
                                                         <div className="flex items-center gap-2">
                                                             <span>
                                                                 <strong className="text-[color:var(--text)]">
@@ -901,7 +915,7 @@ export default function AdminDashboard({
                                                                         type="button"
                                                                         onClick={() => handleVerifyUser(u)}
                                                                         disabled={isVerifying}
-                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                                                                         title="Verify and approve new registration"
                                                                     >
                                                                         {isVerifying ? (
@@ -915,7 +929,7 @@ export default function AdminDashboard({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setDenyModalUser(u)}
-                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-[6px] bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 hover:border-transparent transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-[6px] bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 hover:border-transparent transition-colors cursor-pointer"
                                                                         title="Deny and reject new registration"
                                                                     >
                                                                         <XCircle className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -928,7 +942,7 @@ export default function AdminDashboard({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => openRoleModal(u)}
-                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
                                                                         title="Configure system privileges & event roles"
                                                                     >
                                                                         <UserCog className="w-3.5 h-3.5 stroke-[2px]" />
@@ -986,7 +1000,7 @@ export default function AdminDashboard({
                     <div className="space-y-4 pt-1">
                         <div className="flex items-start gap-3 p-3.5 rounded-[8px] bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400">
                             <UserX className="w-5 h-5 shrink-0 mt-0.5" />
-                            <div className="text-[13px] leading-relaxed">
+                            <div className="text-[0.8125rem] leading-relaxed">
                                 Are you sure you want to deny registration for{' '}
                                 <strong className="font-bold">{denyModalUser.name}</strong> ({denyModalUser.email})?
                                 This will reject and permanently remove their unverified account. The user will not be able to log in.
@@ -997,7 +1011,7 @@ export default function AdminDashboard({
                             <button
                                 type="button"
                                 onClick={() => setDenyModalUser(null)}
-                                className="px-3 py-1.5 text-[12px] font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
                             >
                                 Cancel
                             </button>
@@ -1005,7 +1019,7 @@ export default function AdminDashboard({
                                 type="button"
                                 onClick={handleConfirmDeny}
                                 disabled={isDenyingUser}
-                                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-[6px] bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                                className="px-3.5 py-1.5 text-xs font-semibold rounded-[6px] bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 {isDenyingUser ? 'Denying Account...' : 'Confirm Deny & Remove'}
                             </button>
@@ -1032,20 +1046,20 @@ export default function AdminDashboard({
                         <div className="p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between">
                             <div className="flex items-center gap-2.5 min-w-0">
                                 <Avatar size="sm" className="w-9 h-9">
-                                    <AvatarFallback className="text-[12px] font-bold bg-[color:var(--primary)] text-white">
+                                    <AvatarFallback className="text-xs font-bold bg-[color:var(--primary)] text-white">
                                         {getInitials(roleModalUser.name)}
                                     </AvatarFallback>
                                 </Avatar>
                                 <div className="min-w-0">
-                                    <p className="text-[13px] font-bold text-[color:var(--text)] truncate">
+                                    <p className="text-[0.8125rem] font-bold text-[color:var(--text)] truncate">
                                         {roleModalUser.name}
                                     </p>
-                                    <p className="text-[11px] text-[color:var(--muted)] truncate">
+                                    <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">
                                         {roleModalUser.email}
                                     </p>
                                 </div>
                             </div>
-                            <span className="text-[11px] text-[color:var(--muted)]">
+                            <span className="text-[0.6875rem] text-[color:var(--muted)]">
                                 ID: #{roleModalUser.id}
                             </span>
                         </div>
@@ -1055,7 +1069,7 @@ export default function AdminDashboard({
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400 stroke-[2.5]" />
-                                    <span className="text-[13px] font-semibold text-[color:var(--text)]">
+                                    <span className="text-[0.8125rem] font-semibold text-[color:var(--text)]">
                                         Administrator Role
                                     </span>
                                 </div>
@@ -1070,11 +1084,11 @@ export default function AdminDashboard({
                                     <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
                                 </label>
                             </div>
-                            <p className="text-[11px] text-[color:var(--muted)]">
+                            <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                 Administrators have dedicated authority over User Management, verification decisions, and role governance.
                             </p>
                             {roleModalUser.id === currentUserId && (
-                                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                                <p className="text-[0.6875rem] text-amber-600 dark:text-amber-400 font-medium">
                                     You cannot remove your own administrator status.
                                 </p>
                             )}
@@ -1082,28 +1096,28 @@ export default function AdminDashboard({
 
                         {/* Section 2: Assign Project Role */}
                         <div className="space-y-3 pt-2 border-t border-[color:var(--border)]">
-                            <h4 className="text-[13px] font-bold text-[color:var(--text)] flex items-center gap-1.5">
+                            <h4 className="text-[0.8125rem] font-bold text-[color:var(--text)] flex items-center gap-1.5">
                                 <Crown className="w-4 h-4 text-indigo-500" />
                                 Assign / Update Event Role
                             </h4>
-                            <p className="text-[11px] text-[color:var(--muted)]">
+                            <p className="text-[0.6875rem] text-[color:var(--muted)]">
                                 Assign this user to an event workspace with an official role.
                             </p>
 
                             {projects.length === 0 ? (
-                                <div className="p-3 text-[12px] text-[color:var(--muted)] italic bg-[color:var(--soft-surface)] rounded-[6px]">
+                                <div className="p-3 text-xs text-[color:var(--muted)] italic bg-[color:var(--soft-surface)] rounded-[6px]">
                                     No active events available to assign.
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
-                                        <label className="block text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1">
+                                        <label className="block text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1">
                                             Select Event
                                         </label>
                                         <select
                                             value={selectedProject}
                                             onChange={(e) => setSelectedProject(e.target.value)}
-                                            className="w-full h-9 px-2.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)]"
+                                            className="w-full h-9 px-2.5 text-xs rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)]"
                                         >
                                             <option value="">-- Choose Event (Optional) --</option>
                                             {projects.map((p) => (
@@ -1114,14 +1128,14 @@ export default function AdminDashboard({
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-[11px] font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1">
+                                        <label className="block text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1">
                                             Assign Role
                                         </label>
                                         <select
                                             value={selectedRole}
                                             onChange={(e) => setSelectedRole(e.target.value)}
                                             disabled={!selectedProject}
-                                            className="w-full h-9 px-2.5 text-[12px] rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)] disabled:opacity-50"
+                                            className="w-full h-9 px-2.5 text-xs rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] focus:outline-none focus:border-[color:var(--primary)] disabled:opacity-50"
                                         >
                                             {availableRoles.map((r) => (
                                                 <option key={r} value={r}>
@@ -1136,11 +1150,11 @@ export default function AdminDashboard({
 
                         {/* Section 3: Existing Project Roles */}
                         <div className="space-y-2 pt-2 border-t border-[color:var(--border)]">
-                            <h4 className="text-[12px] font-bold text-[color:var(--text)] uppercase tracking-wider">
+                            <h4 className="text-xs font-bold text-[color:var(--text)] uppercase tracking-wider">
                                 Current Role Assignments
                             </h4>
                             {roleModalUser.project_role_assignments.length === 0 ? (
-                                <p className="text-[12px] text-[color:var(--muted)] italic">
+                                <p className="text-xs text-[color:var(--muted)] italic">
                                     No specific event role assignments found.
                                 </p>
                             ) : (
@@ -1148,7 +1162,7 @@ export default function AdminDashboard({
                                     {roleModalUser.project_role_assignments.map((pra) => (
                                         <div
                                             key={pra.id}
-                                            className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between text-[12px]"
+                                            className="p-2 rounded-[6px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-between text-xs"
                                         >
                                             <div className="min-w-0 pr-2">
                                                 <span className="font-semibold text-[color:var(--text)]">
@@ -1162,7 +1176,7 @@ export default function AdminDashboard({
                                             <button
                                                 type="button"
                                                 onClick={() => handleRemoveProjectRole(roleModalUser, pra.id)}
-                                                className="text-[11px] text-red-600 hover:underline cursor-pointer shrink-0 font-medium"
+                                                className="text-[0.6875rem] text-red-600 hover:underline cursor-pointer shrink-0 font-medium"
                                             >
                                                 Remove
                                             </button>
@@ -1177,14 +1191,14 @@ export default function AdminDashboard({
                             <button
                                 type="button"
                                 onClick={() => setRoleModalUser(null)}
-                                className="px-3 py-1.5 text-[12px] font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={isSubmittingRole}
-                                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-[6px] bg-[color:var(--primary)] text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                                className="px-3.5 py-1.5 text-xs font-semibold rounded-[6px] bg-[color:var(--primary)] text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                             >
                                 {isSubmittingRole ? 'Saving...' : 'Save Changes'}
                             </button>
@@ -1204,7 +1218,7 @@ export default function AdminDashboard({
                     <div className="space-y-4 pt-1">
                         <div className="flex items-start gap-3 p-3.5 rounded-[8px] bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400">
                             <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-                            <div className="text-[13px] leading-relaxed">
+                            <div className="text-[0.8125rem] leading-relaxed">
                                 Are you sure you want to permanently remove the account for{' '}
                                 <strong className="font-bold">{deleteModalUser.name}</strong> ({deleteModalUser.email})?
                                 This action is permanent and will dissociate their task assignments.
@@ -1215,7 +1229,7 @@ export default function AdminDashboard({
                             <button
                                 type="button"
                                 onClick={() => setDeleteModalUser(null)}
-                                className="px-3 py-1.5 text-[12px] font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
                             >
                                 Cancel
                             </button>
@@ -1223,7 +1237,7 @@ export default function AdminDashboard({
                                 type="button"
                                 onClick={handleConfirmDelete}
                                 disabled={isDeletingUser}
-                                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-[6px] bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                                className="px-3.5 py-1.5 text-xs font-semibold rounded-[6px] bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 {isDeletingUser ? 'Removing...' : 'Permanently Remove Account'}
                             </button>

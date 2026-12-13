@@ -50,35 +50,25 @@ class UpdateTaskRequest extends FormRequest
             return false;
         }
 
-        $project = $task->activity->committee->project;
-        $isLeader = (int) $project->created_by === (int) $user->id
-            || $project->roleAssignments()
-                ->where('user_id', $user->id)
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                ->exists();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
-        $isStaff = $task->activity->committee->roleAssignments()
-            ->where('user_id', $user->id)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
-            ->exists();
-
-        $isCoChair = $task->activity->committee->coChairDesignations()
-            ->where('user_id', $user->id)
-            ->exists();
-
-        $isAssignee = ($task->assigned_to && (int) $task->assigned_to === (int) $user->id)
-            || ($task->relationLoaded('assignees') ? $task->assignees->contains('id', $user->id) : $task->assignees()->where('users.id', $user->id)->exists());
-
-        // 1. Task Status Modification: ONLY the assigned personnel can change execution status!
+        // 1. Task Status Modification: ONLY assigned task personnel can change execution status!
         if ($this->has('status')) {
-            if (! $isAssignee) {
+            if (! $authService->canUpdateTaskStatus($user, $task)) {
                 return false;
             }
         }
 
-        // 2. Task Configuration Modification: ONLY Project Leader, Committee Staff, or Committee Co-Chair can change config!
-        if ($this->hasAny(['title', 'description', 'due_date', 'priority', 'assigned_to', 'requires_review'])) {
-            if (! $isLeader && ! $isStaff && ! $isCoChair) {
+        // 2. Task Requirements / Schedule Modification: ONLY the owning Committee Chair!
+        if ($this->hasAny(['title', 'description', 'due_date', 'priority', 'requires_review'])) {
+            if (! $authService->canManageTaskConfiguration($user, $task)) {
+                return false;
+            }
+        }
+
+        // 3. Task Assignment / Reassignment: Owning Committee Chair OR Committee Co-Chair!
+        if ($this->hasAny(['assigned_to', 'assignee_ids'])) {
+            if (! $authService->canAssistTaskAssignment($user, $task)) {
                 return false;
             }
         }
@@ -97,64 +87,68 @@ class UpdateTaskRequest extends FormRequest
         if (! $task instanceof Task) {
             $task = Task::find($task);
         }
-        $projectId = $task instanceof Task ? $task->activity?->project_id : null;
+
         $user = $this->user();
-
-        $isLeader = false;
-        if ($task && $user) {
-            $project = $task->activity?->committee?->project;
-            $isLeader = ($project && (int) $project->created_by === (int) $user->id)
-                || ($project && $project->roleAssignments()
-                    ->where('user_id', $user->id)
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                    ->exists());
-        }
-
-        $isStaff = false;
-        $isCoChair = false;
-        if ($task && $user) {
-            $committee = $task->activity?->committee;
-            $isStaff = $committee?->roleAssignments()
-                ->where('user_id', $user->id)
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
-                ->exists() ?? false;
-            $isCoChair = $committee?->coChairDesignations()
-                ->where('user_id', $user->id)
-                ->exists() ?? false;
-        }
-
-        $isAssignee = $task && $user && (
-            ($task->assigned_to && (int) $task->assigned_to === (int) $user->id)
-            || ($task->relationLoaded('assignees') ? $task->assignees->contains('id', $user->id) : $task->assignees()->where('users.id', $user->id)->exists())
-        );
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $canManageConfig = $task && $user && $authService->canManageTaskConfiguration($user, $task);
+        $canAssistAssign = $task && $user && $authService->canAssistTaskAssignment($user, $task);
+        $canUpdateStatus = $task && $user && $authService->canUpdateTaskStatus($user, $task);
 
         $rules = [];
 
-        // Execution status is validated for the assigned personnel
-        if ($isAssignee) {
+        if ($canUpdateStatus) {
             $rules['status'] = ['sometimes', 'required', 'string', Rule::in(Task::STATUSES)];
         }
 
-        // Configuration fields are validated for Leader, Staff, or Committee Co-Chair
-        if ($isLeader || $isStaff || $isCoChair) {
+        if ($canManageConfig) {
             $rules['title'] = ['sometimes', 'required', 'string', 'max:255'];
             $rules['description'] = ['nullable', 'string'];
             $rules['due_date'] = ['nullable', 'date'];
             $rules['priority'] = ['nullable', 'string', 'max:50'];
             $rules['requires_review'] = ['sometimes', 'boolean'];
+            $rules['required_skill_ids'] = ['nullable', 'array'];
+            $rules['required_skill_ids.*'] = ['integer', 'exists:skills,id'];
+        }
+
+        $committee = $this->route('committee');
+        if (! $committee instanceof Committee) {
+            $committee = Committee::find($committee);
+        }
+
+        if ($canAssistAssign) {
             $rules['assigned_to'] = [
                 'sometimes',
-                'required',
+                'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) {
+                function ($attribute, $value, $fail) use ($committee, $authService) {
                     if (! $value) {
                         return;
                     }
 
-                    $user = User::find($value);
-                    if (! $user || ! $user->hasVerifiedEmail()) {
+                    $assigned = User::find($value);
+                    if (! $assigned || ! $assigned->hasVerifiedEmail()) {
                         $fail('The assigned user must have a verified institutional email address.');
+                        return;
+                    }
+
+                    if ($assigned->isAdmin()) {
+                        $fail('System Administrators cannot be assigned to committee tasks.');
+                        return;
+                    }
+
+                    if ($committee && ! $authService->isCommitteeMemberAssignable((int) $value, $committee)) {
+                        $fail('The assigned user must already be enrolled as a Member of this committee.');
+                    }
+                },
+            ];
+            $rules['assignee_ids'] = ['sometimes', 'array'];
+            $rules['assignee_ids.*'] = [
+                'integer',
+                'exists:users,id',
+                function ($attribute, $value, $fail) use ($committee, $authService) {
+                    if ($committee && ! $authService->isCommitteeMemberAssignable((int) $value, $committee)) {
+                        $fail('Every assigned user must already be enrolled as a Member of this committee.');
                     }
                 },
             ];
@@ -189,11 +183,19 @@ class UpdateTaskRequest extends FormRequest
                     return;
                 }
 
-                // 2. Completed tasks cannot change status
+                // 2. Review-required Completed tasks are locked; standard Completed tasks may reopen to In Progress
                 if ($task->status === Task::STATUS_COMPLETED && $newStatus !== Task::STATUS_COMPLETED) {
-                    $validator->errors()->add('status', 'Completed tasks cannot be reopened or changed.');
+                    if ($task->requires_review) {
+                        $validator->errors()->add('status', 'Approved review-required tasks cannot be reopened or changed.');
 
-                    return;
+                        return;
+                    }
+
+                    if ($newStatus !== Task::STATUS_IN_PROGRESS) {
+                        $validator->errors()->add('status', 'Completed tasks can only be reopened to In Progress.');
+
+                        return;
+                    }
                 }
 
                 // 3. Tasks under review cannot change status directly via PATCH
@@ -218,6 +220,13 @@ class UpdateTaskRequest extends FormRequest
 
                         return;
                     }
+                }
+
+                // 5. Tasks with incomplete checklist items cannot be marked Completed
+                if ($newStatus === Task::STATUS_COMPLETED && $task->hasIncompleteChecklistItems()) {
+                    $validator->errors()->add('checklist', 'Complete all checklist items before marking this task Completed.');
+
+                    return;
                 }
             }
         });

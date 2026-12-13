@@ -20,12 +20,17 @@ class TaskEvidence extends Model
         'file_size',
         'mime_type',
         'remarks',
+        'is_shared_event_wide',
+        'shared_by',
+        'shared_at',
     ];
 
     protected function casts(): array
     {
         return [
             'file_size' => 'integer',
+            'is_shared_event_wide' => 'boolean',
+            'shared_at' => 'datetime',
         ];
     }
 
@@ -37,5 +42,10 @@ class TaskEvidence extends Model
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function sharedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'shared_by');
     }
 }

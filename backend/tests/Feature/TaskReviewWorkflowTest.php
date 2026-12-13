@@ -7,6 +7,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Models\TaskEvidence;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -122,8 +123,19 @@ class TaskReviewWorkflowTest extends TestCase
         $committee = $this->createCommitteeWithStaff($project, $staff);
         $activity = $this->createActivity($committee, $staff);
 
-        // Create with requires_review = true
-        $storeResponse = $this->actingAs($leader)->post(
+        // Event Chairperson is blocked (403) from creating or configuring tasks
+        $leaderStore = $this->actingAs($leader)->post(
+            route('projects.committees.activities.tasks.store', [$project, $committee, $activity]),
+            [
+                'title' => 'Review Required Task',
+                'requires_review' => true,
+            ]
+        );
+        $leaderStore->assertForbidden();
+        $this->assertDatabaseMissing('tasks', ['title' => 'Review Required Task']);
+
+        // Owning Committee Chair creates and configures requires_review
+        $storeResponse = $this->actingAs($staff)->post(
             route('projects.committees.activities.tasks.store', [$project, $committee, $activity]),
             [
                 'title' => 'Review Required Task',
@@ -135,8 +147,15 @@ class TaskReviewWorkflowTest extends TestCase
         $task = Task::where('title', 'Review Required Task')->firstOrFail();
         $this->assertTrue($task->requires_review);
 
-        // Update to requires_review = false
-        $updateResponse = $this->actingAs($leader)->patch(
+        // Event Chairperson is also blocked from updating task requires_review
+        $this->actingAs($leader)->patch(
+            route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
+            ['requires_review' => false]
+        )->assertForbidden();
+        $this->assertTrue($task->fresh()->requires_review);
+
+        // Owning Committee Chair updates requires_review to false
+        $updateResponse = $this->actingAs($staff)->patch(
             route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
             [
                 'requires_review' => false,
@@ -290,6 +309,24 @@ class TaskReviewWorkflowTest extends TestCase
             'requires_review' => true,
         ]);
 
+        // Submitting without MOV evidence is blocked
+        $noMovResponse = $this->actingAs($member)->post(
+            route('projects.committees.activities.tasks.submit', [$project, $committee, $activity, $task]),
+            ['submission_notes' => 'Draft is ready for inspection.']
+        );
+        $noMovResponse->assertSessionHasErrors('evidence');
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        // Attach MOV evidence and submit
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'mov_draft.pdf',
+            'file_path' => 'evidences/mov_draft.pdf',
+            'file_size' => 1024,
+            'mime_type' => 'application/pdf',
+        ]);
+
         $response = $this->actingAs($member)->post(
             route('projects.committees.activities.tasks.submit', [$project, $committee, $activity, $task]),
             ['submission_notes' => 'Draft is ready for inspection.']
@@ -393,6 +430,16 @@ class TaskReviewWorkflowTest extends TestCase
 
         $resubmitResponse->assertRedirect();
         $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        // Attach revised MOV and submit again
+        TaskEvidence::create([
+            'task_id' => $task->id,
+            'uploaded_by' => $member->id,
+            'original_name' => 'revised_mov.pdf',
+            'file_path' => 'evidences/revised_mov.pdf',
+            'file_size' => 2048,
+            'mime_type' => 'application/pdf',
+        ]);
 
         // 2. Member can then submit again once revised
         $submitAgainResponse = $this->actingAs($member)->post(
@@ -625,5 +672,65 @@ class TaskReviewWorkflowTest extends TestCase
         );
         $completeResponse->assertRedirect();
         $this->assertSame(Activity::STATUS_COMPLETED, $activity->fresh()->status);
+    }
+
+    public function test_my_tasks_referer_stays_on_my_tasks_after_task_update(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $staff = $this->createVerifiedUser();
+        $member = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity = $this->createActivity($committee, $staff);
+
+        $task = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_TO_DO,
+            'requires_review' => false,
+        ]);
+
+        $response = $this->actingAs($member)
+            ->from('/my-tasks')
+            ->patch(
+                route('projects.committees.activities.tasks.update', [$project, $committee, $activity, $task]),
+                ['status' => Task::STATUS_IN_PROGRESS]
+            );
+
+        $response->assertRedirect('/my-tasks');
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+    }
+
+    public function test_api_task_update_enforces_review_gate_and_allows_normal_status_drag(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $staff = $this->createVerifiedUser();
+        $member = $this->createVerifiedUser();
+        $project = $this->createProjectWithLeader($leader);
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity = $this->createActivity($committee, $staff);
+
+        $reviewTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => true,
+        ]);
+
+        $blockedResponse = $this->actingAs($member)->patchJson(
+            "/api/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}",
+            ['status' => Task::STATUS_COMPLETED]
+        );
+        $blockedResponse->assertStatus(422);
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $reviewTask->fresh()->status);
+
+        $normalTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_TO_DO,
+            'requires_review' => false,
+        ]);
+        $okResponse = $this->actingAs($member)->patchJson(
+            "/api/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$normalTask->id}",
+            ['status' => Task::STATUS_IN_PROGRESS]
+        );
+        $okResponse->assertOk();
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $normalTask->fresh()->status);
     }
 }

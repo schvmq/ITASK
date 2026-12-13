@@ -7,8 +7,10 @@ use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
+use App\Notifications\TaskDeadlineApproachingNotification;
 use App\Services\Authorization\AuthorizationService;
 use App\Services\Chat\ChatAuthorizationService;
+use App\Support\SafeNotifier;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -56,26 +58,109 @@ class SharedPropsService
      */
     private function getNotificationSummary(User $user): array
     {
-        return once(fn () => Cache::remember(
-            "shared_notifs_user_{$user->id}",
-            900,
-            fn () => [
-                'unread_count' => $user->unreadNotifications()->count(),
-                'recent' => $user->notifications()
-                    ->latest()
-                    ->take(5)
-                    ->get()
-                    ->map(fn ($notif) => [
-                        'id'               => $notif->id,
-                        'type'             => $notif->type,
-                        'data'             => $notif->data,
-                        'read_at'          => $notif->read_at?->toISOString(),
-                        'created_at'       => $notif->created_at?->toISOString(),
-                        'created_at_human' => $notif->created_at?->diffForHumans(),
-                    ])
-                    ->all(),
-            ]
-        ));
+        return once(function () use ($user) {
+            if (! app()->runningUnitTests() && Cache::add("deadline_sync_user_{$user->id}", true, 120)) {
+                $this->ensureClosingDeadlineNotifications($user);
+            }
+
+            return Cache::remember(
+                "shared_notifs_user_{$user->id}",
+                900,
+                fn () => [
+                    'unread_count' => $user->unreadNotifications()->count(),
+                    'recent' => $user->notifications()
+                        ->latest()
+                        ->take(5)
+                        ->get()
+                        ->map(fn ($notif) => [
+                            'id'               => $notif->id,
+                            'type'             => $notif->type,
+                            'data'             => $notif->data,
+                            'read_at'          => $notif->read_at?->toISOString(),
+                            'created_at'       => $notif->created_at?->toISOString(),
+                            'created_at_human' => $notif->created_at?->diffForHumans(),
+                        ])
+                        ->all(),
+                ]
+            );
+        });
+    }
+
+    /**
+     * Ensure tasks due within 0-3 days for the given user have an idempotent deadline notification.
+     * Supports both localhost presentation servers (without cron) and production schedules.
+     */
+    public function ensureClosingDeadlineNotifications(User $user): int
+    {
+        if ($user->isAdmin()) {
+            return 0;
+        }
+
+        $today = now()->startOfDay();
+        $windowEnd = $today->copy()->addDays(3)->endOfDay();
+
+        $closingTasks = Task::query()
+            ->where('status', '!=', Task::STATUS_COMPLETED)
+            ->whereNotNull('due_date')
+            ->whereBetween('due_date', [$today->toDateString(), $windowEnd->toDateString()])
+            ->where(function ($q) use ($user) {
+                $q->where('assigned_to', $user->id)
+                    ->orWhereHas('assignees', fn ($aq) => $aq->where('users.id', $user->id));
+            })
+            ->whereHas('activity.project')
+            ->whereHas('activity.committee')
+            ->with(['activity.project', 'activity.committee'])
+            ->get();
+
+        if ($closingTasks->isEmpty()) {
+            return 0;
+        }
+
+        $existingNotifs = $user->notifications()
+            ->where('type', TaskDeadlineApproachingNotification::class)
+            ->get(['id', 'data']);
+
+        $sentCount = 0;
+
+        foreach ($closingTasks as $task) {
+            $activity = $task->activity;
+            if (! $activity || ! $activity->committee || ! $activity->project || ! $task->due_date) {
+                continue;
+            }
+
+            $daysRemaining = (int) $today->diffInDays($task->due_date->copy()->startOfDay(), false);
+            if ($daysRemaining < 0 || $daysRemaining > 3) {
+                continue;
+            }
+
+            $alreadyNotified = $existingNotifs->contains(function ($notification) use ($task, $daysRemaining) {
+                $data = $notification->data;
+                $taskId = $data['task_id'] ?? null;
+                $interval = $data['reminder_interval'] ?? ($data['days_remaining'] ?? null);
+
+                return (int) $taskId === (int) $task->id && (int) $interval === $daysRemaining;
+            });
+
+            if ($alreadyNotified) {
+                continue;
+            }
+
+            SafeNotifier::send($user, new TaskDeadlineApproachingNotification(
+                $task,
+                $activity,
+                $activity->committee,
+                $activity->project,
+                $daysRemaining
+            ));
+
+            $sentCount++;
+        }
+
+        if ($sentCount > 0) {
+            self::forgetNotificationCache($user->id);
+        }
+
+        return $sentCount;
     }
 
     /**
@@ -107,32 +192,103 @@ class SharedPropsService
 
     private function computeUnreadMessageCount(User $user): int
     {
-        $chatAuth = app(ChatAuthorizationService::class);
+        if ($user->isAdmin()) {
+            return 0;
+        }
 
-        // 1. Gather ONLY conversation IDs the user is actually authorized to access
-        //    (Event Leadership if Overall Chair/Chairperson, own Committee chats, own Direct chats).
-        $projects = Project::query()
+        // Batched lookup (constant query count regardless of number of projects):
+        // 1. User's active role assignments across non-deleted projects
+        $assignments = ProjectRoleAssignment::query()
+            ->where('user_id', $user->id)
+            ->whereHas('project', fn ($q) => $q->whereNull('deleted_at'))
+            ->get(['project_id', 'committee_id', 'role']);
+
+        $eventEligibleProjectIds = $assignments
+            ->filter(fn ($a) => in_array(\App\Services\Authorization\RoleRegistry::normalizeRole($a->role), [
+                \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON,
+                \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+            ], true))
+            ->pluck('project_id')
+            ->unique();
+
+        $legacyCreatorProjectIds = Project::query()
             ->whereNull('deleted_at')
-            ->where(function ($pq) use ($user) {
-                $pq->where('created_by', $user->id)
-                    ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
-                    ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id));
+            ->where('created_by', $user->id)
+            ->whereDoesntHave('roleAssignments')
+            ->pluck('id');
+
+        $coChairDesignations = \App\Models\CoChairDesignation::query()
+            ->where('user_id', $user->id)
+            ->whereHas('project', fn ($q) => $q->whereNull('deleted_at'))
+            ->get(['project_id', 'committee_id']);
+
+        $eventCoChairProjectIds = $coChairDesignations
+            ->whereNull('committee_id')
+            ->pluck('project_id');
+
+        $eventEligibleProjectIds = $eventEligibleProjectIds
+            ->merge($legacyCreatorProjectIds)
+            ->merge($eventCoChairProjectIds)
+            ->unique()
+            ->values();
+
+        $coChairCommitteeIds = $coChairDesignations
+            ->whereNotNull('committee_id')
+            ->pluck('committee_id');
+
+        $eligibleCommitteeIds = $assignments
+            ->pluck('committee_id')
+            ->filter()
+            ->merge($coChairCommitteeIds)
+            ->unique()
+            ->values();
+
+        $chatIds = collect();
+
+        if ($eventEligibleProjectIds->isNotEmpty() || $eligibleCommitteeIds->isNotEmpty()) {
+            $groupChatIds = DB::table('chats as c')
+                ->join('projects as p', 'p.id', '=', 'c.project_id')
+                ->whereNull('c.deleted_at')
+                ->whereNull('p.deleted_at')
+                ->where(function ($q) use ($eventEligibleProjectIds, $eligibleCommitteeIds) {
+                    if ($eventEligibleProjectIds->isNotEmpty()) {
+                        $q->orWhere(function ($eq) use ($eventEligibleProjectIds) {
+                            $eq->where('c.type', \App\Models\Chat::TYPE_EVENT)
+                               ->whereIn('c.project_id', $eventEligibleProjectIds);
+                        });
+                    }
+                    if ($eligibleCommitteeIds->isNotEmpty()) {
+                        $q->orWhere(function ($cq) use ($eligibleCommitteeIds) {
+                            $cq->where('c.type', \App\Models\Chat::TYPE_COMMITTEE)
+                               ->whereIn('c.committee_id', $eligibleCommitteeIds);
+                        });
+                    }
+                })
+                ->pluck('c.id');
+
+            $chatIds = $chatIds->merge($groupChatIds);
+        }
+
+        // Direct conversations (rare; only validate participants if rows exist)
+        $directChats = \App\Models\Chat::query()
+            ->where('type', \App\Models\Chat::TYPE_DIRECT)
+            ->whereNull('deleted_at')
+            ->whereHas('project', fn ($q) => $q->whereNull('deleted_at'))
+            ->where(function ($q) use ($user) {
+                $q->where('direct_user1_id', $user->id)
+                  ->orWhere('direct_user2_id', $user->id);
             })
             ->get();
 
-        $chatIds = collect();
-        foreach ($projects as $project) {
-            $grouped = $chatAuth->getAccessibleConversationsForUser($user, $project);
-            if ($grouped['event_chat']) {
-                $chatIds->push($grouped['event_chat']->id);
-            }
-            foreach ($grouped['committee_chats'] as $committeeChat) {
-                $chatIds->push($committeeChat->id);
-            }
-            foreach ($grouped['direct_chats'] as $directChat) {
-                $chatIds->push($directChat->id);
+        if ($directChats->isNotEmpty()) {
+            $chatAuth = app(ChatAuthorizationService::class);
+            foreach ($directChats as $directChat) {
+                if ($chatAuth->canAccessDirectChat($user, $directChat)) {
+                    $chatIds->push($directChat->id);
+                }
             }
         }
+
         $chatIds = $chatIds->unique()->values();
 
         if ($chatIds->isEmpty()) {
@@ -226,6 +382,14 @@ class SharedPropsService
      */
     private function getWorkCountsSummary(User $user): array
     {
+        if ($this->authService->isAdmin($user)) {
+            return [
+                'my_tasks_count' => 0,
+                'active_projects_count' => 0,
+                'pending_reviews_count' => 0,
+            ];
+        }
+
         return once(fn () => Cache::remember(
             "shared_work_counts_user_{$user->id}",
             900,
@@ -241,24 +405,23 @@ class SharedPropsService
                 'active_projects_count' => Project::query()
                     ->where(function ($q) use ($user) {
                         $q->where('created_by', $user->id)
-                          ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id));
+                          ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                          ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id)->whereNull('committee_id'));
                     })
                     ->where('status', '!=', Project::STATUS_COMPLETED)
+                    ->where('status', '!=', Project::STATUS_ARCHIVED)
                     ->count(),
                 'pending_reviews_count' => Task::query()
                     ->where('status', Task::STATUS_UNDER_REVIEW)
                     ->whereHas('activity.committee', function ($q) use ($user) {
                         $q->whereHas('roleAssignments', fn ($rq) =>
-                              $rq->where('user_id', $user->id)
-                                 ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
-                          )
-                          ->orWhereHas('project', fn ($pq) =>
-                              $pq->where('created_by', $user->id)
-                                 ->orWhereHas('roleAssignments', fn ($rq) =>
-                                     $rq->where('user_id', $user->id)
-                                        ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                                 )
-                          );
+                            $rq->where('user_id', $user->id)
+                               ->whereIn('role', [
+                                   \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                                   'Project Committee',
+                                   'Project Staff',
+                               ])
+                        );
                     })
                     ->count(),
             ]
@@ -303,6 +466,7 @@ class SharedPropsService
             $all = \Illuminate\Support\Facades\Cache::remember('verified_users_summary', 900, function () {
                 return User::query()
                     ->whereNotNull('email_verified_at')
+                    ->where('is_admin', false)
                     ->select(['id', 'name', 'email'])
                     ->orderBy('name')
                     ->get()

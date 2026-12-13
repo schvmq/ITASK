@@ -18,6 +18,7 @@ use App\Notifications\ActivityReminderNotification;
 use App\Notifications\ActivityReviewedNotification;
 use App\Notifications\ActivitySubmittedForReviewNotification;
 use App\Services\ProjectProgressService;
+use App\Support\SafeNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -55,6 +56,13 @@ class ActivityController extends Controller
             'status'      => $request->validated('status', Activity::STATUS_TO_DO),
         ]);
 
+        if ($request->filled('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
         // Notify assigned committee staff and members of the new activity assignment
         $assignedUsers = $committee->roleAssignments()
             ->with('user')
@@ -65,7 +73,7 @@ class ActivityController extends Controller
             ->unique('id');
 
         foreach ($assignedUsers as $recipient) {
-            $recipient->notify(new ActivityAssignedNotification(
+            SafeNotifier::send($recipient, new ActivityAssignedNotification(
                 $activity,
                 $committee,
                 $project,
@@ -100,25 +108,31 @@ class ActivityController extends Controller
         $activity->load([
             'creator',
             'reviewer',
+            'skillRequirements',
             'committee.staffAssignment.user',
             'tasks.assignee',
+            'tasks.assignees',
             'tasks.checklistItems',
             'tasks.evidences.uploader',
+            'tasks.skillRequirements',
         ]);
 
         $user = Auth::user();
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
-        // Eligible assignees for tasks: members and staff assigned to this committee
-        $eligibleAssignees = $committee->roleAssignments()
+        // Eligible assignees for tasks: strictly existing assignable Members (including Committee Co-Chairs)
+        $coChairUserIds = $committee->coChairDesignations()->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $eligibleAssignees = $committee->memberAssignments()
             ->with('user')
             ->get()
+            ->filter(fn ($assignment) => $assignment->user && $authService->isCommitteeMemberAssignable((int) $assignment->user->id, $committee))
             ->map(fn ($assignment) => [
                 'id' => $assignment->user->id,
                 'name' => $assignment->user->name,
                 'email' => $assignment->user->email,
-                'role' => $assignment->role,
+                'role' => in_array((int) $assignment->user->id, $coChairUserIds, true) ? 'Co-Chair' : 'Member',
             ])
+            ->unique('id')
             ->values()
             ->all();
 
@@ -141,6 +155,7 @@ class ActivityController extends Controller
             'reviewed_at' => $activity->reviewed_at?->format('M d, Y, g:i A'),
             'reviewed_at_raw' => $activity->reviewed_at?->toISOString(),
             'created_at' => $activity->created_at?->format('M d, Y'),
+            'required_skill_ids' => $activity->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
             'creator' => $activity->creator ? [
                 'id' => $activity->creator->id,
                 'name' => $activity->creator->name,
@@ -159,22 +174,32 @@ class ActivityController extends Controller
                 'review' => $user ? Gate::forUser($user)->allows('review', $activity) && $activity->status === Activity::STATUS_UNDER_REVIEW : false,
                 'sendReminder' => $user ? Gate::forUser($user)->allows('sendReminder', $activity) : false,
             ],
-            'tasks' => $activity->tasks->map(fn ($task) => [
-                'id'              => (string) $task->id,
-                'title'           => $task->title,
-                'description'     => $task->description,
-                'status'          => $task->status,
-                'progress'        => $task->status === Task::STATUS_COMPLETED ? 100 : 0,
-                'is_completed'    => $task->status === Task::STATUS_COMPLETED,
-                'requires_review' => (bool) $task->requires_review,
-                'due_date'        => $task->due_date?->format('M d, Y'),
-                'due_date_raw'    => $task->due_date?->format('Y-m-d'),
-                'is_assigned_to_me' => $user ? (int) $task->assigned_to === (int) $user->id : false,
-                'assignee'        => $task->assignee ? [
+            'tasks' => $activity->tasks
+                ->filter(fn ($task) => $user && $authService->canViewTask($user, $task))
+                ->sortBy(fn ($task) => Task::statusSortRank($task->status))
+                ->map(fn ($task) => [
+                    'id'              => (string) $task->id,
+                    'title'           => $task->title,
+                    'description'     => $task->description,
+                    'status'          => $task->status,
+                    'priority'        => $task->priority ?? 'Medium',
+                    'progress'        => $task->status === Task::STATUS_COMPLETED ? 100 : 0,
+                    'is_completed'    => $task->status === Task::STATUS_COMPLETED,
+                    'requires_review' => (bool) $task->requires_review,
+                    'started_at'      => $task->started_at?->format('M d, Y g:i A'),
+                    'started_at_date' => $task->started_at?->format('M d, Y'),
+                    'due_date'        => $task->due_date?->format('M d, Y'),
+                    'due_date_raw'    => $task->due_date?->format('Y-m-d'),
+                    'is_assigned_to_me' => $user ? $authService->isUserAssignedToTask($user, $task) : false,
+                    'assignee'        => $task->assignee ? [
                     'id'    => $task->assignee->id,
                     'name'  => $task->assignee->name,
                     'email' => $task->assignee->email,
                 ] : null,
+                'assignees' => ($task->assignees->isNotEmpty()
+                    ? $task->assignees->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values()->all()
+                    : ($task->assignee ? [['id' => $task->assignee->id, 'name' => $task->assignee->name, 'email' => $task->assignee->email]] : [])),
+                'required_skill_ids' => $task->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
                 'checklist_items' => $task->checklistItems->map(fn ($item) => [
                     'id'           => (string) $item->id,
                     'content'      => $item->content,
@@ -188,6 +213,7 @@ class ActivityController extends Controller
                     'file_size_formatted' => $this->formatFileSize($ev->file_size),
                     'mime_type'           => $ev->mime_type,
                     'remarks'             => $ev->remarks,
+                    'is_shared_event_wide'=> (bool) $ev->is_shared_event_wide,
                     'uploaded_at'         => $ev->created_at?->format('M d, Y, g:i A'),
                     'uploader'            => $ev->uploader ? [
                         'id'   => $ev->uploader->id,
@@ -202,25 +228,10 @@ class ActivityController extends Controller
                     ]),
                     'can' => [
                         'delete' => $user ? Gate::forUser($user)->allows('deleteEvidence', [$task, $ev]) : false,
+                        'toggleShare' => $user ? Gate::forUser($user)->allows('toggleEventWideShare', [$task, $ev]) : false,
                     ],
                 ])->values()->all(),
-                'can' => [
-                    'update'          => $user ? Gate::forUser($user)->allows('update', $task) : false,
-                    'editDetails'     => $user ? (
-                        $authService->isAdmin($user)
-                        || $authService->isProjectLeader($user, $project)
-                        || $authService->isEventCoChair($user, $project)
-                        || $authService->isStaffInCommittee($user, $committee)
-                        || $authService->isCommitteeCoChair($user, $committee)
-                    ) : false,
-                    'delete'          => $user ? Gate::forUser($user)->allows('delete', $task) : false,
-                    'updateStatus'    => $user ? Gate::forUser($user)->allows('updateStatus', $task) : false,
-                    'manageChecklist' => $user ? Gate::forUser($user)->allows('create', [ChecklistItem::class, $task]) : false,
-                    'uploadEvidence'  => $user ? Gate::forUser($user)->allows('uploadEvidence', $task) : false,
-                    'submitReview'    => $user ? Gate::forUser($user)->allows('submitReview', $task) && $task->requires_review && in_array($task->status, [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS], true) : false,
-                    'review'          => $user ? Gate::forUser($user)->allows('review', $task) && $task->status === Task::STATUS_UNDER_REVIEW : false,
-                    'resubmit'        => $user ? Gate::forUser($user)->allows('resubmit', $task) && $task->requires_review && $task->status === Task::STATUS_RETURNED : false,
-                ],
+                'can' => app(\App\Services\Authorization\AuthorizationService::class)->getTaskCapabilities($user, $task),
             ])->values()->all(),
         ];
 
@@ -241,6 +252,7 @@ class ActivityController extends Controller
             ],
             'activity' => $activityData,
             'eligibleAssignees' => $eligibleAssignees,
+            'skillCatalog' => app(\App\Services\Skills\SkillProfileService::class)->getCatalogForPicker(),
         ]);
     }
 
@@ -262,6 +274,13 @@ class ActivityController extends Controller
         Gate::authorize('update', $activity);
 
         $activity->update($request->validated());
+
+        if ($request->has('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncDeliverableRequirements(
+                $activity,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
 
         return redirect()->route('projects.committees.activities.show', [
             'project' => $project->id,
@@ -319,9 +338,9 @@ class ActivityController extends Controller
                 'submission_notes' => $request->validated('submission_notes'),
             ]);
 
-            // Notify committee staff reviewer(s)
+            // Notify Committee Chair reviewer(s)
             $staffUsers = $committee->roleAssignments()
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                 ->with('user')
                 ->get()
                 ->pluck('user')
@@ -329,7 +348,7 @@ class ActivityController extends Controller
 
             foreach ($staffUsers as $staff) {
                 if ($staff->id !== $request->user()->id) {
-                    $staff->notify(new ActivitySubmittedForReviewNotification(
+                    SafeNotifier::send($staff, new ActivitySubmittedForReviewNotification(
                         $activity,
                         $committee,
                         $project,
@@ -397,7 +416,7 @@ class ActivityController extends Controller
                 ->reject(fn ($u) => $u->id === $request->user()->id);
 
             foreach ($recipients as $recipient) {
-                $recipient->notify(new ActivityReviewedNotification(
+                SafeNotifier::send($recipient, new ActivityReviewedNotification(
                     $activity,
                     $committee,
                     $project,
@@ -484,7 +503,7 @@ class ActivityController extends Controller
             ->values();
 
         foreach ($recipients as $recipient) {
-            $recipient->notify(new ActivityReminderNotification(
+            SafeNotifier::send($recipient, new ActivityReminderNotification(
                 $activity,
                 $committee,
                 $project,

@@ -82,6 +82,54 @@ class Activity extends Model
         return $this->hasMany(DeliverableSkillRequirement::class, 'activity_id');
     }
 
+    /**
+     * Check whether this deliverable has 0 tasks or at least one non-completed task.
+     */
+    public function hasZeroOrIncompleteTasks(): bool
+    {
+        return ! $this->tasks()->exists()
+            || $this->tasks()->where('status', '!=', Task::STATUS_COMPLETED)->exists();
+    }
+
+    /**
+     * Return a human-readable validation message if the deliverable cannot be submitted or marked Completed.
+     */
+    public function completionGuardMessage(string $actionPhrase = 'marked Completed'): ?string
+    {
+        $totalTasks = $this->tasks()->count();
+        if ($totalTasks === 0) {
+            return "This deliverable cannot be {$actionPhrase} until it has at least one task.";
+        }
+
+        $incompleteCount = $this->tasks()->where('status', '!=', Task::STATUS_COMPLETED)->count();
+        if ($incompleteCount > 0) {
+            $noun = $incompleteCount === 1 ? 'task is' : 'tasks are';
+
+            return "All tasks under this deliverable must be Completed before it can be {$actionPhrase} ({$incompleteCount} {$noun} still incomplete).";
+        }
+
+        return null;
+    }
+
+    /**
+     * Automatically reopen a Completed or Under Review deliverable back to In Progress
+     * when a task under it is incomplete or newly created.
+     */
+    public function reopenToInProgressIfIncomplete(): bool
+    {
+        if (! in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_UNDER_REVIEW], true)) {
+            return false;
+        }
+
+        if (! $this->hasZeroOrIncompleteTasks()) {
+            return false;
+        }
+
+        return $this->update([
+            'status' => self::STATUS_IN_PROGRESS,
+        ]);
+    }
+
     protected static function booted(): void
     {
         static::saved(function (Activity $activity) {

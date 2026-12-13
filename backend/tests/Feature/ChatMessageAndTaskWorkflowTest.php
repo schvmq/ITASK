@@ -164,6 +164,67 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_bulk_personnel_assignment_adds_multiple_members_at_once(): void
+    {
+        $first = User::factory()->create(['name' => 'Bulk Member One']);
+        $second = User::factory()->create(['name' => 'Bulk Member Two']);
+        $third = User::factory()->create(['name' => 'Bulk Event CoChair']);
+
+        $this->actingAs($this->leader);
+        $response = $this->post("/projects/{$this->project->id}/personnel", [
+            'entries' => [
+                ['user_id' => $first->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER],
+                ['user_id' => $second->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR],
+                ['user_id' => $third->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR],
+            ],
+        ]);
+
+        $response->assertStatus(302);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $first->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $second->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $third->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('co_chair_designations', [
+            'project_id' => $this->project->id,
+            'committee_id' => null,
+            'user_id' => $third->id,
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Member One joined the event',
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Member Two joined the event',
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Event CoChair joined the event',
+        ]);
+
+        // Removing the Co-Chair participant from the event also cleans up event-level CoChairDesignation
+        $this->delete("/projects/{$this->project->id}/personnel/{$third->id}")->assertStatus(302);
+        $this->assertDatabaseMissing('co_chair_designations', [
+            'project_id' => $this->project->id,
+            'committee_id' => null,
+            'user_id' => $third->id,
+        ]);
+    }
+
     /**
      * 4. Test new members see full history (NEW_MEMBERS_SEE_HISTORY = true).
      */
@@ -294,22 +355,38 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
     }
 
     /**
-     * 6. Test task creation from chat within atomic transaction and rollback.
+     * 6. Test task creation from committee chat (Committee Chair only) within atomic transaction and rollback.
      */
     public function test_task_creation_from_chat_atomic_transaction_and_rollback(): void
     {
-        $this->actingAs($this->leader);
+        $committeeChat = Chat::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'type' => Chat::TYPE_COMMITTEE,
+            'name' => 'Development Committee Chat',
+        ]);
+
+        // Event Chairperson cannot create tasks in event/committee chat (403)
+        $this->actingAs($this->leader)
+            ->postJson("/chat/{$this->chat->id}/tasks", [
+                'title' => 'Unauthorized Leader Task',
+                'assignee_ids' => [$this->member2->id],
+            ])
+            ->assertStatus(403);
+
+        // Committee Chair ($this->member1) creates task in committee chat
+        $this->actingAs($this->member1);
 
         $payload = [
             'title' => 'Build Authentication UI',
             'description' => 'Complete the login and registration UI with tokens',
-            'assignee_ids' => [$this->member1->id, $this->member2->id],
+            'assignee_ids' => [$this->member2->id],
             'due_date' => now()->addDays(5)->toDateString(),
             'priority' => 'High',
             'idempotency_key' => 'idem_test_task_001',
         ];
 
-        $response = $this->postJson("/chat/{$this->chat->id}/tasks", $payload);
+        $response = $this->postJson("/chat/{$committeeChat->id}/tasks", $payload);
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
@@ -319,14 +396,13 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
         // Verify task exists in database
         $task = Task::where('title', 'Build Authentication UI')->first();
         $this->assertNotNull($task);
-        $this->assertDatabaseHas('task_assignees', ['task_id' => $task->id, 'user_id' => $this->member1->id]);
         $this->assertDatabaseHas('task_assignees', ['task_id' => $task->id, 'user_id' => $this->member2->id]);
 
         // Verify chat message with task link
         $this->assertDatabaseHas('messages', [
-            'chat_id' => $this->chat->id,
+            'chat_id' => $committeeChat->id,
             'task_id' => $task->id,
-            'sender_id' => $this->leader->id,
+            'sender_id' => $this->member1->id,
             'type' => Message::TYPE_TASK,
         ]);
 
@@ -342,7 +418,7 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             'priority' => 'Medium',
         ];
 
-        $invalidResponse = $this->postJson("/chat/{$this->chat->id}/tasks", $invalidPayload);
+        $invalidResponse = $this->postJson("/chat/{$committeeChat->id}/tasks", $invalidPayload);
         $invalidResponse->assertStatus(422);
 
         $this->assertEquals($initialTasksCount, Task::count());

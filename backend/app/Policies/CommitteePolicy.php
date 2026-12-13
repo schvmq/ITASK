@@ -50,7 +50,7 @@ class CommitteePolicy
      */
     public function manageMembers(User $user, Committee $committee): bool
     {
-        return $this->authService->canManageCommittee($user, $committee);
+        return $this->authService->canManageCommitteeMembers($user, $committee);
     }
 
     /**

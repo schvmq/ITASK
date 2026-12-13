@@ -23,13 +23,23 @@ export type PageProps<T extends Record<string, unknown> = Record<string, unknown
         success?: string;
         error?: string;
         info?: string;
+        duplicate_conflict?: {
+            type?: 'event' | 'task';
+            reason?: string;
+            field?: string;
+            id?: string | number | null;
+            title?: string;
+            so_number?: string | null;
+            url?: string;
+            message?: string;
+        } | null;
     };
     notifications?: {
         unread_count: number;
         recent: NotificationItem[];
     };
-    primaryRole?: 'Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member' | string;
-    userRoles?: ('Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member' | string)[];
+    primaryRole?: 'Chairperson' | 'Committee Chair' | 'Co-Chair' | 'Member' | 'System Administrator' | 'Project Leader' | 'Project Committee' | 'Committee Staff' | 'Project Staff' | 'Project Member' | string;
+    userRoles?: string[];
     active_projects_count?: number;
     pending_reviews_count?: number;
     my_tasks_count?: number;
@@ -161,12 +171,54 @@ export interface DashboardTask {
     status: string;
     due_date: string | null;
     due_date_formatted: string;
+    days_until_due?: number | null;
     requires_review: boolean;
+    is_overdue: boolean;
+    is_approaching: boolean;
+    checklist_items?: Array<{
+        id: string;
+        content: string;
+        is_completed: boolean;
+    }>;
+    evidences?: Array<{
+        id: string;
+        original_name: string;
+        file_size?: number;
+        remarks?: string | null;
+    }>;
+    can?: {
+        update?: boolean;
+        updateStatus?: boolean;
+        manageConfig?: boolean;
+        editDetails?: boolean;
+        assign?: boolean;
+        assistAssignment?: boolean;
+        delete?: boolean;
+        manageChecklist?: boolean;
+        uploadEvidence?: boolean;
+        submit?: boolean;
+        submitReview?: boolean;
+        withdrawReview?: boolean;
+        review?: boolean;
+        resubmit?: boolean;
+    };
+    project: { id: string; title: string };
+    committee: { id: string; name: string };
+    activity: { id: string; title: string };
+    action_url: string;
+}
+
+export interface UpcomingDeliverableItem {
+    id: string;
+    title: string;
+    status: string;
+    due_date: string | null;
+    due_date_formatted: string;
+    days_until_due: number;
     is_overdue: boolean;
     is_approaching: boolean;
     project: { id: string; title: string };
     committee: { id: string; name: string };
-    activity: { id: string; title: string };
     action_url: string;
 }
 
@@ -208,6 +260,8 @@ export interface TaskTimelineItem {
     end_date_raw: string | null;
     start_date: string | null;
     start_date_raw: string | null;
+    started_at?: string | null;
+    started_at_date?: string | null;
     duration_days: number | null;
     requires_review: boolean;
     progress: number;
@@ -217,6 +271,9 @@ export interface TaskTimelineItem {
         name: string;
         email: string;
     } | null;
+    assignee_name?: string | null;
+    can_remind?: boolean;
+    remind_url?: string;
     parent_id: string;
     type: 'task';
 }

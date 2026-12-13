@@ -8,6 +8,7 @@ use App\Models\Committee;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
+use App\Services\Cache\TabCache;
 use App\Services\ProjectProgressService;
 use App\Services\ProjectTimelineService;
 use Carbon\Carbon;
@@ -30,13 +31,38 @@ class ApiWorkspaceController extends Controller
         $user = $request->user();
         $userId = $user->id;
 
+        $payload = TabCache::rememberUser(
+            TabCache::HOME_API,
+            $userId,
+            TabCache::DEFAULT_TTL_SECONDS,
+            function () use ($user, $userId) {
+                return $this->buildDashboardApiPayload($user, $userId);
+            }
+        );
+
+        $sharedProps = app(\App\Services\SharedPropsService::class);
+        $payload['recent_notifications'] = $sharedProps->recentNotifications($user);
+        $payload['unread_notifications_count'] = $sharedProps->unreadNotificationCount($user);
+        $payload['announcement'] = Cache::get('itask_system_announcement', 'System is operating normally. All Capstone deliverables and committee submissions are active.');
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Build the role-scoped API dashboard payload.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildDashboardApiPayload($user, int|string $userId): array
+    {
+
         // 1. Role assignments for the authenticated user
         $userRoleAssignments = ProjectRoleAssignment::query()
             ->where('user_id', $userId)
             ->get();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter();
 
@@ -45,17 +71,13 @@ class ApiWorkspaceController extends Controller
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique();
 
-        $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_MEMBER;
-        if ($leaderProjectIds->isNotEmpty()) {
-            $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_LEADER;
-        } elseif ($staffCommitteeIds->isNotEmpty()) {
-            $primaryRole = ProjectRoleAssignment::ROLE_PROJECT_STAFF;
-        }
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $primaryRole = $authService->getPrimaryRole($user);
 
         // 2. My Projects
         $projects = Project::query()
@@ -63,10 +85,16 @@ class ApiWorkspaceController extends Controller
                 $query->where('created_by', $userId)
                     ->orWhereHas('roleAssignments', function ($q) use ($userId) {
                         $q->where('user_id', $userId);
+                    })
+                    ->orWhereHas('coChairDesignations', function ($q) use ($userId) {
+                        $q->where('user_id', $userId);
                     });
             })
             ->with([
                 'roleAssignments' => function ($q) use ($userId) {
+                    $q->where('user_id', $userId);
+                },
+                'coChairDesignations' => function ($q) use ($userId) {
                     $q->where('user_id', $userId);
                 },
                 'committees',
@@ -76,8 +104,12 @@ class ApiWorkspaceController extends Controller
             ->get()
             ->map(function (Project $project) use ($userId) {
                 $userAssignment = $project->roleAssignments->firstWhere('user_id', $userId);
-                $role = $userAssignment?->role
-                    ?? ($project->created_by === $userId ? ProjectRoleAssignment::ROLE_PROJECT_LEADER : ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
+                $isEventCoChair = $project->coChairDesignations->whereNull('committee_id')->isNotEmpty();
+                $role = $userAssignment
+                    ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                    : ($project->created_by === $userId
+                        ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                        : ($isEventCoChair ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
                 $projectProgress = $this->progressService->calculateProjectProgress($project);
 
@@ -145,9 +177,15 @@ class ApiWorkspaceController extends Controller
         $today = now()->startOfDay();
         $assignedTasks = Task::query()
             ->where('assigned_to', $userId)
-            ->with(['activity.committee.project'])
+            ->with([
+                'assignee:id,name',
+                'assignees:id,name',
+                'activity.committee.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+            ])
             ->get()
-            ->map(function (Task $task) use ($today) {
+            ->map(function (Task $task) use ($user, $today, $authService) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
                 $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
                 $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
@@ -157,11 +195,16 @@ class ApiWorkspaceController extends Controller
                     'title' => $task->title,
                     'description' => $task->description,
                     'status' => $task->status,
+                    'priority' => $task->priority ?? 'Medium',
                     'due_date' => $task->due_date?->format('Y-m-d'),
                     'due_date_formatted' => $task->due_date ? $task->due_date->format('M d, Y') : 'No deadline',
                     'requires_review' => (bool) $task->requires_review,
                     'is_overdue' => (bool) $isOverdue,
                     'is_approaching' => (bool) $isApproaching,
+                    'assignee' => $task->assignee ? [
+                        'id' => $task->assignee->id,
+                        'name' => $task->assignee->name,
+                    ] : null,
                     'project' => [
                         'id' => (string) $task->activity->project_id,
                         'title' => $task->activity->project->title,
@@ -174,6 +217,7 @@ class ApiWorkspaceController extends Controller
                         'id' => (string) $task->activity->id,
                         'title' => $task->activity->title,
                     ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                 ];
             })
             ->sortBy(function ($t) {
@@ -190,25 +234,30 @@ class ApiWorkspaceController extends Controller
             })
             ->values();
 
-        // 5. Pending review items
+        // 5. Pending review items (strictly scoped to own Committee Chair committees)
         $pendingReviews = collect();
-        if ($primaryRole === ProjectRoleAssignment::ROLE_PROJECT_STAFF || $primaryRole === ProjectRoleAssignment::ROLE_PROJECT_LEADER) {
+        if ($staffCommitteeIds->isNotEmpty()) {
             $pendingTasks = Task::query()
                 ->where('status', Task::STATUS_UNDER_REVIEW)
-                ->where(function ($q) use ($staffCommitteeIds, $leaderProjectIds) {
-                    $q->whereHas('activity', function ($actQ) use ($staffCommitteeIds, $leaderProjectIds) {
-                        $actQ->whereIn('committee_id', $staffCommitteeIds)
-                            ->orWhereIn('project_id', $leaderProjectIds);
-                    });
+                ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
+                    $actQ->whereIn('committee_id', $staffCommitteeIds);
                 })
-                ->with(['assignee', 'activity.committee.project'])
+                ->with([
+                    'assignee:id,name',
+                    'assignees:id,name',
+                    'activity.committee.project',
+                    'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                    'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+                ])
                 ->get()
-                ->map(function (Task $task) {
+                ->map(function (Task $task) use ($user, $authService) {
                     return [
                         'type' => 'task',
                         'id' => (string) $task->id,
                         'title' => $task->title,
                         'status' => $task->status,
+                        'priority' => $task->priority ?? 'Medium',
+                        'requires_review' => (bool) $task->requires_review,
                         'submitted_by' => $task->assignee?->name ?? 'Assigned Member',
                         'project' => [
                             'id' => (string) $task->activity->project_id,
@@ -222,16 +271,14 @@ class ApiWorkspaceController extends Controller
                             'id' => (string) $task->activity->id,
                             'title' => $task->activity->title,
                         ],
+                        'can' => $authService->getTaskCapabilities($user, $task),
                         'updated_at' => $task->updated_at?->diffForHumans(),
                     ];
                 });
 
             $pendingActivities = Activity::query()
                 ->where('status', Activity::STATUS_UNDER_REVIEW)
-                ->where(function ($q) use ($staffCommitteeIds, $leaderProjectIds) {
-                    $q->whereIn('committee_id', $staffCommitteeIds)
-                        ->orWhereIn('project_id', $leaderProjectIds);
-                })
+                ->whereIn('committee_id', $staffCommitteeIds)
                 ->with(['creator', 'committee.project'])
                 ->get()
                 ->map(function (Activity $activity) {
@@ -287,7 +334,7 @@ class ApiWorkspaceController extends Controller
             'approachingTasksCount' => $assignedTasks->where('is_approaching', true)->count(),
         ];
 
-        return response()->json([
+        return [
             'primary_role' => $primaryRole,
             'stats' => $stats,
             'projects' => $projects,
@@ -297,7 +344,7 @@ class ApiWorkspaceController extends Controller
             'recent_notifications' => $recentNotifications,
             'unread_notifications_count' => $user->unreadNotifications()->count(),
             'announcement' => Cache::get('itask_system_announcement', 'System is operating normally. All Capstone deliverables and committee submissions are active.'),
-        ]);
+        ];
     }
 
     /**
@@ -313,7 +360,7 @@ class ApiWorkspaceController extends Controller
             ->get();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter()
             ->values();
@@ -323,13 +370,14 @@ class ApiWorkspaceController extends Controller
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique()
             ->values();
 
         $today = now()->startOfDay();
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
 
         $tasks = Task::query()
             ->whereHas('activity.project')
@@ -341,10 +389,12 @@ class ApiWorkspaceController extends Controller
                 'assignee',
                 'assignees',
                 'activity.committee.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
                 'checklistItems',
             ])
             ->get()
-            ->map(function (Task $task) use ($userId, $today) {
+            ->map(function (Task $task) use ($user, $userId, $today, $authService) {
                 $dueDate = $task->due_date ? Carbon::parse($task->due_date)->startOfDay() : null;
                 $isOverdue = $dueDate && $dueDate->lt($today) && $task->status !== Task::STATUS_COMPLETED;
                 $isApproaching = $dueDate && $dueDate->gte($today) && $dueDate->lte($today->copy()->addDays(2)) && $task->status !== Task::STATUS_COMPLETED;
@@ -385,6 +435,7 @@ class ApiWorkspaceController extends Controller
                         'title' => $task->activity->title,
                         'status' => $task->activity->status,
                     ],
+                    'can' => $authService->getTaskCapabilities($user, $task),
                 ];
             });
 
@@ -416,31 +467,40 @@ class ApiWorkspaceController extends Controller
             ->pluck('id')
             ->merge(
                 $userRoleAssignments
-                    ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
+                    ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON)
                     ->pluck('project_id')
             )
             ->unique()
             ->values();
 
         $staffCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
             ->pluck('committee_id')
             ->filter()
             ->values();
 
         $memberCommitteeIds = $userRoleAssignments
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_MEMBER)
+            ->filter(fn ($a) => \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_MEMBER)
             ->pluck('committee_id')
             ->filter()
             ->values();
 
+        $coChairDesignations = \App\Models\CoChairDesignation::query()
+            ->where('user_id', $userId)
+            ->get(['project_id', 'committee_id']);
+
+        $eventCoChairProjectIds = $coChairDesignations->whereNull('committee_id')->pluck('project_id');
+        $leaderProjectIds = $leaderProjectIds->merge($eventCoChairProjectIds)->unique()->values();
+
         $allAccessibleProjectIds = $leaderProjectIds
             ->merge($userRoleAssignments->pluck('project_id')->filter())
+            ->merge($coChairDesignations->pluck('project_id')->filter())
             ->unique()
             ->values();
 
         $allAccessibleCommitteeIds = $staffCommitteeIds
             ->merge($memberCommitteeIds)
+            ->merge($coChairDesignations->pluck('committee_id')->filter())
             ->unique()
             ->values();
 
@@ -455,9 +515,14 @@ class ApiWorkspaceController extends Controller
             ->get();
 
         foreach ($projects as $project) {
-            $userRole = $leaderProjectIds->contains($project->id)
-                ? 'Project Leader'
-                : ($userRoleAssignments->where('project_id', $project->id)->first()?->role ?? 'Project Member');
+            $assigned = $userRoleAssignments->where('project_id', $project->id)->first()?->role;
+            $userRole = $assigned
+                ? (\App\Services\Authorization\RoleRegistry::normalizeRole($assigned) ?? $assigned)
+                : ($eventCoChairProjectIds->contains($project->id)
+                    ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                    : ($leaderProjectIds->contains($project->id)
+                        ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+                        : \App\Services\Authorization\RoleRegistry::ROLE_MEMBER));
 
             if ($project->start_date) {
                 $events->push([
@@ -535,8 +600,15 @@ class ApiWorkspaceController extends Controller
         }
 
         // 3. Tasks
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
         $taskQuery = Task::query()
-            ->with(['activity.project', 'activity.committee', 'assignee'])
+            ->with([
+                'activity.project',
+                'activity.committee.roleAssignments' => fn ($q) => $q->where('user_id', $userId),
+                'activity.committee.coChairDesignations' => fn ($q) => $q->where('user_id', $userId),
+                'assignee',
+                'assignees',
+            ])
             ->whereNotNull('due_date');
 
         if ($leaderProjectIds->isNotEmpty()) {
@@ -566,11 +638,14 @@ class ApiWorkspaceController extends Controller
                 'date' => $task->due_date->format('Y-m-d'),
                 'date_formatted' => $task->due_date->format('M d, Y'),
                 'status' => $task->status,
+                'priority' => $task->priority ?? 'Medium',
+                'requires_review' => (bool) $task->requires_review,
                 'project' => ['id' => (string) $task->activity->project_id, 'title' => $task->activity->project->title],
                 'committee' => ['id' => (string) $task->activity->committee_id, 'name' => $task->activity->committee->name],
                 'activity' => ['id' => (string) $task->activity->id, 'title' => $task->activity->title],
                 'assignee' => $task->assignee ? ['id' => $task->assignee->id, 'name' => $task->assignee->name] : null,
                 'is_mine' => $task->assigned_to === $userId,
+                'can' => $authService->getTaskCapabilities($user, $task),
                 'color_group' => 'task',
             ]);
         }

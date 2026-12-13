@@ -391,18 +391,32 @@ class CommitteeMemberAssignmentTest extends TestCase
         $this->assertEquals(0, $committee->fresh()->memberAssignments->count());
     }
 
-    public function test_a_project_leader_cannot_assign_themselves_as_a_project_member(): void
+    public function test_a_project_leader_can_be_assigned_as_a_committee_member_while_preserving_chairperson_role(): void
     {
         $leader = $this->createVerifiedUser();
         $project = $this->createProjectWithLeader($leader);
-        $committee = $this->createCommittee($project, ['name' => 'Leader Self Assignment Committee']);
+        $committee = $this->createCommittee($project, ['name' => 'Secretariat Committee']);
 
         $response = $this->actingAs($leader)->post(route('projects.committees.members.store', [$project, $committee]), [
             'user_id' => $leader->id,
         ]);
 
-        $response->assertSessionHasErrors(['user_id']);
-        $this->assertEquals(0, $committee->fresh()->memberAssignments->count());
+        $response->assertSessionHasNoErrors();
+        $this->assertEquals(1, $committee->fresh()->memberAssignments->count());
+
+        // Event Chairperson role (committee_id = null) remains preserved alongside the committee Member row
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'user_id' => $leader->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
+            'committee_id' => null,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'user_id' => $leader->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+            'committee_id' => $committee->id,
+        ]);
     }
 
     public function test_a_project_member_from_another_project_cannot_be_assigned(): void
@@ -428,38 +442,44 @@ class CommitteeMemberAssignmentTest extends TestCase
     // 5. Authorization Restrictions
     // ─────────────────────────────────────────────────────────────────────────────
 
-    public function test_project_staff_cannot_assign_or_remove_project_members(): void
+    public function test_owning_committee_chair_can_manage_own_members_but_foreign_chair_cannot(): void
     {
         $leader = $this->createVerifiedUser();
-        $staff = $this->createVerifiedUser();
+        $staffA = $this->createVerifiedUser();
+        $staffB = $this->createVerifiedUser();
         $member1 = $this->createVerifiedUser();
         $member2 = $this->createVerifiedUser();
         $project = $this->createProjectWithLeader($leader);
 
-        $this->assignProjectRole($project, $staff, ProjectRoleAssignment::ROLE_PROJECT_STAFF);
+        $committeeA = $this->createCommittee($project, ['name' => 'Committee Alpha']);
+        $committeeB = $this->createCommittee($project, ['name' => 'Committee Beta']);
+        $this->assignProjectRole($project, $staffA, ProjectRoleAssignment::ROLE_PROJECT_STAFF, $committeeA->id);
+        $this->assignProjectRole($project, $staffB, ProjectRoleAssignment::ROLE_PROJECT_STAFF, $committeeB->id);
         $this->assignProjectRole($project, $member1, ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
-        $committee = $this->createCommittee($project, ['name' => 'Restricted Member Committee']);
-        $this->assignProjectRole($project, $member2, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $this->assignProjectRole($project, $member2, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committeeA->id);
 
-        // Staff attempts to assign Member 1
-        $assignResponse = $this->actingAs($staff)->post(route('projects.committees.members.store', [$project, $committee]), [
+        // Foreign Committee Chair B cannot assign/remove in Committee A
+        $this->actingAs($staffB)->post(route('projects.committees.members.store', [$project, $committeeA]), [
             'user_id' => $member1->id,
+        ])->assertForbidden();
+        $this->actingAs($staffB)->delete(route('projects.committees.members.destroy', [$project, $committeeA, $member2]))
+            ->assertForbidden();
+
+        // Owning Committee Chair A CAN assign Member 1 and remove Member 2 inside Committee A
+        $this->actingAs($staffA)->post(route('projects.committees.members.store', [$project, $committeeA]), [
+            'user_id' => $member1->id,
+        ])->assertRedirect();
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'user_id' => $member1->id,
+            'committee_id' => $committeeA->id,
         ]);
-        $assignResponse->assertForbidden();
 
-        // Staff attempts to remove Member 2
-        $removeResponse = $this->actingAs($staff)->delete(route('projects.committees.members.destroy', [$project, $committee, $member2]));
-        $removeResponse->assertForbidden();
-
-        // Membership remains unchanged
+        $this->actingAs($staffA)->delete(route('projects.committees.members.destroy', [$project, $committeeA, $member2]))
+            ->assertRedirect();
         $this->assertDatabaseHas('project_role_assignments', [
             'project_id' => $project->id,
             'user_id' => $member2->id,
-            'committee_id' => $committee->id,
-        ]);
-        $this->assertDatabaseHas('project_role_assignments', [
-            'project_id' => $project->id,
-            'user_id' => $member1->id,
             'committee_id' => null,
         ]);
     }
@@ -663,13 +683,15 @@ class CommitteeMemberAssignmentTest extends TestCase
 
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Committees/Show')
-            ->has('availableMembers', 2)
-            ->where('availableMembers', function ($members) use ($memberSingle, $memberMulti) {
+            ->has('availableMembers', 3)
+            ->where('availableMembers', function ($members) use ($leader, $memberSingle, $memberMulti) {
                 $single = collect($members)->firstWhere('id', $memberSingle->id);
                 $multi = collect($members)->firstWhere('id', $memberMulti->id);
+                $chair = collect($members)->firstWhere('id', $leader->id);
 
                 return $single['context'] === 'Already assigned to Logistics'
-                    && $multi['context'] === 'Currently assigned to 2 other committees';
+                    && $multi['context'] === 'Currently assigned to 2 other committees'
+                    && $chair['context'] === 'Event Chairperson';
             })
         );
     }

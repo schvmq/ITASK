@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Task;
 use App\Notifications\TaskDeadlineApproachingNotification;
+use App\Services\SharedPropsService;
 use Illuminate\Console\Command;
 
 class SendTaskDeadlineReminders extends Command
@@ -104,6 +105,7 @@ class SendTaskDeadlineReminders extends Command
                 $daysRemaining
             ));
 
+            SharedPropsService::forgetNotificationCache($assignee->id);
             $sentCount++;
         }
 

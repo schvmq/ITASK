@@ -1,53 +1,47 @@
 import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PageProps } from '@/types';
 import {
-    LayoutDashboard,
     FolderOpen,
     CheckSquare,
-    CalendarDays,
-    GanttChartSquare,
-    MessageSquare,
-    Bell,
     Search,
-    Menu,
     ChevronLeft,
     ChevronRight,
     LogOut,
-    CheckCircle2,
-    Plus,
-    Pin,
-    Star,
-    Layers,
     ChevronDown,
     Users,
-    Shield,
-    Crown,
-    Zap,
-    FileCheck,
-    ListTodo,
-    ArrowUpDown,
-    Check,
     ShieldCheck,
     Settings,
     UserCheck,
     Sparkles,
+    KeyRound,
+    Crown,
+    Shield,
+    Loader2,
+    Pin,
+    X,
 } from 'lucide-react';
 
-import {
-    Avatar,
-    AvatarFallback,
-    AvatarImage,
-} from '@/Components/ui/avatar';
 import { Alert } from '@/Components/Alert';
-import { NotificationDropdown } from '@/Components/NotificationDropdown';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import { NotificationDropdown } from '@/Components/NotificationDropdown';
 import { CommandPalette } from '@/Components/CommandPalette';
 import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
 import { CreateCommitteeModal } from '@/Components/CreateCommitteeModal';
+import { JoinProjectModal } from '@/Components/JoinProjectModal';
+import { EventPopupModal } from '@/Components/Popups/EventPopupModal';
+import { TaskPopupModal, TaskPopupInput } from '@/Components/Popups/TaskPopupModal';
 import { ErrorBoundary } from '@/Components/ErrorBoundary';
+import { clearEventPopupCache } from '@/lib/popupCache';
+import {
+    getPinnedEvents,
+    PINNED_EVENTS_UPDATED_EVENT,
+    togglePinnedEvent,
+    type PinnedEventEntry,
+} from '@/lib/pinnedEvents';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -56,11 +50,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/Components/ui/dropdown-menu';
-import {
-    Sheet,
-    SheetContent,
-    SheetTrigger,
-} from '@/Components/ui/sheet';
 import { Separator } from '@/Components/ui/separator';
 import {
     Tooltip,
@@ -95,6 +84,7 @@ export interface AppLayoutProps {
     headerAction?: React.ReactNode;
     currentProject?: CurrentProjectInfo | null;
     hidePageHeadingBanner?: boolean;
+    hideNavigationChrome?: boolean;
     breadcrumbs?: BreadcrumbItem[];
     pageKey?: string;
     children: React.ReactNode;
@@ -108,6 +98,58 @@ function getInitials(name: string): string {
         .map((w) => w[0].toUpperCase())
         .join('');
 }
+
+function isNavItemActive(item: NavItem, currentPage: string): boolean {
+    const currentPathname = currentPage.split('?')[0];
+    const isDashboard =
+        item.name === 'Home' ||
+        item.name === 'Dashboard' ||
+        item.href === '/dashboard' ||
+        item.name === 'Dashboard Overview';
+    const isEvents = item.href === '/projects';
+    const isSchedule = item.href === '/calendar' || item.name === 'Schedule';
+    const isInbox = item.href === '/messages' || item.name === 'Inbox';
+
+    if (item.href.includes('?')) {
+        return currentPage === item.href || currentPage.startsWith(`${item.href}&`);
+    }
+    if (item.exact || isDashboard) {
+        return (
+            currentPathname === item.href ||
+            (isDashboard && (currentPathname === '/' || currentPathname === '/dashboard')) ||
+            (item.href === '/admin/dashboard' &&
+                currentPathname.startsWith('/admin/dashboard') &&
+                !currentPage.includes('tab='))
+        );
+    }
+    if (isSchedule) {
+        return (
+            currentPathname.startsWith('/calendar') ||
+            currentPathname.startsWith('/timeline')
+        );
+    }
+    if (isInbox) {
+        return (
+            currentPathname.startsWith('/messages') ||
+            currentPathname.startsWith('/chat')
+        );
+    }
+    if (isEvents) {
+        return (
+            currentPathname === '/projects' ||
+            currentPathname === '/projects/smart-import' ||
+            currentPathname.startsWith('/projects/')
+        );
+    }
+    return currentPathname === item.href || currentPathname.startsWith(`${item.href}/`);
+}
+
+// Module-level cache keyed by user id so sidebar lists persist across page visits cleanly
+let sidebarDashboardCache: {
+    userId: number;
+    projects: Array<{ id: string | number; title: string; role?: string }>;
+    committees: Array<{ id: string | number; name?: string; project_id?: string | number; project_title?: string }>;
+} | null = null;
 
 // ─── Sidebar Nav Item ────────────────────────────────────────────────────────
 
@@ -132,52 +174,48 @@ function SidebarNavItem({
 }: SidebarNavItemProps) {
     const Icon = item.icon;
 
-    // Active item marked by soft surface tint, 1px hairline, and Warm Ember icon
+    // Dark ink sidebar active & hover tokens (--ink-hover / --ink-active)
     const activeClass =
-        'bg-[color:var(--status-primary-bg)] text-[color:var(--text)] font-semibold border border-[color:var(--status-primary-border)]';
+        'bg-[color:var(--ink-active)] text-white font-semibold';
     const inactiveClass =
-        'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] font-medium border border-transparent';
+        'text-slate-300 hover:text-white hover:bg-[color:var(--ink-hover)] font-medium';
 
     const baseClass = isCollapsed
-        ? 'group relative flex items-center justify-center w-10 h-10 mx-auto rounded-[8px] transition-colors duration-150 cursor-pointer'
-        : 'group relative flex items-center gap-3 px-3 py-2 min-h-[44px] md:min-h-[38px] rounded-[8px] text-[14px] transition-colors duration-150 w-full cursor-pointer';
+        ? 'group relative flex items-center justify-center w-11 h-11 mx-auto rounded-[8px] transition-colors duration-150 cursor-pointer'
+        : 'group relative flex items-center gap-3.5 px-3.5 py-2.5 min-h-[2.625rem] rounded-[8px] text-[0.9375rem] leading-snug transition-colors duration-150 w-full cursor-pointer';
 
     const linkContent = (
         <Link
             href={item.href}
+            prefetch
             onClick={onClick}
-            className={`${baseClass} ${isActive ? activeClass : inactiveClass} focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2`}
+            className={`${baseClass} ${isActive ? activeClass : inactiveClass} focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2`}
             aria-label={item.name}
             aria-current={isActive ? 'page' : undefined}
         >
             <div className="relative shrink-0 flex items-center justify-center">
                 <Icon
-                    className={`w-[18px] h-[18px] shrink-0 stroke-[2px] transition-colors ${isActive
-                        ? 'text-[color:var(--primary)]'
-                        : 'text-[color:var(--muted)] group-hover:text-[color:var(--text)]'
+                    className={`w-[1.125rem] h-[1.125rem] shrink-0 stroke-[2px] transition-colors ${isActive
+                        ? 'text-[color:var(--accent)]'
+                        : 'text-slate-400 group-hover:text-white'
                         }`}
                 />
                 {isHighlighted && !isActive && (
-                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[color:var(--primary)] ring-2 ring-[color:var(--card)]" />
+                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[color:var(--accent)] ring-2 ring-[color:var(--ink)]" />
                 )}
             </div>
 
             {!isCollapsed && (
-                <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
+                <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
                     <span className="truncate">{item.name}</span>
-                    {isHighlighted && !badgeCount && (
-                        <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded bg-[color:var(--primary)]/10 text-[color:var(--primary)] border border-[color:var(--primary)]/20 shrink-0">
-                            Key
-                        </span>
-                    )}
                 </div>
             )}
 
             {!isCollapsed && badgeCount !== undefined && badgeCount > 0 && (
                 <span
-                    className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
-                        ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--primary)] border border-[color:var(--status-danger-border)]'
-                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
+                    className={`px-2 py-0.5 text-xs font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
+                        ? 'bg-[color:var(--accent)] text-white'
+                        : 'bg-white/10 text-slate-200 border border-white/10'
                         }`}
                 >
                     {badgeCount}
@@ -190,13 +228,13 @@ function SidebarNavItem({
         return (
             <Tooltip>
                 <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-                <TooltipContent side="right" className="text-[12px] font-medium bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]">
+                <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
                     <p className="font-semibold">{item.name}</p>
                     {item.description && (
-                        <p className="text-[11px] text-[color:var(--muted)] font-normal">{item.description}</p>
+                        <p className="text-[0.6875rem] text-slate-300 font-normal">{item.description}</p>
                     )}
                     {badgeCount !== undefined && badgeCount > 0 && (
-                        <p className="text-[10px] text-[color:var(--primary)] font-semibold mt-0.5">{badgeCount} pending</p>
+                        <p className="text-[0.625rem] text-amber-300 font-semibold mt-0.5">{badgeCount} unread/open</p>
                     )}
                 </TooltipContent>
             </Tooltip>
@@ -208,9 +246,27 @@ function SidebarNavItem({
 
 // ─── Sidebar Content ─────────────────────────────────────────────────────────
 
+interface SidebarEventSummary {
+    id: string;
+    title: string;
+    role: string;
+    endDate?: string | null;
+}
+
+function formatSidebarShortDate(raw?: string | null): string {
+    if (!raw || raw === 'No deadline') return '';
+    const trimmed = raw.trim();
+    const mdyMatch = trimmed.match(/^([A-Za-z]{3})\s+(\d{1,2}),/);
+    if (mdyMatch) return `${mdyMatch[1]} ${Number(mdyMatch[2])}`;
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    return trimmed.slice(0, 6);
+}
+
 interface SidebarContentProps {
     currentPage: string;
-    currentProject?: CurrentProjectInfo | null;
     projectsCount?: number;
     tasksCount?: number;
     tasksNeedingAction?: boolean;
@@ -220,13 +276,15 @@ interface SidebarContentProps {
     userRole: ProjectRole;
     isAdmin?: boolean;
     isCollapsed?: boolean;
+    pinnedEvents?: SidebarEventSummary[];
+    onTogglePinEvent?: (ev: SidebarEventSummary) => void;
+    onOpenEventPopup?: (projectId: string) => void;
     onToggleCollapse?: () => void;
     onNavClick?: () => void;
 }
 
 function SidebarContent({
     currentPage,
-    currentProject,
     projectsCount = 0,
     tasksCount = 0,
     tasksNeedingAction = false,
@@ -236,80 +294,69 @@ function SidebarContent({
     userRole,
     isAdmin = false,
     isCollapsed = false,
+    pinnedEvents = [],
+    onTogglePinEvent,
+    onOpenEventPopup,
     onToggleCollapse,
     onNavClick,
 }: SidebarContentProps) {
-    const [pinnedProjects, setPinnedProjects] = useState<Array<{ id: string; title: string }>>(() => {
-        if (typeof window === 'undefined') return [];
-        try {
-            const raw = localStorage.getItem('itask_pinned_projects');
-            return raw ? JSON.parse(raw) : [];
-        } catch {
-            return [];
-        }
-    });
-
-    const [showFavorites, setShowFavorites] = useState(true);
-
     const navItems = getNavigationForRole(userRole, isAdmin);
+    const inboxUnreadCount = unreadMessagesCount || 0;
 
     return (
-        <div className="flex flex-col h-full bg-[color:var(--card)] border-r border-[color:var(--border)] select-none">
-            {/* ── Brand Header (Flat, no gradients) ── */}
+        <div className="flex flex-col h-full bg-[color:var(--ink)] text-slate-100 select-none">
+            {/* ── Brand Header ── */}
             <div
-                className={`h-16 border-b border-[color:var(--border)] flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'
-                    }`}
+                className={`h-[4.25rem] flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'}`}
             >
                 {!isCollapsed ? (
                     <>
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             onClick={onNavClick}
-                            className="flex items-center gap-2.5 group min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 rounded-[6px]"
+                            className="flex items-center gap-3 min-h-[2.75rem] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[6px]"
                         >
-                            <div className="w-8 h-8 rounded-[8px] bg-[color:var(--primary)] flex items-center justify-center shrink-0 text-white shadow-2xs">
-                                <CheckSquare className="w-4 h-4 stroke-[2px]" />
+                            <div className="w-8.5 h-8.5 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
+                                <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                             </div>
-                            <span className="font-bold text-[16px] tracking-tight text-[color:var(--text)] block leading-none">
-                                ITASK
-                            </span>
+                            <div className="min-w-0">
+                                <span className="font-heading font-bold text-base tracking-tight text-white block leading-none">
+                                    ITASK
+                                </span>
+                            </div>
                         </Link>
                         {onToggleCollapse && (
-                            <motion.button
+                            <button
                                 type="button"
                                 onClick={onToggleCollapse}
-                                whileHover={{ scale: 1.12 }}
-                                whileTap={{ scale: 0.95 }}
-                                className="p-1.5 rounded-[6px] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[6px] text-slate-500 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors cursor-pointer"
                                 title="Collapse sidebar"
                                 aria-label="Collapse sidebar"
                             >
                                 <ChevronLeft className="w-4 h-4 stroke-[2px]" />
-                            </motion.button>
+                            </button>
                         )}
                     </>
                 ) : (
                     onToggleCollapse ? (
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <motion.button
+                                <button
                                     type="button"
                                     onClick={onToggleCollapse}
-                                    whileHover={{ scale: 1.12 }}
-                                    whileTap={{ scale: 0.95 }}
-                                    className="w-9 h-9 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] flex items-center justify-center text-[color:var(--text)] hover:bg-[color:var(--border)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                                    className="w-11 h-11 rounded-[8px] bg-[color:var(--ink-hover)] flex items-center justify-center text-white hover:bg-[color:var(--ink-active)] transition-colors cursor-pointer"
                                     title="Expand sidebar"
                                     aria-label="Expand sidebar"
                                 >
                                     <ChevronRight className="w-4 h-4 stroke-[2px]" />
-                                </motion.button>
+                                </button>
                             </TooltipTrigger>
-                            <TooltipContent side="right" className="text-[12px] font-medium bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border)]">
+                            <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
                                 Expand sidebar
                             </TooltipContent>
                         </Tooltip>
                     ) : (
-                        <div className="w-8 h-8 rounded-[8px] bg-[color:var(--primary)] flex items-center justify-center shrink-0 text-white">
+                        <div className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
                             <CheckSquare className="w-4 h-4 stroke-[2px]" />
                         </div>
                     )
@@ -317,32 +364,11 @@ function SidebarContent({
             </div>
 
             {/* ── Navigation List ── */}
-            <div className={`flex-1 overflow-y-auto ${isCollapsed ? 'px-2 py-3 space-y-3' : 'px-2 py-3 space-y-4'}`}>
-                {/* Main Links */}
-                <nav className="space-y-0.5" aria-label="Main Navigation">
+            <div className={`flex-1 overflow-y-auto ${isCollapsed ? 'px-2 py-3 space-y-2.5' : 'px-3.5 py-3 space-y-6'}`}>
+                {/* Main 5 Links */}
+                <nav className="space-y-1" aria-label="Main Navigation">
                     {navItems.map((item) => {
-                        const currentPathname = currentPage.split('?')[0];
-                        const isMessages = item.name === 'Messages' || item.name.includes('Messages');
-                        const isNotifications = item.name === 'Notifications';
-                        const isDashboard = item.name === 'Home' || item.name === 'Dashboard' || item.href === '/dashboard' || item.name === 'Dashboard Overview';
-                        const isEligibility = item.href === '/profile/skills' || item.href === '/eligibility-profile';
-                        const isEvents = item.href === '/projects';
-                        const isActive =
-                            item.href.includes('?')
-                                ? currentPage === item.href || currentPage.startsWith(`${item.href}&`)
-                                : item.exact || isDashboard
-                                    ? currentPathname === item.href ||
-                                    (isDashboard && (currentPathname === '/' || currentPathname === '/dashboard')) ||
-                                    (item.href === '/admin/dashboard' && currentPathname.startsWith('/admin/dashboard') && !currentPage.includes('tab='))
-                                    : isMessages
-                                        ? currentPathname.startsWith('/messages') || currentPathname.startsWith('/chat')
-                                        : isNotifications
-                                            ? currentPathname.startsWith('/notifications')
-                                            : isEligibility
-                                                ? currentPathname === '/profile/skills' || currentPathname.startsWith('/profile/skills/') || currentPathname === '/eligibility-profile' || currentPathname.startsWith('/eligibility-profile/')
-                                                : isEvents
-                                                    ? currentPathname === '/projects' || currentPathname === '/projects/smart-import' || currentPathname.startsWith('/projects/')
-                                                    : currentPathname === item.href || currentPathname.startsWith(`${item.href}/`);
+                        const isActive = isNavItemActive(item, currentPage);
 
                         let badgeCount: number | undefined;
                         let isUrgent = false;
@@ -352,6 +378,9 @@ function SidebarContent({
                         } else if (item.countKey === 'tasks') {
                             badgeCount = tasksCount > 0 ? tasksCount : undefined;
                             isUrgent = tasksNeedingAction;
+                        } else if (item.countKey === 'inbox') {
+                            badgeCount = inboxUnreadCount > 0 ? inboxUnreadCount : undefined;
+                            isUrgent = inboxUnreadCount > 0;
                         } else if (item.countKey === 'messages') {
                             badgeCount = unreadMessagesCount > 0 ? unreadMessagesCount : undefined;
                             isUrgent = unreadMessagesCount > 0;
@@ -363,8 +392,6 @@ function SidebarContent({
                             isUrgent = pendingReviewsCount > 0;
                         }
 
-                        const isHighlighted = item.highlightForRole === userRole;
-
                         return (
                             <SidebarNavItem
                                 key={item.name}
@@ -373,76 +400,85 @@ function SidebarContent({
                                 isCollapsed={isCollapsed}
                                 badgeCount={badgeCount}
                                 isUrgent={isUrgent}
-                                isHighlighted={isHighlighted}
+                                isHighlighted={item.highlightForRole === userRole}
                                 onClick={onNavClick}
                             />
                         );
                     })}
                 </nav>
 
-                {/* ── Favorites Section (Section 4 requirement) ── */}
+                {/* ── Secondary List: PINNED EVENTS (user-pinned only) ── */}
                 {!isCollapsed && !isAdmin && (
-                    <div className="pt-2 border-t border-[color:var(--border)]">
-                        <button
-                            type="button"
-                            onClick={() => setShowFavorites(!showFavorites)}
-                            aria-expanded={showFavorites}
-                            aria-controls="sidebar-favorites-list"
-                            className="w-full flex items-center justify-between px-3 py-1.5 min-h-[44px] md:min-h-[32px] rounded-[6px] text-[11px] font-semibold uppercase tracking-wider text-[color:var(--muted)] cursor-pointer hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors select-none focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                        >
-                            <span className="flex items-center gap-1.5">
-                                <Star className="w-3 h-3 stroke-[2px]" />
-                                Favorites
-                            </span>
-                            <ChevronDown className={`w-3 h-3 stroke-[2px] transition-transform ${showFavorites ? '' : '-rotate-90'}`} />
-                        </button>
+                    <div className="space-y-1.5 pt-4 border-t border-white/10">
+                        <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400 inline-flex items-center gap-1.5">
+                            <Pin className="w-3 h-3" />
+                            <span>Pinned Events</span>
+                        </p>
 
-                        {showFavorites && (
-                            <div id="sidebar-favorites-list" className="mt-1 space-y-0.5">
-                                {pinnedProjects.length === 0 ? (
-                                    <div className="px-3 py-2 text-[12px] text-[color:var(--text)]/70 italic bg-[color:var(--soft-surface)] rounded-[6px] border border-[color:var(--border)] text-center">
-                                        No favorites yet
-                                    </div>
-                                ) : (
-                                    pinnedProjects.map((p) => (
-                                        <Link
-                                            key={p.id}
-                                            href={`/projects/${p.id}`}
-                                            onClick={onNavClick}
-                                            className="flex items-center gap-2 px-3 py-1.5 min-h-[44px] md:min-h-[32px] rounded-[6px] text-[13px] text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors truncate"
-                                        >
-                                            <FolderOpen className="w-3.5 h-3.5 text-[color:var(--secondary)] shrink-0 stroke-[2px]" />
-                                            <span className="truncate">{p.title}</span>
-                                        </Link>
-                                    ))
-                                )}
+                        {pinnedEvents.length === 0 ? (
+                            <p className="px-3 py-1.5 text-xs text-slate-500">
+                                No pinned events yet
+                            </p>
+                        ) : (
+                            <div className="space-y-1">
+                                {pinnedEvents.map((ev) => (
+                                    <Tooltip key={`pinned-${ev.id}`}>
+                                        <TooltipTrigger asChild>
+                                            <div className="group/pin relative flex items-center">
+                                                <button
+                                                    type="button"
+                                                    title={ev.title}
+                                                    onClick={() => {
+                                                        onNavClick?.();
+                                                        onOpenEventPopup?.(ev.id);
+                                                    }}
+                                                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 pr-7 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="truncate block">{ev.title}</span>
+                                                        {ev.role && (
+                                                            <span className="text-[0.6875rem] text-slate-400 truncate block leading-tight mt-0.5">
+                                                                {formatRole(ev.role)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {ev.endDate && (
+                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums group-hover/pin:opacity-0 transition-opacity">
+                                                            {ev.endDate}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                                {onTogglePinEvent && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onTogglePinEvent(ev);
+                                                        }}
+                                                        title="Unpin event"
+                                                        aria-label={`Unpin ${ev.title}`}
+                                                        className="absolute right-1.5 w-5 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                                                    >
+                                                        <X className="w-3 h-3" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="right" sideOffset={8} className="max-w-[280px]">
+                                            <p className="font-medium text-xs leading-snug">{ev.title}</p>
+                                            {ev.role && (
+                                                <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
+                                                    {formatRole(ev.role)}
+                                                </p>
+                                            )}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                ))}
                             </div>
                         )}
                     </div>
                 )}
             </div>
-
-            {/* ── Active Project Indicator (if viewing a project) ── */}
-            {currentProject && !isCollapsed && !isAdmin && (
-                <div className="m-3 p-2.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--muted)] mb-1">
-                        Active event
-                    </p>
-                    <div className="flex items-center gap-2 min-w-0">
-                        <FolderOpen className="w-4 h-4 text-[color:var(--primary)] shrink-0 stroke-[2px]" />
-                        <div className="min-w-0 flex-1">
-                            <p className="text-[12px] font-semibold text-[color:var(--text)] truncate">
-                                {currentProject.title}
-                            </p>
-                            {currentProject.role && (
-                                <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                    {formatRole(currentProject.role)}
-                                </p>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }
@@ -455,10 +491,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     headerAction,
     currentProject,
     hidePageHeadingBanner = false,
+    hideNavigationChrome,
     breadcrumbs,
     pageKey,
     children,
 }) => {
+    const isWorkspaceFocus = hideNavigationChrome ?? Boolean(currentProject);
     const pageProps = usePage<PageProps & {
         url?: string;
         primaryRole?: string;
@@ -475,8 +513,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const { auth, flash, primaryRole, stats, projects, assignedTasks, notifications } = pageProps;
 
     // Role & identity
-    const userRole: ProjectRole = (primaryRole as ProjectRole) || 'Project Member';
+    const userRole: ProjectRole = (primaryRole as ProjectRole) || 'Member';
     const isAdmin = Boolean(auth?.user?.is_admin);
+    const currentUserId = auth?.user?.id ?? 0;
     const user = auth?.user
         ? {
               name: auth.user.name,
@@ -490,20 +529,192 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         setAvatarLoadError(false);
     }, [user?.avatar_url]);
 
-    const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+    const [isSlowNavigation, setIsSlowNavigation] = useState(false);
 
-    // Modals
+    // Delayed throbber (> 200ms) for heavy server navigations so instant tabs never flash spinners
+    useEffect(() => {
+        let showTimer: number | null = null;
+        const removeStart = router.on('start', () => {
+            if (showTimer !== null) window.clearTimeout(showTimer);
+            showTimer = window.setTimeout(() => {
+                setIsSlowNavigation(true);
+            }, 200);
+        });
+        const stopLoading = () => {
+            if (showTimer !== null) {
+                window.clearTimeout(showTimer);
+                showTimer = null;
+            }
+            setIsSlowNavigation(false);
+        };
+        const removeFinish = router.on('finish', stopLoading);
+        const removeError = router.on('error', stopLoading);
+
+        return () => {
+            if (showTimer !== null) window.clearTimeout(showTimer);
+            removeStart();
+            removeFinish();
+            removeError();
+        };
+    }, []);
+
+    useEffect(() => {
+        clearEventPopupCache();
+        setEventPopupProjectId(null);
+        setTaskPopupItem(null);
+    }, [currentUserId]);
+
+    // Modals & Pop-ups
     const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
     const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
     const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
     const [isCreateCommitteeOpen, setIsCreateCommitteeOpen] = useState(false);
+    const [isJoinProjectOpen, setIsJoinProjectOpen] = useState(false);
+    const [eventPopupProjectId, setEventPopupProjectId] = useState<string | null>(null);
+    const [taskPopupItem, setTaskPopupItem] = useState<TaskPopupInput | null>(null);
     const [createProjectInitialValues, setCreateProjectInitialValues] = useState<{
         title?: string;
         description?: string;
         start_date?: string;
         end_date?: string;
     } | undefined>(undefined);
+
+    // Sidebar secondary lists: Chairing & Committee chair
+    const [sidebarDashboardData, setSidebarDashboardData] = useState<{
+        projects: Array<{ id: string | number; title: string; role?: string }>;
+        committees: Array<{ id: string | number; name?: string; project_id?: string | number; project_title?: string }>;
+    }>(() => {
+        if (sidebarDashboardCache && sidebarDashboardCache.userId === currentUserId) {
+            return {
+                projects: sidebarDashboardCache.projects,
+                committees: sidebarDashboardCache.committees,
+            };
+        }
+        if (typeof window !== 'undefined' && currentUserId) {
+            try {
+                const raw = sessionStorage.getItem(`itask_sidebar_cache_${currentUserId}`);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed?.projects)) {
+                        sidebarDashboardCache = {
+                            userId: currentUserId,
+                            projects: parsed.projects,
+                            committees: Array.isArray(parsed.committees) ? parsed.committees : [],
+                        };
+                        return {
+                            projects: sidebarDashboardCache.projects,
+                            committees: sidebarDashboardCache.committees,
+                        };
+                    }
+                }
+            } catch {
+                // ignore storage failure
+            }
+        }
+        return {
+            projects: Array.isArray(projects) ? projects : [],
+            committees: [],
+        };
+    });
+
+    const refreshSidebarLists = React.useCallback(async () => {
+        if (!currentUserId || isAdmin) return;
+        try {
+            const res = await axios.get('/api/dashboard');
+            const apiProjects = Array.isArray(res.data?.projects) ? res.data.projects : [];
+            const apiCommittees = Array.isArray(res.data?.committees) ? res.data.committees : [];
+            sidebarDashboardCache = {
+                userId: currentUserId,
+                projects: apiProjects,
+                committees: apiCommittees,
+            };
+            if (typeof window !== 'undefined') {
+                try {
+                    sessionStorage.setItem(
+                        `itask_sidebar_cache_${currentUserId}`,
+                        JSON.stringify({ projects: apiProjects, committees: apiCommittees })
+                    );
+                } catch {
+                    // ignore storage quota errors
+                }
+            }
+            setSidebarDashboardData({
+                projects: apiProjects,
+                committees: apiCommittees,
+            });
+        } catch {
+            // Keep existing Inertia projects fallback quietly
+        }
+    }, [currentUserId, isAdmin]);
+
+    useEffect(() => {
+        if (!currentUserId || isAdmin) return;
+        if (
+            sidebarDashboardCache &&
+            sidebarDashboardCache.userId === currentUserId &&
+            sidebarDashboardCache.projects.length > 0
+        ) {
+            setSidebarDashboardData({
+                projects: sidebarDashboardCache.projects,
+                committees: sidebarDashboardCache.committees,
+            });
+            return;
+        }
+        if (Array.isArray(projects) && projects.length > 0 && sidebarDashboardData.projects.length === 0) {
+            setSidebarDashboardData((prev) => ({ ...prev, projects }));
+        }
+        refreshSidebarLists();
+    }, [currentUserId, isAdmin]);
+
+    const [rawPinnedEvents, setRawPinnedEvents] = useState<PinnedEventEntry[]>(() =>
+        getPinnedEvents(currentUserId)
+    );
+
+    useEffect(() => {
+        const syncPinned = () => setRawPinnedEvents(getPinnedEvents(currentUserId));
+        syncPinned();
+        window.addEventListener(PINNED_EVENTS_UPDATED_EVENT, syncPinned);
+        window.addEventListener('storage', syncPinned);
+        return () => {
+            window.removeEventListener(PINNED_EVENTS_UPDATED_EVENT, syncPinned);
+            window.removeEventListener('storage', syncPinned);
+        };
+    }, [currentUserId]);
+
+    const sidebarPinnedEvents = React.useMemo(() => {
+        const sourceProjects =
+            sidebarDashboardData.projects.length > 0
+                ? sidebarDashboardData.projects
+                : Array.isArray(projects)
+                    ? projects
+                    : [];
+
+        const liveById = new Map<string, any>();
+        sourceProjects.forEach((p: any) => {
+            if (p?.id) liveById.set(String(p.id), p);
+        });
+        const committeeChairProjectIds = new Set<string>();
+        sidebarDashboardData.committees.forEach((c: any) => {
+            if (c?.project_id) committeeChairProjectIds.add(String(c.project_id));
+        });
+
+        return rawPinnedEvents.map((pinned): SidebarEventSummary => {
+            const live = liveById.get(pinned.id);
+            const liveRole = live ? String(live.role || live.user_role || '') : '';
+            const resolvedRole =
+                liveRole ||
+                (committeeChairProjectIds.has(pinned.id) ? 'Committee Chair' : pinned.role || '');
+            return {
+                id: pinned.id,
+                title: live ? String(live.title || live.name || pinned.title) : pinned.title,
+                role: resolvedRole ? formatRole(resolvedRole) : '',
+                endDate: live
+                    ? formatSidebarShortDate(live.end_date || live.deadline) || pinned.endDate
+                    : pinned.endDate,
+            };
+        });
+    }, [rawPinnedEvents, sidebarDashboardData.projects, sidebarDashboardData.committees, projects]);
 
     useEffect(() => {
         const handleOpenCreateProject = (e: Event) => {
@@ -521,6 +732,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         const handleOpenCommandPalette = () => {
             setIsCommandPaletteOpen(true);
         };
+        const handleOpenJoinProject = () => {
+            if (isAdmin) return;
+            setIsJoinProjectOpen(true);
+        };
+        const handleOpenEventPopup = (e: Event) => {
+            const customEvent = e as CustomEvent<{ projectId?: string | number }>;
+            if (customEvent.detail?.projectId !== undefined && customEvent.detail?.projectId !== null) {
+                setEventPopupProjectId(String(customEvent.detail.projectId));
+            }
+        };
+        const handleOpenTaskPopup = (e: Event) => {
+            const customEvent = e as CustomEvent<{ task?: TaskPopupInput }>;
+            if (customEvent.detail?.task) {
+                setTaskPopupItem(customEvent.detail.task);
+            }
+        };
         const handleGlobalKeyDown = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
@@ -532,17 +759,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         window.addEventListener('itask:open-create-committee', handleOpenCreateCommittee);
         window.addEventListener('itask:open-create-task', handleOpenCreateTask);
         window.addEventListener('itask:open-command-palette', handleOpenCommandPalette);
+        window.addEventListener('itask:open-join-project', handleOpenJoinProject);
+        window.addEventListener('itask:open-event-popup', handleOpenEventPopup);
+        window.addEventListener('itask:open-task-popup', handleOpenTaskPopup);
         window.addEventListener('keydown', handleGlobalKeyDown);
         return () => {
             window.removeEventListener('itask:open-create-project', handleOpenCreateProject);
             window.removeEventListener('itask:open-create-committee', handleOpenCreateCommittee);
             window.removeEventListener('itask:open-create-task', handleOpenCreateTask);
             window.removeEventListener('itask:open-command-palette', handleOpenCommandPalette);
+            window.removeEventListener('itask:open-join-project', handleOpenJoinProject);
+            window.removeEventListener('itask:open-event-popup', handleOpenEventPopup);
+            window.removeEventListener('itask:open-task-popup', handleOpenTaskPopup);
             window.removeEventListener('keydown', handleGlobalKeyDown);
         };
     }, [isAdmin]);
 
-    // Collapsed sidebar state (Tablets & manual toggle)
+    // Collapsed sidebar state (Tablets & manual toggle; auto-compressed inside workspaces)
     const [isCollapsed, setIsCollapsed] = useState(() => {
         if (typeof window !== 'undefined') {
             try {
@@ -553,8 +786,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         }
         return false;
     });
+    const [workspaceSidebarOverride, setWorkspaceSidebarOverride] = useState<boolean | null>(null);
+    const effectiveCollapsed = isWorkspaceFocus ? (workspaceSidebarOverride ?? true) : isCollapsed;
 
     const toggleCollapse = () => {
+        if (isWorkspaceFocus) {
+            setWorkspaceSidebarOverride((prev) => !(prev ?? true));
+            return;
+        }
         setIsCollapsed((prev) => {
             const next = !prev;
             if (typeof window !== 'undefined') {
@@ -576,6 +815,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const transitionKey = pageKey ?? currentPathname;
 
     const handleLogout = () => {
+        sidebarDashboardCache = null;
+        clearEventPopupCache();
         router.post('/logout');
     };
 
@@ -584,27 +825,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const tasksCount = stats?.assignedTasksCount ?? (pageProps as any).my_tasks_count ?? assignedTasks?.length ?? 0;
     const tasksNeedingAction = (stats?.returnedTasksCount ?? 0) > 0 || (stats?.overdueTasksCount ?? 0) > 0;
     const unreadMessagesCount = (pageProps as any).unread_messages_count ?? 0;
-    const unreadNotificationsCount = notifications?.unread_count ?? 0;
+    const unreadNotificationsCount =
+        typeof (notifications as any)?.unread_count === 'number'
+            ? (notifications as any).unread_count
+            : ((pageProps as any).unreadCount ?? 0);
     const pendingReviewsCount = (pageProps as any).pending_reviews_count ?? 0;
 
+    const handlePopupMutated = React.useCallback(() => {
+        sidebarDashboardCache = null;
+        clearEventPopupCache();
+        refreshSidebarLists();
+        router.reload();
+    }, [refreshSidebarLists]);
+
+    const mobileNavItems = getNavigationForRole(userRole, isAdmin);
+
     return (
-        <div className="min-h-screen flex bg-[color:var(--background)] text-[color:var(--text)] antialiased">
+        <div className="min-h-screen flex bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
             <a
                 href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-[8px] focus:bg-[color:var(--primary-btn-active)] focus:text-white focus:font-semibold focus:text-sm"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-[8px] focus:bg-[color:var(--accent)] focus:text-white focus:font-semibold focus:text-sm"
             >
                 Skip to main content
             </a>
 
-            {/* ══ Desktop / Tablet Sidebar (Hidden on mobile < 768px) ════════ */}
+            {/* ══ Desktop / Tablet Dark Ink Sidebar (Auto-compressed inside workspaces, hidden on < 768px) ════════ */}
             <aside
                 aria-label="Primary sidebar"
-                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-[color:var(--border)] ${isCollapsed ? 'w-[72px]' : 'w-64'
+                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'
                     }`}
             >
                 <SidebarContent
                     currentPage={currentPath}
-                    currentProject={currentProject}
                     projectsCount={activeProjectsCount}
                     tasksCount={tasksCount}
                     tasksNeedingAction={tasksNeedingAction}
@@ -613,243 +865,150 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     pendingReviewsCount={pendingReviewsCount}
                     userRole={userRole}
                     isAdmin={isAdmin}
-                    isCollapsed={isCollapsed}
+                    isCollapsed={effectiveCollapsed}
+                    pinnedEvents={sidebarPinnedEvents}
+                    onTogglePinEvent={(ev) =>
+                        togglePinnedEvent(
+                            { id: ev.id, title: ev.title, endDate: ev.endDate ?? undefined },
+                            currentUserId
+                        )
+                    }
+                    onOpenEventPopup={(projectId) => setEventPopupProjectId(projectId)}
                     onToggleCollapse={toggleCollapse}
                 />
             </aside>
 
             {/* ══ Main Shell Area (Offset for sidebar on >= 768px) ═════════ */}
             <div
-                className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${isCollapsed ? 'md:pl-[72px]' : 'md:pl-64'
-                    }`}
+                className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${
+                    effectiveCollapsed ? 'md:pl-[4.5rem]' : 'md:pl-64'
+                }`}
             >
-                {/* ── Sticky Top Bar (Section 2 & Section 4 requirement) ── */}
-                <header className="h-14 px-4 sm:px-6 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--card)] shrink-0 sticky top-0 z-30">
-                    {/* Left: Mobile Drawer Trigger & Global Quick Search */}
-                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                        <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
-                            <SheetTrigger asChild>
-                                <motion.button
-                                    type="button"
-                                    whileHover={{ scale: 1.12 }}
-                                    whileTap={{ scale: 0.95 }}
-                                    className="md:hidden p-2 rounded-[6px] text-[color:var(--muted)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                                    aria-label="Open navigation drawer"
-                                >
-                                    <Menu className="w-5 h-5 stroke-[2px] text-[color:var(--text)]" />
-                                </motion.button>
-                            </SheetTrigger>
-                            <SheetContent
-                                side="left"
-                                className="p-0 w-64 border-r border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
-                            >
-                                <SidebarContent
-                                    currentPage={currentPath}
-                                    currentProject={currentProject}
-                                    projectsCount={activeProjectsCount}
-                                    tasksCount={tasksCount}
-                                    tasksNeedingAction={tasksNeedingAction}
-                                    unreadMessagesCount={unreadMessagesCount}
-                                    unreadNotificationsCount={unreadNotificationsCount}
-                                    pendingReviewsCount={pendingReviewsCount}
-                                    userRole={userRole}
-                                    isAdmin={isAdmin}
-                                    isCollapsed={false}
-                                    onNavClick={() => setIsMobileOpen(false)}
-                                />
-                            </SheetContent>
-                        </Sheet>
+                {/* ── Sticky Top Bar ── */}
+                {!isWorkspaceFocus && (
+                    <header className="h-14 px-3 sm:px-6 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--card)] shrink-0 sticky top-0 z-30">
+                    {/* Left: Mobile Brand Mark + Jump to event, task, or member (Ctrl K) */}
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <Link
+                            href={isAdmin ? '/admin/dashboard' : '/dashboard'}
+                            prefetch
+                            className="md:hidden flex items-center justify-center w-9 h-9 rounded-[8px] bg-[color:var(--accent)] text-white shrink-0"
+                            aria-label="ITASK Home"
+                        >
+                            <CheckSquare className="w-4 h-4 stroke-[2px]" />
+                        </Link>
 
                         <button
                             type="button"
                             onClick={() => setIsCommandPaletteOpen(true)}
-                            className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 min-h-[44px] md:min-h-[38px] sm:min-w-[220px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--primary)] text-[13px] text-[color:var(--text)]/80 hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
-                            aria-label="Search or jump to page or action (Ctrl+K)"
+                            className="inline-flex items-center justify-center sm:justify-between gap-2 px-2.5 sm:px-3 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[0.8125rem] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
+                            aria-label="Jump to event, task, or member (Ctrl+K)"
                         >
-                            <Search className="w-4 h-4 shrink-0 text-[color:var(--muted)]" />
-                            <span className="hidden sm:inline flex-1 text-left">Jump to page or action...</span>
-                            <span className="sm:hidden">Search</span>
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                                <Search className="w-3.5 h-3.5 shrink-0 text-[color:var(--muted)]" />
+                                <span className="hidden sm:inline truncate">Jump to event, task, or member</span>
+                            </span>
                             <kbd
                                 aria-hidden="true"
-                                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-[color:var(--card)] border border-[color:var(--border)] rounded text-[color:var(--muted)]"
+                                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[0.625rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded text-[color:var(--muted)] shrink-0"
                             >
-                                Ctrl+K
+                                Ctrl K
                             </kbd>
                         </button>
                     </div>
 
-                    {/* Right: Theme Toggle, Notifications, User Identity Badge */}
+                    {/* Right: Throbber (when slow) + Top-Right Account Profile */}
                     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                        {isSlowNavigation && (
+                            <span
+                                role="status"
+                                aria-live="polite"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[0.71875rem] font-medium text-[color:var(--muted)]"
+                            >
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--accent)] shrink-0" />
+                                <span className="hidden lg:inline">Loading...</span>
+                            </span>
+                        )}
 
-                        {/* Theme Switch */}
-                        <ThemeToggle />
+                        {user && !isAdmin && <NotificationDropdown />}
 
-                        {/* Notifications (synced with unread count) */}
-                        <NotificationDropdown />
-
-                        <Separator orientation="vertical" className="h-5 mx-0.5 bg-[color:var(--border)]" />
-
-                        {/* User Identity Badge */}
-                        {user ? (
+                        {user && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <motion.button
+                                    <button
                                         type="button"
-                                        whileHover={{ scale: 1.02 }}
-                                        whileTap={{ scale: 0.98 }}
-                                        className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--primary)] transition-colors cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 shrink-0 min-h-[36px]"
-                                        aria-label="User account menu"
+                                        data-testid="topbar-account-menu"
+                                        title={user.name}
+                                        aria-label={`Account menu for ${user.name}`}
+                                        className="inline-flex items-center justify-center p-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
                                     >
                                         {user.avatar_url && !avatarLoadError ? (
                                             <img
                                                 src={user.avatar_url}
                                                 alt={user.name}
                                                 onError={() => setAvatarLoadError(true)}
-                                                className="w-7 h-7 rounded-full object-cover shrink-0 border border-[color:var(--border)]"
+                                                className="w-8 h-8 rounded-full object-cover shrink-0"
                                             />
                                         ) : (
-                                            <div className="w-7 h-7 rounded-full bg-[color:var(--primary)] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                                                {getInitials(user.name) || 'BJ'}
+                                            <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                                {getInitials(user.name) || 'U'}
                                             </div>
                                         )}
-                                        <div className="hidden sm:flex items-center gap-1.5 text-left text-[12px] leading-tight">
-                                            <span className="font-semibold text-[color:var(--text)] truncate max-w-[130px]">
-                                                {user.name}
-                                            </span>
-                                            <span className="text-[color:var(--muted)]">·</span>
-                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[color:var(--card)] text-[color:var(--primary)] border border-[color:var(--border)]">
-                                                CCIS
-                                            </span>
-                                        </div>
-                                    </motion.button>
+                                    </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
+                                    side="bottom"
                                     align="end"
-                                    className="w-56 mt-1 p-1 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] shadow-xs"
-                                    style={{ boxShadow: 'var(--shadow-xs)' }}
+                                    sideOffset={8}
+                                    className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
                                 >
-                                    <DropdownMenuLabel className="font-normal px-3 py-2">
-                                        <p className="text-[13px] font-semibold text-[color:var(--text)] truncate">
-                                            {user.name}
-                                        </p>
-                                        <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                            {user.email}
-                                        </p>
-                                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                                            {isAdmin && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-500/10 border-purple-500/30 text-purple-600 dark:text-purple-400">
-                                                    <ShieldCheck className="w-3 h-3 stroke-[2.5]" />
-                                                    <span>Admin</span>
-                                                </span>
-                                            )}
-                                            <span className="text-[10px] font-bold text-[color:var(--primary)] bg-[color:var(--soft-surface)] px-1.5 py-0.5 rounded border border-[color:var(--border)]">
-                                                CCIS
-                                            </span>
-                                        </div>
+                                    <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
+                                        <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{user.email}</p>
                                     </DropdownMenuLabel>
                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                    {isAdmin ? (
-                                        <>
-                                            <DropdownMenuItem
-                                                onClick={() => router.visit('/admin/dashboard')}
-                                                className="text-[13px] font-medium text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px]"
-                                            >
-                                                <Users className="w-3.5 h-3.5 mr-2 stroke-[2px] text-purple-500" />
-                                                User Management Directory
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                onClick={() => router.visit('/admin/dashboard?tab=pending')}
-                                                className="text-[13px] font-medium text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px]"
-                                            >
-                                                <ShieldCheck className="w-3.5 h-3.5 mr-2 stroke-[2px] text-amber-500" />
-                                                Pending Registrations
-                                            </DropdownMenuItem>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <DropdownMenuItem
-                                                onClick={() => router.visit('/my-tasks')}
-                                                className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${currentPathname === '/my-tasks' || currentPathname.startsWith('/my-tasks/')
-                                                    ? 'bg-[color:var(--soft-surface)] font-semibold'
-                                                    : 'font-medium'
-                                                    }`}
-                                            >
-                                                <CheckSquare className={`w-3.5 h-3.5 mr-2 stroke-[2px] ${currentPathname === '/my-tasks' ? 'text-[color:var(--primary)]' : ''}`} />
-                                                My Tasks
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                onClick={() => router.visit('/projects')}
-                                                className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${currentPathname === '/projects'
-                                                    ? 'bg-[color:var(--soft-surface)] font-semibold'
-                                                    : 'font-medium'
-                                                    }`}
-                                            >
-                                                <FolderOpen className={`w-3.5 h-3.5 mr-2 stroke-[2px] ${currentPathname === '/projects' ? 'text-[color:var(--primary)]' : ''}`} />
-                                                Events
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                onClick={() => router.visit('/projects/smart-import')}
-                                                className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${currentPathname === '/projects/smart-import'
-                                                    ? 'bg-[color:var(--soft-surface)] font-semibold'
-                                                    : 'font-medium'
-                                                    }`}
-                                            >
-                                                <Sparkles className={`w-3.5 h-3.5 mr-2 stroke-[2px] ${currentPathname === '/projects/smart-import' ? 'text-[color:var(--primary)]' : ''}`} />
-                                                Smart S.O. Import
-                                            </DropdownMenuItem>
-                                        </>
+                                    {!isAdmin && (
+                                        <DropdownMenuItem
+                                            onClick={() => router.visit('/profile')}
+                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
+                                        >
+                                            <UserCheck className="w-3.5 h-3.5 mr-2" />
+                                            Profile
+                                        </DropdownMenuItem>
                                     )}
                                     <DropdownMenuItem
-                                        onClick={() => router.visit('/profile')}
-                                        className={`text-[13px] text-[color:var(--text)] cursor-pointer hover:bg-[color:var(--soft-surface)] rounded-[6px] ${
-                                            currentPathname === '/profile' ||
-                                            currentPathname === '/profile/skills' ||
-                                            currentPathname.startsWith('/profile/skills/') ||
-                                            currentPathname === '/eligibility-profile' ||
-                                            currentPathname.startsWith('/eligibility-profile/')
-                                                ? 'bg-[color:var(--soft-surface)] font-semibold'
-                                                : 'font-medium'
-                                        }`}
+                                        onClick={() => router.visit('/profile/settings')}
+                                        className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
                                     >
-                                        <UserCheck className={`w-3.5 h-3.5 mr-2 stroke-[2px] ${
-                                            currentPathname === '/profile' ||
-                                            currentPathname === '/profile/skills' ||
-                                            currentPathname.startsWith('/profile/skills/') ||
-                                            currentPathname === '/eligibility-profile' ||
-                                            currentPathname.startsWith('/eligibility-profile/')
-                                                ? 'text-[color:var(--primary)]'
-                                                : ''
-                                        }`} />
-                                        Profile &amp; Settings
+                                        <Settings className="w-3.5 h-3.5 mr-2" />
+                                        Settings
                                     </DropdownMenuItem>
+                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[0.8125rem] text-[color:var(--text)]">
+                                        <span className="font-medium">Appearance</span>
+                                        <ThemeToggle variant="segmented" />
+                                    </div>
                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                     <DropdownMenuItem
                                         onClick={handleLogout}
-                                        className="text-[13px] font-medium text-[color:var(--primary)] hover:bg-[color:var(--status-danger-bg)] cursor-pointer rounded-[6px]"
+                                        className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
                                     >
-                                        <LogOut className="w-3.5 h-3.5 mr-2 stroke-[2px]" />
+                                        <LogOut className="w-3.5 h-3.5 mr-2" />
                                         Sign out
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
-                        ) : (
-                            <Link
-                                href="/login"
-                                className="text-[13px] font-semibold text-[color:var(--primary)] hover:underline"
-                            >
-                                Sign in
-                            </Link>
                         )}
                     </div>
-                </header>
+                    </header>
+                )}
 
                 {/* ── Optional Breadcrumbs Bar on Deep Pages (Section 4 requirement) ── */}
                 {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav
                         aria-label="Breadcrumb"
-                        className="px-4 sm:px-6 py-2 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)]"
+                        className="px-4 sm:px-6 py-2.5 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)]"
                     >
-                        <ol className="flex items-center gap-1.5 flex-wrap text-[12px] text-[color:var(--text)]/75">
+                        <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--text)]/75">
                             <li>
                                 <Link
                                     href={isAdmin ? '/admin/dashboard' : '/dashboard'}
@@ -860,23 +1019,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </li>
                             {breadcrumbs.map((crumb, idx) => {
                                 const isLast = idx === breadcrumbs.length - 1;
+                                const truncatedLabel =
+                                    crumb.label.length > 30
+                                        ? `${crumb.label.slice(0, 30).trimEnd()}...`
+                                        : crumb.label;
                                 return (
                                     <li key={`${crumb.label}-${idx}`} className="flex items-center gap-1.5 min-w-0">
                                         <span aria-hidden="true" className="text-[color:var(--text)]/55">/</span>
                                         {crumb.href ? (
                                             <Link
                                                 href={crumb.href}
+                                                title={crumb.label}
                                                 aria-current={isLast ? 'page' : undefined}
-                                                className="hover:text-[color:var(--text)] rounded-[4px] transition-colors"
+                                                className="hover:text-[color:var(--text)] rounded-[4px] transition-colors whitespace-nowrap"
                                             >
-                                                {crumb.label}
+                                                {truncatedLabel}
                                             </Link>
                                         ) : (
                                             <span
+                                                title={crumb.label}
                                                 aria-current={isLast ? 'page' : undefined}
-                                                className="text-[color:var(--text)] font-medium truncate"
+                                                className="text-[color:var(--text)] font-medium whitespace-nowrap"
                                             >
-                                                {crumb.label}
+                                                {truncatedLabel}
                                             </span>
                                         )}
                                     </li>
@@ -891,12 +1056,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     <div className="px-4 sm:px-6 pt-5 pb-4 bg-[color:var(--card)] border-b border-[color:var(--border)] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                         <div className="min-w-0">
                             {title && (
-                                <h1 className="text-[26px] font-bold tracking-tight text-[color:var(--text)] leading-snug">
+                                <h1 className="text-[1.625rem] font-bold tracking-tight text-[color:var(--text)] leading-snug">
                                     {title}
                                 </h1>
                             )}
                             {subtitle && (
-                                <p className="text-[14px] text-[color:var(--muted)] mt-1 leading-relaxed">
+                                <p className="text-sm text-[color:var(--muted)] mt-1 leading-relaxed">
                                     {subtitle}
                                 </p>
                             )}
@@ -906,7 +1071,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 )}
 
                 {/* ── Main Content Container Wrapped in ErrorBoundary ── */}
-                <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 w-full max-w-7xl mx-auto">
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    className={`flex-1 w-full ${
+                        pageKey === 'inbox'
+                            ? 'p-2 sm:p-3 pb-20 md:pb-3 max-w-none'
+                            : `p-4 sm:p-6 pb-24 md:pb-6 ${isWorkspaceFocus ? '' : 'max-w-7xl mx-auto'}`
+                    }`}
+                >
                     {/* Global Flash Alerts with Spring Motion */}
                     <AnimatePresence>
                         {(flash?.success || flash?.status) && dismissedFlash !== (flash.success || flash.status) && (
@@ -916,7 +1089,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                className="mb-4"
+                                className={isWorkspaceFocus ? 'max-w-7xl mx-auto px-2 sm:px-0 mb-8' : 'mb-8'}
                             >
                                 <Alert
                                     variant="success"
@@ -933,7 +1106,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                                 transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                                className="mb-4"
+                                className={isWorkspaceFocus ? 'max-w-7xl mx-auto px-2 sm:px-0 mb-8' : 'mb-8'}
                             >
                                 <Alert
                                     variant="danger"
@@ -945,29 +1118,66 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         )}
                     </AnimatePresence>
 
-                    {/* Top-Level Page Transition */}
-                    <AnimatePresence mode="wait">
-                        <motion.div
-                            key={transitionKey}
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -6 }}
-                            transition={{ type: 'spring', damping: 24, stiffness: 360 }}
-                        >
-                            <ErrorBoundary>
-                                {children}
-                            </ErrorBoundary>
-                        </motion.div>
-                    </AnimatePresence>
+                    {/* Instant Non-Blocking Page Container */}
+                    <div key={transitionKey}>
+                        <ErrorBoundary>
+                            {children}
+                        </ErrorBoundary>
+                    </div>
                 </main>
             </div>
 
-            {/* ══ Global App Modals ═════════════════════════════════════════ */}
+            {/* ══ Mobile Fixed 64px Bottom Navigation (< 768px) ══════════════ */}
+            <nav
+                aria-label="Mobile Navigation"
+                className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-[color:var(--ink)] border-t border-white/10 flex items-stretch justify-around px-1"
+            >
+                {mobileNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = isNavItemActive(item, currentPath);
+                    const inboxUnreadCount = unreadMessagesCount || 0;
+                    const badge =
+                        item.countKey === 'tasks'
+                            ? tasksCount
+                            : item.countKey === 'inbox'
+                                ? inboxUnreadCount
+                                : item.countKey === 'projects'
+                                    ? activeProjectsCount
+                                    : 0;
+
+                    return (
+                        <Link
+                            key={`mobile-${item.name}`}
+                            href={item.href}
+                            prefetch
+                            aria-current={isActive ? 'page' : undefined}
+                            className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-[8px] transition-colors ${isActive
+                                ? 'text-white font-semibold'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                                }`}
+                        >
+                            <div className="relative">
+                                <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[color:var(--accent)]' : ''}`} />
+                                {badge > 0 && (
+                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[0.5625rem] font-mono font-bold">
+                                        {badge > 99 ? '99+' : badge}
+                                    </span>
+                                )}
+                            </div>
+                            <span className="text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
+                        </Link>
+                    );
+                })}
+            </nav>
+
+            {/* ══ Global App Modals & Centered Pop-ups ════════════════════════ */}
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
                 onOpenNewTask={() => setIsNewTaskOpen(true)}
                 onOpenCreateProject={() => setIsCreateProjectOpen(true)}
+                events={sidebarDashboardData.projects}
+                onOpenEventPopup={(projectId) => setEventPopupProjectId(String(projectId))}
             />
 
             <QuickNewTaskModal
@@ -991,6 +1201,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 onClose={() => setIsCreateCommitteeOpen(false)}
                 projectId={currentProject?.id}
                 projects={projects?.map((p: any) => ({ id: String(p.id), title: p.title || p.name }))}
+            />
+
+            <JoinProjectModal
+                isOpen={isJoinProjectOpen}
+                onClose={() => setIsJoinProjectOpen(false)}
+            />
+
+            <EventPopupModal
+                projectId={eventPopupProjectId}
+                isOpen={eventPopupProjectId !== null}
+                onClose={() => setEventPopupProjectId(null)}
+                onOpenTaskPopup={(task) => {
+                    setEventPopupProjectId(null);
+                    setTaskPopupItem(task);
+                }}
+                onMutated={handlePopupMutated}
+            />
+
+            <TaskPopupModal
+                task={taskPopupItem}
+                isOpen={taskPopupItem !== null}
+                onClose={() => setTaskPopupItem(null)}
+                onOpenEventPopup={(projectId) => {
+                    setTaskPopupItem(null);
+                    setEventPopupProjectId(String(projectId));
+                }}
+                onMutated={handlePopupMutated}
             />
         </div>
     );
@@ -1022,6 +1259,28 @@ export function openCreateTaskModal() {
 export function openCommandPalette() {
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('itask:open-command-palette'));
+    }
+}
+
+export function openJoinProjectModal() {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('itask:open-join-project'));
+    }
+}
+
+export function openEventPopup(projectId: string | number) {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+            new CustomEvent('itask:open-event-popup', { detail: { projectId } })
+        );
+    }
+}
+
+export function openTaskPopup(task: TaskPopupInput) {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+            new CustomEvent('itask:open-task-popup', { detail: { task } })
+        );
     }
 }
 

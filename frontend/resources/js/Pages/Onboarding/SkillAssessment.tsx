@@ -146,7 +146,7 @@ export default function SkillAssessmentOnboarding({
                             <h1 className="text-sm font-bold text-[color:var(--text)] leading-tight">
                                 ITASK Skill Profiling
                             </h1>
-                            <p className="text-[11px] text-[color:var(--muted)]">Initial Onboarding Assessment</p>
+                            <p className="text-[0.6875rem] text-[color:var(--muted)]">Initial Onboarding Assessment</p>
                         </div>
                     </div>
 
@@ -170,7 +170,7 @@ export default function SkillAssessmentOnboarding({
                     <div className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
                             <span className="font-semibold text-[color:var(--text)]">Overall Progress</span>
-                            <span className="text-[11px] text-[color:var(--muted)]">
+                            <span className="text-[0.6875rem] text-[color:var(--muted)]">
                                 ({currentRatedCount} of {total_skills} skills rated)
                             </span>
                         </div>
@@ -206,7 +206,7 @@ export default function SkillAssessmentOnboarding({
                                         <span className="truncate">Part {idx + 1}</span>
                                         {isDone && <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />}
                                     </div>
-                                    <p className="text-[10px] truncate opacity-80">{cat.name}</p>
+                                    <p className="text-[0.625rem] truncate opacity-80">{cat.name}</p>
                                 </button>
                             );
                         })}
@@ -229,7 +229,7 @@ export default function SkillAssessmentOnboarding({
                     <div className="space-y-4">
                         <div className="flex items-center justify-between border-b border-[color:var(--border)] pb-2.5">
                             <div>
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--primary)]">
+                                <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-[color:var(--primary)]">
                                     Category {String.fromCharCode(65 + currentCategoryIndex)}
                                 </span>
                                 <h2 className="text-lg font-bold text-[color:var(--text)]">

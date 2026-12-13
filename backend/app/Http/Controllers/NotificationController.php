@@ -55,7 +55,7 @@ class NotificationController extends Controller
         $notification->markAsRead();
         NotificationService::forgetForUser($user->id);
 
-        if ($request->wantsJson()) {
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'unread_count' => $user->unreadNotifications()->count(),
@@ -75,7 +75,7 @@ class NotificationController extends Controller
         $user->unreadNotifications()->update(['read_at' => now()]);
         NotificationService::forgetForUser($user->id);
 
-        if ($request->wantsJson()) {
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'unread_count' => 0,

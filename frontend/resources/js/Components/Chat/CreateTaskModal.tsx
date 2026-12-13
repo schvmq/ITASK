@@ -330,7 +330,7 @@ export function CreateTaskModal({
                             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                             <div className="space-y-0.5">
                                 <p className="font-bold">Task creation failed</p>
-                                <p className="text-[11px] opacity-90">{errorSummary}</p>
+                                <p className="text-[0.6875rem] opacity-90">{errorSummary}</p>
                             </div>
                         </div>
                     )}
@@ -341,7 +341,7 @@ export function CreateTaskModal({
                             <label htmlFor="task-title-input" className="font-bold text-[color:var(--text)]">
                                 Task Title <span className="text-[color:var(--primary)]">*</span>
                             </label>
-                            <span className="text-[10px] text-[color:var(--muted)]">{title.length}/120</span>
+                            <span className="text-[0.625rem] text-[color:var(--muted)]">{title.length}/120</span>
                         </div>
                         <input
                             ref={titleInputRef}
@@ -362,7 +362,7 @@ export function CreateTaskModal({
                             }`}
                         />
                         {errors.title && (
-                            <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                            <p className="text-[0.6875rem] font-bold text-red-600 dark:text-red-400">
                                 {errors.title}
                             </p>
                         )}
@@ -396,7 +396,7 @@ export function CreateTaskModal({
                             <span className="truncate">
                                 {conversationProjectTitle || 'Current Project'}
                             </span>
-                            <span className="ml-auto text-[10px] text-[color:var(--muted)] font-medium">Locked to project</span>
+                            <span className="ml-auto text-[0.625rem] text-[color:var(--muted)] font-medium">Locked to project</span>
                         </div>
                     </div>
 
@@ -409,7 +409,7 @@ export function CreateTaskModal({
                             <button
                                 type="button"
                                 onClick={handleAssignToMe}
-                                className="text-[11px] font-bold text-[color:var(--primary)] hover:underline cursor-pointer flex items-center gap-1"
+                                className="text-[0.6875rem] font-bold text-[color:var(--primary)] hover:underline cursor-pointer flex items-center gap-1"
                             >
                                 <UserCheck className="w-3 h-3" />
                                 <span>Assign to me</span>
@@ -437,7 +437,7 @@ export function CreateTaskModal({
                             }`}
                         >
                             {filteredMembers.length === 0 ? (
-                                <p className="p-3 text-center text-[11px] text-[color:var(--muted)] italic">
+                                <p className="p-3 text-center text-[0.6875rem] text-[color:var(--muted)] italic">
                                     No members found in this project
                                 </p>
                             ) : (
@@ -456,13 +456,13 @@ export function CreateTaskModal({
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <Avatar size="sm">
-                                                    <AvatarFallback className="text-[9px] font-bold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]">
+                                                    <AvatarFallback className="text-[0.5625rem] font-bold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)]">
                                                         {getInitials(member.name)}
                                                     </AvatarFallback>
                                                 </Avatar>
                                                 <div className="min-w-0">
                                                     <p className="font-bold truncate">{member.name}</p>
-                                                    <p className="text-[10px] text-[color:var(--muted)] truncate">
+                                                    <p className="text-[0.625rem] text-[color:var(--muted)] truncate">
                                                         {member.email}
                                                     </p>
                                                 </div>
@@ -482,7 +482,7 @@ export function CreateTaskModal({
                             )}
                         </div>
                         {errors.assignees && (
-                            <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                            <p className="text-[0.6875rem] font-bold text-red-600 dark:text-red-400">
                                 {errors.assignees}
                             </p>
                         )}
@@ -513,7 +513,7 @@ export function CreateTaskModal({
                                 }`}
                             />
                             {errors.dueDate && (
-                                <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                                <p className="text-[0.6875rem] font-bold text-red-600 dark:text-red-400">
                                     {errors.dueDate}
                                 </p>
                             )}
@@ -566,7 +566,7 @@ export function CreateTaskModal({
                             <span className="font-bold text-[color:var(--text)] block">
                                 Require Staff Review &amp; Evidence (MOV)
                             </span>
-                            <span className="text-[11px] text-[color:var(--muted)] block leading-snug">
+                            <span className="text-[0.6875rem] text-[color:var(--muted)] block leading-snug">
                                 Assignee must attach at least 1 Evidence / MOV file and submit for Chairperson approval.
                             </span>
                         </div>

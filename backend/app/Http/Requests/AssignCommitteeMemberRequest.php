@@ -90,34 +90,27 @@ class AssignCommitteeMemberRequest extends FormRequest
             return;
         }
 
-        $project = $projectId ? Project::find($projectId) : null;
-        if ($project && (int) $id === (int) $project->created_by) {
-            $fail('The Overall Chair cannot be assigned as a committee member.');
+        if ($user->isAdmin()) {
+            $fail('System Administrators cannot be assigned as committee members.');
             return;
         }
 
-        if ($projectId) {
-            $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
-                ->where('user_id', $id)
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-                ->exists();
-            if ($isLeader) {
-                $fail('The Overall Chair cannot be assigned as a committee member.');
-                return;
-            }
+        $project = $projectId ? Project::find($projectId) : null;
 
+        if ($projectId) {
             $isStaff = ProjectRoleAssignment::where('project_id', $projectId)
                 ->where('user_id', $id)
-                ->where('role', ProjectRoleAssignment::ROLE_PROJECT_STAFF)
+                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
                 ->exists();
             if ($isStaff) {
-                $fail('A Project Staff cannot be assigned as a committee member.');
+                $fail('A Committee Chair cannot be assigned as a committee member.');
                 return;
             }
 
-            $isParticipant = ProjectRoleAssignment::where('project_id', $projectId)
-                ->where('user_id', $id)
-                ->exists()
+            $isParticipant = ($project && (int) $id === (int) $project->created_by)
+                || ProjectRoleAssignment::where('project_id', $projectId)
+                    ->where('user_id', $id)
+                    ->exists()
                 || \App\Models\CoChairDesignation::where('project_id', $projectId)
                     ->where('user_id', $id)
                     ->exists();

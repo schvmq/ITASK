@@ -33,7 +33,7 @@ class OverallChairTransferRespondedNotification extends Notification
         return (new MailMessage)
             ->subject("[ITASK] Leadership Transfer {$this->action}: {$this->project->title}")
             ->greeting("Hello {$notifiable->name},")
-            ->line("{$this->recipient->name} has {$verb} the invitation to become the Overall Chair of \"{$this->project->title}\".")
+            ->line("{$this->recipient->name} has {$verb} the invitation to become the Chairperson of \"{$this->project->title}\".")
             ->action('View Event', $url);
     }
 
@@ -43,8 +43,8 @@ class OverallChairTransferRespondedNotification extends Notification
 
         return [
             'type' => 'overall_chair_transfer_responded',
-            'title' => 'Overall Chair Transfer ' . ucfirst($verb),
-            'message' => "{$this->recipient->name} has {$verb} the Overall Chair transfer for \"{$this->project->title}\".",
+            'title' => 'Event Chairperson Transfer ' . ucfirst($verb),
+            'message' => "{$this->recipient->name} has {$verb} the Chairperson transfer for \"{$this->project->title}\".",
             'project_id' => $this->project->id,
             'transfer_id' => $this->transfer->id,
             'action' => $this->action,

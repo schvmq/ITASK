@@ -5,72 +5,144 @@ namespace App\Http\Controllers;
 use App\Events\MessageSent;
 use App\Events\UserRemovedFromProject;
 use App\Http\Requests\StoreProjectPersonnelRequest;
+use App\Models\CoChairDesignation;
 use App\Models\Message;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\User;
+use App\Services\Authorization\RoleRegistry;
+use App\Services\Chat\ChatConversationListService;
+use App\Services\SharedPropsService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class ProjectPersonnelController extends Controller
 {
     /**
-     * Assign a user as Project Staff or Project Member to the project.
+     * Assign one or more users as Event Co-Chair, Committee Chair, or Member to the project.
      */
     public function store(StoreProjectPersonnelRequest $request, Project $project): RedirectResponse
     {
-        // Only Project Leader can assign project roles
+        // Only Event Chairperson can assign project roles
         Gate::authorize('update', $project);
 
-        $userId = (int) $request->validated('user_id');
-        $role = $request->validated('role');
+        $validated = $request->validated();
+        $assignments = collect();
 
-        // Guarantee creator / Project Leader cannot be modified
-        if ((int) $project->created_by === $userId) {
-            abort(403, 'The Project Leader assignment cannot be altered.');
-        }
+        if (! empty($validated['entries'])) {
+            foreach ($validated['entries'] as $entry) {
+                $uid = (int) $entry['user_id'];
+                $normalizedRole = RoleRegistry::normalizeRole($entry['role']) ?? $entry['role'];
+                $assignments->put($uid, $normalizedRole);
+            }
+        } else {
+            $fallbackRole = RoleRegistry::normalizeRole((string) ($validated['role'] ?? ''))
+                ?? (string) ($validated['role'] ?? RoleRegistry::ROLE_MEMBER);
+            $ids = collect($validated['user_ids'] ?? [])
+                ->when(! empty($validated['user_id']), fn ($c) => $c->push($validated['user_id']))
+                ->map(fn ($id) => (int) $id)
+                ->unique();
 
-        $isExistingLeader = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $userId)
-            ->where('role', ProjectRoleAssignment::ROLE_PROJECT_LEADER)
-            ->exists();
-
-        if ($isExistingLeader) {
-            abort(403, 'The Project Leader assignment cannot be altered.');
-        }
-
-        $isNewMember = ! ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $userId)
-            ->exists();
-
-        ProjectRoleAssignment::updateOrCreate(
-            [
-                'project_id' => $project->id,
-                'user_id' => $userId,
-            ],
-            [
-                'role' => $role,
-            ]
-        );
-
-        if ($isNewMember) {
-            $assignedUser = User::find($userId);
-            if ($assignedUser && $project->chat) {
-                $msg = $project->chat->messages()->create([
-                    'sender_id' => null,
-                    'type' => Message::TYPE_SYSTEM,
-                    'body' => "{$assignedUser->name} joined the event",
-                ]);
-
-                try {
-                    broadcast(new MessageSent($msg))->toOthers();
-                } catch (\Throwable $e) {
-                    report($e);
-                }
+            foreach ($ids as $uid) {
+                $assignments->put($uid, $fallbackRole);
             }
         }
 
-        return redirect()->route('projects.show', $project)->with('status', "Personnel assigned as {$role} successfully.");
+        $userIds = $assignments->keys()->values();
+
+        foreach ($userIds as $userId) {
+            if ((int) $project->created_by === $userId) {
+                abort(403, 'The Event Chairperson assignment cannot be altered.');
+            }
+        }
+
+        $hasExistingLeader = ProjectRoleAssignment::where('project_id', $project->id)
+            ->whereIn('user_id', $userIds)
+            ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
+            ->exists();
+
+        if ($hasExistingLeader) {
+            abort(403, 'The Event Chairperson assignment cannot be altered.');
+        }
+
+        $createdMessages = [];
+        $actorId = Auth::id();
+
+        DB::transaction(function () use ($project, $userIds, $assignments, $actorId, &$createdMessages): void {
+            $existingUserIds = ProjectRoleAssignment::where('project_id', $project->id)
+                ->whereIn('user_id', $userIds)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $usersById = User::whereIn('id', $userIds)->get()->keyBy('id');
+
+            foreach ($assignments as $userId => $assignedRole) {
+                $isNewMember = ! in_array($userId, $existingUserIds, true);
+
+                if ($assignedRole === RoleRegistry::ROLE_CO_CHAIR) {
+                    ProjectRoleAssignment::firstOrCreate(
+                        [
+                            'project_id' => $project->id,
+                            'user_id' => $userId,
+                            'committee_id' => null,
+                        ],
+                        [
+                            'role' => RoleRegistry::ROLE_MEMBER,
+                        ]
+                    );
+
+                    CoChairDesignation::firstOrCreate(
+                        [
+                            'project_id' => $project->id,
+                            'committee_id' => null,
+                            'user_id' => $userId,
+                        ],
+                        [
+                            'designated_by' => $actorId,
+                        ]
+                    );
+                } else {
+                    ProjectRoleAssignment::updateOrCreate(
+                        [
+                            'project_id' => $project->id,
+                            'user_id' => $userId,
+                        ],
+                        [
+                            'role' => $assignedRole,
+                        ]
+                    );
+                }
+
+                SharedPropsService::forgetMessageCountCache($userId);
+                ChatConversationListService::forgetForUser($userId);
+
+                if ($isNewMember && ($assignedUser = $usersById->get($userId)) && $project->chat) {
+                    $createdMessages[] = $project->chat->messages()->create([
+                        'sender_id' => null,
+                        'type' => Message::TYPE_SYSTEM,
+                        'body' => "{$assignedUser->name} joined the event",
+                    ]);
+                }
+            }
+        });
+
+        foreach ($createdMessages as $msg) {
+            try {
+                broadcast(new MessageSent($msg))->toOthers();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        $singleRole = $assignments->first();
+        $statusMessage = $userIds->count() > 1
+            ? "{$userIds->count()} personnel added to event successfully."
+            : "Personnel assigned as {$singleRole} successfully.";
+
+        return redirect()->route('projects.show', $project)->with('status', $statusMessage);
     }
 
     /**
@@ -93,7 +165,20 @@ class ProjectPersonnelController extends Controller
             abort(403, 'Cannot remove the Project Leader.');
         }
 
-        $assignment->delete();
+        DB::transaction(function () use ($project, $user): void {
+            CoChairDesignation::eventLevel()
+                ->where('project_id', $project->id)
+                ->where('user_id', $user->id)
+                ->delete();
+
+            ProjectRoleAssignment::where('project_id', $project->id)
+                ->where('user_id', $user->id)
+                ->whereNotIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
+                ->delete();
+        });
+
+        SharedPropsService::forgetMessageCountCache((int) $user->id);
+        ChatConversationListService::forgetForUser((int) $user->id);
 
         if ($project->chat) {
             $msg = $project->chat->messages()->create([

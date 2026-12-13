@@ -9,53 +9,89 @@ import {
     Info,
     Sparkles,
     UserCheck,
-    UserX,
 } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
+
+export interface MatchedSkillDetail {
+    skill_id: number;
+    code: string;
+    name: string;
+    rating: number | null;
+    disqualified?: boolean;
+    missing?: boolean;
+    explicit?: boolean;
+}
+
+export interface LlmProvenance {
+    requested?: boolean;
+    server_reachable?: boolean;
+    used?: boolean;
+    mode?: 'ollama_assisted' | 'ollama_fallback' | 'deterministic_only' | string;
+    model?: string | null;
+    skill_inference_source?: string;
+    explanation_source?: string;
+    candidates_processed_by_llm?: number;
+    duration_ms?: number | null;
+    fallback_reason?: string | null;
+}
+
+export interface RequiredSkillInfo {
+    id?: number;
+    skill_id?: number;
+    code: string;
+    name: string;
+    source?: string;
+}
 
 export interface DeliberationRecommendation {
     user_id: number;
     name: string;
     email: string;
-    score: number;
+    score: number | null;
     fit_level: string;
+    exclusion_reason?: string | null;
     reason: string;
     has_cv: boolean;
-    has_questionnaire: boolean;
-    top_strengths?: string[];
-    availability?: string | null;
+    has_skill_profile?: boolean;
+    skill_rating_count?: number;
     matched_skills?: string[];
+    matched_skill_details?: MatchedSkillDetail[];
     is_event_participant?: boolean;
 }
 
 export interface TaskAssigneeDeliberationPanelProps {
     projectId: string | number;
     committeeId?: string | number | null;
+    activityId?: string | number | null;
+    taskId?: string | number | null;
     taskTitle: string;
     taskDescription?: string;
+    requiredSkillIds?: number[];
     selectedUserId?: string | number | null;
     onSelectAssignee: (userId: string, candidate?: { id: number; name: string; email: string }) => void;
     className?: string;
 }
 
-function normalizeRecommendation(raw: any): DeliberationRecommendation {
-    const numericScore = Number(raw?.suitability_score ?? raw?.score ?? 0);
+export function normalizeRecommendation(raw: any): DeliberationRecommendation {
+    const rawScore = raw?.suitability_score ?? raw?.score;
+    const parsedScore = rawScore === null || rawScore === undefined ? null : Number(rawScore);
     return {
         user_id: Number(raw?.user_id),
         name: String(raw?.name ?? 'Member'),
         email: String(raw?.email ?? ''),
-        score: Number.isFinite(numericScore) ? Math.round(numericScore) : 0,
+        score: parsedScore !== null && Number.isFinite(parsedScore) ? Math.round(parsedScore) : null,
         fit_level: String(
-            raw?.eligibility_status ?? raw?.fit_level ?? 'Needs Verification'
+            raw?.eligibility_status ?? raw?.fit_level ?? 'Insufficient Information'
         ),
+        exclusion_reason: raw?.exclusion_reason ?? null,
         reason: String(raw?.recommendation_reason ?? raw?.reason ?? ''),
         has_cv: Boolean(raw?.has_resume ?? raw?.has_cv),
-        has_questionnaire: Boolean(raw?.has_questionnaire),
-        top_strengths: Array.isArray(raw?.top_strengths) ? raw.top_strengths : [],
-        availability: raw?.availability_hours ?? raw?.availability ?? null,
+        has_skill_profile: Boolean(raw?.has_skill_profile),
+        skill_rating_count: Number(raw?.skill_rating_count ?? 0),
         matched_skills: Array.isArray(raw?.extracted_skills ?? raw?.matched_skills)
             ? raw.extracted_skills ?? raw.matched_skills
             : [],
+        matched_skill_details: Array.isArray(raw?.matched_skill_details) ? raw.matched_skill_details : [],
         is_event_participant: raw?.is_event_participant !== undefined ? Boolean(raw.is_event_participant) : true,
     };
 }
@@ -63,21 +99,28 @@ function normalizeRecommendation(raw: any): DeliberationRecommendation {
 export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPanelProps> = ({
     projectId,
     committeeId,
+    activityId,
+    taskId,
     taskTitle,
     taskDescription,
+    requiredSkillIds = [],
     selectedUserId,
     onSelectAssignee,
     className = '',
 }) => {
     const [isLoading, setIsLoading] = useState(false);
     const [hasDeliberated, setHasDeliberated] = useState(false);
+    const [useOllama, setUseOllama] = useState(false);
     const [recommendations, setRecommendations] = useState<DeliberationRecommendation[]>([]);
-    const [isOllamaActive, setIsOllamaActive] = useState<boolean | null>(null);
+    const [requiredSkills, setRequiredSkills] = useState<RequiredSkillInfo[]>([]);
+    const [needsClarification, setNeedsClarification] = useState(false);
+    const [clarificationMessage, setClarificationMessage] = useState<string | null>(null);
+    const [llmProvenance, setLlmProvenance] = useState<LlmProvenance | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [isExpanded, setIsExpanded] = useState(true);
+    const [expandedReasonIds, setExpandedReasonIds] = useState<Record<number, boolean>>({});
 
     const hasTitle = Boolean(taskTitle && taskTitle.trim().length > 0);
-    const hasHighMatch = recommendations.some((rec) => rec.score >= 70);
 
     const handleDeliberate = async () => {
         if (!hasTitle || isLoading) return;
@@ -89,10 +132,20 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             const payload: Record<string, any> = {
                 task_title: taskTitle.trim(),
                 task_description: taskDescription ? taskDescription.trim() : null,
+                use_ollama: useOllama,
             };
 
             if (committeeId) {
                 payload.committee_id = Number(committeeId);
+            }
+            if (activityId) {
+                payload.activity_id = Number(activityId);
+            }
+            if (taskId) {
+                payload.task_id = Number(taskId);
+            }
+            if (requiredSkillIds && requiredSkillIds.length > 0) {
+                payload.required_skill_ids = requiredSkillIds;
             }
 
             const response = await axios.post(
@@ -104,11 +157,16 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 const rawList = Array.isArray(response.data.recommendations)
                     ? response.data.recommendations
                     : [];
-                const normalized = rawList.map(normalizeRecommendation);
-                // Ensure best fit candidate always shows up first
-                normalized.sort((a, b) => b.score - a.score);
+                const normalized: DeliberationRecommendation[] = rawList
+                    .map(normalizeRecommendation)
+                    .filter((rec: DeliberationRecommendation) => (rec.score ?? 0) >= 60 && rec.fit_level !== 'Excluded');
+                normalized.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
                 setRecommendations(normalized);
-                setIsOllamaActive(response.data.ollama_active ?? false);
+                setExpandedReasonIds({});
+                setRequiredSkills(Array.isArray(response.data.required_skills) ? response.data.required_skills : []);
+                setNeedsClarification(Boolean(response.data.needs_clarification));
+                setClarificationMessage(response.data.clarification_message ?? null);
+                setLlmProvenance(response.data.llm_provenance ?? null);
                 setHasDeliberated(true);
                 setIsExpanded(true);
             } else {
@@ -120,41 +178,59 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                 (err.response?.data?.errors
                     ? Object.values(err.response.data.errors).flat().join(' ')
                     : null) ||
-                'Failed to deliberate assignees. Please check your connection or permissions.';
+                'Failed to evaluate assignees. Please check your connection or permissions.';
             setErrorMessage(msg);
         } finally {
             setIsLoading(false);
         }
     };
 
+    const provenanceLabel = llmProvenance
+        ? llmProvenance.used
+            ? `Ollama Assisted (${llmProvenance.model || 'LLM'})`
+            : llmProvenance.mode === 'ollama_fallback'
+            ? 'Ollama Unavailable — Deterministic Fallback'
+            : 'Deterministic Match (18-Skill Formula)'
+        : null;
+
     return (
         <section
             aria-label="Assignee Deliberation & Fit Analysis"
             className={`rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/40 p-3.5 sm:p-4 space-y-3 ${className}`}
         >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-2.5">
                 <div className="flex items-start gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-[8px] bg-[color:var(--primary)]/10 text-[color:var(--primary)] flex items-center justify-center shrink-0 mt-0.5">
                         <Sparkles className="w-4 h-4 stroke-[2.2]" />
                     </div>
-                    <div className="min-w-0 space-y-0.5">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-[13px] font-bold text-[color:var(--text)] leading-tight">
-                                Deliberate Best Assignee
+                            <h4 className="text-[0.8125rem] font-bold text-[color:var(--text)] leading-tight">
+                                Recommend Assignee
                             </h4>
-                            {isOllamaActive !== null && (
-                                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)]">
-                                    {isOllamaActive ? '● Ollama Active' : '● Heuristic Active'}
+                            {provenanceLabel && (
+                                <span className="inline-flex items-center text-[0.625rem] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--muted)] whitespace-nowrap">
+                                    ● {provenanceLabel}
                                 </span>
                             )}
                         </div>
-                        <p className="text-[11px] text-[color:var(--muted)] leading-snug">
-                            Ranks committee members by skill fit, questionnaire strengths, and CV credentials.
+                        <p className="text-[0.6875rem] text-[color:var(--muted)] leading-snug">
+                            Evaluates committee members using verified 18-skill competency ratings.
                         </p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+                <div className="flex items-center justify-end gap-2.5 flex-wrap">
+                    <label className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium text-[color:var(--text)] cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={useOllama}
+                            onChange={(e) => setUseOllama(e.target.checked)}
+                            disabled={isLoading}
+                            className="rounded border-[color:var(--border)] text-[color:var(--primary)] focus:ring-[color:var(--primary)]"
+                        />
+                        <span>Use Ollama AI Assist</span>
+                    </label>
                     <button
                         type="button"
                         onClick={handleDeliberate}
@@ -163,7 +239,7 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                         className="h-9 px-3.5 rounded-[8px] text-xs font-semibold bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     >
                         <Sparkles className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                        <span>{isLoading ? 'Deliberating...' : 'Deliberate Fit'}</span>
+                        <span>{isLoading ? 'Evaluating...' : 'Recommend Fit'}</span>
                     </button>
                     {hasDeliberated && recommendations.length > 0 && (
                         <button
@@ -180,8 +256,8 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             </div>
 
             {!hasTitle && !hasDeliberated && (
-                <p className="text-[11px] text-[color:var(--muted)] italic">
-                    Enter a task title above to deliberate candidate suitability.
+                <p className="text-[0.6875rem] text-[color:var(--muted)] italic">
+                    Enter a task title above to evaluate committee member competency fit.
                 </p>
             )}
 
@@ -198,35 +274,49 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
             {/* Deliberation Results */}
             {hasDeliberated && isExpanded && (
                 <div className="pt-2.5 border-t border-[color:var(--border)] space-y-2.5">
-                    {recommendations.length > 0 ? (
-                        <>
-                            {!hasHighMatch && (
-                                <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
-                                    <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                                    <span>
-                                        <strong>No strong match found</strong> for this task yet. Showing all committee members ranked by baseline score so you can still pick an assignee.
-                                    </span>
-                                </div>
-                            )}
+                    {requiredSkills.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
+                            <span className="font-semibold text-[color:var(--muted)]">Evaluated Competencies:</span>
+                            {requiredSkills.map((sk) => (
+                                <span
+                                    key={sk.skill_id ?? sk.id ?? sk.code ?? sk.name}
+                                    className="px-2 py-0.5 rounded bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] font-medium"
+                                >
+                                    {sk.name}
+                                </span>
+                            ))}
+                        </div>
+                    )}
 
+                    {needsClarification ? (
+                        <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
+                            <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                            <span>
+                                {clarificationMessage ||
+                                    'No relevant competencies were identified from the task details. Select relevant competencies explicitly or refine the task description, or assign any committee member manually below.'}
+                            </span>
+                        </div>
+                    ) : recommendations.length > 0 ? (
+                        <>
                             <div
                                 role="list"
                                 aria-label="Recommended Assignees"
                                 className="space-y-2 max-h-64 overflow-y-auto pr-1"
                             >
                                 {recommendations.map((rec) => {
+                                    const scoreVal = rec.score ?? 0;
+                                    const isReasonExpanded = Boolean(expandedReasonIds[rec.user_id]);
+                                    const canToggleReason = Boolean(rec.reason && rec.reason.length > 90);
                                     const isSelected =
                                         selectedUserId !== undefined &&
                                         selectedUserId !== null &&
                                         String(selectedUserId) === String(rec.user_id);
 
                                     const badgeVariant =
-                                        rec.score >= 85
+                                        scoreVal >= 85
                                             ? 'success'
-                                            : rec.score >= 70
+                                            : scoreVal >= 60
                                             ? 'primary'
-                                            : rec.score >= 40
-                                            ? 'warning'
                                             : 'neutral';
 
                                     return (
@@ -241,50 +331,76 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                         >
                                             <div className="min-w-0 space-y-1">
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-[13px] font-semibold text-[color:var(--text)]">
+                                                    <span className="text-[0.8125rem] font-semibold text-[color:var(--text)]">
                                                         {rec.name}
                                                     </span>
                                                     <Badge
                                                         variant={badgeVariant}
-                                                        className="text-[11px] font-bold tabular-nums"
+                                                        className="text-[0.6875rem] font-bold tabular-nums"
                                                     >
-                                                        {rec.score}% Match · {rec.fit_level}
+                                                        {rec.score !== null ? `${rec.score}% Match` : 'Insufficient Info'} · {rec.fit_level}
                                                     </Badge>
-                                                    {rec.is_event_participant === false ? (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-500/10 border border-purple-200 dark:border-purple-800 px-1.5 py-0.5 rounded">
-                                                            <UserX className="w-3 h-3 text-purple-600 dark:text-purple-400" />
-                                                            Not part of current event
-                                                        </span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
+                                                    {rec.is_event_participant !== false && (
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
                                                             <UserCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                                            Event Member
+                                                            Committee Member
                                                         </span>
                                                     )}
-                                                    {rec.has_questionnaire && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                                                            <UserCheck className="w-3 h-3" />
-                                                            Profile
+                                                    {rec.has_skill_profile && (
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
+                                                            <Sparkles className="w-3 h-3" />
+                                                            18-Skill Profile
                                                         </span>
                                                     )}
                                                     {rec.has_cv && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
                                                             <FileText className="w-3 h-3" />
-                                                            CV
+                                                            CV (Supplementary)
                                                         </span>
                                                     )}
                                                 </div>
 
                                                 {rec.reason && (
-                                                    <p className="text-[11px] text-[color:var(--muted)] leading-snug">
-                                                        {rec.reason}
-                                                    </p>
+                                                    <div className="space-y-0.5">
+                                                        <p
+                                                            className={`text-[0.6875rem] text-[color:var(--muted)] leading-snug ${
+                                                                isReasonExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                                                            }`}
+                                                        >
+                                                            {rec.reason}
+                                                        </p>
+                                                        {canToggleReason && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setExpandedReasonIds((prev) => ({
+                                                                        ...prev,
+                                                                        [rec.user_id]: !prev[rec.user_id],
+                                                                    }))
+                                                                }
+                                                                className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                                            >
+                                                                {isReasonExpanded ? 'Hide' : 'Show more'}
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 )}
 
-                                                {rec.top_strengths && rec.top_strengths.length > 0 && (
-                                                    <p className="text-[11px] text-[color:var(--muted)] truncate">
-                                                        Strengths: {rec.top_strengths.join(', ')}
-                                                    </p>
+                                                {rec.matched_skill_details && rec.matched_skill_details.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1 pt-0.5">
+                                                        {rec.matched_skill_details.slice(0, 6).map((sd) => (
+                                                            <span
+                                                                key={sd.skill_id}
+                                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-medium border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                                                                title={`Self-assessed proficiency: ${sd.rating}/4`}
+                                                            >
+                                                                <span>{sd.name}</span>
+                                                                <span className="tabular-nums font-bold">
+                                                                    {sd.rating !== null ? `${sd.rating}/4` : 'Unrated'}
+                                                                </span>
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 )}
                                             </div>
 
@@ -301,10 +417,10 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                                                     {isSelected ? (
                                                         <>
                                                             <Check className="w-3.5 h-3.5" />
-                                                            <span>Assigned</span>
+                                                            <span>Selected</span>
                                                         </>
                                                     ) : (
-                                                        <span>Assign</span>
+                                                        <span>Select</span>
                                                     )}
                                                 </button>
                                             </div>
@@ -314,9 +430,12 @@ export const TaskAssigneeDeliberationPanel: React.FC<TaskAssigneeDeliberationPan
                             </div>
                         </>
                     ) : (
-                        <p className="text-xs text-[color:var(--muted)] py-2">
-                            No committee members available for deliberation.
-                        </p>
+                        <div className="p-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[0.6875rem] flex items-start gap-2">
+                            <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                            <span>
+                                No qualifying committee members matched the selected competencies. Manual assignment remains available below.
+                            </span>
+                        </div>
                     )}
                 </div>
             )}

@@ -199,6 +199,7 @@ class ApiWorkspaceTest extends TestCase
     public function test_project_group_chat_lifecycle_via_api(): void
     {
         $leader = User::factory()->create();
+        $chair = User::factory()->create();
         $member = User::factory()->create();
         $outsider = User::factory()->create();
 
@@ -207,21 +208,39 @@ class ApiWorkspaceTest extends TestCase
             'created_by' => $leader->id,
             'status' => Project::STATUS_ACTIVE,
         ]);
+        $committee = $project->committees()->create(['name' => 'Program Committee']);
+
         ProjectRoleAssignment::create([
             'project_id' => $project->id,
             'user_id' => $leader->id,
-            'role' => RoleRegistry::ROLE_PROJECT_LEADER,
+            'role' => RoleRegistry::ROLE_CHAIRPERSON,
+        ]);
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'user_id' => $chair->id,
+            'role' => RoleRegistry::ROLE_COMMITTEE_CHAIR,
+            'committee_id' => $committee->id,
         ]);
         ProjectRoleAssignment::create([
             'project_id' => $project->id,
             'user_id' => $member->id,
-            'role' => RoleRegistry::ROLE_PROJECT_MEMBER,
+            'role' => RoleRegistry::ROLE_MEMBER,
+            'committee_id' => $committee->id,
         ]);
 
-        $chat = Chat::create(['project_id' => $project->id]);
+        $eventChat = Chat::create(['project_id' => $project->id, 'type' => Chat::TYPE_EVENT]);
+        $committeeChat = Chat::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'type' => Chat::TYPE_COMMITTEE,
+            'name' => 'Program Committee Chat',
+        ]);
 
-        // 1. Retrieve chat index
-        $indexRes = $this->actingAs($member)->getJson("/api/chat/{$project->id}");
+        // 1. Committee Chair accesses event & committee chat; Committee Member accesses committee chat
+        $chairIndex = $this->actingAs($chair)->getJson("/api/chat/{$project->id}");
+        $chairIndex->assertStatus(200);
+
+        $indexRes = $this->actingAs($member)->getJson("/api/chat/{$project->id}?conversation={$committeeChat->id}");
         $indexRes->assertStatus(200)
             ->assertJsonStructure([
                 'chats',
@@ -230,8 +249,8 @@ class ApiWorkspaceTest extends TestCase
                 'project_members',
             ]);
 
-        // 2. Member sends a message
-        $sendRes = $this->actingAs($member)->postJson("/api/chat/{$chat->id}/messages", [
+        // 2. Member sends a message in committee chat
+        $sendRes = $this->actingAs($member)->postJson("/api/chat/{$committeeChat->id}/messages", [
             'body' => 'Hello team, let us align on deliverables.',
         ]);
         $sendRes->assertStatus(200)
@@ -240,19 +259,19 @@ class ApiWorkspaceTest extends TestCase
 
         $messageId = $sendRes->json('id');
 
-        // 3. Member marks chat read
-        $readRes = $this->actingAs($member)->postJson("/api/chat/{$chat->id}/read", [
+        // 3. Member marks committee chat read
+        $readRes = $this->actingAs($member)->postJson("/api/chat/{$committeeChat->id}/read", [
             'last_read_message_id' => $messageId,
         ]);
         $readRes->assertStatus(200)
             ->assertJsonPath('success', true);
 
-        // 4. Leader toggles pin and mute
-        $pinRes = $this->actingAs($leader)->postJson("/api/chat/{$chat->id}/pin");
+        // 4. Chairperson toggles pin and mute on event chat
+        $pinRes = $this->actingAs($leader)->postJson("/api/chat/{$eventChat->id}/pin");
         $pinRes->assertStatus(200)
             ->assertJsonPath('is_pinned', true);
 
-        $muteRes = $this->actingAs($leader)->postJson("/api/chat/{$chat->id}/mute");
+        $muteRes = $this->actingAs($leader)->postJson("/api/chat/{$eventChat->id}/mute");
         $muteRes->assertStatus(200)
             ->assertJsonPath('is_muted', true);
 

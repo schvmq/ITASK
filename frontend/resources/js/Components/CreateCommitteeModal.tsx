@@ -71,7 +71,7 @@ export function CreateCommitteeModal({
                         <select
                             value={activeProjectId}
                             onChange={(e) => setSelectedProjectId(e.target.value)}
-                            className="w-full mt-1 p-2.5 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
+                            className="w-full mt-1 p-2.5 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
                         >
                             {projects.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -99,7 +99,7 @@ export function CreateCommitteeModal({
                         value={data.description}
                         onChange={(e) => setData('description', e.target.value)}
                         placeholder="Brief overview of committee scope and responsibilities"
-                        className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
+                        className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)]"
                     />
                     <InputError message={errors.description} />
                 </div>
@@ -111,7 +111,7 @@ export function CreateCommitteeModal({
                             id="modal-committee-chair"
                             value={data.user_id}
                             onChange={(e) => setData('user_id', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                            className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                         >
                             <option value="">-- None (Assign later) --</option>
                             {candidates.map((u) => (
@@ -133,7 +133,7 @@ export function CreateCommitteeModal({
                             id="modal-committee-cochair"
                             value={data.co_chair_id}
                             onChange={(e) => setData('co_chair_id', e.target.value)}
-                            className="w-full mt-1 p-2 text-[14px] bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
+                            className="w-full mt-1 p-2 text-sm bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] focus:outline-none focus:border-[color:var(--primary)] cursor-pointer"
                         >
                             <option value="">-- None (Assign later) --</option>
                             {candidates.map((u) => (

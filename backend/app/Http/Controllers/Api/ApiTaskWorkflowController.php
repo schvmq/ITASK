@@ -43,20 +43,53 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity);
         Gate::authorize('create', [Task::class, $activity]);
 
+        try {
+            app(\App\Services\DuplicateGuardService::class)->assertUniqueTaskInCommittee(
+                $committee,
+                (string) $request->validated('title')
+            );
+        } catch (\App\Exceptions\DuplicateEntityException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['title' => [$e->getMessage()]],
+                'existing_task' => $e->conflict,
+            ], 422);
+        }
+
+        $assigneeIds = $request->has('assignee_ids')
+            ? collect($request->input('assignee_ids', []))->filter()->map(fn ($id) => (int) $id)->unique()->values()->all()
+            : ($request->validated('assigned_to') ? [(int) $request->validated('assigned_to')] : []);
+
         $task = $activity->tasks()->create([
             'title' => $request->validated('title'),
             'description' => $request->validated('description'),
             'due_date' => $request->validated('due_date'),
             'status' => Task::STATUS_TO_DO,
-            'assigned_to' => $request->validated('assigned_to'),
+            'assigned_to' => $assigneeIds[0] ?? null,
             'requires_review' => $request->boolean('requires_review', false),
         ]);
 
-        if ($task->assigned_to && $task->assignee) {
-            try {
-                $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-            } catch (\Throwable $e) {
-                report($e);
+        if (! empty($assigneeIds)) {
+            $task->assignees()->sync($assigneeIds);
+        }
+
+        if ($request->filled('required_skill_ids')) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                $task,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
+        $activity->reopenToInProgressIfIncomplete();
+
+        if (! empty($assigneeIds)) {
+            $assignedUsers = \App\Models\User::whereIn('id', $assigneeIds)->get();
+            foreach ($assignedUsers as $assigneeUser) {
+                try {
+                    $assigneeUser->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
             }
         }
 
@@ -82,16 +115,85 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('update', $task);
 
-        $oldAssigneeId = $task->assigned_to;
-        $task->update($request->validated());
+        $canManageConfig = $this->authService->canManageTaskConfiguration($request->user(), $task);
+        $canAssistAssign = $this->authService->canAssistTaskAssignment($request->user(), $task);
 
-        if ($request->has('assigned_to')) {
-            $newAssigneeId = $task->assigned_to;
-            if ($newAssigneeId && (int) $newAssigneeId !== (int) $oldAssigneeId && $task->assignee) {
-                try {
-                    $task->assignee->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
-                } catch (\Throwable $e) {
-                    report($e);
+        $validated = $request->validated();
+        if (! $canManageConfig) {
+            $configKeys = array_intersect(
+                array_keys($validated),
+                ['title', 'description', 'due_date', 'priority', 'requires_review']
+            );
+            if (! empty($configKeys)) {
+                abort(403, 'Only the Committee Chair may edit task requirements and schedule.');
+            }
+        }
+
+        if (! $canAssistAssign && (array_key_exists('assigned_to', $validated) || array_key_exists('assignee_ids', $validated))) {
+            abort(403, 'Members cannot assign tasks to others.');
+        }
+
+        if ($task->requires_review && isset($validated['status'])) {
+            if ($validated['status'] === Task::STATUS_COMPLETED) {
+                return response()->json([
+                    'message' => 'Tasks requiring review must be approved by the Committee Chair.',
+                    'errors' => ['status' => ['Tasks requiring review must be approved by the Committee Chair.']],
+                ], 422);
+            }
+            if ($validated['status'] === Task::STATUS_UNDER_REVIEW && $task->evidences()->doesntExist()) {
+                return response()->json([
+                    'message' => 'Please attach at least one Evidence / MOV file before submitting for review.',
+                    'errors' => ['status' => ['Please attach at least one Evidence / MOV file before submitting for review.']],
+                ], 422);
+            }
+        }
+
+        $oldAssigneeIds = $task->assignees()->pluck('users.id')
+            ->when($task->assigned_to, fn ($c) => $c->push($task->assigned_to))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $hasAssignmentChange = $request->has('assignee_ids') || array_key_exists('assigned_to', $validated);
+        $newAssigneeIds = $hasAssignmentChange
+            ? ($request->has('assignee_ids')
+                ? collect($request->input('assignee_ids', []))->filter()->map(fn ($id) => (int) $id)->unique()->values()->all()
+                : ($validated['assigned_to'] ? [(int) $validated['assigned_to']] : []))
+            : $oldAssigneeIds;
+
+        if ($hasAssignmentChange) {
+            $validated['assigned_to'] = $newAssigneeIds[0] ?? null;
+        }
+        unset($validated['assignee_ids']);
+
+        $task->update($validated);
+
+        if ($task->status !== Task::STATUS_COMPLETED) {
+            $activity->reopenToInProgressIfIncomplete();
+        }
+
+        if ($hasAssignmentChange) {
+            $task->assignees()->sync($newAssigneeIds);
+        }
+
+        if ($request->has('required_skill_ids') && $this->authService->canManageTaskConfiguration($request->user(), $task)) {
+            app(\App\Services\Skills\SkillProfileService::class)->syncTaskRequirements(
+                $task,
+                $request->validated('required_skill_ids') ?? []
+            );
+        }
+
+        if ($hasAssignmentChange) {
+            $newlyAdded = array_values(array_diff($newAssigneeIds, $oldAssigneeIds));
+            if (! empty($newlyAdded)) {
+                $assignedUsers = \App\Models\User::whereIn('id', $newlyAdded)->get();
+                foreach ($assignedUsers as $assigneeUser) {
+                    try {
+                        $assigneeUser->notify(new TaskAssignedNotification($task, $activity, $committee, $project));
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
                 }
             }
         }
@@ -132,21 +234,32 @@ class ApiTaskWorkflowController extends Controller
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('submitReview', $task);
 
+        if ($task->requires_review && $task->evidences()->doesntExist()) {
+            return response()->json([
+                'message' => 'Please attach at least one Evidence / MOV file before submitting this task for review.',
+                'errors' => ['evidence' => ['Please attach at least one Evidence / MOV file before submitting this task for review.']],
+            ], 422);
+        }
+
         $task->update(['status' => Task::STATUS_UNDER_REVIEW]);
 
         $staffUsers = $committee->roleAssignments()
-            ->where('role', RoleRegistry::ROLE_PROJECT_STAFF)
+            ->whereIn('role', [RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
             ->with('user')
             ->get();
 
         foreach ($staffUsers as $assignment) {
+            if (! $assignment->user || (int) $assignment->user->id === (int) $request->user()->id) {
+                continue;
+            }
             try {
-                $assignment->user->notify(new TaskSubmittedForReviewNotification($task, $activity, $committee, $project));
+                $assignment->user->notify(new TaskSubmittedForReviewNotification($task, $activity, $committee, $project, $request->user()));
             } catch (\Throwable $e) {
                 report($e);
             }
         }
 
+        \App\Services\Cache\TabCache::forgetForTask($task);
         ProjectProgressService::clearProjectProgressCache($project->id);
 
         return response()->json([
@@ -156,9 +269,35 @@ class ApiTaskWorkflowController extends Controller
     }
 
     /**
+     * Cancel/withdraw a pending review submission and return the task to In Progress.
+     */
+    public function withdrawReview(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
+    {
+        $this->verifyHierarchy($project, $committee, $activity, $task);
+        Gate::authorize('withdrawReview', $task);
+
+        if ($task->status !== Task::STATUS_UNDER_REVIEW) {
+            return response()->json([
+                'message' => 'Only tasks currently under review can have their review submission canceled.',
+            ], 422);
+        }
+
+        $task->update(['status' => Task::STATUS_IN_PROGRESS]);
+        $activity->reopenToInProgressIfIncomplete();
+
+        \App\Services\Cache\TabCache::forgetForTask($task);
+        ProjectProgressService::clearProjectProgressCache($project->id);
+
+        return response()->json([
+            'message' => 'Review submission canceled. Task moved back to In Progress.',
+            'status' => Task::STATUS_IN_PROGRESS,
+        ]);
+    }
+
+    /**
      * Approve submitted task.
      */
-    public function approveTask(Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
+    public function approveTask(\App\Http\Requests\ReviewTaskRequest $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
     {
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('review', $task);
@@ -169,9 +308,17 @@ class ApiTaskWorkflowController extends Controller
 
         $task->update(['status' => Task::STATUS_COMPLETED]);
 
-        if ($task->assignee) {
+        if ($task->assignee && (int) $task->assignee->id !== (int) $request->user()->id) {
             try {
-                $task->assignee->notify(new TaskReviewedNotification($task, $activity, $committee, $project, 'approved'));
+                $task->assignee->notify(new TaskReviewedNotification(
+                    $task,
+                    $activity,
+                    $committee,
+                    $project,
+                    $request->user(),
+                    Task::STATUS_COMPLETED,
+                    $request->validated('review_feedback')
+                ));
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -188,7 +335,7 @@ class ApiTaskWorkflowController extends Controller
     /**
      * Return submitted task for revision.
      */
-    public function returnTask(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
+    public function returnTask(\App\Http\Requests\ReviewTaskRequest $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
     {
         $this->verifyHierarchy($project, $committee, $activity, $task);
         Gate::authorize('review', $task);
@@ -197,16 +344,12 @@ class ApiTaskWorkflowController extends Controller
             return response()->json(['message' => 'Only tasks under review can be returned for revision.'], 422);
         }
 
-        $validated = $request->validate([
-            'reviewer_notes' => ['nullable', 'string', 'max:1000'],
-            'review_feedback' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $feedback = $validated['review_feedback'] ?? $validated['reviewer_notes'] ?? null;
+        $feedback = $request->validated('review_feedback') ?? $request->input('reviewer_notes');
 
         $task->update([
             'status' => Task::STATUS_RETURNED,
         ]);
+        $activity->reopenToInProgressIfIncomplete();
 
         if ($task->assignee && $task->assignee->id !== $request->user()->id) {
             try {
@@ -265,8 +408,11 @@ class ApiTaskWorkflowController extends Controller
             'is_completed' => false,
         ]);
 
+        $task->reopenToInProgressIfIncomplete();
+
         return response()->json([
             'message' => 'Checklist item added successfully.',
+            'task_status' => $task->status,
             'item' => [
                 'id' => $item->id,
                 'content' => $item->content,
@@ -288,8 +434,13 @@ class ApiTaskWorkflowController extends Controller
 
         $checklistItem->update($request->validated());
 
+        if (! $checklistItem->is_completed) {
+            $task->reopenToInProgressIfIncomplete();
+        }
+
         return response()->json([
             'message' => 'Checklist item updated successfully.',
+            'task_status' => $task->status,
             'item' => [
                 'id' => $checklistItem->id,
                 'content' => $checklistItem->content,

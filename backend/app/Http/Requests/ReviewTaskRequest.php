@@ -77,6 +77,12 @@ class ReviewTaskRequest extends FormRequest
 
             if ($task->status !== Task::STATUS_UNDER_REVIEW) {
                 $validator->errors()->add('status', 'Task must be under review to be reviewed.');
+                return;
+            }
+
+            $action = $this->input('action', 'approve');
+            if (in_array($action, ['approve', 'complete'], true) && $task->hasIncompleteChecklistItems()) {
+                $validator->errors()->add('checklist', 'Cannot approve this task while checklist items remain incomplete.');
             }
         });
     }

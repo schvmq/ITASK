@@ -45,6 +45,8 @@ class StoreActivityRequest extends FormRequest
             'start_date'  => ['nullable', 'date'],
             'due_date'    => ['nullable', 'date', 'after_or_equal:start_date'],
             'status'      => ['sometimes', 'string', Rule::in(Activity::STATUSES)],
+            'required_skill_ids' => ['nullable', 'array'],
+            'required_skill_ids.*' => ['integer', 'exists:skills,id'],
         ];
     }
 
