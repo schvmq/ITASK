@@ -404,9 +404,8 @@ export default function ProjectShow({
     const [isTransferResponding, setIsTransferResponding] = useState(false);
 
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
-    const [selectedNewMemberIds, setSelectedNewMemberIds] = useState<number[]>([]);
+    const [selectedMemberRoles, setSelectedMemberRoles] = useState<Record<number, 'Member' | 'Committee Chair'>>({});
     const [memberSearchQuery, setMemberSearchQuery] = useState<string>('');
-    const [newMemberRole, setNewMemberRole] = useState<'Member' | 'Committee Chair'>('Member');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
     const [copiedJoinCode, setCopiedJoinCode] = useState(false);
@@ -1072,6 +1071,11 @@ export default function ProjectShow({
         return assignablePersonnel.filter((u) => u.name.toLowerCase().includes(q));
     }, [assignablePersonnel, memberSearchQuery]);
 
+    const selectedNewMemberIds = useMemo(
+        () => Object.keys(selectedMemberRoles).map((id) => Number(id)),
+        [selectedMemberRoles]
+    );
+
     const selectedNewMemberUsers = useMemo(() => {
         const map = new Map(assignablePersonnel.map((u) => [u.id, u]));
         return selectedNewMemberIds
@@ -1081,9 +1085,19 @@ export default function ProjectShow({
 
     const toggleNewMemberSelection = (userId: number) => {
         setMemberError(null);
-        setSelectedNewMemberIds((prev) =>
-            prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
-        );
+        setSelectedMemberRoles((prev) => {
+            if (prev[userId] !== undefined) {
+                const next = { ...prev };
+                delete next[userId];
+                return next;
+            }
+            return { ...prev, [userId]: 'Member' };
+        });
+    };
+
+    const setNewMemberIndividualRole = (userId: number, role: 'Member' | 'Committee Chair') => {
+        setMemberError(null);
+        setSelectedMemberRoles((prev) => ({ ...prev, [userId]: role }));
     };
 
     // Handlers for Event Members
@@ -1095,15 +1109,16 @@ export default function ProjectShow({
         router.post(
             `/projects/${initialProject.id}/personnel`,
             {
-                user_ids: selectedNewMemberIds,
-                role: newMemberRole,
+                entries: selectedNewMemberIds.map((userId) => ({
+                    user_id: userId,
+                    role: selectedMemberRoles[userId] ?? 'Member',
+                })),
             },
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setSelectedNewMemberIds([]);
+                    setSelectedMemberRoles({});
                     setMemberSearchQuery('');
-                    setNewMemberRole('Member');
                 },
                 onError: (errs) => {
                     setMemberError((Object.values(errs)[0] as string) || 'Failed to add participants to event.');
@@ -1339,7 +1354,7 @@ export default function ProjectShow({
                                             <DropdownMenuItem
                                                 onClick={() => {
                                                     setMemberError(null);
-                                                    setSelectedNewMemberIds([]);
+                                                    setSelectedMemberRoles({});
                                                     setMemberSearchQuery('');
                                                     setIsMembersModalOpen(true);
                                                 }}
@@ -2839,7 +2854,7 @@ export default function ProjectShow({
                     {/* Add Members Form (for Overall Chair) */}
                     {isLeader && (
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
                                     <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
                                         Add Participants to Event
@@ -2850,21 +2865,6 @@ export default function ProjectShow({
                                         </span>
                                     )}
                                 </div>
-
-                                <div className="flex items-center gap-2">
-                                    <Label htmlFor="add-event-member-role" className="text-xs text-[color:var(--muted)] mb-0">
-                                        Role
-                                    </Label>
-                                    <select
-                                        id="add-event-member-role"
-                                        value={newMemberRole}
-                                        onChange={(e) => setNewMemberRole(e.target.value as 'Member' | 'Committee Chair')}
-                                        className="px-2.5 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
-                                    >
-                                        <option value="Member">Member</option>
-                                        <option value="Committee Chair">Committee Chair</option>
-                                    </select>
-                                </div>
                             </div>
 
                             {assignablePersonnel.length === 0 ? (
@@ -2873,7 +2873,7 @@ export default function ProjectShow({
                                 </p>
                             ) : (
                                 <form onSubmit={handleAddMember} className="space-y-3">
-                                    {/* Searchable Multi-Select Personnel Picker (names only) */}
+                                    {/* Searchable Multi-Select Personnel Picker (names only + inline role dropdown per selected person) */}
                                     <div className="border border-[color:var(--border)] rounded-lg overflow-hidden bg-[color:var(--card)]">
                                         <div className="flex items-center gap-2 px-3 py-2 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/60">
                                             <Search className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
@@ -2900,19 +2900,27 @@ export default function ProjectShow({
                                                     type="button"
                                                     onClick={() => {
                                                         const visibleIds = filteredAssignablePersonnel.map((u) => u.id);
-                                                        const allVisibleSelected = visibleIds.every((id) =>
-                                                            selectedNewMemberIds.includes(id)
+                                                        const allVisibleSelected = visibleIds.every(
+                                                            (id) => selectedMemberRoles[id] !== undefined
                                                         );
-                                                        setSelectedNewMemberIds((prev) =>
-                                                            allVisibleSelected
-                                                                ? prev.filter((id) => !visibleIds.includes(id))
-                                                                : Array.from(new Set([...prev, ...visibleIds]))
-                                                        );
+                                                        setSelectedMemberRoles((prev) => {
+                                                            const next = { ...prev };
+                                                            if (allVisibleSelected) {
+                                                                visibleIds.forEach((id) => delete next[id]);
+                                                            } else {
+                                                                visibleIds.forEach((id) => {
+                                                                    if (next[id] === undefined) {
+                                                                        next[id] = 'Member';
+                                                                    }
+                                                                });
+                                                            }
+                                                            return next;
+                                                        });
                                                     }}
                                                     className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline shrink-0 cursor-pointer pl-2 border-l border-[color:var(--border)]"
                                                 >
-                                                    {filteredAssignablePersonnel.every((u) =>
-                                                        selectedNewMemberIds.includes(u.id)
+                                                    {filteredAssignablePersonnel.every(
+                                                        (u) => selectedMemberRoles[u.id] !== undefined
                                                     )
                                                         ? 'Unselect all'
                                                         : 'Select all'}
@@ -2927,7 +2935,9 @@ export default function ProjectShow({
                                                         key={u.id}
                                                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[color:var(--primary)]/10 text-[color:var(--primary)] border border-[color:var(--primary)]/20"
                                                     >
-                                                        <span>{u.name}</span>
+                                                        <span>
+                                                            {u.name} · {selectedMemberRoles[u.id] ?? 'Member'}
+                                                        </span>
                                                         <button
                                                             type="button"
                                                             onClick={() => toggleNewMemberSelection(u.id)}
@@ -2940,7 +2950,7 @@ export default function ProjectShow({
                                                 ))}
                                                 <button
                                                     type="button"
-                                                    onClick={() => setSelectedNewMemberIds([])}
+                                                    onClick={() => setSelectedMemberRoles({})}
                                                     className="text-[0.6875rem] text-[color:var(--muted)] hover:text-[color:var(--text)] underline ml-auto cursor-pointer"
                                                 >
                                                     Clear
@@ -2955,29 +2965,51 @@ export default function ProjectShow({
                                                 </div>
                                             ) : (
                                                 filteredAssignablePersonnel.map((u) => {
-                                                    const isSelected = selectedNewMemberIds.includes(u.id);
+                                                    const isSelected = selectedMemberRoles[u.id] !== undefined;
+                                                    const personRole = selectedMemberRoles[u.id] ?? 'Member';
                                                     return (
-                                                        <button
+                                                        <div
                                                             key={u.id}
-                                                            type="button"
-                                                            onClick={() => toggleNewMemberSelection(u.id)}
-                                                            className={`w-full px-3 py-2 flex items-center gap-2.5 text-left text-xs transition-colors cursor-pointer ${
+                                                            className={`px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors ${
                                                                 isSelected
                                                                     ? 'bg-[color:var(--primary)]/8 text-[color:var(--text)]'
                                                                     : 'hover:bg-[color:var(--soft-surface)] text-[color:var(--text)]'
                                                             }`}
                                                         >
-                                                            <span
-                                                                className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
-                                                                    isSelected
-                                                                        ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
-                                                                        : 'border-[color:var(--border-strong)] bg-[color:var(--card)]'
-                                                                }`}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleNewMemberSelection(u.id)}
+                                                                className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
                                                             >
-                                                                {isSelected && <Check className="w-3 h-3" />}
-                                                            </span>
-                                                            <span className="font-medium truncate">{u.name}</span>
-                                                        </button>
+                                                                <span
+                                                                    className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                                                                        isSelected
+                                                                            ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
+                                                                            : 'border-[color:var(--border-strong)] bg-[color:var(--card)]'
+                                                                    }`}
+                                                                >
+                                                                    {isSelected && <Check className="w-3 h-3" />}
+                                                                </span>
+                                                                <span className="font-medium truncate">{u.name}</span>
+                                                            </button>
+
+                                                            {isSelected && (
+                                                                <select
+                                                                    value={personRole}
+                                                                    onChange={(e) =>
+                                                                        setNewMemberIndividualRole(
+                                                                            u.id,
+                                                                            e.target.value as 'Member' | 'Committee Chair'
+                                                                        )
+                                                                    }
+                                                                    aria-label={`Role for ${u.name}`}
+                                                                    className="shrink-0 px-2.5 py-1 text-xs bg-[color:var(--card)] border border-[color:var(--border)] rounded-md focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                                                >
+                                                                    <option value="Member">Member</option>
+                                                                    <option value="Committee Chair">Committee Chair</option>
+                                                                </select>
+                                                            )}
+                                                        </div>
                                                     );
                                                 })
                                             )}

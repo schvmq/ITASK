@@ -171,8 +171,10 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
 
         $this->actingAs($this->leader);
         $response = $this->post("/projects/{$this->project->id}/personnel", [
-            'user_ids' => [$first->id, $second->id],
-            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+            'entries' => [
+                ['user_id' => $first->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER],
+                ['user_id' => $second->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR],
+            ],
         ]);
 
         $response->assertStatus(302);
@@ -184,7 +186,7 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
         $this->assertDatabaseHas('project_role_assignments', [
             'project_id' => $this->project->id,
             'user_id' => $second->id,
-            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
         ]);
         $this->assertDatabaseHas('messages', [
             'chat_id' => $this->chat->id,

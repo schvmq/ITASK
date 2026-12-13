@@ -24,13 +24,28 @@ class ProjectPersonnelController extends Controller
         Gate::authorize('update', $project);
 
         $validated = $request->validated();
-        $userIds = collect($validated['user_ids'] ?? [])
-            ->when(! empty($validated['user_id']), fn ($c) => $c->push($validated['user_id']))
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values();
+        $assignments = collect();
 
-        $role = \App\Services\Authorization\RoleRegistry::normalizeRole($validated['role']) ?? $validated['role'];
+        if (! empty($validated['entries'])) {
+            foreach ($validated['entries'] as $entry) {
+                $uid = (int) $entry['user_id'];
+                $normalizedRole = \App\Services\Authorization\RoleRegistry::normalizeRole($entry['role']) ?? $entry['role'];
+                $assignments->put($uid, $normalizedRole);
+            }
+        } else {
+            $fallbackRole = \App\Services\Authorization\RoleRegistry::normalizeRole((string) ($validated['role'] ?? ''))
+                ?? (string) ($validated['role'] ?? \App\Services\Authorization\RoleRegistry::ROLE_MEMBER);
+            $ids = collect($validated['user_ids'] ?? [])
+                ->when(! empty($validated['user_id']), fn ($c) => $c->push($validated['user_id']))
+                ->map(fn ($id) => (int) $id)
+                ->unique();
+
+            foreach ($ids as $uid) {
+                $assignments->put($uid, $fallbackRole);
+            }
+        }
+
+        $userIds = $assignments->keys()->values();
 
         foreach ($userIds as $userId) {
             if ((int) $project->created_by === $userId) {
@@ -49,7 +64,7 @@ class ProjectPersonnelController extends Controller
 
         $createdMessages = [];
 
-        DB::transaction(function () use ($project, $userIds, $role, &$createdMessages): void {
+        DB::transaction(function () use ($project, $userIds, $assignments, &$createdMessages): void {
             $existingUserIds = ProjectRoleAssignment::where('project_id', $project->id)
                 ->whereIn('user_id', $userIds)
                 ->pluck('user_id')
@@ -58,7 +73,7 @@ class ProjectPersonnelController extends Controller
 
             $usersById = User::whereIn('id', $userIds)->get()->keyBy('id');
 
-            foreach ($userIds as $userId) {
+            foreach ($assignments as $userId => $assignedRole) {
                 $isNewMember = ! in_array($userId, $existingUserIds, true);
 
                 ProjectRoleAssignment::updateOrCreate(
@@ -67,7 +82,7 @@ class ProjectPersonnelController extends Controller
                         'user_id' => $userId,
                     ],
                     [
-                        'role' => $role,
+                        'role' => $assignedRole,
                     ]
                 );
 
@@ -89,9 +104,10 @@ class ProjectPersonnelController extends Controller
             }
         }
 
+        $singleRole = $assignments->first();
         $statusMessage = $userIds->count() > 1
-            ? "{$userIds->count()} personnel assigned as {$role} successfully."
-            : "Personnel assigned as {$role} successfully.";
+            ? "{$userIds->count()} personnel added to event successfully."
+            : "Personnel assigned as {$singleRole} successfully.";
 
         return redirect()->route('projects.show', $project)->with('status', $statusMessage);
     }

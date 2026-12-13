@@ -62,16 +62,25 @@ class StoreProjectPersonnelRequest extends FormRequest
             }
         };
 
+        $allowedRoles = [
+            \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+            \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+            'Project Committee',
+            'Committee Staff',
+            'Project Staff',
+            'Project Member',
+        ];
+
         return [
             'user_id' => [
-                'required_without:user_ids',
+                'required_without_all:user_ids,entries',
                 'nullable',
                 'integer',
                 'exists:users,id',
                 $validateCandidate,
             ],
             'user_ids' => [
-                'required_without:user_id',
+                'required_without_all:user_id,entries',
                 'nullable',
                 'array',
                 'min:1',
@@ -84,16 +93,28 @@ class StoreProjectPersonnelRequest extends FormRequest
                 $validateCandidate,
             ],
             'role' => [
+                'required_with:user_id,user_ids',
+                'nullable',
+                'string',
+                Rule::in($allowedRoles),
+            ],
+            'entries' => [
+                'required_without_all:user_id,user_ids',
+                'nullable',
+                'array',
+                'min:1',
+            ],
+            'entries.*.user_id' => [
+                'required',
+                'integer',
+                'distinct',
+                'exists:users,id',
+                $validateCandidate,
+            ],
+            'entries.*.role' => [
                 'required',
                 'string',
-                Rule::in([
-                    \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
-                    \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
-                    'Project Committee',
-                    'Committee Staff',
-                    'Project Staff',
-                    'Project Member',
-                ]),
+                Rule::in($allowedRoles),
             ],
         ];
     }
@@ -106,12 +127,16 @@ class StoreProjectPersonnelRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'user_id.required_without' => 'At least one personnel member must be selected.',
+            'user_id.required_without_all' => 'At least one personnel member must be selected.',
             'user_id.exists' => 'The selected user was not found.',
-            'user_ids.required_without' => 'At least one personnel member must be selected.',
+            'user_ids.required_without_all' => 'At least one personnel member must be selected.',
             'user_ids.min' => 'Select at least one personnel member to add.',
             'user_ids.*.exists' => 'One or more selected users were not found.',
-            'role.required' => 'A project role must be selected.',
+            'entries.required_without_all' => 'At least one personnel member must be selected.',
+            'entries.min' => 'Select at least one personnel member to add.',
+            'entries.*.user_id.exists' => 'One or more selected users were not found.',
+            'entries.*.role.in' => 'Each role must be either Committee Chair or Member.',
+            'role.required_with' => 'A project role must be selected.',
             'role.in' => 'The role must be either Committee Chair or Member.',
         ];
     }
