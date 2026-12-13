@@ -143,6 +143,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
     // Inline Delete Confirmation
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [showAllTeam, setShowAllTeam] = useState(false);
 
     const loadEvent = useCallback(async (forceRefresh = false) => {
         if (!projectId) return;
@@ -216,6 +217,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
 
     useEffect(() => {
         if (isOpen && projectId) {
+            setShowAllTeam(false);
             loadEvent();
         } else if (!isOpen) {
             setEventData(null);
@@ -223,6 +225,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
             setNewTaskTitle('');
             setAssignError(null);
             setConfirmDelete(false);
+            setShowAllTeam(false);
         }
     }, [isOpen, projectId, loadEvent]);
 
@@ -484,8 +487,8 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                             showLabel
                             showBadge
                             labelText={
-                                eventData.progress?.total_tasks
-                                    ? `${eventData.progress.completed_tasks ?? 0} of ${eventData.progress.total_tasks} tasks finished`
+                                deliverablesTotal > 0
+                                    ? `${deliverablesDone} of ${deliverablesTotal} deliverables completed`
                                     : 'Overall event completion'
                             }
                             ariaLabel="Event deliverable progress"
@@ -502,7 +505,7 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                             <p className="text-xs text-[color:var(--muted)]">No visible members listed.</p>
                         ) : (
                             <div className="flex flex-wrap gap-1.5">
-                                {uniqueTeam.slice(0, 12).map((member) => (
+                                {(showAllTeam ? uniqueTeam : uniqueTeam.slice(0, 12)).map((member) => (
                                     <div
                                         key={member.user_id}
                                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--soft-surface)] text-xs"
@@ -516,9 +519,13 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                                     </div>
                                 ))}
                                 {uniqueTeam.length > 12 && (
-                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-[color:var(--border)] text-[0.6875rem] font-mono text-[color:var(--muted)]">
-                                        +{uniqueTeam.length - 12} more
-                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAllTeam((prev) => !prev)}
+                                        className="inline-flex items-center px-2.5 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)] text-[0.6875rem] font-mono font-medium text-[color:var(--muted)] transition-colors cursor-pointer"
+                                    >
+                                        {showAllTeam ? 'Show less' : `+${uniqueTeam.length - 12} more`}
+                                    </button>
                                 )}
                             </div>
                         )}
