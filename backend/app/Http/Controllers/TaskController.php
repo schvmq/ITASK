@@ -478,11 +478,54 @@ class TaskController extends Controller
             abort(403, 'Only the Committee Chair or Committee Co-Chair may send committee task reminders.');
         }
 
-        $tasks = Task::query()
+        $hasScopedSelection = $request->has('activity_ids') || $request->has('task_ids');
+        $validated = $request->validate([
+            'activity_ids' => ['nullable', 'array'],
+            'activity_ids.*' => ['integer'],
+            'task_ids' => ['nullable', 'array'],
+            'task_ids.*' => ['integer'],
+        ]);
+
+        $selectedActivityIds = collect($validated['activity_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $selectedTaskIds = collect($validated['task_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($hasScopedSelection && empty($selectedActivityIds) && empty($selectedTaskIds)) {
+            $message = 'Select at least one deliverable or task to send reminders.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return back()->withErrors(['task_ids' => $message]);
+        }
+
+        $tasksQuery = Task::query()
             ->whereHas('activity', fn ($q) => $q->where('committee_id', $committee->id)->where('project_id', $project->id))
             ->whereIn('status', [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS])
-            ->with(['activity', 'assignee', 'assignees'])
-            ->get();
+            ->with(['activity', 'assignee', 'assignees']);
+
+        if (! empty($selectedActivityIds) && ! empty($selectedTaskIds)) {
+            $tasksQuery->where(function ($q) use ($selectedActivityIds, $selectedTaskIds) {
+                $q->whereIn('activity_id', $selectedActivityIds)
+                    ->orWhereIn('id', $selectedTaskIds);
+            });
+        } elseif (! empty($selectedActivityIds)) {
+            $tasksQuery->whereIn('activity_id', $selectedActivityIds);
+        } elseif (! empty($selectedTaskIds)) {
+            $tasksQuery->whereIn('id', $selectedTaskIds);
+        }
+
+        $tasks = $tasksQuery->get();
 
         $tasksReminded = 0;
         $notifiedUserIds = [];
