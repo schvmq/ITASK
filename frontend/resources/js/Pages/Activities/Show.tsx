@@ -1603,10 +1603,157 @@ export default function ActivityShow({
                     </div>
 
                     {/* ── Tasks List / Empty States ── */}
-                    {tasksList.length > 0 ? (
-                        filteredTasks.length > 0 ? (
-                            <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="divide-y divide-[color:var(--border)]">
+                    {(() => {
+                        const addTaskButton = (
+                            <button
+                                type="button"
+                                onClick={handleOpenCreateTask}
+                                className="w-full rounded-[12px] border border-dashed border-[color:var(--border-strong)] hover:border-[color:var(--primary)] bg-[color:var(--card)]/40 hover:bg-[color:var(--card)] px-4 py-3 flex items-center justify-center gap-2 text-sm font-semibold text-[color:var(--muted)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>Add Task</span>
+                            </button>
+                        );
+
+                        const inlineAddTaskForm = (
+                            <form
+                                onSubmit={handleCreateTaskSubmit}
+                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
+                            >
+                                {/* Title + Save ↵ + Cancel */}
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={taskData.title}
+                                        onChange={(e) => setTaskData('title', e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Escape' && !taskProcessing) {
+                                                setIsInlineAddingTask(false);
+                                            }
+                                        }}
+                                        placeholder="Task Name..."
+                                        autoFocus
+                                        required
+                                        className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={taskProcessing || !taskData.title.trim()}
+                                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                                            taskData.title.trim() && !taskProcessing
+                                                ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
+                                                : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
+                                        }`}
+                                    >
+                                        <span>{taskProcessing ? 'Saving...' : 'Save ↵'}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={taskProcessing}
+                                        onClick={() => {
+                                            setIsInlineAddingTask(false);
+                                            setShowInlineTaskExtras(false);
+                                            clearTaskErrors();
+                                        }}
+                                        aria-label="Cancel adding task"
+                                        className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer shrink-0"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                </div>
+                                <InputError message={taskErrors.title} />
+
+                                {/* Inline Metadata Row */}
+                                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
+                                        <InlineAssigneePopover
+                                            members={eligibleAssignees.map((a) => ({
+                                                id: a.id,
+                                                name: a.name,
+                                                email: a.email,
+                                                is_co_chair: a.role.toLowerCase().includes('co-chair'),
+                                            }))}
+                                            selectedIds={taskData.assignee_ids}
+                                            onChange={(nextIds) =>
+                                                setTaskData((prev) => ({
+                                                    ...prev,
+                                                    assignee_ids: nextIds,
+                                                    assigned_to: nextIds[0] ? String(nextIds[0]) : '',
+                                                }))
+                                            }
+                                            triggerVariant="compact"
+                                            align="start"
+                                            placeholder="Add assignees"
+                                            skillContext={{
+                                                projectId: project.id,
+                                                committeeId: committee.id,
+                                                activityId: activity.id,
+                                                taskTitle: taskData.title,
+                                                taskDescription: taskData.description,
+                                                requiredSkillIds: taskData.required_skill_ids,
+                                            }}
+                                            ariaLabel="Select task assignees"
+                                        />
+                                    </div>
+
+                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
+                                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                        <input
+                                            type="date"
+                                            aria-label="Target due date"
+                                            value={taskData.due_date}
+                                            onChange={(e) => setTaskData('due_date', e.target.value)}
+                                            className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)]"
+                                        />
+                                    </div>
+
+                                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--text)] cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={taskData.requires_review}
+                                            onChange={(e) => setTaskData('requires_review', e.target.checked)}
+                                            className="h-3.5 w-3.5 rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer"
+                                        />
+                                        <span>Requires Chair Review</span>
+                                    </label>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowInlineTaskExtras((prev) => !prev)}
+                                        className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-auto"
+                                    >
+                                        {showInlineTaskExtras ? 'Hide details' : '+ Description & Skills'}
+                                    </button>
+                                </div>
+                                <InputError message={taskErrors.assigned_to} />
+                                <InputError message={taskErrors.due_date} />
+
+                                {showInlineTaskExtras && (
+                                    <div className="pt-2 border-t border-[color:var(--border)] space-y-3">
+                                        <textarea
+                                            rows={2}
+                                            value={taskData.description}
+                                            onChange={(e) => setTaskData('description', e.target.value)}
+                                            placeholder="Add description or instructions (optional)..."
+                                            className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none"
+                                        />
+                                        <SkillRequirementPicker
+                                            skillCatalog={skillCatalog}
+                                            selectedIds={taskData.required_skill_ids}
+                                            onChange={(ids) => setTaskData('required_skill_ids', ids)}
+                                            disabled={taskProcessing}
+                                            label="Relevant Task Competencies (Optional)"
+                                        />
+                                    </div>
+                                )}
+                            </form>
+                        );
+
+                        if (tasksList.length > 0) {
+                            return (
+                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                    {filteredTasks.length > 0 ? (
+                                        <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="divide-y divide-[color:var(--border)]">
                                     <AnimatePresence mode="popLayout">
                                         {filteredTasks.map((task) => {
                                             const checklistCount = task.checklist_items ? task.checklist_items.length : 0;
@@ -1890,181 +2037,49 @@ export default function ActivityShow({
                                         })}
                                     </AnimatePresence>
                                 </motion.div>
-                            </Card>
-                        ) : (
-                            <Card className="p-8 text-center space-y-2">
-                                <ListTodo className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
-                                <p className="text-sm font-semibold text-[color:var(--text)]">No matching tasks</p>
-                                <p className="text-xs text-[color:var(--muted)]">
-                                    No tasks match the selected status, assignee, or search filter.
-                                </p>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => {
-                                        setTaskStatusFilter([]);
-                                        setTaskAssigneeFilter([]);
-                                        setTaskSearchQuery('');
-                                    }}
-                                    className="mt-2 cursor-pointer"
-                                >
-                                    Reset filters
-                                </Button>
-                            </Card>
-                        )
-                    ) : !isInlineAddingTask ? (
-                        <EmptyState
-                            title="No tasks created yet"
-                            description="Break down this deliverable into actionable tasks and assign them to committee members."
-                        />
-                    ) : null}
+                                    ) : (
+                                        <div className="p-8 text-center space-y-2">
+                                            <ListTodo className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
+                                            <p className="text-sm font-semibold text-[color:var(--text)]">No matching tasks</p>
+                                            <p className="text-xs text-[color:var(--muted)]">
+                                                No tasks match the selected status, assignee, or search filter.
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => {
+                                                    setTaskStatusFilter([]);
+                                                    setTaskAssigneeFilter([]);
+                                                    setTaskSearchQuery('');
+                                                }}
+                                                className="mt-2 cursor-pointer"
+                                            >
+                                                Reset filters
+                                            </Button>
+                                        </div>
+                                    )}
+                                    {activity.can.createTask && (
+                                        <div className="p-3 bg-[color:var(--card)]">
+                                            {isInlineAddingTask ? inlineAddTaskForm : addTaskButton}
+                                        </div>
+                                    )}
+                                </Card>
+                            );
+                        }
 
-                    {/* ClickUp-style Inline Task Creation Card (consistent with Add Committee) */}
-                    {activity.can.createTask && (
-                        isInlineAddingTask ? (
-                            <form
-                                onSubmit={handleCreateTaskSubmit}
-                                className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
-                            >
-                                {/* Title + Save ↵ + Cancel */}
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="text"
-                                        value={taskData.title}
-                                        onChange={(e) => setTaskData('title', e.target.value)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Escape' && !taskProcessing) {
-                                                setIsInlineAddingTask(false);
-                                            }
-                                        }}
-                                        placeholder="Task Name..."
-                                        autoFocus
-                                        required
-                                        className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={taskProcessing || !taskData.title.trim()}
-                                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                                            taskData.title.trim() && !taskProcessing
-                                                ? 'bg-[color:var(--primary)] text-white hover:opacity-90'
-                                                : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
-                                        }`}
-                                    >
-                                        <span>{taskProcessing ? 'Saving...' : 'Save ↵'}</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={taskProcessing}
-                                        onClick={() => {
-                                            setIsInlineAddingTask(false);
-                                            setShowInlineTaskExtras(false);
-                                            clearTaskErrors();
-                                        }}
-                                        aria-label="Cancel adding task"
-                                        className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] cursor-pointer shrink-0"
-                                    >
-                                        <X className="w-4 h-4" />
-                                    </button>
-                                </div>
-                                <InputError message={taskErrors.title} />
+                        if (!isInlineAddingTask) {
+                            return (
+                                <EmptyState
+                                    title="No tasks created yet"
+                                    description="Break down this deliverable into actionable tasks and assign them to committee members."
+                                    actionNode={activity.can.createTask ? addTaskButton : undefined}
+                                />
+                            );
+                        }
 
-                                {/* Inline Metadata Row */}
-                                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
-                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
-                                        <InlineAssigneePopover
-                                            members={eligibleAssignees.map((a) => ({
-                                                id: a.id,
-                                                name: a.name,
-                                                email: a.email,
-                                                is_co_chair: a.role.toLowerCase().includes('co-chair'),
-                                            }))}
-                                            selectedIds={taskData.assignee_ids}
-                                            onChange={(nextIds) =>
-                                                setTaskData((prev) => ({
-                                                    ...prev,
-                                                    assignee_ids: nextIds,
-                                                    assigned_to: nextIds[0] ? String(nextIds[0]) : '',
-                                                }))
-                                            }
-                                            triggerVariant="compact"
-                                            align="start"
-                                            placeholder="Add assignees"
-                                            skillContext={{
-                                                projectId: project.id,
-                                                committeeId: committee.id,
-                                                activityId: activity.id,
-                                                taskTitle: taskData.title,
-                                                taskDescription: taskData.description,
-                                                requiredSkillIds: taskData.required_skill_ids,
-                                            }}
-                                            ariaLabel="Select task assignees"
-                                        />
-                                    </div>
-
-                                    <div className="inline-flex items-center gap-1.5 text-[color:var(--muted)]">
-                                        <Calendar className="w-3.5 h-3.5 shrink-0" />
-                                        <input
-                                            type="date"
-                                            aria-label="Target due date"
-                                            value={taskData.due_date}
-                                            onChange={(e) => setTaskData('due_date', e.target.value)}
-                                            className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)]"
-                                        />
-                                    </div>
-
-                                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--text)] cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={taskData.requires_review}
-                                            onChange={(e) => setTaskData('requires_review', e.target.checked)}
-                                            className="h-3.5 w-3.5 rounded border-[color:var(--border)] text-[color:var(--primary)] cursor-pointer"
-                                        />
-                                        <span>Requires Chair Review</span>
-                                    </label>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowInlineTaskExtras((prev) => !prev)}
-                                        className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer ml-auto"
-                                    >
-                                        {showInlineTaskExtras ? 'Hide details' : '+ Description & Skills'}
-                                    </button>
-                                </div>
-                                <InputError message={taskErrors.assigned_to} />
-                                <InputError message={taskErrors.due_date} />
-
-                                {showInlineTaskExtras && (
-                                    <div className="pt-2 border-t border-[color:var(--border)] space-y-3">
-                                        <textarea
-                                            rows={2}
-                                            value={taskData.description}
-                                            onChange={(e) => setTaskData('description', e.target.value)}
-                                            placeholder="Add description or instructions (optional)..."
-                                            className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none"
-                                        />
-                                        <SkillRequirementPicker
-                                            skillCatalog={skillCatalog}
-                                            selectedIds={taskData.required_skill_ids}
-                                            onChange={(ids) => setTaskData('required_skill_ids', ids)}
-                                            disabled={taskProcessing}
-                                            label="Relevant Task Competencies (Optional)"
-                                        />
-                                    </div>
-                                )}
-                            </form>
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={handleOpenCreateTask}
-                                className="w-full rounded-[12px] border border-dashed border-[color:var(--border-strong)] hover:border-[color:var(--primary)] bg-[color:var(--card)]/40 hover:bg-[color:var(--card)] px-4 py-3 flex items-center justify-center gap-2 text-sm font-semibold text-[color:var(--muted)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
-                            >
-                                <Plus className="w-4 h-4" />
-                                <span>Add Task</span>
-                            </button>
-                        )
-                    )}
+                        return activity.can.createTask ? inlineAddTaskForm : null;
+                    })()}
 
                 {/* ── Task Details & Checklist Modal (Unified ClickUp-inspired Layout) ── */}
                 <TaskDetailsModal
