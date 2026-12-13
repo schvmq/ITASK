@@ -68,7 +68,6 @@ import {
     CheckCircle2,
     Award,
     Search,
-    CheckSquare,
     Paperclip,
     Download,
     Share2,
@@ -350,8 +349,9 @@ export default function CommitteeShow({
     const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
     const [isUnassignStaffModalOpen, setIsUnassignStaffModalOpen] = useState(false);
     const [isRemoveMemberModalOpen, setIsRemoveMemberModalOpen] = useState(false);
-    const [isCreateActivityModalOpen, setIsCreateActivityModalOpen] = useState(false);
     const [isCoChairModalOpen, setIsCoChairModalOpen] = useState(false);
+    const [isInlineAddingActivity, setIsInlineAddingActivity] = useState(false);
+    const [showInlineActivityExtras, setShowInlineActivityExtras] = useState(false);
     const [selectedCoChairUserId, setSelectedCoChairUserId] = useState<string>('');
     const [coChairProcessing, setCoChairProcessing] = useState(false);
     const [coChairError, setCoChairError] = useState<string | null>(null);
@@ -871,13 +871,23 @@ export default function CommitteeShow({
         });
     };
 
+    const handleOpenInlineCreateActivity = () => {
+        resetActivityForm();
+        clearActivityErrors();
+        setShowInlineActivityExtras(false);
+        setActiveTab('deliverables');
+        setIsInlineAddingActivity(true);
+    };
+
     const handleCreateActivitySubmit = (e: React.FormEvent) => {
         e.preventDefault();
         submitCreateActivity(
             `/projects/${project.id}/committees/${committee.id}/activities`,
             {
+                preserveScroll: true,
                 onSuccess: () => {
-                    setIsCreateActivityModalOpen(false);
+                    setIsInlineAddingActivity(false);
+                    setShowInlineActivityExtras(false);
                     resetActivityForm();
                 },
             }
@@ -1519,22 +1529,7 @@ export default function CommitteeShow({
 
                             {/* Contextual Header Action + Overflow Menu (•••) */}
                             <div className="flex items-center gap-2 shrink-0">
-                                {!hasDeliverables && committee.can.createActivity ? (
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={() => {
-                                            resetActivityForm();
-                                            clearActivityErrors();
-                                            setIsCreateActivityModalOpen(true);
-                                        }}
-                                        className="font-semibold cursor-pointer"
-                                    >
-                                        <Plus className="w-4 h-4 mr-1" />
-                                        Add Deliverable
-                                    </Button>
-                                ) : !hasDeliverables && canManageCommitteeMembers ? (
+                                {!hasDeliverables && canManageCommitteeMembers ? (
                                     <Button
                                         type="button"
                                         variant="primary"
@@ -1561,11 +1556,7 @@ export default function CommitteeShow({
                                         <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg rounded-xl p-1 z-50">
                                             {committee.can.createActivity && committee.can.createTask && hasDeliverables && (
                                                 <DropdownMenuItem
-                                                    onClick={() => {
-                                                        resetActivityForm();
-                                                        clearActivityErrors();
-                                                        setIsCreateActivityModalOpen(true);
-                                                    }}
+                                                    onClick={handleOpenInlineCreateActivity}
                                                     className="cursor-pointer text-xs font-medium rounded-lg px-2.5 py-2 flex items-center gap-2"
                                                 >
                                                     <Plus className="w-3.5 h-3.5 text-[color:var(--muted)]" />
@@ -1809,11 +1800,7 @@ export default function CommitteeShow({
                                         committee.can.createTask && hasDeliverables
                                             ? handleOpenInlineCreateTask
                                             : committee.can.createActivity
-                                            ? () => {
-                                                  resetActivityForm();
-                                                  clearActivityErrors();
-                                                  setIsCreateActivityModalOpen(true);
-                                              }
+                                            ? handleOpenInlineCreateActivity
                                             : undefined
                                     }
                                 />
@@ -2018,24 +2005,6 @@ export default function CommitteeShow({
 
                                         {/* Clean ClickUp-style attribute rows */}
                                         <div className="space-y-2 pt-1 text-xs">
-                                            {/* Target Deliverable */}
-                                            <div className="flex items-center gap-2 text-[color:var(--muted)]">
-                                                <CheckSquare className="w-3.5 h-3.5 shrink-0" />
-                                                <select
-                                                    aria-label="Target Deliverable"
-                                                    value={createTaskActivityId}
-                                                    onChange={(e) => setCreateTaskActivityId(e.target.value)}
-                                                    required
-                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
-                                                >
-                                                    {(committee.activities || []).map((a) => (
-                                                        <option key={a.id} value={a.id} className="bg-[color:var(--card)] text-[color:var(--text)]">
-                                                            {a.title}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-
                                             {/* Add assignees (ClickUp multi-select popover + integrated skill match) */}
                                             <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
                                                 <UserPlus className="w-3.5 h-3.5 shrink-0" />
@@ -2059,7 +2028,7 @@ export default function CommitteeShow({
                                             </div>
                                             <InputError message={createTaskErrors.assigned_to || createTaskErrors.assignee_ids} />
 
-                                            {/* Add dates */}
+                                            {/* Due Date */}
                                             <div className="flex items-center gap-2 text-[color:var(--muted)]">
                                                 <Calendar className="w-3.5 h-3.5 shrink-0" />
                                                 <input
@@ -2069,24 +2038,35 @@ export default function CommitteeShow({
                                                     onChange={(e) => setCreateTaskDueDate(e.target.value)}
                                                     className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                                 />
-                                                {!createTaskDueDate && (
-                                                    <span className="text-[0.6875rem] text-[color:var(--muted)] pointer-events-none">Add dates</span>
-                                                )}
                                             </div>
                                             <InputError message={createTaskErrors.due_date} />
 
-                                            {/* Add priority */}
-                                            <div className="flex items-center gap-2 text-[color:var(--muted)]">
-                                                <Flag className="w-3.5 h-3.5 shrink-0" />
+                                            {/* Priority with color */}
+                                            <div className="flex items-center gap-2">
+                                                <Flag
+                                                    className={`w-3.5 h-3.5 shrink-0 ${
+                                                        createTaskPriority === 'High'
+                                                            ? 'text-rose-600 dark:text-rose-400'
+                                                            : createTaskPriority === 'Low'
+                                                                ? 'text-sky-600 dark:text-sky-400'
+                                                                : 'text-amber-600 dark:text-amber-400'
+                                                    }`}
+                                                />
                                                 <select
                                                     aria-label="Priority"
                                                     value={createTaskPriority}
                                                     onChange={(e) => setCreateTaskPriority(e.target.value as 'Low' | 'Medium' | 'High')}
-                                                    className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                                    className={`itask-borderless-input rounded-md px-2 py-0.5 text-xs font-semibold cursor-pointer border ${
+                                                        createTaskPriority === 'High'
+                                                            ? 'bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
+                                                            : createTaskPriority === 'Low'
+                                                                ? 'bg-sky-50 dark:bg-sky-950/35 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/50'
+                                                                : 'bg-amber-50 dark:bg-amber-950/35 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
+                                                    }`}
                                                 >
-                                                    <option value="Low" className="bg-[color:var(--card)] text-[color:var(--text)]">Low priority</option>
-                                                    <option value="Medium" className="bg-[color:var(--card)] text-[color:var(--text)]">Medium priority</option>
-                                                    <option value="High" className="bg-[color:var(--card)] text-[color:var(--text)]">High priority</option>
+                                                    <option value="Low" className="bg-[color:var(--card)] text-sky-700 dark:text-sky-300">Low priority</option>
+                                                    <option value="Medium" className="bg-[color:var(--card)] text-amber-700 dark:text-amber-300">Medium priority</option>
+                                                    <option value="High" className="bg-[color:var(--card)] text-rose-700 dark:text-rose-300">High priority</option>
                                                 </select>
                                             </div>
 
@@ -2239,22 +2219,6 @@ export default function CommitteeShow({
                                         </>
                                     )}
                                 </div>
-                                {committee.can?.createActivity && (
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={() => {
-                                            resetActivityForm();
-                                            clearActivityErrors();
-                                            setIsCreateActivityModalOpen(true);
-                                        }}
-                                        className="cursor-pointer"
-                                    >
-                                        <Plus className="w-3.5 h-3.5 mr-1" />
-                                        Add Deliverable
-                                    </Button>
-                                )}
                             </div>
 
                             {committee.activities && committee.activities.length > 0 ? (
@@ -2401,28 +2365,135 @@ export default function CommitteeShow({
                                         })}
                                     </div>
                                 )
-                            ) : (
+                            ) : !isInlineAddingActivity ? (
                                 <div className="py-8 px-4 text-center rounded-xl border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)]/40">
                                     <ListTodo className="w-7 h-7 text-slate-400 dark:text-slate-500 mx-auto mb-2" />
                                     <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">No deliverables established yet</h4>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
                                         Form deliverables under this committee to organize tasks and assignments.
                                     </p>
-                                    {committee.can?.createActivity && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                resetActivityForm();
-                                                clearActivityErrors();
-                                                setIsCreateActivityModalOpen(true);
-                                            }}
-                                            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[color:var(--primary)] hover:opacity-95 transition-opacity cursor-pointer"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" />
-                                            <span>Add Deliverable</span>
-                                        </button>
-                                    )}
                                 </div>
+                            ) : null}
+
+                            {/* ClickUp-style Inline Deliverable Creation Card / Trigger */}
+                            {committee.can?.createActivity && (
+                                isInlineAddingActivity ? (
+                                    <form
+                                        onSubmit={handleCreateActivitySubmit}
+                                        className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
+                                    >
+                                        {/* Title + Save ↵ + Cancel */}
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={activityData.title}
+                                                onChange={(e) => setActivityData('title', e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Escape' && !activityProcessing) {
+                                                        setIsInlineAddingActivity(false);
+                                                    }
+                                                }}
+                                                placeholder="Deliverable Name..."
+                                                autoFocus
+                                                required
+                                                className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={activityProcessing || !activityData.title.trim()}
+                                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                                                    activityData.title.trim() && !activityProcessing
+                                                        ? 'bg-[color:var(--primary)] text-white hover:opacity-90 shadow-2xs'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
+                                                }`}
+                                            >
+                                                <span>{activityProcessing ? 'Saving...' : 'Save ↵'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => !activityProcessing && setIsInlineAddingActivity(false)}
+                                                aria-label="Cancel adding deliverable"
+                                                className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                        <InputError message={activityErrors.title} />
+
+                                        {/* Clean ClickUp-style attribute rows */}
+                                        <div className="space-y-2 pt-1 text-xs">
+                                            {/* Start & Target Due Date */}
+                                            <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
+                                                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                                <input
+                                                    type="date"
+                                                    aria-label="Start Date"
+                                                    value={activityData.start_date}
+                                                    onChange={(e) => setActivityData('start_date', e.target.value)}
+                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                                />
+                                                <span className="text-[color:var(--muted)]">→</span>
+                                                <input
+                                                    type="date"
+                                                    aria-label="Target Due Date"
+                                                    value={activityData.due_date}
+                                                    onChange={(e) => setActivityData('due_date', e.target.value)}
+                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                                />
+                                            </div>
+                                            <InputError message={activityErrors.start_date || activityErrors.due_date} />
+
+                                            {/* Auto-expanding Description */}
+                                            <div className="flex items-start gap-2 text-[color:var(--muted)] pt-0.5">
+                                                <FileText className="w-3.5 h-3.5 shrink-0 mt-1" />
+                                                <textarea
+                                                    rows={1}
+                                                    value={activityData.description}
+                                                    onChange={(e) => {
+                                                        setActivityData('description', e.target.value);
+                                                        e.currentTarget.style.height = 'auto';
+                                                        e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                                                    }}
+                                                    placeholder="Add description..."
+                                                    className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none overflow-hidden leading-relaxed py-0.5"
+                                                />
+                                            </div>
+                                            <InputError message={activityErrors.description} />
+                                        </div>
+
+                                        {/* Progressive Disclosure for Deliverable Competencies */}
+                                        <div className="pt-2 border-t border-[color:var(--border)]">
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowInlineActivityExtras((prev) => !prev)}
+                                                className="text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                            >
+                                                {showInlineActivityExtras ? '− Hide more options' : '+ Competencies'}
+                                            </button>
+
+                                            {showInlineActivityExtras && (
+                                                <div className="mt-3">
+                                                    <SkillRequirementPicker
+                                                        skillCatalog={skillCatalog}
+                                                        selectedIds={activityData.required_skill_ids}
+                                                        onChange={(ids) => setActivityData('required_skill_ids', ids)}
+                                                        disabled={activityProcessing}
+                                                        label="Relevant Deliverable Competencies"
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenInlineCreateActivity}
+                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
+                                    >
+                                        <Plus className="w-4 h-4" />
+                                        <span>Add Deliverable</span>
+                                    </button>
+                                )
                             )}
                         </div>
                     )}
@@ -3417,89 +3488,6 @@ export default function CommitteeShow({
                         </Button>
                     </div>
                 </div>
-            </Modal>
-
-            {/* ── Create Activity Modal ── */}
-            <Modal
-                isOpen={isCreateActivityModalOpen}
-                onClose={() => !activityProcessing && setIsCreateActivityModalOpen(false)}
-                title="Create Committee Deliverable"
-                description={`Create a new deliverable under ${committee.name}.`}
-                maxWidth="md"
-            >
-                <form onSubmit={handleCreateActivitySubmit} className="space-y-4 pt-1">
-                    <FormField
-                        label="Deliverable Title"
-                        id="create-activity-title"
-                        name="title"
-                        value={activityData.title}
-                        onChange={(e) => setActivityData('title', e.target.value)}
-                        error={activityErrors.title}
-                        required
-                        placeholder="e.g., Program Flow and Speaker Management"
-                        autoFocus
-                    />
-
-                    <div className="space-y-1">
-                        <Label htmlFor="create-activity-description">Description (Optional)</Label>
-                        <textarea
-                            id="create-activity-description"
-                            name="description"
-                            rows={3}
-                            value={activityData.description}
-                            onChange={(e) => setActivityData('description', e.target.value)}
-                            className="w-full px-3 py-2 text-sm bg-white dark:bg-[#14181F] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md shadow-xs focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-[color:var(--color-brand-action-orange)] transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                            placeholder="Scope, deliverables, or objectives..."
-                        />
-                        <InputError message={activityErrors.description} />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField
-                            label="Start Date (Optional)"
-                            id="create-activity-start-date"
-                            type="date"
-                            value={activityData.start_date}
-                            onChange={(e) => setActivityData('start_date', e.target.value)}
-                            error={activityErrors.start_date}
-                        />
-                        <FormField
-                            label="Target Due Date (Optional)"
-                            id="create-activity-due-date"
-                            type="date"
-                            value={activityData.due_date}
-                            onChange={(e) => setActivityData('due_date', e.target.value)}
-                            error={activityErrors.due_date}
-                        />
-                    </div>
-
-                    <SkillRequirementPicker
-                        skillCatalog={skillCatalog}
-                        selectedIds={activityData.required_skill_ids}
-                        onChange={(ids) => setActivityData('required_skill_ids', ids)}
-                        disabled={activityProcessing}
-                        label="Relevant Deliverable Competencies (Optional)"
-                    />
-
-                    <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsCreateActivityModalOpen(false)}
-                            disabled={activityProcessing}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            isLoading={activityProcessing}
-                            disabled={activityProcessing}
-                        >
-                            Create Deliverable
-                        </Button>
-                    </div>
-                </form>
             </Modal>
 
             {/* ── Manage Committee Co-Chairs Modal ── */}

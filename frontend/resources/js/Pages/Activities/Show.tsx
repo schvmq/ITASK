@@ -1719,7 +1719,7 @@ export default function ActivityShow({
                                     </div>
                                     <InputError message={taskErrors.assigned_to} />
 
-                                    {/* Add dates */}
+                                    {/* Due Date */}
                                     <div className="flex items-center gap-2 text-[color:var(--muted)]">
                                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                                         <input
@@ -1729,24 +1729,35 @@ export default function ActivityShow({
                                             onChange={(e) => setTaskData('due_date', e.target.value)}
                                             className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
                                         />
-                                        {!taskData.due_date && (
-                                            <span className="text-[0.6875rem] text-[color:var(--muted)] pointer-events-none">Add dates</span>
-                                        )}
                                     </div>
                                     <InputError message={taskErrors.due_date} />
 
-                                    {/* Add priority */}
-                                    <div className="flex items-center gap-2 text-[color:var(--muted)]">
-                                        <Flag className="w-3.5 h-3.5 shrink-0" />
+                                    {/* Priority with color */}
+                                    <div className="flex items-center gap-2">
+                                        <Flag
+                                            className={`w-3.5 h-3.5 shrink-0 ${
+                                                taskData.priority === 'High'
+                                                    ? 'text-rose-600 dark:text-rose-400'
+                                                    : taskData.priority === 'Low'
+                                                        ? 'text-sky-600 dark:text-sky-400'
+                                                        : 'text-amber-600 dark:text-amber-400'
+                                            }`}
+                                        />
                                         <select
                                             aria-label="Priority"
                                             value={taskData.priority}
                                             onChange={(e) => setTaskData('priority', e.target.value as 'Low' | 'Medium' | 'High')}
-                                            className="itask-borderless-input bg-transparent text-xs font-medium text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                            className={`itask-borderless-input rounded-md px-2 py-0.5 text-xs font-semibold cursor-pointer border ${
+                                                taskData.priority === 'High'
+                                                    ? 'bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
+                                                    : taskData.priority === 'Low'
+                                                        ? 'bg-sky-50 dark:bg-sky-950/35 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/50'
+                                                        : 'bg-amber-50 dark:bg-amber-950/35 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
+                                            }`}
                                         >
-                                            <option value="Low" className="bg-[color:var(--card)] text-[color:var(--text)]">Low priority</option>
-                                            <option value="Medium" className="bg-[color:var(--card)] text-[color:var(--text)]">Medium priority</option>
-                                            <option value="High" className="bg-[color:var(--card)] text-[color:var(--text)]">High priority</option>
+                                            <option value="Low" className="bg-[color:var(--card)] text-sky-700 dark:text-sky-300">Low priority</option>
+                                            <option value="Medium" className="bg-[color:var(--card)] text-amber-700 dark:text-amber-300">Medium priority</option>
+                                            <option value="High" className="bg-[color:var(--card)] text-rose-700 dark:text-rose-300">High priority</option>
                                         </select>
                                     </div>
 
