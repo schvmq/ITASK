@@ -442,6 +442,7 @@ class ProjectController extends Controller
                 'createActivity'  => false,
                 'designateCoChair'=> $user ? $this->authService->canDesignateEventCoChair($user, $projectModel) : false,
                 'viewMembers'     => $hasEventWideVisibility,
+                'viewGantt'       => $hasEventWideVisibility || ! empty($managedCommitteeIds),
             ],
             'committeesForDeliverable' => ($user && $projectModel)
                 ? $projectModel->committees

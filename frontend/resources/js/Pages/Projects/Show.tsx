@@ -280,6 +280,7 @@ export interface ProjectData {
         createActivity?: boolean;
         designateCoChair?: boolean;
         viewMembers?: boolean;
+        viewGantt?: boolean;
     };
     eventCoChairs?: Array<{
         id: number;
@@ -532,12 +533,6 @@ export default function ProjectShow({
     const isStaff = normalizedRole === 'committee chair' || normalizedRole.includes('staff');
     const canCreateCommittee = Boolean(initialProject.can?.createCommittee || isLeader);
     const canViewMembers = Boolean(initialProject.can?.viewMembers || isLeader || initialProject.is_event_co_chair);
-    const effectiveTab: TabKey = !canViewMembers && (activeTab === 'overview' || activeTab === 'members')
-        ? 'committees'
-        : activeTab;
-    const allDeliverables = initialProject.activities || [];
-    const allDocuments = initialProject.documents || [];
-    const sharedFiles = initialProject.sharedFiles || [];
     const allCommittees = initialProject.committees || [];
     const scopedCommittees = useMemo(() => {
         const list = canViewMembers
@@ -555,6 +550,18 @@ export default function ProjectShow({
             return 0;
         });
     }, [allCommittees, canViewMembers, initialProject.userCommittee]);
+    const canViewGantt = Boolean(
+        initialProject.can?.viewGantt ??
+            (canViewMembers || scopedCommittees.some((c) => Boolean(c.can?.update || c.can?.createActivity)))
+    );
+    const effectiveTab: TabKey =
+        (!canViewMembers && (activeTab === 'overview' || activeTab === 'members')) ||
+        (!canViewGantt && activeTab === 'gantt')
+            ? 'committees'
+            : activeTab;
+    const allDeliverables = initialProject.activities || [];
+    const allDocuments = initialProject.documents || [];
+    const sharedFiles = initialProject.sharedFiles || [];
     const allMemberOverview = initialProject.memberOverview || [];
     const timelineData = propTimeline || initialProject.timeline || null;
 
@@ -1203,7 +1210,7 @@ export default function ProjectShow({
         ...(canViewMembers
             ? [{ key: 'members' as TabKey, label: 'Members', count: allMemberOverview.length }]
             : []),
-        { key: 'gantt', label: 'Gantt' },
+        ...(canViewGantt ? [{ key: 'gantt' as TabKey, label: 'Gantt' }] : []),
         { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: allDocuments.length + sharedFiles.length },
         { key: 'chat', label: 'Chat' },
@@ -1927,7 +1934,7 @@ export default function ProjectShow({
                 )}
 
                 {/* ── TAB: GANTT ── */}
-                {effectiveTab === 'gantt' && (
+                {effectiveTab === 'gantt' && canViewGantt && (
                     <div className="space-y-4">
                         <GanttTimeline timeline={timelineData} />
                     </div>

@@ -9,6 +9,7 @@ import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { Modal } from '@/Components/Modal';
+import { Pagination } from '@/Components/Pagination';
 import { FormField } from '@/Components/FormField';
 import { Label } from '@/Components/Label';
 import { InputError } from '@/Components/InputError';
@@ -1114,6 +1115,21 @@ export default function ActivityShow({
         return sortByStatusPriority(list);
     }, [tasksList, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
+    const [tasksPage, setTasksPage] = useState(1);
+    const [tasksPageSize, setTasksPageSize] = useState(5);
+
+    useEffect(() => {
+        setTasksPage(1);
+    }, [taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
+
+    const totalFilteredTasks = filteredTasks.length;
+    const totalTasksPages = Math.max(1, Math.ceil(totalFilteredTasks / tasksPageSize));
+    const safeTasksPage = Math.min(tasksPage, totalTasksPages);
+    const paginatedTasks = useMemo(() => {
+        const start = (safeTasksPage - 1) * tasksPageSize;
+        return filteredTasks.slice(start, start + tasksPageSize);
+    }, [filteredTasks, safeTasksPage, tasksPageSize]);
+
     const hasMyTasks = tasksList.some((t) => t.is_assigned_to_me);
     const hasReviewRequiredTasks = tasksList.some((t) => Boolean(t.requires_review));
     const showOverflowMenu = Boolean(
@@ -1824,7 +1840,7 @@ export default function ActivityShow({
                                     {filteredTasks.length > 0 ? (
                                         <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="divide-y divide-[color:var(--border)]">
                                     <AnimatePresence mode="popLayout">
-                                        {filteredTasks.map((task) => {
+                                        {paginatedTasks.map((task) => {
                                             const checklistCount = task.checklist_items ? task.checklist_items.length : 0;
                                             const checklistCompleted = task.checklist_items
                                                 ? task.checklist_items.filter((i) => i.is_completed).length
@@ -2131,6 +2147,23 @@ export default function ActivityShow({
                                             >
                                                 Reset filters
                                             </Button>
+                                        </div>
+                                    )}
+                                    {totalFilteredTasks > 0 && (
+                                        <div className="px-4 py-2 bg-[color:var(--soft-surface)]/25">
+                                            <Pagination
+                                                compact
+                                                currentPage={safeTasksPage}
+                                                totalPages={totalTasksPages}
+                                                totalItems={totalFilteredTasks}
+                                                pageSize={tasksPageSize}
+                                                onPageChange={setTasksPage}
+                                                onPageSizeChange={(newSize) => {
+                                                    setTasksPageSize(newSize);
+                                                    setTasksPage(1);
+                                                }}
+                                                pageSizeOptions={[5, 10, 25]}
+                                            />
                                         </div>
                                     )}
                                 </Card>

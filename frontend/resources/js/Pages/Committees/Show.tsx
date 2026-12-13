@@ -13,6 +13,7 @@ import { InputError } from '@/Components/InputError';
 import { Button } from '@/Components/Button';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { GanttTimeline } from '@/Components/GanttTimeline';
+import { Pagination } from '@/Components/Pagination';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { InlineAssigneePopover } from '@/Components/Tasks/InlineAssigneePopover';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
@@ -315,6 +316,7 @@ export default function CommitteeShow({
     const { auth } = pageProps;
     const duplicateConflict = pageProps.flash?.duplicate_conflict ?? null;
     const currentUserId = auth?.user?.id;
+    const isPlainMember = committeeRole === 'Member';
     const isCommitteeChairUser = Boolean(currentUserId && committee?.head?.id === currentUserId);
     const canManageCommitteeMembers = Boolean(committee?.can?.manageMembers && isCommitteeChairUser);
 
@@ -358,15 +360,20 @@ export default function CommitteeShow({
     // ClickUp-style Tabs & Task Status Filtering (Comment #2)
     const [activeTab, setActiveTab] = useState<CommitteeTabKey>(() => {
         const valid: CommitteeTabKey[] = ['tasks', 'deliverables', 'gantt', 'calendar', 'files', 'chat', 'members'];
+        if (isPlainMember && initialTab === 'gantt') return 'tasks';
         return valid.includes(initialTab as CommitteeTabKey) ? (initialTab as CommitteeTabKey) : 'tasks';
     });
     const [taskStatusFilter, setTaskStatusFilter] = useState<string[]>([]);
     const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string[]>([]);
+    const [tasksPage, setTasksPage] = useState(1);
+    const [tasksPageSize, setTasksPageSize] = useState(5);
     const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
     const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string[]>([]);
     const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<string[]>([]);
     const [deliverableProgressSort, setDeliverableProgressSort] = useState<ProgressSortOrder>('all');
+    const [deliverablesPage, setDeliverablesPage] = useState(1);
+    const [deliverablesPageSize, setDeliverablesPageSize] = useState(5);
 
     const filteredDeliverables = useMemo(() => {
         const list = (committee?.activities || []).filter((act) => {
@@ -384,6 +391,22 @@ export default function CommitteeShow({
         }
         return sortByStatusPriority(list);
     }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter, deliverableProgressSort]);
+
+    useEffect(() => {
+        setDeliverablesPage(1);
+    }, [deliverableStatusFilter, deliverableProgressFilter, deliverableProgressSort]);
+
+    useEffect(() => {
+        setTasksPage(1);
+    }, [taskStatusFilter, taskSearchQuery, taskAssigneeFilter]);
+
+    const totalFilteredDeliverables = filteredDeliverables.length;
+    const totalDeliverablesPages = Math.max(1, Math.ceil(totalFilteredDeliverables / deliverablesPageSize));
+    const safeDeliverablesPage = Math.min(deliverablesPage, totalDeliverablesPages);
+    const paginatedDeliverables = useMemo(() => {
+        const start = (safeDeliverablesPage - 1) * deliverablesPageSize;
+        return filteredDeliverables.slice(start, start + deliverablesPageSize);
+    }, [filteredDeliverables, safeDeliverablesPage, deliverablesPageSize]);
 
     // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
     const [isInlineAddingTask, setIsInlineAddingTask] = useState(false);
@@ -1002,6 +1025,14 @@ export default function CommitteeShow({
         return sortByStatusPriority(list);
     }, [tasks, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
+    const totalFilteredTasks = filteredTasks.length;
+    const totalTasksPages = Math.max(1, Math.ceil(totalFilteredTasks / tasksPageSize));
+    const safeTasksPage = Math.min(tasksPage, totalTasksPages);
+    const paginatedTasks = useMemo(() => {
+        const start = (safeTasksPage - 1) * tasksPageSize;
+        return filteredTasks.slice(start, start + tasksPageSize);
+    }, [filteredTasks, safeTasksPage, tasksPageSize]);
+
     const handleOpenInlineCreateTask = () => {
         setActiveTab('tasks');
         setCreateTaskActivityId(committee.activities?.[0]?.id ?? '');
@@ -1462,7 +1493,7 @@ export default function CommitteeShow({
     const committeeTabs: { key: CommitteeTabKey; label: string; count?: number }[] = [
         { key: 'tasks', label: 'Tasks', count: tasks.length },
         { key: 'deliverables', label: 'Deliverables', count: (committee.activities || []).length },
-        { key: 'gantt', label: 'Gantt' },
+        ...(isPlainMember ? [] : [{ key: 'gantt' as CommitteeTabKey, label: 'Gantt' }]),
         { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: committeeFiles.length },
         { key: 'chat', label: 'Chat' },
@@ -2010,7 +2041,7 @@ export default function CommitteeShow({
                                 </Card>
                             ) : filteredTasks.length > 0 ? (
                                 <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                    {filteredTasks.map((task) => {
+                                    {paginatedTasks.map((task) => {
                                         const assigneeLabel =
                                             task.assignees && task.assignees.length > 0
                                                 ? task.assignees.map((u) => u.name).join(', ')
@@ -2127,6 +2158,23 @@ export default function CommitteeShow({
                                             </div>
                                         );
                                     })}
+                                    {totalFilteredTasks > 0 && (
+                                        <div className="px-4 py-2 bg-[color:var(--soft-surface)]/25">
+                                            <Pagination
+                                                compact
+                                                currentPage={safeTasksPage}
+                                                totalPages={totalTasksPages}
+                                                totalItems={totalFilteredTasks}
+                                                pageSize={tasksPageSize}
+                                                onPageChange={setTasksPage}
+                                                onPageSizeChange={(newSize) => {
+                                                    setTasksPageSize(newSize);
+                                                    setTasksPage(1);
+                                                }}
+                                                pageSizeOptions={[5, 10, 25]}
+                                            />
+                                        </div>
+                                    )}
                                 </Card>
                             ) : null}
                         </div>
@@ -2337,7 +2385,7 @@ export default function CommitteeShow({
                                     </Card>
                                 ) : deliverablesViewMode === 'list' ? (
                                     <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                        {filteredDeliverables.map((act) => {
+                                        {paginatedDeliverables.map((act) => {
                                             const assignedName =
                                                 act.assignee_names && act.assignee_names.length > 0
                                                     ? act.assignee_names.join(', ')
@@ -2393,10 +2441,28 @@ export default function CommitteeShow({
                                                 </Link>
                                             );
                                         })}
+                                        {totalFilteredDeliverables > 0 && (
+                                            <div className="px-4 py-2 bg-[color:var(--soft-surface)]/25">
+                                                <Pagination
+                                                    compact
+                                                    currentPage={safeDeliverablesPage}
+                                                    totalPages={totalDeliverablesPages}
+                                                    totalItems={totalFilteredDeliverables}
+                                                    pageSize={deliverablesPageSize}
+                                                    onPageChange={setDeliverablesPage}
+                                                    onPageSizeChange={(newSize) => {
+                                                        setDeliverablesPageSize(newSize);
+                                                        setDeliverablesPage(1);
+                                                    }}
+                                                    pageSizeOptions={[5, 10, 25]}
+                                                />
+                                            </div>
+                                        )}
                                     </Card>
                                 ) : (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                                        {filteredDeliverables.map((act) => {
+                                    <div className="space-y-3">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                                            {paginatedDeliverables.map((act) => {
                                             const assignedName =
                                                 act.assignee_names && act.assignee_names.length > 0
                                                     ? act.assignee_names.join(', ')
@@ -2458,6 +2524,24 @@ export default function CommitteeShow({
                                                 </Link>
                                             );
                                         })}
+                                        </div>
+                                        {totalFilteredDeliverables > 0 && (
+                                            <div className="px-4 py-2 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)]">
+                                                <Pagination
+                                                    compact
+                                                    currentPage={safeDeliverablesPage}
+                                                    totalPages={totalDeliverablesPages}
+                                                    totalItems={totalFilteredDeliverables}
+                                                    pageSize={deliverablesPageSize}
+                                                    onPageChange={setDeliverablesPage}
+                                                    onPageSizeChange={(newSize) => {
+                                                        setDeliverablesPageSize(newSize);
+                                                        setDeliverablesPage(1);
+                                                    }}
+                                                    pageSizeOptions={[5, 10, 25]}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 )
                             ) : !isInlineAddingActivity ? (
@@ -2473,7 +2557,7 @@ export default function CommitteeShow({
                     )}
 
                     {/* ══ TAB 3: GANTT ══ */}
-                    {activeTab === 'gantt' && (
+                    {activeTab === 'gantt' && !isPlainMember && (
                         <div className="space-y-4">
                             <GanttTimeline timeline={timeline} />
                         </div>

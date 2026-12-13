@@ -173,7 +173,15 @@ class MemberTaskScopingAndOrderingTest extends TestCase
             ->has('project.activities', 1)
             ->where('project.activities.0.id', (string) $deliverableOne->id)
             ->where('project.committees.0.activitiesCount', 1)
+            ->where('project.can.viewGantt', false)
         );
+
+        $this->actingAs($committeeChair)
+            ->get(route('projects.show', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('project.can.viewGantt', true)
+            );
 
         $memberTimelineResp = $this->actingAs($memberOne)
             ->getJson("/projects/{$project->id}/timeline")
