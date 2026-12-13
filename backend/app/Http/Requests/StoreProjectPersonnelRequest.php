@@ -64,7 +64,9 @@ class StoreProjectPersonnelRequest extends FormRequest
 
         $allowedRoles = [
             \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+            \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR,
             \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+            'Co-Chair',
             'Project Committee',
             'Committee Staff',
             'Project Staff',
@@ -135,9 +137,9 @@ class StoreProjectPersonnelRequest extends FormRequest
             'entries.required_without_all' => 'At least one personnel member must be selected.',
             'entries.min' => 'Select at least one personnel member to add.',
             'entries.*.user_id.exists' => 'One or more selected users were not found.',
-            'entries.*.role.in' => 'Each role must be either Committee Chair or Member.',
+            'entries.*.role.in' => 'Each role must be Event Co-Chair, Committee Chair, or Member.',
             'role.required_with' => 'A project role must be selected.',
-            'role.in' => 'The role must be either Committee Chair or Member.',
+            'role.in' => 'The role must be Event Co-Chair, Committee Chair, or Member.',
         ];
     }
 }

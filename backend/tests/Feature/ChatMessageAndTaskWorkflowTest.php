@@ -168,12 +168,14 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
     {
         $first = User::factory()->create(['name' => 'Bulk Member One']);
         $second = User::factory()->create(['name' => 'Bulk Member Two']);
+        $third = User::factory()->create(['name' => 'Bulk Event CoChair']);
 
         $this->actingAs($this->leader);
         $response = $this->post("/projects/{$this->project->id}/personnel", [
             'entries' => [
                 ['user_id' => $first->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER],
                 ['user_id' => $second->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR],
+                ['user_id' => $third->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR],
             ],
         ]);
 
@@ -188,6 +190,16 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             'user_id' => $second->id,
             'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
         ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $third->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('co_chair_designations', [
+            'project_id' => $this->project->id,
+            'committee_id' => null,
+            'user_id' => $third->id,
+        ]);
         $this->assertDatabaseHas('messages', [
             'chat_id' => $this->chat->id,
             'type' => Message::TYPE_SYSTEM,
@@ -197,6 +209,19 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             'chat_id' => $this->chat->id,
             'type' => Message::TYPE_SYSTEM,
             'body' => 'Bulk Member Two joined the event',
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Event CoChair joined the event',
+        ]);
+
+        // Removing the Co-Chair participant from the event also cleans up event-level CoChairDesignation
+        $this->delete("/projects/{$this->project->id}/personnel/{$third->id}")->assertStatus(302);
+        $this->assertDatabaseMissing('co_chair_designations', [
+            'project_id' => $this->project->id,
+            'committee_id' => null,
+            'user_id' => $third->id,
         ]);
     }
 

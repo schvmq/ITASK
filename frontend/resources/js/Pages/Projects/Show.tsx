@@ -390,10 +390,7 @@ export default function ProjectShow({
     const [isInlineAttachingFile, setIsInlineAttachingFile] = useState(false);
     const [archiveProcessing, setArchiveProcessing] = useState(false);
     const [isCreateDeliverableModalOpen, setIsCreateDeliverableModalOpen] = useState(false);
-    const [isCoChairModalOpen, setIsCoChairModalOpen] = useState(false);
-    const [selectedCoChairUserId, setSelectedCoChairUserId] = useState<string>('');
     const [coChairProcessing, setCoChairProcessing] = useState(false);
-    const [coChairError, setCoChairError] = useState<string | null>(null);
 
     // Overall Chair Transfer (FR15)
     const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
@@ -404,7 +401,7 @@ export default function ProjectShow({
     const [isTransferResponding, setIsTransferResponding] = useState(false);
 
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
-    const [selectedMemberRoles, setSelectedMemberRoles] = useState<Record<number, 'Member' | 'Committee Chair'>>({});
+    const [selectedMemberRoles, setSelectedMemberRoles] = useState<Record<number, 'Member' | 'Committee Chair' | 'Event Co-Chair'>>({});
     const [memberSearchQuery, setMemberSearchQuery] = useState<string>('');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
@@ -941,25 +938,18 @@ export default function ProjectShow({
         });
     };
 
-    const handleDesignateCoChair = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!initialProject || !selectedCoChairUserId) return;
+    const handleDesignateCoChairForUser = (userId: number) => {
+        if (!initialProject) return;
 
         setCoChairProcessing(true);
-        setCoChairError(null);
+        setMemberError(null);
         router.post(
             `/projects/${initialProject.id}/co-chairs`,
-            { user_id: Number(selectedCoChairUserId) },
+            { user_id: userId },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    setSelectedCoChairUserId('');
-                    setCoChairProcessing(false);
-                    setIsCoChairModalOpen(false);
-                },
                 onError: (errs) => {
-                    setCoChairProcessing(false);
-                    setCoChairError(errs.user_id || 'Failed to designate Event Co-Chair.');
+                    setMemberError((Object.values(errs)[0] as string) || 'Failed to designate Event Co-Chair.');
                 },
                 onFinish: () => setCoChairProcessing(false),
             }
@@ -969,13 +959,17 @@ export default function ProjectShow({
     const handleRemoveCoChair = (userId: number) => {
         if (!initialProject) return;
         setCoChairProcessing(true);
+        setMemberError(null);
         router.delete(`/projects/${initialProject.id}/co-chairs/${userId}`, {
             preserveScroll: true,
+            onError: (errs) => {
+                setMemberError((Object.values(errs)[0] as string) || 'Failed to remove Event Co-Chair designation.');
+            },
             onFinish: () => setCoChairProcessing(false),
         });
     };
 
-    // All distinct participants involved in this event
+    // All distinct participants involved in this event (combined Event Co-Chairs, Committee Chairs, and Members)
     const allEventParticipants = useMemo(() => {
         const list: Array<{
             id: number;
@@ -985,14 +979,17 @@ export default function ProjectShow({
             badgeColor: string;
             isLeader?: boolean;
             isCoChair?: boolean;
+            secondaryRoleLabel?: string;
+            secondaryBadgeColor?: string;
             canRemove?: boolean;
             committeeName?: string;
         }> = [];
-        const seen = new Set<number>();
+        const byId = new Map<number, number>();
+        const coChairIds = new Set((initialProject.eventCoChairs || []).map((cc) => cc.id));
 
         // Chairperson
         if (initialProject.leader) {
-            seen.add(initialProject.leader.id);
+            byId.set(initialProject.leader.id, list.length);
             list.push({
                 id: initialProject.leader.id,
                 name: initialProject.leader.name,
@@ -1006,13 +1003,13 @@ export default function ProjectShow({
 
         // Event Co-Chairs
         (initialProject.eventCoChairs || []).forEach((cc) => {
-            if (!seen.has(cc.id)) {
-                seen.add(cc.id);
+            if (!byId.has(cc.id)) {
+                byId.set(cc.id, list.length);
                 list.push({
                     id: cc.id,
                     name: cc.name,
                     email: cc.email,
-                    roleLabel: 'Co-Chair',
+                    roleLabel: 'Event Co-Chair',
                     badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
                     isCoChair: true,
                     canRemove: isLeader,
@@ -1022,35 +1019,51 @@ export default function ProjectShow({
 
         // Committee Chairs
         (initialProject.projectStaff || []).forEach((s) => {
-            if (!seen.has(s.id)) {
-                seen.add(s.id);
-                const comm = s.committee_id ? (initialProject.committees || []).find((c) => String(c.id) === String(s.committee_id)) : null;
+            const comm = s.committee_id ? (initialProject.committees || []).find((c) => String(c.id) === String(s.committee_id)) : null;
+            const roleText = comm ? `Committee Chair (${comm.name})` : 'Committee Chair';
+            if (!byId.has(s.id)) {
+                byId.set(s.id, list.length);
                 list.push({
                     id: s.id,
                     name: s.name,
                     email: s.email,
-                    roleLabel: comm ? `Committee Chair (${comm.name})` : 'Committee Chair',
+                    roleLabel: roleText,
                     badgeColor: 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20',
+                    isCoChair: coChairIds.has(s.id),
                     canRemove: isLeader && s.id !== initialProject.leader?.id,
                     committeeName: comm?.name,
                 });
+            } else {
+                const idx = byId.get(s.id)!;
+                if (list[idx].isCoChair && !list[idx].secondaryRoleLabel && !list[idx].isLeader) {
+                    list[idx].secondaryRoleLabel = roleText;
+                    list[idx].secondaryBadgeColor = 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20';
+                }
             }
         });
 
         // Project Members
         (initialProject.projectMembers || []).forEach((m) => {
-            if (!seen.has(m.id)) {
-                seen.add(m.id);
-                const comm = m.committee_id ? (initialProject.committees || []).find((c) => String(c.id) === String(m.committee_id)) : null;
+            const comm = m.committee_id ? (initialProject.committees || []).find((c) => String(c.id) === String(m.committee_id)) : null;
+            const roleText = comm ? `Member (${comm.name})` : 'Member';
+            if (!byId.has(m.id)) {
+                byId.set(m.id, list.length);
                 list.push({
                     id: m.id,
                     name: m.name,
                     email: m.email,
-                    roleLabel: comm ? `Member (${comm.name})` : 'Member',
+                    roleLabel: roleText,
                     badgeColor: 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border-slate-500/20',
+                    isCoChair: coChairIds.has(m.id),
                     canRemove: isLeader && m.id !== initialProject.leader?.id,
                     committeeName: comm?.name,
                 });
+            } else {
+                const idx = byId.get(m.id)!;
+                if (list[idx].isCoChair && !list[idx].secondaryRoleLabel && !list[idx].isLeader) {
+                    list[idx].secondaryRoleLabel = roleText;
+                    list[idx].secondaryBadgeColor = 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border-slate-500/20';
+                }
             }
         });
 
@@ -1095,7 +1108,10 @@ export default function ProjectShow({
         });
     };
 
-    const setNewMemberIndividualRole = (userId: number, role: 'Member' | 'Committee Chair') => {
+    const setNewMemberIndividualRole = (
+        userId: number,
+        role: 'Member' | 'Committee Chair' | 'Event Co-Chair'
+    ) => {
         setMemberError(null);
         setSelectedMemberRoles((prev) => ({ ...prev, [userId]: role }));
     };
@@ -1348,7 +1364,7 @@ export default function ProjectShow({
                                                     className="text-sm cursor-pointer"
                                                 >
                                                     <Upload className="w-3.5 h-3.5 mr-2" />
-                                                    Attach Special Order / file
+                                                    Attach file
                                                 </DropdownMenuItem>
                                             )}
                                             <DropdownMenuItem
@@ -1363,19 +1379,6 @@ export default function ProjectShow({
                                                 <Users className="w-3.5 h-3.5 mr-2" />
                                                 Event Members ({allEventParticipants.length})
                                             </DropdownMenuItem>
-                                            {initialProject.can?.designateCoChair && (
-                                                <DropdownMenuItem
-                                                    onClick={() => {
-                                                        setCoChairError(null);
-                                                        setSelectedCoChairUserId('');
-                                                        setIsCoChairModalOpen(true);
-                                                    }}
-                                                    className="text-sm cursor-pointer text-amber-700 dark:text-amber-400"
-                                                >
-                                                    <UserCheck className="w-3.5 h-3.5 mr-2 text-amber-600 dark:text-amber-400" />
-                                                    Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
-                                                </DropdownMenuItem>
-                                            )}
                                             {isLeader && (
                                                 <>
                                                     <DropdownMenuSeparator className="bg-[color:var(--border)]" />
@@ -2685,130 +2688,30 @@ export default function ProjectShow({
                 </form>
             </Modal>
 
-            {/* ── Manage Event Co-Chairs Modal ── */}
-            <Modal
-                isOpen={isCoChairModalOpen}
-                onClose={() => !coChairProcessing && setIsCoChairModalOpen(false)}
-                title="Event Co-Chair Designations"
-                maxWidth="md"
-            >
-                <div className="space-y-5">
-                    <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
-                        Designate existing event participants as Event-level Co-Chairs to support the Chairperson with event-wide coordination, deliverable tracking, and reminders. Note: Committee-level Co-Chairs are managed independently within each committee.
-                    </p>
-
-                    {/* Current Event Co-Chairs */}
-                    <div className="space-y-2">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                            Current Event Co-Chairs ({(initialProject.eventCoChairs || []).length})
-                        </h4>
-                        {(initialProject.eventCoChairs || []).length === 0 ? (
-                            <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-xs text-[color:var(--muted)]">
-                                No Event Co-Chairs currently designated.
-                            </div>
-                        ) : (
-                            <div className="space-y-2">
-                                {(initialProject.eventCoChairs || []).map((cc) => (
-                                    <div
-                                        key={cc.id}
-                                        className="flex items-center justify-between p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-xs"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="font-bold text-[color:var(--text)]">{cc.name}</span>
-                                                <span className="text-[0.625rem] px-1.5 py-0.2 rounded-full font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                                                    Event Co-Chair
-                                                </span>
-                                            </div>
-                                            <span className="text-[0.6875rem] text-[color:var(--muted)]">{cc.email}</span>
-                                        </div>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={coChairProcessing}
-                                            onClick={() => handleRemoveCoChair(cc.id)}
-                                            className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
-                                        >
-                                            Remove
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Form to designate new Event Co-Chair */}
-                    <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                            Designate New Event Co-Chair
-                        </h4>
-
-                        {(initialProject.eligibleCoChairs || []).length === 0 ? (
-                            <p className="text-xs text-[color:var(--muted)] italic">
-                                No eligible participants available to designate. All event participants are already designated or not eligible.
-                            </p>
-                        ) : (
-                            <form onSubmit={handleDesignateCoChair} className="space-y-3">
-                                <div className="space-y-1">
-                                    <Label htmlFor="designate-event-cochair-select">Select Event Participant</Label>
-                                    <select
-                                        id="designate-event-cochair-select"
-                                        value={selectedCoChairUserId}
-                                        onChange={(e) => setSelectedCoChairUserId(e.target.value)}
-                                        className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
-                                    >
-                                        <option value="">-- Choose an event participant --</option>
-                                        {(initialProject.eligibleCoChairs || []).map((m) => (
-                                            <option key={m.id} value={m.id}>
-                                                {m.name} ({m.email}) {m.role ? `— ${m.role}` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {coChairError && <InputError message={coChairError} />}
-                                </div>
-                                <div className="flex justify-end gap-2 pt-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setIsCoChairModalOpen(false)}
-                                        disabled={coChairProcessing}
-                                    >
-                                        Close
-                                    </Button>
-                                    <Button
-                                        type="submit"
-                                        variant="primary"
-                                        disabled={!selectedCoChairUserId || coChairProcessing}
-                                        isLoading={coChairProcessing}
-                                        className="bg-amber-600 hover:bg-amber-700 text-white"
-                                    >
-                                        Designate as Event Co-Chair
-                                    </Button>
-                                </div>
-                            </form>
-                        )}
-                    </div>
-                </div>
-            </Modal>
-
-            {/* ── Manage Event Members Modal ── */}
+            {/* ── Manage Event Members & Co-Chairs Modal ── */}
             <Modal
                 isOpen={isMembersModalOpen}
-                onClose={() => !memberProcessing && setIsMembersModalOpen(false)}
-                title="Event Members & Personnel"
+                onClose={() => !memberProcessing && !coChairProcessing && setIsMembersModalOpen(false)}
+                title="Event Members & Co-Chairs"
                 maxWidth="lg"
             >
                 <div className="space-y-5">
                     <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
-                        View and manage designated leaders, staff, committee members, and participants for this event.
+                        Monitor and manage event participants, designate Event Co-Chairs, and add new members in one place.
                     </p>
 
-                    {/* Current Event Participants */}
+                    {/* Current Event Participants (including Event Co-Chairs) */}
                     <div className="space-y-2">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                            Current Participants ({allEventParticipants.length})
-                        </h4>
+                        <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                                Current Participants ({allEventParticipants.length})
+                            </h4>
+                            {(initialProject.eventCoChairs || []).length > 0 && (
+                                <span className="text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-400">
+                                    {(initialProject.eventCoChairs || []).length} Event Co-Chair{(initialProject.eventCoChairs || []).length === 1 ? '' : 's'}
+                                </span>
+                            )}
+                        </div>
 
                         {allEventParticipants.length === 0 ? (
                             <div className="p-3.5 rounded-lg border border-dashed border-[color:var(--border)] bg-[color:var(--soft-surface)] text-center text-xs text-[color:var(--muted)]">
@@ -2819,9 +2722,9 @@ export default function ProjectShow({
                                 {allEventParticipants.map((p) => (
                                     <div
                                         key={p.id}
-                                        className="px-3 py-2.5 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs"
+                                        className="px-3 py-2.5 flex items-center justify-between gap-2 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs"
                                     >
-                                        <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+                                        <div className="min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
                                             <Link
                                                 href={`/users/${p.id}`}
                                                 className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline truncate"
@@ -2831,20 +2734,55 @@ export default function ProjectShow({
                                             <span className={`text-[0.625rem] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
                                                 {p.roleLabel}
                                             </span>
+                                            {p.secondaryRoleLabel && (
+                                                <span className={`text-[0.625rem] px-2 py-0.5 rounded-full font-semibold border ${p.secondaryBadgeColor || ''}`}>
+                                                    {p.secondaryRoleLabel}
+                                                </span>
+                                            )}
                                         </div>
 
-                                        {p.canRemove && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                disabled={memberProcessing}
-                                                onClick={() => handleRemoveMember(p.id)}
-                                                className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs shrink-0"
-                                            >
-                                                Remove
-                                            </Button>
-                                        )}
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            {initialProject.can?.designateCoChair && !p.isLeader && (
+                                                p.isCoChair ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        disabled={memberProcessing || coChairProcessing}
+                                                        onClick={() => handleRemoveCoChair(p.id)}
+                                                        title="Revoke Event Co-Chair designation without removing from event"
+                                                        className="text-amber-700 dark:text-amber-400 border-amber-300/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs"
+                                                    >
+                                                        Unset Co-Chair
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        disabled={memberProcessing || coChairProcessing}
+                                                        onClick={() => handleDesignateCoChairForUser(p.id)}
+                                                        title="Designate as Event-level Co-Chair"
+                                                        className="text-amber-700 dark:text-amber-400 border-amber-300/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs"
+                                                    >
+                                                        + Co-Chair
+                                                    </Button>
+                                                )
+                                            )}
+
+                                            {p.canRemove && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={memberProcessing || coChairProcessing}
+                                                    onClick={() => handleRemoveMember(p.id)}
+                                                    className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
+                                                >
+                                                    Remove
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -2999,7 +2937,7 @@ export default function ProjectShow({
                                                                     onChange={(e) =>
                                                                         setNewMemberIndividualRole(
                                                                             u.id,
-                                                                            e.target.value as 'Member' | 'Committee Chair'
+                                                                            e.target.value as 'Member' | 'Committee Chair' | 'Event Co-Chair'
                                                                         )
                                                                     }
                                                                     aria-label={`Role for ${u.name}`}
@@ -3007,6 +2945,9 @@ export default function ProjectShow({
                                                                 >
                                                                     <option value="Member">Member</option>
                                                                     <option value="Committee Chair">Committee Chair</option>
+                                                                    {initialProject.can?.designateCoChair && (
+                                                                        <option value="Event Co-Chair">Event Co-Chair</option>
+                                                                    )}
                                                                 </select>
                                                             )}
                                                         </div>
