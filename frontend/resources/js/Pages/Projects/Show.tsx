@@ -370,8 +370,18 @@ export default function ProjectShow({
     skillCatalog = [],
 }: ProjectShowProps) {
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
+        const initRole = (initialProject?.role || '').toLowerCase();
+        const hasEventWideView = Boolean(
+            initialProject?.can?.viewMembers ||
+                initRole === 'chairperson' ||
+                initRole.includes('leader') ||
+                initialProject?.is_event_co_chair
+        );
         if (initialTab === 'deliverables' || initialTab === 'tasks') return 'committees';
         if (initialTab === 'timeline') return 'gantt';
+        if (!hasEventWideView && (!initialTab || initialTab === 'overview' || initialTab === 'members')) {
+            return 'committees';
+        }
         const validTabs: TabKey[] = ['overview', 'committees', 'members', 'gantt', 'calendar', 'files', 'chat'];
         return validTabs.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'overview';
     });
@@ -523,11 +533,29 @@ export default function ProjectShow({
     const isStaff = normalizedRole === 'committee chair' || normalizedRole.includes('staff');
     const canCreateCommittee = Boolean(initialProject.can?.createCommittee || isLeader);
     const canViewMembers = Boolean(initialProject.can?.viewMembers || isLeader || initialProject.is_event_co_chair);
-    const effectiveTab: TabKey = activeTab === 'members' && !canViewMembers ? 'overview' : activeTab;
+    const effectiveTab: TabKey = !canViewMembers && (activeTab === 'overview' || activeTab === 'members')
+        ? 'committees'
+        : activeTab;
     const allDeliverables = initialProject.activities || [];
     const allDocuments = initialProject.documents || [];
     const sharedFiles = initialProject.sharedFiles || [];
     const allCommittees = initialProject.committees || [];
+    const scopedCommittees = useMemo(() => {
+        const list = canViewMembers
+            ? allCommittees
+            : allCommittees.filter((c) => c.can?.view !== false);
+
+        const primaryId = initialProject.userCommittee?.id ? String(initialProject.userCommittee.id) : null;
+        return [...list].sort((a, b) => {
+            const aView = a.can?.view !== false ? 1 : 0;
+            const bView = b.can?.view !== false ? 1 : 0;
+            if (aView !== bView) return bView - aView;
+            const aPrimary = primaryId && String(a.id) === primaryId ? 1 : 0;
+            const bPrimary = primaryId && String(b.id) === primaryId ? 1 : 0;
+            if (aPrimary !== bPrimary) return bPrimary - aPrimary;
+            return 0;
+        });
+    }, [allCommittees, canViewMembers, initialProject.userCommittee]);
     const allMemberOverview = initialProject.memberOverview || [];
     const timelineData = propTimeline || initialProject.timeline || null;
 
@@ -651,9 +679,9 @@ export default function ProjectShow({
             label: 'Deliverable Progress',
             values: committeeProgressFilter,
             onMultiChange: setCommitteeProgressFilter,
-            options: buildProgressFilterOptions(allCommittees, (c) => c.progress),
+            options: buildProgressFilterOptions(scopedCommittees, (c) => c.progress),
         }),
-        [allCommittees, committeeProgressFilter]
+        [scopedCommittees, committeeProgressFilter]
     );
 
     const committeeProgressSortGroup = useMemo(
@@ -669,7 +697,7 @@ export default function ProjectShow({
     );
 
     const visibleCommittees = useMemo(() => {
-        const filtered = allCommittees.filter((comm) =>
+        const filtered = scopedCommittees.filter((comm) =>
             matchesMultiProgress(comm.progress, committeeProgressFilter)
         );
         const order = resolveEffectiveProgressSort(committeeProgressSort, committeeProgressFilter);
@@ -677,7 +705,7 @@ export default function ProjectShow({
             return sortByProgressOrder(filtered, (c) => c.progress, order, (c) => c.name);
         }
         return filtered;
-    }, [allCommittees, committeeProgressFilter, committeeProgressSort]);
+    }, [scopedCommittees, committeeProgressFilter, committeeProgressSort]);
 
     const memberProgressFilterGroup = useMemo(
         () => ({
@@ -1169,10 +1197,10 @@ export default function ProjectShow({
         });
     };
 
-    // Horizontal Event Tabs: Overview | Committees | [Members (Chairperson-level)] | Gantt | Calendar | Files | Chat
+    // Horizontal Event Tabs: [Overview (Chairperson-level)] | Committees | [Members (Chairperson-level)] | Gantt | Calendar | Files | Chat
     const tabs: { key: TabKey; label: string; count?: number }[] = [
-        { key: 'overview', label: 'Overview' },
-        { key: 'committees', label: 'Committees', count: allCommittees.length },
+        ...(canViewMembers ? [{ key: 'overview' as TabKey, label: 'Overview' }] : []),
+        { key: 'committees', label: 'Committees', count: scopedCommittees.length },
         ...(canViewMembers
             ? [{ key: 'members' as TabKey, label: 'Members', count: allMemberOverview.length }]
             : []),
@@ -1307,7 +1335,7 @@ export default function ProjectShow({
                                     <div>
                                         <span>Committees: </span>
                                         <span className="font-semibold text-[color:var(--text)]">
-                                            {allCommittees.length}
+                                            {scopedCommittees.length}
                                         </span>
                                     </div>
 
@@ -1509,7 +1537,7 @@ export default function ProjectShow({
                 {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
                     {/* ── TAB: OVERVIEW ── */}
-                    {effectiveTab === 'overview' && (
+                    {effectiveTab === 'overview' && canViewMembers && (
                         <Card padding="none" className="border-[color:var(--border)]">
                             {/* Scannable Event Breakdown Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)] bg-[color:var(--soft-surface)]/45 rounded-t-[11px] border-b border-[color:var(--border)]">
@@ -2052,7 +2080,7 @@ export default function ProjectShow({
                     return (
                         <div className="space-y-4">
                             {/* Compact ClickUp-style Progress Filter Bar */}
-                            {allCommittees.length > 0 && (
+                            {scopedCommittees.length > 0 && (
                                 <div className="flex items-center justify-between gap-2">
                                     <FilterPopover
                                         label="Filter"
@@ -2065,7 +2093,7 @@ export default function ProjectShow({
                                 </div>
                             )}
 
-                            {allCommittees.length === 0 && !canCreateCommittee ? (
+                            {scopedCommittees.length === 0 && !canCreateCommittee ? (
                                 <EmptyState
                                     title="No committees established"
                                     description="Organize your event into functional committees headed by designated Committee Chairs."

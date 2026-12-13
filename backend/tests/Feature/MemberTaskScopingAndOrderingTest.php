@@ -144,13 +144,16 @@ class MemberTaskScopingAndOrderingTest extends TestCase
             })
         );
 
-        // 2. Member One sees ALL committee deliverables, but ONLY their own 3 tasks in priority order
+        // 2. Member One sees ONLY deliverables with their assigned tasks and ONLY their own 3 tasks in priority order
         $memberCommitteeResp = $this->actingAs($memberOne)
             ->get(route('projects.committees.show', [$project, $committee]))
             ->assertOk();
 
         $memberCommitteeResp->assertInertia(fn (Assert $page) => $page
-            ->has('committee.activities', 2)
+            ->has('committee.activities', 1)
+            ->where('committee.activities.0.id', (string) $deliverableOne->id)
+            ->where('committee.activities.0.tasks_count', 3)
+            ->where('committee.activities.0.completed_tasks_count', 1)
             ->where('tasks', function ($tasks) {
                 $titles = collect($tasks)->pluck('title')->all();
                 return $titles === [
@@ -160,6 +163,24 @@ class MemberTaskScopingAndOrderingTest extends TestCase
                 ];
             })
         );
+
+        // Member One also only receives Deliverable One in Project Show props and Gantt timeline
+        $memberProjectResp = $this->actingAs($memberOne)
+            ->get(route('projects.show', $project))
+            ->assertOk();
+
+        $memberProjectResp->assertInertia(fn (Assert $page) => $page
+            ->has('project.activities', 1)
+            ->where('project.activities.0.id', (string) $deliverableOne->id)
+            ->where('project.committees.0.activitiesCount', 1)
+        );
+
+        $memberTimelineResp = $this->actingAs($memberOne)
+            ->getJson("/projects/{$project->id}/timeline")
+            ->assertOk();
+
+        $memberTimelineResp->assertJsonCount(1, 'data.committees.0.activities');
+        $memberTimelineResp->assertJsonPath('data.committees.0.activities.0.id', (string) $deliverableOne->id);
 
         $memberActivityResp = $this->actingAs($memberOne)
             ->get(route('projects.committees.activities.show', [$project, $committee, $deliverableOne]))

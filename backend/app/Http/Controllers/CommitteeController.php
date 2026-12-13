@@ -294,11 +294,30 @@ class CommitteeController extends Controller
 
         $canDesignateCoChair = $user ? Gate::forUser($user)->allows('designateCoChair', $committee) : false;
 
+        $hasCommitteeWideVisibility = $user && (
+            $authService->isProjectLeader($user, $project)
+            || $authService->isEventCoChair($user, $project)
+            || $authService->isStaffInCommittee($user, $committee)
+            || $authService->isCommitteeCoChair($user, $committee)
+        );
+
+        $scopedActivities = $hasCommitteeWideVisibility
+            ? $committee->activities
+            : $committee->activities
+                ->filter(fn ($act) => $user && $act->tasks->contains(fn ($t) => $authService->canViewTask($user, $t)))
+                ->values();
+
+        $scopedCommitteeProgress = $hasCommitteeWideVisibility
+            ? $committeeProgress['progress']
+            : ($scopedActivities->isNotEmpty()
+                ? (int) round(($scopedActivities->where('status', Activity::STATUS_COMPLETED)->count() / $scopedActivities->count()) * 100)
+                : 0);
+
         $committeeData = [
             'id' => (string) $committee->id,
             'name' => $committee->name,
             'description' => $committee->description,
-            'progress' => $committeeProgress['progress'],
+            'progress' => $scopedCommitteeProgress,
             'project' => [
                 'id' => (string) $project->id,
                 'title' => $project->title,
@@ -326,8 +345,12 @@ class CommitteeController extends Controller
                 'createTask' => $user && $committee->activities->contains(fn ($act) => Gate::forUser($user)->allows('create', [Task::class, $act])),
                 'remindIncompleteTasks' => $user && ! $authService->isAdmin($user) && ($authService->isStaffInCommittee($user, $committee) || $authService->isCommitteeCoChair($user, $committee)),
             ],
-            'activities' => $committee->activities->map(function ($act) use ($user, $authService) {
-                $assigneeNames = $act->tasks
+            'activities' => $scopedActivities->map(function ($act) use ($user, $authService, $hasCommitteeWideVisibility) {
+                $scopedTasks = $hasCommitteeWideVisibility
+                    ? $act->tasks
+                    : $act->tasks->filter(fn ($t) => $user && $authService->canViewTask($user, $t))->values();
+
+                $assigneeNames = $scopedTasks
                     ->filter(fn ($t) => $user && $authService->canViewTask($user, $t))
                     ->flatMap(function ($t) {
                         if ($t->assignees->isNotEmpty()) {
@@ -340,18 +363,24 @@ class CommitteeController extends Controller
                     ->values()
                     ->all();
 
+                $tasksCount = $scopedTasks->count();
+                $completedTasksCount = $scopedTasks->where('status', Task::STATUS_COMPLETED)->count();
+                $actProgress = $hasCommitteeWideVisibility
+                    ? $this->progressService->calculateActivityProgress($act)['progress']
+                    : ($tasksCount > 0 ? (int) round(($completedTasksCount / $tasksCount) * 100) : 0);
+
                 return [
                     'id' => (string) $act->id,
                     'title' => $act->title,
                     'description' => $act->description,
                     'status' => $act->status,
-                    'progress' => $this->progressService->calculateActivityProgress($act)['progress'],
+                    'progress' => $actProgress,
                     'start_date' => $act->start_date?->format('M d, Y'),
                     'start_date_raw' => $act->start_date?->format('Y-m-d'),
                     'due_date' => $act->due_date?->format('M d, Y'),
                     'due_date_raw' => $act->due_date?->format('Y-m-d'),
-                    'tasks_count' => $act->tasks->count(),
-                    'completed_tasks_count' => $act->tasks->where('status', Task::STATUS_COMPLETED)->count(),
+                    'tasks_count' => $tasksCount,
+                    'completed_tasks_count' => $completedTasksCount,
                     'creator' => $act->creator ? [
                         'id' => $act->creator->id,
                         'name' => $act->creator->name,

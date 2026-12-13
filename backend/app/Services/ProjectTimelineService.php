@@ -212,6 +212,12 @@ class ProjectTimelineService
      */
     protected function buildCommitteeTimeline(Committee $committee, Project $project, User $user): array
     {
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $hasCommitteeWideVisibility = $authService->isProjectLeader($user, $project)
+            || $authService->isEventCoChair($user, $project)
+            || $authService->isStaffInCommittee($user, $committee)
+            || $authService->isCommitteeCoChair($user, $committee);
+
         $activitiesData = [];
         $committeeDates = collect();
 
@@ -226,7 +232,12 @@ class ProjectTimelineService
                 continue;
             }
 
-            $activityData = $this->buildActivityTimeline($activity, $committee, $project, $user);
+            // Plain committee members only see deliverables with at least one task assigned to them
+            if (! $hasCommitteeWideVisibility && ! $activity->tasks->contains(fn ($t) => Gate::forUser($user)->allows('view', $t))) {
+                continue;
+            }
+
+            $activityData = $this->buildActivityTimeline($activity, $committee, $project, $user, $hasCommitteeWideVisibility);
             $activitiesData[] = $activityData;
 
             // Collect dates for committee date-range derivation
@@ -238,6 +249,9 @@ class ProjectTimelineService
             }
 
             foreach ($activity->tasks as $task) {
+                if (! $hasCommitteeWideVisibility && ! Gate::forUser($user)->allows('view', $task)) {
+                    continue;
+                }
                 if ($task->due_date) {
                     $committeeDates->push(Carbon::parse($task->due_date)->startOfDay());
                 }
@@ -250,6 +264,19 @@ class ProjectTimelineService
         $committeeDurationDays = $this->calculateDuration($derivedStartDate, $derivedEndDate);
 
         $committeeProgress = $this->progressService->calculateCommitteeProgress($committee);
+        $totalActivities = count($activitiesData);
+        $completedActivities = $hasCommitteeWideVisibility
+            ? $committeeProgress['completed_activities']
+            : collect($activitiesData)->where('status', Activity::STATUS_COMPLETED)->count();
+        $totalTasks = $hasCommitteeWideVisibility
+            ? $committeeProgress['total_tasks']
+            : collect($activitiesData)->sum('total_tasks');
+        $completedTasks = $hasCommitteeWideVisibility
+            ? $committeeProgress['completed_tasks']
+            : collect($activitiesData)->sum('completed_tasks');
+        $progress = $hasCommitteeWideVisibility
+            ? $committeeProgress['progress']
+            : ($totalActivities > 0 ? (int) round(($completedActivities / $totalActivities) * 100) : 0);
 
         return [
             'id' => (string) $committee->id,
@@ -261,11 +288,11 @@ class ProjectTimelineService
             'end_date' => $derivedEndDate?->format('M d, Y'),
             'end_date_raw' => $derivedEndDate?->format('Y-m-d'),
             'duration_days' => $committeeDurationDays,
-            'progress' => $committeeProgress['progress'],
-            'total_activities' => count($activitiesData),
-            'completed_activities' => $committeeProgress['completed_activities'],
-            'total_tasks' => $committeeProgress['total_tasks'],
-            'completed_tasks' => $committeeProgress['completed_tasks'],
+            'progress' => $progress,
+            'total_activities' => $totalActivities,
+            'completed_activities' => $completedActivities,
+            'total_tasks' => $totalTasks,
+            'completed_tasks' => $completedTasks,
             'activities' => $activitiesData,
             'parent_id' => (string) $project->id,
             'type' => 'committee',
@@ -275,7 +302,7 @@ class ProjectTimelineService
     /**
      * Build timeline node for an Activity and its child Tasks.
      */
-    protected function buildActivityTimeline(Activity $activity, Committee $committee, Project $project, User $user): array
+    protected function buildActivityTimeline(Activity $activity, Committee $committee, Project $project, User $user, bool $hasCommitteeWideVisibility = true): array
     {
         $tasksData = [];
 
@@ -295,6 +322,13 @@ class ProjectTimelineService
 
         $activityDurationDays = $this->calculateDuration($activity->start_date, $activity->due_date);
         $activityProgress = $this->progressService->calculateActivityProgress($activity);
+        $totalTasks = count($tasksData);
+        $completedTasks = $hasCommitteeWideVisibility
+            ? $activityProgress['completed_tasks']
+            : collect($tasksData)->where('is_completed', true)->count();
+        $progress = $hasCommitteeWideVisibility
+            ? $activityProgress['progress']
+            : ($totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : 0);
 
         return [
             'id' => (string) $activity->id,
@@ -311,9 +345,9 @@ class ProjectTimelineService
             'end_date' => $activity->due_date?->format('M d, Y'),
             'end_date_raw' => $activity->due_date?->format('Y-m-d'),
             'duration_days' => $activityDurationDays,
-            'progress' => $activityProgress['progress'],
-            'total_tasks' => count($tasksData),
-            'completed_tasks' => $activityProgress['completed_tasks'],
+            'progress' => $progress,
+            'total_tasks' => $totalTasks,
+            'completed_tasks' => $completedTasks,
             'tasks' => $tasksData,
             'parent_id' => (string) $committee->id,
             'type' => 'activity',

@@ -718,7 +718,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         </span>
                         <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
                             <div
-                                className="h-full rounded-full bg-[color:var(--status-success)] transition-all duration-300"
+                                className="h-full rounded-full bg-[color:var(--primary)] transition-all duration-300"
                                 style={{ width: `${scopedStats.pct}%` }}
                             />
                         </div>

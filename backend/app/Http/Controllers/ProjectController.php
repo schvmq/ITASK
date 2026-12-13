@@ -462,10 +462,26 @@ class ProjectController extends Controller
                 'name' => $projectModel->leaderAssignment->user->name,
                 'email' => $projectModel->leaderAssignment->user->email,
             ] : null,
-            'committees' => $projectModel->committees->sortBy('id')->values()->map(function ($committee) use ($user) {
+            'committees' => $projectModel->committees->sortBy('id')->values()->map(function ($committee) use ($user, $hasEventWideVisibility) {
                 $canView = $user ? $this->authService->canViewCommittee($user, $committee) : false;
                 $canManage = $user ? $this->authService->canManageCommittee($user, $committee) : false;
-                $cProgress = $this->progressService->calculateCommitteeProgress($committee)['progress'];
+                $hasCommitteeWideVisibility = $hasEventWideVisibility || ($user && (
+                    $this->authService->isStaffInCommittee($user, $committee)
+                    || $this->authService->isCommitteeCoChair($user, $committee)
+                ));
+                $visibleCommitteeActivities = ! $canView
+                    ? collect()
+                    : ($hasCommitteeWideVisibility
+                        ? $committee->activities
+                        : $committee->activities
+                            ->filter(fn ($act) => $user && $act->tasks->contains(fn ($t) => $this->authService->canViewTask($user, $t)))
+                            ->values());
+
+                $cProgress = $hasCommitteeWideVisibility || ! $canView
+                    ? $this->progressService->calculateCommitteeProgress($committee)['progress']
+                    : ($visibleCommitteeActivities->isNotEmpty()
+                        ? (int) round(($visibleCommitteeActivities->where('status', Activity::STATUS_COMPLETED)->count() / $visibleCommitteeActivities->count()) * 100)
+                        : 0);
                 $generalStatus = $cProgress >= 100
                     ? 'Completed'
                     : ($committee->activities->contains(fn ($a) => $a->status !== Activity::STATUS_TO_DO) || $cProgress > 0 ? 'In Progress' : 'To Do');
@@ -477,9 +493,9 @@ class ProjectController extends Controller
                     'progress' => $cProgress,
                     'generalStatus' => $generalStatus,
                     'membersCount' => $canView ? $committee->memberAssignments->count() : 0,
-                    'activitiesCount' => $canView ? $committee->activities->count() : 0,
+                    'activitiesCount' => $canView ? $visibleCommitteeActivities->count() : 0,
                     'activities' => $canView
-                        ? $committee->activities->map(fn ($act) => [
+                        ? $visibleCommitteeActivities->map(fn ($act) => [
                             'id' => (string) $act->id,
                             'title' => $act->title,
                         ])->values()->all()
@@ -506,10 +522,33 @@ class ProjectController extends Controller
                 ];
             })->values()->all(),
             'activities' => $projectModel->activities
-                ->filter(fn ($act) => $user && $this->authService->canViewActivity($user, $act))
-                ->map(function ($act) use ($projectModel) {
-                    $activityProgress = $this->progressService->calculateActivityProgress($act);
+                ->filter(function ($act) use ($user, $projectModel, $hasEventWideVisibility) {
+                    if (! $user || ! $this->authService->canViewActivity($user, $act)) {
+                        return false;
+                    }
+                    if ($hasEventWideVisibility) {
+                        return true;
+                    }
                     $comm = $projectModel->committees->firstWhere('id', $act->committee_id) ?? $act->committee;
+                    if ($comm && ($this->authService->isStaffInCommittee($user, $comm) || $this->authService->isCommitteeCoChair($user, $comm))) {
+                        return true;
+                    }
+                    return $act->tasks->contains(fn ($t) => $this->authService->canViewTask($user, $t));
+                })
+                ->map(function ($act) use ($projectModel, $user, $hasEventWideVisibility) {
+                    $comm = $projectModel->committees->firstWhere('id', $act->committee_id) ?? $act->committee;
+                    $hasCommitteeWideVisibility = $hasEventWideVisibility || ($user && $comm && (
+                        $this->authService->isStaffInCommittee($user, $comm)
+                        || $this->authService->isCommitteeCoChair($user, $comm)
+                    ));
+                    $scopedTasks = $hasCommitteeWideVisibility
+                        ? $act->tasks
+                        : $act->tasks->filter(fn ($t) => $user && $this->authService->canViewTask($user, $t))->values();
+                    $tasksCount = $scopedTasks->count();
+                    $completedTasksCount = $scopedTasks->where('status', Task::STATUS_COMPLETED)->count();
+                    $actProgress = $hasCommitteeWideVisibility
+                        ? $this->progressService->calculateActivityProgress($act)['progress']
+                        : ($tasksCount > 0 ? (int) round(($completedTasksCount / $tasksCount) * 100) : 0);
                     $staffUser = $comm?->staffAssignment?->user;
 
                     return [
@@ -517,7 +556,7 @@ class ProjectController extends Controller
                         'title' => $act->title,
                         'description' => $act->description,
                         'status' => $act->status,
-                        'progress' => $activityProgress['progress'],
+                        'progress' => $actProgress,
                         'start_date' => $act->start_date?->format('M d, Y'),
                         'start_date_raw' => $act->start_date?->format('Y-m-d'),
                         'due_date' => $act->due_date?->format('M d, Y'),
@@ -536,8 +575,8 @@ class ProjectController extends Controller
                             'committee' => $act->committee_id,
                             'activity' => $act->id,
                         ]),
-                        'tasksCount' => $act->tasks->count(),
-                        'completedTasksCount' => $act->tasks->where('status', Task::STATUS_COMPLETED)->count(),
+                        'tasksCount' => $tasksCount,
+                        'completedTasksCount' => $completedTasksCount,
                         'creator' => $act->creator ? [
                             'id' => $act->creator->id,
                             'name' => $act->creator->name,
