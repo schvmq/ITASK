@@ -24,7 +24,14 @@ import {
     type TaskStatus,
 } from '@/Components/Tasks/TaskDetailsModal';
 import { getProgressBarGradient } from '@/lib/progress';
-import { sortByStatusPriority, matchesMultiProgress } from '@/lib/filters';
+import {
+    sortByStatusPriority,
+    matchesMultiProgress,
+    PROGRESS_SORT_OPTIONS,
+    resolveEffectiveProgressSort,
+    sortByProgressOrder,
+    type ProgressSortOrder,
+} from '@/lib/filters';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -358,6 +365,7 @@ export default function CommitteeShow({
     const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
     const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string[]>([]);
     const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<string[]>([]);
+    const [deliverableProgressSort, setDeliverableProgressSort] = useState<ProgressSortOrder>('all');
 
     const filteredDeliverables = useMemo(() => {
         const list = (committee?.activities || []).filter((act) => {
@@ -369,11 +377,12 @@ export default function CommitteeShow({
             }
             return true;
         });
-        if (deliverableProgressFilter.length > 0) {
-            return [...list].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0) || a.title.localeCompare(b.title));
+        const order = resolveEffectiveProgressSort(deliverableProgressSort, deliverableProgressFilter);
+        if (order) {
+            return sortByProgressOrder(list, (a) => a.progress, order, (a) => a.title);
         }
         return sortByStatusPriority(list);
-    }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter]);
+    }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter, deliverableProgressSort]);
 
     // ClickUp-style Inline Create Task Card (+ Progressive Disclosure AI/Skill Deliberation)
     const [isInlineAddingTask, setIsInlineAddingTask] = useState(false);
@@ -2167,6 +2176,7 @@ export default function CommitteeShow({
                                                 onReset={() => {
                                                     setDeliverableStatusFilter([]);
                                                     setDeliverableProgressFilter([]);
+                                                    setDeliverableProgressSort('all');
                                                 }}
                                                 groups={[
                                                     {
@@ -2197,6 +2207,14 @@ export default function CommitteeShow({
                                                             { value: '75', label: '75%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 75).length },
                                                             { value: '100', label: '100% (Completed)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 100).length },
                                                         ],
+                                                    },
+                                                    {
+                                                        key: 'progress-sort',
+                                                        label: 'Sort Progress',
+                                                        multiple: false,
+                                                        value: deliverableProgressSort,
+                                                        onChange: (val) => setDeliverableProgressSort((val as ProgressSortOrder) || 'all'),
+                                                        options: PROGRESS_SORT_OPTIONS,
                                                     },
                                                 ]}
                                             />
@@ -2233,6 +2251,7 @@ export default function CommitteeShow({
                                             onClick={() => {
                                                 setDeliverableStatusFilter([]);
                                                 setDeliverableProgressFilter([]);
+                                                setDeliverableProgressSort('all');
                                             }}
                                             className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >

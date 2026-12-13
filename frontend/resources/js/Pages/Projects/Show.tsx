@@ -60,7 +60,13 @@ import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
-import { matchesMultiProgress } from '@/lib/filters';
+import {
+    matchesMultiProgress,
+    PROGRESS_SORT_OPTIONS,
+    resolveEffectiveProgressSort,
+    sortByProgressOrder,
+    type ProgressSortOrder,
+} from '@/lib/filters';
 
 // ─── Types & Definitions ──────────────────────────────────────────────────────
 
@@ -381,8 +387,10 @@ export default function ProjectShow({
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
     const [committeeProgressFilter, setCommitteeProgressFilter] = useState<string[]>([]);
+    const [committeeProgressSort, setCommitteeProgressSort] = useState<ProgressSortOrder>('all');
     const [memberSearch, setMemberSearch] = useState('');
     const [memberProgressFilter, setMemberProgressFilter] = useState<string[]>([]);
+    const [memberProgressSort, setMemberProgressSort] = useState<ProgressSortOrder>('all');
     const [memberAssignmentFilter, setMemberAssignmentFilter] = useState<string[]>([]);
     const [expandedMemberIds, setExpandedMemberIds] = useState<Set<number>>(new Set());
     const [editingCommittee, setEditingCommittee] = useState<CommitteeItem | null>(null);
@@ -654,15 +662,28 @@ export default function ProjectShow({
         [allCommittees, committeeProgressFilter]
     );
 
+    const committeeProgressSortGroup = useMemo(
+        () => ({
+            key: 'progress-sort',
+            label: 'Sort Progress',
+            multiple: false,
+            value: committeeProgressSort,
+            onChange: (val: string) => setCommitteeProgressSort((val as ProgressSortOrder) || 'all'),
+            options: PROGRESS_SORT_OPTIONS,
+        }),
+        [committeeProgressSort]
+    );
+
     const visibleCommittees = useMemo(() => {
         const filtered = allCommittees.filter((comm) =>
             matchesMultiProgress(comm.progress, committeeProgressFilter)
         );
-        if (committeeProgressFilter.length > 0) {
-            return [...filtered].sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name));
+        const order = resolveEffectiveProgressSort(committeeProgressSort, committeeProgressFilter);
+        if (order) {
+            return sortByProgressOrder(filtered, (c) => c.progress, order, (c) => c.name);
         }
         return filtered;
-    }, [allCommittees, committeeProgressFilter]);
+    }, [allCommittees, committeeProgressFilter, committeeProgressSort]);
 
     const memberProgressFilterGroup = useMemo(
         () => ({
@@ -680,6 +701,18 @@ export default function ProjectShow({
             ],
         }),
         [allMemberOverview, memberProgressFilter]
+    );
+
+    const memberProgressSortGroup = useMemo(
+        () => ({
+            key: 'member-progress-sort',
+            label: 'Sort Progress',
+            multiple: false,
+            value: memberProgressSort,
+            onChange: (val: string) => setMemberProgressSort((val as ProgressSortOrder) || 'all'),
+            options: PROGRESS_SORT_OPTIONS,
+        }),
+        [memberProgressSort]
     );
 
     const memberAssignmentFilterGroup = useMemo(
@@ -742,12 +775,13 @@ export default function ProjectShow({
             );
         });
 
-        if (memberProgressFilter.length > 0) {
-            return [...filtered].sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name));
+        const order = resolveEffectiveProgressSort(memberProgressSort, memberProgressFilter);
+        if (order) {
+            return sortByProgressOrder(filtered, (m) => m.progress, order, (m) => m.name);
         }
 
         return filtered;
-    }, [allMemberOverview, memberSearch, memberProgressFilter, memberAssignmentFilter]);
+    }, [allMemberOverview, memberSearch, memberProgressFilter, memberProgressSort, memberAssignmentFilter]);
 
     const toggleMemberExpanded = (memberId: number) => {
         setExpandedMemberIds((prev) => {
@@ -1548,7 +1582,11 @@ export default function ProjectShow({
                                             {allCommittees.length > 0 && (
                                                 <FilterPopover
                                                     label="Filter"
-                                                    groups={[committeeProgressFilterGroup]}
+                                                    onReset={() => {
+                                                        setCommitteeProgressFilter([]);
+                                                        setCommitteeProgressSort('all');
+                                                    }}
+                                                    groups={[committeeProgressFilterGroup, committeeProgressSortGroup]}
                                                 />
                                             )}
                                         </div>
@@ -2037,7 +2075,11 @@ export default function ProjectShow({
                                 <div className="flex items-center justify-between gap-2">
                                     <FilterPopover
                                         label="Filter"
-                                        groups={[committeeProgressFilterGroup]}
+                                        onReset={() => {
+                                            setCommitteeProgressFilter([]);
+                                            setCommitteeProgressSort('all');
+                                        }}
+                                        groups={[committeeProgressFilterGroup, committeeProgressSortGroup]}
                                     />
                                 </div>
                             )}
@@ -2052,7 +2094,10 @@ export default function ProjectShow({
                                     <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this progress status</p>
                                     <button
                                         type="button"
-                                        onClick={() => setCommitteeProgressFilter([])}
+                                        onClick={() => {
+                                            setCommitteeProgressFilter([]);
+                                            setCommitteeProgressSort('all');
+                                        }}
                                         className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
                                     >
                                         Show all committees
@@ -2182,9 +2227,10 @@ export default function ProjectShow({
                                         label="Filter"
                                         onReset={() => {
                                             setMemberProgressFilter([]);
+                                            setMemberProgressSort('all');
                                             setMemberAssignmentFilter([]);
                                         }}
-                                        groups={[memberProgressFilterGroup, memberAssignmentFilterGroup]}
+                                        groups={[memberProgressFilterGroup, memberProgressSortGroup, memberAssignmentFilterGroup]}
                                     />
                                 )}
 
@@ -2242,6 +2288,7 @@ export default function ProjectShow({
                                     onClick={() => {
                                         setMemberSearch('');
                                         setMemberProgressFilter([]);
+                                        setMemberProgressSort('all');
                                         setMemberAssignmentFilter([]);
                                     }}
                                     className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"

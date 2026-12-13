@@ -35,3 +35,34 @@ export function matchesMultiProgress(progress: number | undefined, selected: str
         return true;
     });
 }
+
+export type ProgressSortOrder = 'all' | 'asc' | 'desc';
+
+export const PROGRESS_SORT_OPTIONS = [
+    { value: 'asc', label: 'Low to High' },
+    { value: 'desc', label: 'High to Low' },
+];
+
+export function resolveEffectiveProgressSort(
+    sortOrder: ProgressSortOrder,
+    selectedProgresses: string[]
+): 'asc' | 'desc' | null {
+    if (sortOrder === 'asc' || sortOrder === 'desc') return sortOrder;
+    return selectedProgresses.length > 0 ? 'asc' : null;
+}
+
+export function sortByProgressOrder<T>(
+    items: T[],
+    getProgress: (item: T) => number | undefined,
+    order: 'asc' | 'desc',
+    getFallbackLabel?: (item: T) => string
+): T[] {
+    return [...items].sort((a, b) => {
+        const pa = Math.round(getProgress(a) ?? 0);
+        const pb = Math.round(getProgress(b) ?? 0);
+        if (pa !== pb) {
+            return order === 'asc' ? pa - pb : pb - pa;
+        }
+        return getFallbackLabel ? getFallbackLabel(a).localeCompare(getFallbackLabel(b)) : 0;
+    });
+}
