@@ -1777,175 +1777,8 @@ export default function CommitteeShow({
                                 />
                             </div>
 
-                            {/* Filtered Tasks List */}
-                            {tasks.length === 0 && !isInlineAddingTask ? (
-                                <EmptyState
-                                    title="No committee tasks yet"
-                                    description={
-                                        hasDeliverables
-                                            ? 'Create a task under one of this committee’s deliverables and assign it to committee members.'
-                                            : 'Create a committee deliverable first before adding tasks.'
-                                    }
-                                    actionLabel={
-                                        committee.can.createTask && hasDeliverables
-                                            ? '+ Add Task'
-                                            : committee.can.createActivity
-                                            ? '+ Add Deliverable'
-                                            : undefined
-                                    }
-                                    onAction={
-                                        committee.can.createTask && hasDeliverables
-                                            ? handleOpenInlineCreateTask
-                                            : committee.can.createActivity
-                                            ? handleOpenInlineCreateActivity
-                                            : undefined
-                                    }
-                                />
-                            ) : tasks.length > 0 && filteredTasks.length === 0 ? (
-                                <Card className="p-8 text-center space-y-2">
-                                    <ListTodo className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
-                                    <p className="text-sm font-semibold text-[color:var(--text)]">No matching tasks</p>
-                                    <p className="text-xs text-[color:var(--muted)]">
-                                        No tasks match the selected status or search filter.
-                                    </p>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => {
-                                            setTaskStatusFilter([]);
-                                            setTaskSearchQuery('');
-                                            setTaskAssigneeFilter([]);
-                                        }}
-                                        className="mt-2 cursor-pointer"
-                                    >
-                                        Reset filters
-                                    </Button>
-                                </Card>
-                            ) : (
-                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
-                                    {filteredTasks.map((task) => {
-                                        const assigneeLabel =
-                                            task.assignees && task.assignees.length > 0
-                                                ? task.assignees.map((u) => u.name).join(', ')
-                                                : task.assignee?.name || 'Unassigned';
-                                        const activityHref = `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}`;
-
-                                        return (
-                                            <div
-                                                key={task.id}
-                                                className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/60 transition-colors"
-                                            >
-                                                <div className="min-w-0 space-y-1.5 flex-1">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenTaskModal(task)}
-                                                            className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate text-left cursor-pointer"
-                                                        >
-                                                            {task.title}
-                                                        </button>
-                                                        <span
-                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border ${getActivityStatusBadge(
-                                                                task.status
-                                                            )}`}
-                                                        >
-                                                            <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(task.status)}`} />
-                                                            {task.status}
-                                                        </span>
-                                                        {task.requires_review && task.status !== 'Completed' && (
-                                                            <Badge variant="soft">Review Required</Badge>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[color:var(--muted)]">
-                                                        <span>
-                                                            Deliverable:{' '}
-                                                            <Link href={activityHref} className="font-medium text-[color:var(--text)] hover:underline">
-                                                                {task.activity.title}
-                                                            </Link>
-                                                        </span>
-                                                        <span>•</span>
-                                                        <span>Assignee: <strong className="font-medium text-[color:var(--text)]">{assigneeLabel}</strong></span>
-                                                        {task.due_date && (
-                                                            <>
-                                                                <span>•</span>
-                                                                <span className={task.is_overdue ? 'text-rose-600 font-semibold' : ''}>
-                                                                    Due {task.due_date}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                        {task.checklist_total > 0 && (
-                                                            <>
-                                                                <span>•</span>
-                                                                <span>{task.checklist_completed}/{task.checklist_total} checklist</span>
-                                                            </>
-                                                        )}
-                                                        {task.evidences.length > 0 && (
-                                                            <>
-                                                                <span>•</span>
-                                                                <span>{task.evidences.length} file{task.evidences.length === 1 ? '' : 's'}</span>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                {/* Concise Single Primary Row Action + Link */}
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    {(task.can.assistAssignment || task.can.editDetails) && task.status !== 'Completed' && (
-                                                        <InlineAssigneePopover
-                                                            members={eligibleAssignees}
-                                                            selectedIds={
-                                                                task.assignees && task.assignees.length > 0
-                                                                    ? task.assignees.map((u) => u.id)
-                                                                    : task.assignee
-                                                                        ? [task.assignee.id]
-                                                                        : []
-                                                            }
-                                                            isSaving={updatingAssigneeTaskId === String(task.id)}
-                                                            onCommit={(nextIds) => handleInlineAssignTask(task, nextIds)}
-                                                            skillContext={{
-                                                                projectId: project.id,
-                                                                committeeId: committee.id,
-                                                                activityId: task.activity.id,
-                                                                taskId: task.id,
-                                                                taskTitle: task.title,
-                                                                taskDescription: task.description,
-                                                            }}
-                                                            placeholder="Assign"
-                                                            ariaLabel={`Assign members to ${task.title}`}
-                                                        />
-                                                    )}
-                                                    {task.can.review && task.status === 'Under Review' ? (
-                                                        <Button
-                                                            type="button"
-                                                            variant="primary"
-                                                            size="sm"
-                                                            onClick={() => handleOpenTaskModal(task)}
-                                                            className="cursor-pointer"
-                                                        >
-                                                            Review
-                                                        </Button>
-                                                    ) : (
-                                                        <Button
-                                                            type="button"
-                                                            variant="secondary"
-                                                            size="sm"
-                                                            onClick={() => handleOpenTaskModal(task)}
-                                                            className="cursor-pointer"
-                                                        >
-                                                            Open
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </Card>
-                            )}
-
-                            {/* ClickUp-style Inline Task Creation Card / Trigger */}
-                            {committee.can.createTask && hasDeliverables && (
+                            {/* ClickUp-style Inline Task Creation Card / Trigger (Top) */}
+                            {committee.can.createTask && hasDeliverables && (tasks.length > 0 || isInlineAddingTask) && (
                                 isInlineAddingTask ? (
                                     <form
                                         onSubmit={handleCreateTaskSubmit}
@@ -2122,13 +1955,180 @@ export default function CommitteeShow({
                                     <button
                                         type="button"
                                         onClick={handleOpenInlineCreateTask}
-                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
+                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--card)] border border-[color:var(--border)] bg-[color:var(--card)]/70 transition-colors cursor-pointer"
                                     >
                                         <Plus className="w-4 h-4" />
                                         <span>Add Task</span>
                                     </button>
                                 )
                             )}
+
+                            {/* Filtered Tasks List */}
+                            {tasks.length === 0 && !isInlineAddingTask ? (
+                                <EmptyState
+                                    title="No committee tasks yet"
+                                    description={
+                                        hasDeliverables
+                                            ? 'Create a task under one of this committee’s deliverables and assign it to committee members.'
+                                            : 'Create a committee deliverable first before adding tasks.'
+                                    }
+                                    actionLabel={
+                                        committee.can.createTask && hasDeliverables
+                                            ? '+ Add Task'
+                                            : committee.can.createActivity
+                                            ? '+ Add Deliverable'
+                                            : undefined
+                                    }
+                                    onAction={
+                                        committee.can.createTask && hasDeliverables
+                                            ? handleOpenInlineCreateTask
+                                            : committee.can.createActivity
+                                            ? handleOpenInlineCreateActivity
+                                            : undefined
+                                    }
+                                />
+                            ) : tasks.length > 0 && filteredTasks.length === 0 ? (
+                                <Card className="p-8 text-center space-y-2">
+                                    <ListTodo className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No matching tasks</p>
+                                    <p className="text-xs text-[color:var(--muted)]">
+                                        No tasks match the selected status or search filter.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            setTaskStatusFilter([]);
+                                            setTaskSearchQuery('');
+                                            setTaskAssigneeFilter([]);
+                                        }}
+                                        className="mt-2 cursor-pointer"
+                                    >
+                                        Reset filters
+                                    </Button>
+                                </Card>
+                            ) : filteredTasks.length > 0 ? (
+                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                    {filteredTasks.map((task) => {
+                                        const assigneeLabel =
+                                            task.assignees && task.assignees.length > 0
+                                                ? task.assignees.map((u) => u.name).join(', ')
+                                                : task.assignee?.name || 'Unassigned';
+                                        const activityHref = `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}`;
+
+                                        return (
+                                            <div
+                                                key={task.id}
+                                                className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/60 transition-colors"
+                                            >
+                                                <div className="min-w-0 space-y-1.5 flex-1">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors truncate text-left cursor-pointer"
+                                                        >
+                                                            {task.title}
+                                                        </button>
+                                                        <span
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border ${getActivityStatusBadge(
+                                                                task.status
+                                                            )}`}
+                                                        >
+                                                            <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(task.status)}`} />
+                                                            {task.status}
+                                                        </span>
+                                                        {task.requires_review && task.status !== 'Completed' && (
+                                                            <Badge variant="soft">Review Required</Badge>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[color:var(--muted)]">
+                                                        <span>
+                                                            Deliverable:{' '}
+                                                            <Link href={activityHref} className="font-medium text-[color:var(--text)] hover:underline">
+                                                                {task.activity.title}
+                                                            </Link>
+                                                        </span>
+                                                        <span>•</span>
+                                                        <span>Assignee: <strong className="font-medium text-[color:var(--text)]">{assigneeLabel}</strong></span>
+                                                        {task.due_date && (
+                                                            <>
+                                                                <span>•</span>
+                                                                <span className={task.is_overdue ? 'text-rose-600 font-semibold' : ''}>
+                                                                    Due {task.due_date}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                        {task.checklist_total > 0 && (
+                                                            <>
+                                                                <span>•</span>
+                                                                <span>{task.checklist_completed}/{task.checklist_total} checklist</span>
+                                                            </>
+                                                        )}
+                                                        {task.evidences.length > 0 && (
+                                                            <>
+                                                                <span>•</span>
+                                                                <span>{task.evidences.length} file{task.evidences.length === 1 ? '' : 's'}</span>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Concise Single Primary Row Action + Link */}
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    {(task.can.assistAssignment || task.can.editDetails) && task.status !== 'Completed' && (
+                                                        <InlineAssigneePopover
+                                                            members={eligibleAssignees}
+                                                            selectedIds={
+                                                                task.assignees && task.assignees.length > 0
+                                                                    ? task.assignees.map((u) => u.id)
+                                                                    : task.assignee
+                                                                        ? [task.assignee.id]
+                                                                        : []
+                                                            }
+                                                            isSaving={updatingAssigneeTaskId === String(task.id)}
+                                                            onCommit={(nextIds) => handleInlineAssignTask(task, nextIds)}
+                                                            skillContext={{
+                                                                projectId: project.id,
+                                                                committeeId: committee.id,
+                                                                activityId: task.activity.id,
+                                                                taskId: task.id,
+                                                                taskTitle: task.title,
+                                                                taskDescription: task.description,
+                                                            }}
+                                                            placeholder="Assign"
+                                                            ariaLabel={`Assign members to ${task.title}`}
+                                                        />
+                                                    )}
+                                                    {task.can.review && task.status === 'Under Review' ? (
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="sm"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            Review
+                                                        </Button>
+                                                    ) : (
+                                                        <Button
+                                                            type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            Open
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </Card>
+                            ) : null}
                         </div>
                     )}
 
@@ -2217,6 +2217,104 @@ export default function CommitteeShow({
                                     )}
                                 </div>
                             </div>
+
+                            {/* ClickUp-style Inline Deliverable Creation Card / Trigger (Top) */}
+                            {committee.can?.createActivity && (
+                                isInlineAddingActivity ? (
+                                    <form
+                                        onSubmit={handleCreateActivitySubmit}
+                                        className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
+                                    >
+                                        {/* Title + Save ↵ + Cancel */}
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={activityData.title}
+                                                onChange={(e) => setActivityData('title', e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Escape' && !activityProcessing) {
+                                                        setIsInlineAddingActivity(false);
+                                                    }
+                                                }}
+                                                placeholder="Deliverable Name..."
+                                                autoFocus
+                                                required
+                                                className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={activityProcessing || !activityData.title.trim()}
+                                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                                                    activityData.title.trim() && !activityProcessing
+                                                        ? 'bg-[color:var(--primary)] text-white hover:opacity-90 shadow-2xs'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
+                                                }`}
+                                            >
+                                                <span>{activityProcessing ? 'Saving...' : 'Save ↵'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => !activityProcessing && setIsInlineAddingActivity(false)}
+                                                aria-label="Cancel adding deliverable"
+                                                className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                        <InputError message={activityErrors.title} />
+
+                                        {/* Clean ClickUp-style attribute rows */}
+                                        <div className="space-y-2 pt-1 text-xs">
+                                            {/* Start & Target Due Date */}
+                                            <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
+                                                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                                <input
+                                                    type="date"
+                                                    aria-label="Start Date"
+                                                    value={activityData.start_date}
+                                                    onChange={(e) => setActivityData('start_date', e.target.value)}
+                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                                />
+                                                <span className="text-[color:var(--muted)]">→</span>
+                                                <input
+                                                    type="date"
+                                                    aria-label="Target Due Date"
+                                                    value={activityData.due_date}
+                                                    onChange={(e) => setActivityData('due_date', e.target.value)}
+                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
+                                                />
+                                            </div>
+                                            <InputError message={activityErrors.start_date || activityErrors.due_date} />
+
+                                            {/* Auto-expanding Description */}
+                                            <div className="flex items-start gap-2 text-[color:var(--muted)] pt-0.5">
+                                                <FileText className="w-3.5 h-3.5 shrink-0 mt-1" />
+                                                <textarea
+                                                    rows={1}
+                                                    value={activityData.description}
+                                                    onChange={(e) => {
+                                                        setActivityData('description', e.target.value);
+                                                        e.currentTarget.style.height = 'auto';
+                                                        e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                                                    }}
+                                                    placeholder="Add description..."
+                                                    className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none overflow-hidden leading-relaxed py-0.5"
+                                                />
+                                            </div>
+                                            <InputError message={activityErrors.description} />
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenInlineCreateActivity}
+                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--card)] border border-[color:var(--border)] bg-[color:var(--card)]/70 transition-colors cursor-pointer"
+                                    >
+                                        <Plus className="w-4 h-4" />
+                                        <span>Add Deliverable</span>
+                                    </button>
+                                )
+                            )}
 
                             {committee.activities && committee.activities.length > 0 ? (
                                 filteredDeliverables.length === 0 ? (
@@ -2371,104 +2469,6 @@ export default function CommitteeShow({
                                     </p>
                                 </div>
                             ) : null}
-
-                            {/* ClickUp-style Inline Deliverable Creation Card / Trigger */}
-                            {committee.can?.createActivity && (
-                                isInlineAddingActivity ? (
-                                    <form
-                                        onSubmit={handleCreateActivitySubmit}
-                                        className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
-                                    >
-                                        {/* Title + Save ↵ + Cancel */}
-                                        <div className="flex items-center gap-2">
-                                            <input
-                                                type="text"
-                                                value={activityData.title}
-                                                onChange={(e) => setActivityData('title', e.target.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Escape' && !activityProcessing) {
-                                                        setIsInlineAddingActivity(false);
-                                                    }
-                                                }}
-                                                placeholder="Deliverable Name..."
-                                                autoFocus
-                                                required
-                                                className="itask-borderless-input flex-1 min-w-0 bg-transparent text-sm font-semibold text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
-                                            />
-                                            <button
-                                                type="submit"
-                                                disabled={activityProcessing || !activityData.title.trim()}
-                                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                                                    activityData.title.trim() && !activityProcessing
-                                                        ? 'bg-[color:var(--primary)] text-white hover:opacity-90 shadow-2xs'
-                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] cursor-not-allowed'
-                                                }`}
-                                            >
-                                                <span>{activityProcessing ? 'Saving...' : 'Save ↵'}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => !activityProcessing && setIsInlineAddingActivity(false)}
-                                                aria-label="Cancel adding deliverable"
-                                                className="p-1.5 rounded-lg text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer shrink-0"
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                        <InputError message={activityErrors.title} />
-
-                                        {/* Clean ClickUp-style attribute rows */}
-                                        <div className="space-y-2 pt-1 text-xs">
-                                            {/* Start & Target Due Date */}
-                                            <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted)]">
-                                                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                                                <input
-                                                    type="date"
-                                                    aria-label="Start Date"
-                                                    value={activityData.start_date}
-                                                    onChange={(e) => setActivityData('start_date', e.target.value)}
-                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
-                                                />
-                                                <span className="text-[color:var(--muted)]">→</span>
-                                                <input
-                                                    type="date"
-                                                    aria-label="Target Due Date"
-                                                    value={activityData.due_date}
-                                                    onChange={(e) => setActivityData('due_date', e.target.value)}
-                                                    className="itask-borderless-input bg-transparent text-xs text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded px-1.5 py-1 cursor-pointer"
-                                                />
-                                            </div>
-                                            <InputError message={activityErrors.start_date || activityErrors.due_date} />
-
-                                            {/* Auto-expanding Description */}
-                                            <div className="flex items-start gap-2 text-[color:var(--muted)] pt-0.5">
-                                                <FileText className="w-3.5 h-3.5 shrink-0 mt-1" />
-                                                <textarea
-                                                    rows={1}
-                                                    value={activityData.description}
-                                                    onChange={(e) => {
-                                                        setActivityData('description', e.target.value);
-                                                        e.currentTarget.style.height = 'auto';
-                                                        e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
-                                                    }}
-                                                    placeholder="Add description..."
-                                                    className="itask-borderless-input w-full bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] resize-none overflow-hidden leading-relaxed py-0.5"
-                                                />
-                                            </div>
-                                            <InputError message={activityErrors.description} />
-                                        </div>
-                                    </form>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={handleOpenInlineCreateActivity}
-                                        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-[0.8125rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] border border-transparent hover:border-[color:var(--border)] transition-colors cursor-pointer"
-                                    >
-                                        <Plus className="w-4 h-4" />
-                                        <span>Add Deliverable</span>
-                                    </button>
-                                )
-                            )}
                         </div>
                     )}
 

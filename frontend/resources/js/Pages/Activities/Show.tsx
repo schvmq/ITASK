@@ -1816,6 +1816,11 @@ export default function ActivityShow({
                         if (tasksList.length > 0) {
                             return (
                                 <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                    {activity.can.createTask && (
+                                        <div className="p-3 bg-[color:var(--card)]">
+                                            {isInlineAddingTask ? inlineAddTaskForm : addTaskButton}
+                                        </div>
+                                    )}
                                     {filteredTasks.length > 0 ? (
                                         <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="divide-y divide-[color:var(--border)]">
                                     <AnimatePresence mode="popLayout">
@@ -2126,11 +2131,6 @@ export default function ActivityShow({
                                             >
                                                 Reset filters
                                             </Button>
-                                        </div>
-                                    )}
-                                    {activity.can.createTask && (
-                                        <div className="p-3 bg-[color:var(--card)]">
-                                            {isInlineAddingTask ? inlineAddTaskForm : addTaskButton}
                                         </div>
                                     )}
                                 </Card>
