@@ -19,6 +19,7 @@ import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { FilterPopover } from '@/Components/FilterPopover';
 import {
+    buildProgressFilterOptions,
     matchesMultiProgress,
     PROGRESS_SORT_OPTIONS,
     resolveEffectiveProgressSort,
@@ -546,14 +547,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     label: 'Progress',
                                     values: selectedProgresses,
                                     onMultiChange: setSelectedProgresses,
-                                    options: [
-                                        { value: 'all', label: 'All Progress' },
-                                        { value: '0', label: '0% (Not Started)' },
-                                        { value: '25', label: '25%+ Progress' },
-                                        { value: '50', label: '50%+ Progress' },
-                                        { value: '75', label: '75%+ Progress' },
-                                        { value: '100', label: '100% (Completed)' },
-                                    ],
+                                    options: buildProgressFilterOptions(),
                                 },
                                 {
                                     key: 'progress-sort',

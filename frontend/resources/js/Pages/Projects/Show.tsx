@@ -61,6 +61,7 @@ import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Component
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
+    buildProgressFilterOptions,
     matchesMultiProgress,
     PROGRESS_SORT_OPTIONS,
     resolveEffectiveProgressSort,
@@ -650,14 +651,7 @@ export default function ProjectShow({
             label: 'Deliverable Progress',
             values: committeeProgressFilter,
             onMultiChange: setCommitteeProgressFilter,
-            options: [
-                { value: 'all', label: 'All Progress', count: allCommittees.length },
-                { value: '0', label: '0% (Not Started)', count: allCommittees.filter((c) => Math.round(c.progress) <= 0).length },
-                { value: '25', label: '25%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 25).length },
-                { value: '50', label: '50%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 50).length },
-                { value: '75', label: '75%+ Progress', count: allCommittees.filter((c) => Math.round(c.progress) >= 75).length },
-                { value: '100', label: '100% (Completed)', count: allCommittees.filter((c) => Math.round(c.progress) >= 100).length },
-            ],
+            options: buildProgressFilterOptions(allCommittees, (c) => c.progress),
         }),
         [allCommittees, committeeProgressFilter]
     );
@@ -691,14 +685,7 @@ export default function ProjectShow({
             label: 'Task Completion',
             values: memberProgressFilter,
             onMultiChange: setMemberProgressFilter,
-            options: [
-                { value: 'all', label: 'All Progress', count: allMemberOverview.length },
-                { value: '0', label: '0% (Not Started)', count: allMemberOverview.filter((m) => Math.round(m.progress) <= 0).length },
-                { value: '25', label: '25%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 25).length },
-                { value: '50', label: '50%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 50).length },
-                { value: '75', label: '75%+ Progress', count: allMemberOverview.filter((m) => Math.round(m.progress) >= 75).length },
-                { value: '100', label: '100% (Completed)', count: allMemberOverview.filter((m) => m.total_tasks > 0 && Math.round(m.progress) >= 100).length },
-            ],
+            options: buildProgressFilterOptions(allMemberOverview, (m) => (m.total_tasks > 0 ? m.progress : 0)),
         }),
         [allMemberOverview, memberProgressFilter]
     );
@@ -743,16 +730,10 @@ export default function ProjectShow({
             }
 
             if (memberProgressFilter.length > 0) {
-                const pct = Math.round(member.progress);
-                const matchesProg = memberProgressFilter.some((f) => {
-                    if (f === '0') return pct <= 0;
-                    if (f === '25') return pct >= 25;
-                    if (f === '50') return pct >= 50;
-                    if (f === '75') return pct >= 75;
-                    if (f === '100') return member.total_tasks > 0 && pct >= 100;
-                    return true;
-                });
-                if (!matchesProg) return false;
+                const effectivePct = member.total_tasks > 0 ? member.progress : 0;
+                if (!matchesMultiProgress(effectivePct, memberProgressFilter)) {
+                    return false;
+                }
             }
 
             if (!query) return true;

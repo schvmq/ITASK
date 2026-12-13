@@ -25,6 +25,7 @@ import {
 } from '@/Components/Tasks/TaskDetailsModal';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
+    buildProgressFilterOptions,
     sortByStatusPriority,
     matchesMultiProgress,
     PROGRESS_SORT_OPTIONS,
@@ -2199,14 +2200,7 @@ export default function CommitteeShow({
                                                         label: 'Progress',
                                                         values: deliverableProgressFilter,
                                                         onMultiChange: setDeliverableProgressFilter,
-                                                        options: [
-                                                            { value: 'all', label: 'All Progress', count: (committee.activities || []).length },
-                                                            { value: '0', label: '0% (Not Started)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) <= 0).length },
-                                                            { value: '25', label: '25%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 25).length },
-                                                            { value: '50', label: '50%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 50).length },
-                                                            { value: '75', label: '75%+ Progress', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 75).length },
-                                                            { value: '100', label: '100% (Completed)', count: (committee.activities || []).filter((a) => Math.round(a.progress ?? 0) >= 100).length },
-                                                        ],
+                                                        options: buildProgressFilterOptions(committee.activities || [], (a) => a.progress ?? 0),
                                                     },
                                                     {
                                                         key: 'progress-sort',

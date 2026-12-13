@@ -23,17 +23,49 @@ export function toggleMultiFilter(current: string[], value: string): string[] {
         : [...current, value];
 }
 
+export interface ProgressFilterBucket {
+    value: string;
+    label: string;
+    matches: (pct: number) => boolean;
+}
+
+export const PROGRESS_FILTER_BUCKETS: ProgressFilterBucket[] = [
+    { value: '0', label: '0% (Not Started)', matches: (pct) => pct <= 0 },
+    { value: '1-24', label: '1% – 24%', matches: (pct) => pct >= 1 && pct <= 24 },
+    { value: '25', label: '25% – 49%', matches: (pct) => pct >= 25 && pct <= 49 },
+    { value: '50', label: '50% – 74%', matches: (pct) => pct >= 50 && pct <= 74 },
+    { value: '75', label: '75% – 99%', matches: (pct) => pct >= 75 && pct <= 99 },
+    { value: '100', label: '100% (Completed)', matches: (pct) => pct >= 100 },
+];
+
 export function matchesMultiProgress(progress: number | undefined, selected: string[]): boolean {
     if (selected.length === 0) return true;
     const pct = Math.round(progress ?? 0);
     return selected.some((filter) => {
-        if (filter === '0') return pct <= 0;
-        if (filter === '25') return pct >= 25;
-        if (filter === '50') return pct >= 50;
-        if (filter === '75') return pct >= 75;
-        if (filter === '100') return pct >= 100;
-        return true;
+        const bucket = PROGRESS_FILTER_BUCKETS.find((b) => b.value === filter);
+        return bucket ? bucket.matches(pct) : true;
     });
+}
+
+export function buildProgressFilterOptions<T>(
+    items?: T[],
+    getProgress?: (item: T) => number | undefined
+): Array<{ value: string; label: string; count?: number }> {
+    if (!items || !getProgress) {
+        return [
+            { value: 'all', label: 'All Progress' },
+            ...PROGRESS_FILTER_BUCKETS.map((b) => ({ value: b.value, label: b.label })),
+        ];
+    }
+
+    return [
+        { value: 'all', label: 'All Progress', count: items.length },
+        ...PROGRESS_FILTER_BUCKETS.map((b) => ({
+            value: b.value,
+            label: b.label,
+            count: items.filter((item) => b.matches(Math.round(getProgress(item) ?? 0))).length,
+        })),
+    ];
 }
 
 export type ProgressSortOrder = 'all' | 'asc' | 'desc';
