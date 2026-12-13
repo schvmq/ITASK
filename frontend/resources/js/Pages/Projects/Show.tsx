@@ -58,7 +58,7 @@ import {
 } from 'lucide-react';
 import { DeleteEventModal } from '@/Components/DeleteEventModal';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
-import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
+import type { SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     buildProgressFilterOptions,
@@ -367,7 +367,6 @@ export default function ProjectShow({
     timeline: propTimeline,
     calendarEvents = [],
     initialTab = 'overview',
-    skillCatalog = [],
 }: ProjectShowProps) {
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         const initRole = (initialProject?.role || '').toLowerCase();
@@ -2714,14 +2713,6 @@ export default function ProjectShow({
                             disabled={deliverableProcessing}
                         />
                     </div>
-
-                    <SkillRequirementPicker
-                        skillCatalog={skillCatalog}
-                        selectedIds={deliverableData.required_skill_ids}
-                        onChange={(ids) => setDeliverableData('required_skill_ids', ids)}
-                        disabled={deliverableProcessing}
-                        label="Relevant Deliverable Competencies (Optional)"
-                    />
 
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[color:var(--border)]">
                         <Button

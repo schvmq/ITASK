@@ -351,7 +351,6 @@ export default function CommitteeShow({
     const [isRemoveMemberModalOpen, setIsRemoveMemberModalOpen] = useState(false);
     const [isCoChairModalOpen, setIsCoChairModalOpen] = useState(false);
     const [isInlineAddingActivity, setIsInlineAddingActivity] = useState(false);
-    const [showInlineActivityExtras, setShowInlineActivityExtras] = useState(false);
     const [selectedCoChairUserId, setSelectedCoChairUserId] = useState<string>('');
     const [coChairProcessing, setCoChairProcessing] = useState(false);
     const [coChairError, setCoChairError] = useState<string | null>(null);
@@ -874,7 +873,6 @@ export default function CommitteeShow({
     const handleOpenInlineCreateActivity = () => {
         resetActivityForm();
         clearActivityErrors();
-        setShowInlineActivityExtras(false);
         setActiveTab('deliverables');
         setIsInlineAddingActivity(true);
     };
@@ -887,7 +885,6 @@ export default function CommitteeShow({
                 preserveScroll: true,
                 onSuccess: () => {
                     setIsInlineAddingActivity(false);
-                    setShowInlineActivityExtras(false);
                     resetActivityForm();
                 },
             }
@@ -2459,29 +2456,6 @@ export default function CommitteeShow({
                                                 />
                                             </div>
                                             <InputError message={activityErrors.description} />
-                                        </div>
-
-                                        {/* Progressive Disclosure for Deliverable Competencies */}
-                                        <div className="pt-2 border-t border-[color:var(--border)]">
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowInlineActivityExtras((prev) => !prev)}
-                                                className="text-[0.6875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                            >
-                                                {showInlineActivityExtras ? '− Hide more options' : '+ Competencies'}
-                                            </button>
-
-                                            {showInlineActivityExtras && (
-                                                <div className="mt-3">
-                                                    <SkillRequirementPicker
-                                                        skillCatalog={skillCatalog}
-                                                        selectedIds={activityData.required_skill_ids}
-                                                        onChange={(ids) => setActivityData('required_skill_ids', ids)}
-                                                        disabled={activityProcessing}
-                                                        label="Relevant Deliverable Competencies"
-                                                    />
-                                                </div>
-                                            )}
                                         </div>
                                     </form>
                                 ) : (

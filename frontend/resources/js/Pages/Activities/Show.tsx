@@ -2722,14 +2722,6 @@ export default function ActivityShow({
                             <InputError message={editActivityErrors.status} />
                         </div>
 
-                        <SkillRequirementPicker
-                            skillCatalog={skillCatalog}
-                            selectedIds={editActivityData.required_skill_ids}
-                            onChange={(ids) => setEditActivityData('required_skill_ids', ids)}
-                            disabled={editActivityProcessing}
-                            label="Relevant Deliverable Competencies (Optional)"
-                        />
-
                         <div className="pt-3 border-t border-[color:var(--border)] flex items-center justify-end gap-2.5">
                             <Button
                                 type="button"
