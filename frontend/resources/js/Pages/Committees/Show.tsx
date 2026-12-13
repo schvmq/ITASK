@@ -1887,17 +1887,6 @@ export default function CommitteeShow({
 
                                                 {/* Concise Single Primary Row Action + Link */}
                                                 <div className="flex items-center gap-2 shrink-0">
-                                                    {task.can.review && task.status === 'Under Review' && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="primary"
-                                                            size="sm"
-                                                            onClick={() => handleOpenReviewModal(task, 'approve')}
-                                                            className="cursor-pointer"
-                                                        >
-                                                            Review
-                                                        </Button>
-                                                    )}
                                                     {(task.can.assistAssignment || task.can.editDetails) && task.status !== 'Completed' && (
                                                         <InlineAssigneePopover
                                                             members={eligibleAssignees}
@@ -1922,15 +1911,27 @@ export default function CommitteeShow({
                                                             ariaLabel={`Assign members to ${task.title}`}
                                                         />
                                                     )}
-                                                    <Button
-                                                        type="button"
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        onClick={() => handleOpenTaskModal(task)}
-                                                        className="cursor-pointer"
-                                                    >
-                                                        Open
-                                                    </Button>
+                                                    {task.can.review && task.status === 'Under Review' ? (
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="sm"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            Review
+                                                        </Button>
+                                                    ) : (
+                                                        <Button
+                                                            type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={() => handleOpenTaskModal(task)}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            Open
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </div>
                                         );

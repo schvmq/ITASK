@@ -1951,35 +1951,6 @@ export default function ActivityShow({
                                                                 </Button>
                                                             )}
 
-                                                        {task.status === 'Under Review' && task.can.review && (
-                                                            <>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    onClick={() => handleOpenReturnTask(task)}
-                                                                    className="text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                                                                >
-                                                                    Return
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="primary"
-                                                                    size="sm"
-                                                                    onClick={() => handleOpenApproveTask(task)}
-                                                                    disabled={checklistCount > 0 && checklistCompleted < checklistCount}
-                                                                    title={
-                                                                        checklistCount > 0 && checklistCompleted < checklistCount
-                                                                            ? 'Task cannot be approved while checklist items remain incomplete'
-                                                                            : 'Approve and mark task Completed'
-                                                                    }
-                                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                                                                >
-                                                                    Approve
-                                                                </Button>
-                                                            </>
-                                                        )}
-
                                                         {task.status === 'Under Review' && !task.can.review && (
                                                             <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-2 py-1 rounded-md">
                                                                 <Clock className="w-3 h-3 text-amber-500" />
@@ -2033,15 +2004,27 @@ export default function ActivityShow({
                                                                 </Button>
                                                             )}
 
-                                                        <Button
-                                                            type="button"
-                                                            variant="secondary"
-                                                            size="sm"
-                                                            onClick={() => setViewingTask(task)}
-                                                            className="cursor-pointer"
-                                                        >
-                                                            Open
-                                                        </Button>
+                                                        {task.status === 'Under Review' && task.can.review ? (
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="sm"
+                                                                onClick={() => setViewingTask(task)}
+                                                                className="cursor-pointer"
+                                                            >
+                                                                Review
+                                                            </Button>
+                                                        ) : (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => setViewingTask(task)}
+                                                                className="cursor-pointer"
+                                                            >
+                                                                Open
+                                                            </Button>
+                                                        )}
 
                                                         {task.can.editDetails && (
                                                             <button
