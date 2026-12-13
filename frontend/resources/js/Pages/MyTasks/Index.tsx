@@ -582,7 +582,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 </div>
 
                 {/* ══ 2. Compact ClickUp Filter & Progress Toolbar ══ */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                         <div
                             className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0"
@@ -617,7 +617,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                             </button>
                         </div>
 
-                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                        <div className="relative flex-1 min-w-[160px] max-w-[220px]">
                             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
                             <input
                                 type="text"
@@ -641,13 +641,18 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={projectFilter}
                             onChange={(e) => handleProjectFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            title={
+                                projectFilter === 'ALL'
+                                    ? 'All events'
+                                    : projectOptions.find((p) => p.id === projectFilter)?.title || 'Filter by event'
+                            }
+                            className="min-h-[38px] w-[165px] max-w-[175px] truncate py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer shrink-0"
                             aria-label="Filter by event"
                         >
                             <option value="ALL">All events</option>
                             {projectOptions.map((proj) => (
-                                <option key={proj.id} value={proj.id}>
-                                    {proj.title}
+                                <option key={proj.id} value={proj.id} title={proj.title}>
+                                    {proj.title.length > 32 ? `${proj.title.slice(0, 30)}...` : proj.title}
                                 </option>
                             ))}
                         </select>
@@ -655,7 +660,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={statusFilter}
                             onChange={(e) => handleStatusFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer shrink-0"
                             aria-label="Filter by status"
                         >
                             <option value="ALL">All statuses</option>
