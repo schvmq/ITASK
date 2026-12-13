@@ -1643,14 +1643,14 @@ export default function ProjectShow({
                     />
                 )}
 
-                {/* ── TAB: FILES (Compact 2-Column Layout: Event Files + Shared Committee MOVs) ── */}
+                {/* ── TAB: FILES (Stacked Rows: Event Files + Shared Committee MOVs) ── */}
                 {effectiveTab === 'files' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                    <div className="space-y-4">
 
                         <Card padding="none" className="p-4 space-y-3">
                             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--border)]">
                                 <div className="min-w-0">
-                                    <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Event files &amp; Special Orders</h2>
+                                    <h2 className="text-[0.9375rem] font-bold text-[color:var(--text)]">Event files</h2>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                         Appointment letters, activity designs, and charters
                                     </p>
@@ -1733,7 +1733,7 @@ export default function ProjectShow({
                                     <FileText className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
                                     <p className="text-sm font-semibold text-[color:var(--text)]">No documents attached</p>
                                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                                        Special Order letters and event charters appear here.
+                                        Event documents and uploaded files appear here.
                                     </p>
                                     {initialProject.can?.uploadDocument && (
                                         <Button
