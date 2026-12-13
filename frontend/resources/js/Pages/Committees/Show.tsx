@@ -1655,9 +1655,41 @@ export default function CommitteeShow({
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-2">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div className="space-y-1 min-w-0">
-                                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
-                                    {committee.name}
-                                </h1>
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+                                        {committee.name}
+                                    </h1>
+                                    {(() => {
+                                        const headerRoleStyle =
+                                            committeeRole === 'Committee Chair'
+                                                ? {
+                                                      pill: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50',
+                                                      dot: 'bg-emerald-500',
+                                                  }
+                                                : committeeRole === 'Co-Chair'
+                                                    ? {
+                                                          pill: 'bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50',
+                                                          dot: 'bg-amber-500',
+                                                      }
+                                                    : committeeRole === 'Member'
+                                                        ? {
+                                                              pill: 'bg-sky-50 dark:bg-sky-950/35 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/50',
+                                                              dot: 'bg-sky-500',
+                                                          }
+                                                        : {
+                                                              pill: 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)]',
+                                                              dot: 'bg-[color:var(--primary)]',
+                                                          };
+                                        return (
+                                            <span
+                                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border shrink-0 ${headerRoleStyle.pill}`}
+                                            >
+                                                <span className={`w-1.5 h-1.5 rounded-full ${headerRoleStyle.dot}`} />
+                                                <span>Your Role: {committeeRole}</span>
+                                            </span>
+                                        );
+                                    })()}
+                                </div>
                                 <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
                                     {committee.head ? (
                                         <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">

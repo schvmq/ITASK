@@ -173,6 +173,7 @@ class MemberTaskScopingAndOrderingTest extends TestCase
             ->has('project.activities', 1)
             ->where('project.activities.0.id', (string) $deliverableOne->id)
             ->where('project.committees.0.activitiesCount', 1)
+            ->where('project.committees.0.myRole', RoleRegistry::ROLE_MEMBER)
             ->where('project.can.viewGantt', false)
         );
 
@@ -181,6 +182,7 @@ class MemberTaskScopingAndOrderingTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('project.can.viewGantt', true)
+                ->where('project.committees.0.myRole', RoleRegistry::ROLE_COMMITTEE_CHAIR)
             );
 
         $memberTimelineResp = $this->actingAs($memberOne)

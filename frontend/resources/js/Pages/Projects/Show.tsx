@@ -103,6 +103,7 @@ export interface CommitteeItem {
     membersCount: number;
     activitiesCount: number;
     activities?: Array<{ id: string; title: string }>;
+    myRole?: string | null;
     leadName: string | null;
     head?: {
         id: number;
@@ -398,6 +399,7 @@ export default function ProjectShow({
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isInlineAddingCommittee, setIsInlineAddingCommittee] = useState(false);
     const [committeeProgressFilter, setCommitteeProgressFilter] = useState<string[]>([]);
+    const [committeeRoleFilter, setCommitteeRoleFilter] = useState<string[]>([]);
     const [committeeProgressSort, setCommitteeProgressSort] = useState<ProgressSortOrder>('all');
     const [memberSearch, setMemberSearch] = useState('');
     const [memberProgressFilter, setMemberProgressFilter] = useState<string[]>([]);
@@ -539,11 +541,20 @@ export default function ProjectShow({
             ? allCommittees
             : allCommittees.filter((c) => c.can?.view !== false);
 
+        const roleRank = (role?: string | null) => {
+            if (role === 'Committee Chair') return 3;
+            if (role === 'Co-Chair') return 2;
+            if (role === 'Member') return 1;
+            return 0;
+        };
+
         const primaryId = initialProject.userCommittee?.id ? String(initialProject.userCommittee.id) : null;
         return [...list].sort((a, b) => {
             const aView = a.can?.view !== false ? 1 : 0;
             const bView = b.can?.view !== false ? 1 : 0;
             if (aView !== bView) return bView - aView;
+            const rankDiff = roleRank(b.myRole) - roleRank(a.myRole);
+            if (rankDiff !== 0) return rankDiff;
             const aPrimary = primaryId && String(a.id) === primaryId ? 1 : 0;
             const bPrimary = primaryId && String(b.id) === primaryId ? 1 : 0;
             if (aPrimary !== bPrimary) return bPrimary - aPrimary;
@@ -702,16 +713,56 @@ export default function ProjectShow({
         [committeeProgressSort]
     );
 
+    const committeeRoleFilterGroup = useMemo(() => {
+        const counts = {
+            'Committee Chair': scopedCommittees.filter((c) => c.myRole === 'Committee Chair').length,
+            'Co-Chair': scopedCommittees.filter((c) => c.myRole === 'Co-Chair').length,
+            Member: scopedCommittees.filter((c) => c.myRole === 'Member').length,
+        };
+        return {
+            key: 'role',
+            label: 'Your Role',
+            values: committeeRoleFilter,
+            onMultiChange: setCommitteeRoleFilter,
+            options: [
+                {
+                    value: 'Committee Chair',
+                    label: 'Committee Chair',
+                    count: counts['Committee Chair'],
+                    dotClassName: 'bg-emerald-500',
+                },
+                {
+                    value: 'Co-Chair',
+                    label: 'Co-Chair',
+                    count: counts['Co-Chair'],
+                    dotClassName: 'bg-amber-500',
+                },
+                {
+                    value: 'Member',
+                    label: 'Member',
+                    count: counts.Member,
+                    dotClassName: 'bg-sky-500',
+                },
+            ].filter((o) => o.count > 0),
+        };
+    }, [scopedCommittees, committeeRoleFilter]);
+
     const visibleCommittees = useMemo(() => {
-        const filtered = scopedCommittees.filter((comm) =>
-            matchesMultiProgress(comm.progress, committeeProgressFilter)
-        );
+        const filtered = scopedCommittees.filter((comm) => {
+            if (!matchesMultiProgress(comm.progress, committeeProgressFilter)) {
+                return false;
+            }
+            if (committeeRoleFilter.length > 0 && (!comm.myRole || !committeeRoleFilter.includes(comm.myRole))) {
+                return false;
+            }
+            return true;
+        });
         const order = resolveEffectiveProgressSort(committeeProgressSort, committeeProgressFilter);
         if (order) {
             return sortByProgressOrder(filtered, (c) => c.progress, order, (c) => c.name);
         }
         return filtered;
-    }, [scopedCommittees, committeeProgressFilter, committeeProgressSort]);
+    }, [scopedCommittees, committeeProgressFilter, committeeRoleFilter, committeeProgressSort]);
 
     const memberProgressFilterGroup = useMemo(
         () => ({
@@ -2092,9 +2143,14 @@ export default function ProjectShow({
                                         label="Filter"
                                         onReset={() => {
                                             setCommitteeProgressFilter([]);
+                                            setCommitteeRoleFilter([]);
                                             setCommitteeProgressSort('all');
                                         }}
-                                        groups={[committeeProgressFilterGroup, committeeProgressSortGroup]}
+                                        groups={[
+                                            ...(committeeRoleFilterGroup.options.length > 0 ? [committeeRoleFilterGroup] : []),
+                                            committeeProgressFilterGroup,
+                                            committeeProgressSortGroup,
+                                        ]}
                                     />
                                 </div>
                             )}
@@ -2106,11 +2162,12 @@ export default function ProjectShow({
                                 />
                             ) : visibleCommittees.length === 0 && !canCreateCommittee ? (
                                 <Card padding="none" className="p-6 text-center space-y-2">
-                                    <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this progress status</p>
+                                    <p className="text-sm font-semibold text-[color:var(--text)]">No committees match this filter</p>
                                     <button
                                         type="button"
                                         onClick={() => {
                                             setCommitteeProgressFilter([]);
+                                            setCommitteeRoleFilter([]);
                                             setCommitteeProgressSort('all');
                                         }}
                                         className="text-sm font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
@@ -2125,10 +2182,35 @@ export default function ProjectShow({
                                     {visibleCommittees.map((comm) => {
                                         const canViewComm = comm.can?.view !== false;
                                         const cStyles = getProgressBarGradient(comm.progress, comm.progress >= 100);
+                                        const roleMeta =
+                                            comm.myRole === 'Committee Chair'
+                                                ? {
+                                                      label: 'Committee Chair',
+                                                      accent: 'border-l-[3px] border-l-emerald-500',
+                                                      pill: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50',
+                                                      dot: 'bg-emerald-500',
+                                                  }
+                                                : comm.myRole === 'Co-Chair'
+                                                    ? {
+                                                          label: 'Co-Chair',
+                                                          accent: 'border-l-[3px] border-l-amber-500',
+                                                          pill: 'bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50',
+                                                          dot: 'bg-amber-500',
+                                                      }
+                                                    : comm.myRole === 'Member'
+                                                        ? {
+                                                              label: 'Member',
+                                                              accent: 'border-l-[3px] border-l-sky-500',
+                                                              pill: 'bg-sky-50 dark:bg-sky-950/35 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/50',
+                                                              dot: 'bg-sky-500',
+                                                          }
+                                                        : null;
                                         const cardInner = (
                                             <Card
                                                 padding="none"
                                                 className={`p-4 space-y-2.5 h-full flex flex-col justify-between transition-colors ${
+                                                    roleMeta ? roleMeta.accent : ''
+                                                } ${
                                                     canViewComm
                                                         ? 'hover:border-[color:var(--primary)] cursor-pointer'
                                                         : 'opacity-90'
@@ -2163,11 +2245,21 @@ export default function ProjectShow({
                                                                 </p>
                                                             )}
 
-                                                            <div className="text-sm text-slate-500 dark:text-slate-400 space-y-0.5">
+                                                            <div className="text-sm text-slate-500 dark:text-slate-400 space-y-1">
                                                                 <p>Committee Chair: <span className="font-semibold text-[color:var(--text)]">{comm.leadName || 'Unassigned'}</span></p>
-                                                                <p>
-                                                                    {comm.membersCount} {comm.membersCount === 1 ? 'member' : 'members'} · {comm.activitiesCount} {comm.activitiesCount === 1 ? 'deliverable' : 'deliverables'}
-                                                                </p>
+                                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                                    <span>
+                                                                        {comm.membersCount} {comm.membersCount === 1 ? 'member' : 'members'} · {comm.activitiesCount} {comm.activitiesCount === 1 ? 'deliverable' : 'deliverables'}
+                                                                    </span>
+                                                                    {roleMeta && (
+                                                                        <span
+                                                                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border shrink-0 ${roleMeta.pill}`}
+                                                                        >
+                                                                            <span className={`w-1.5 h-1.5 rounded-full ${roleMeta.dot}`} />
+                                                                            <span>{roleMeta.label}</span>
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </>
                                                     ) : (

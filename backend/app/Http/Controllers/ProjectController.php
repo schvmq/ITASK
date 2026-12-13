@@ -487,12 +487,24 @@ class ProjectController extends Controller
                     ? 'Completed'
                     : ($committee->activities->contains(fn ($a) => $a->status !== Activity::STATUS_TO_DO) || $cProgress > 0 ? 'In Progress' : 'To Do');
 
+                $myRole = null;
+                if ($user && $canView) {
+                    if ($this->authService->isStaffInCommittee($user, $committee)) {
+                        $myRole = \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR;
+                    } elseif ($this->authService->isCommitteeCoChair($user, $committee)) {
+                        $myRole = \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR;
+                    } elseif ($this->authService->isMemberInCommittee($user, $committee)) {
+                        $myRole = \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
+                    }
+                }
+
                 return [
                     'id' => (string) $committee->id,
                     'name' => $committee->name,
                     'description' => $canView ? $committee->description : null,
                     'progress' => $cProgress,
                     'generalStatus' => $generalStatus,
+                    'myRole' => $myRole,
                     'membersCount' => $canView ? $committee->memberAssignments->count() : 0,
                     'activitiesCount' => $canView ? $visibleCommitteeActivities->count() : 0,
                     'activities' => $canView
