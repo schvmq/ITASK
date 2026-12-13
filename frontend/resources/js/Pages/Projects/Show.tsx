@@ -404,7 +404,8 @@ export default function ProjectShow({
     const [isTransferResponding, setIsTransferResponding] = useState(false);
 
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
-    const [newMemberUserId, setNewMemberUserId] = useState<string>('');
+    const [selectedNewMemberIds, setSelectedNewMemberIds] = useState<number[]>([]);
+    const [memberSearchQuery, setMemberSearchQuery] = useState<string>('');
     const [newMemberRole, setNewMemberRole] = useState<'Member' | 'Committee Chair'>('Member');
     const [memberProcessing, setMemberProcessing] = useState(false);
     const [memberError, setMemberError] = useState<string | null>(null);
@@ -1060,29 +1061,52 @@ export default function ProjectShow({
     // Available personnel from institution not yet in this event
     const assignablePersonnel = useMemo(() => {
         const existingIds = new Set(allEventParticipants.map((p) => p.id));
-        return (initialProject.availablePersonnel || []).filter((u) => !existingIds.has(u.id));
+        return (initialProject.availablePersonnel || [])
+            .filter((u) => !existingIds.has(u.id))
+            .sort((a, b) => a.name.localeCompare(b.name));
     }, [allEventParticipants, initialProject.availablePersonnel]);
+
+    const filteredAssignablePersonnel = useMemo(() => {
+        const q = memberSearchQuery.trim().toLowerCase();
+        if (!q) return assignablePersonnel;
+        return assignablePersonnel.filter((u) => u.name.toLowerCase().includes(q));
+    }, [assignablePersonnel, memberSearchQuery]);
+
+    const selectedNewMemberUsers = useMemo(() => {
+        const map = new Map(assignablePersonnel.map((u) => [u.id, u]));
+        return selectedNewMemberIds
+            .map((id) => map.get(id))
+            .filter((u): u is NonNullable<typeof u> => Boolean(u));
+    }, [assignablePersonnel, selectedNewMemberIds]);
+
+    const toggleNewMemberSelection = (userId: number) => {
+        setMemberError(null);
+        setSelectedNewMemberIds((prev) =>
+            prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+        );
+    };
 
     // Handlers for Event Members
     const handleAddMember = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!initialProject || !newMemberUserId) return;
+        if (!initialProject || selectedNewMemberIds.length === 0) return;
         setMemberProcessing(true);
         setMemberError(null);
         router.post(
             `/projects/${initialProject.id}/personnel`,
             {
-                user_id: Number(newMemberUserId),
+                user_ids: selectedNewMemberIds,
                 role: newMemberRole,
             },
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setNewMemberUserId('');
+                    setSelectedNewMemberIds([]);
+                    setMemberSearchQuery('');
                     setNewMemberRole('Member');
                 },
                 onError: (errs) => {
-                    setMemberError((Object.values(errs)[0] as string) || 'Failed to add participant to event.');
+                    setMemberError((Object.values(errs)[0] as string) || 'Failed to add participants to event.');
                 },
                 onFinish: () => setMemberProcessing(false),
             }
@@ -1315,7 +1339,8 @@ export default function ProjectShow({
                                             <DropdownMenuItem
                                                 onClick={() => {
                                                     setMemberError(null);
-                                                    setNewMemberUserId('');
+                                                    setSelectedNewMemberIds([]);
+                                                    setMemberSearchQuery('');
                                                     setIsMembersModalOpen(true);
                                                 }}
                                                 className="text-sm cursor-pointer"
@@ -2775,25 +2800,22 @@ export default function ProjectShow({
                                 No members assigned to this event yet.
                             </div>
                         ) : (
-                            <div className="max-h-72 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-lg">
+                            <div className="max-h-56 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-lg">
                                 {allEventParticipants.map((p) => (
                                     <div
                                         key={p.id}
-                                        className="p-3 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs"
+                                        className="px-3 py-2.5 flex items-center justify-between gap-3 bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] transition-colors text-xs"
                                     >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <Link
-                                                    href={`/users/${p.id}`}
-                                                    className="font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline"
-                                                >
-                                                    {p.name}
-                                                </Link>
-                                                <span className={`text-[0.625rem] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
-                                                    {p.roleLabel}
-                                                </span>
-                                            </div>
-                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{p.email}</p>
+                                        <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+                                            <Link
+                                                href={`/users/${p.id}`}
+                                                className="font-semibold text-[color:var(--text)] hover:text-[color:var(--primary)] hover:underline truncate"
+                                            >
+                                                {p.name}
+                                            </Link>
+                                            <span className={`text-[0.625rem] px-2 py-0.5 rounded-full font-semibold border ${p.badgeColor}`}>
+                                                {p.roleLabel}
+                                            </span>
                                         </div>
 
                                         {p.canRemove && (
@@ -2814,12 +2836,36 @@ export default function ProjectShow({
                         )}
                     </div>
 
-                    {/* Add Member Form (for Overall Chair) */}
+                    {/* Add Members Form (for Overall Chair) */}
                     {isLeader && (
                         <div className="pt-4 border-t border-[color:var(--border)] space-y-3">
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                                Add Participant to Event
-                            </h4>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)]">
+                                        Add Participants to Event
+                                    </h4>
+                                    {selectedNewMemberIds.length > 0 && (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-[color:var(--primary)]/10 text-[color:var(--primary)] border border-[color:var(--primary)]/20">
+                                            {selectedNewMemberIds.length} selected
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <Label htmlFor="add-event-member-role" className="text-xs text-[color:var(--muted)] mb-0">
+                                        Role
+                                    </Label>
+                                    <select
+                                        id="add-event-member-role"
+                                        value={newMemberRole}
+                                        onChange={(e) => setNewMemberRole(e.target.value as 'Member' | 'Committee Chair')}
+                                        className="px-2.5 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
+                                    >
+                                        <option value="Member">Member</option>
+                                        <option value="Committee Chair">Committee Chair</option>
+                                    </select>
+                                </div>
+                            </div>
 
                             {assignablePersonnel.length === 0 ? (
                                 <p className="text-xs text-[color:var(--muted)] italic">
@@ -2827,41 +2873,120 @@ export default function ProjectShow({
                                 </p>
                             ) : (
                                 <form onSubmit={handleAddMember} className="space-y-3">
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                        <div className="sm:col-span-2 space-y-1">
-                                            <Label htmlFor="add-event-member-select">Select Personnel</Label>
-                                            <select
-                                                id="add-event-member-select"
-                                                value={newMemberUserId}
-                                                onChange={(e) => setNewMemberUserId(e.target.value)}
-                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
-                                            >
-                                                <option value="">-- Choose faculty or personnel --</option>
-                                                {assignablePersonnel.map((u) => (
-                                                    <option key={u.id} value={u.id}>
-                                                        {u.name} ({u.email})
-                                                    </option>
-                                                ))}
-                                            </select>
+                                    {/* Searchable Multi-Select Personnel Picker (names only) */}
+                                    <div className="border border-[color:var(--border)] rounded-lg overflow-hidden bg-[color:var(--card)]">
+                                        <div className="flex items-center gap-2 px-3 py-2 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/60">
+                                            <Search className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
+                                            <input
+                                                type="text"
+                                                value={memberSearchQuery}
+                                                onChange={(e) => setMemberSearchQuery(e.target.value)}
+                                                placeholder="Search personnel by name..."
+                                                aria-label="Search personnel by name"
+                                                className="itask-borderless-input flex-1 min-w-0 bg-transparent text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)]"
+                                            />
+                                            {memberSearchQuery && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMemberSearchQuery('')}
+                                                    aria-label="Clear search"
+                                                    className="p-0.5 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                                >
+                                                    <X className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                            {filteredAssignablePersonnel.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const visibleIds = filteredAssignablePersonnel.map((u) => u.id);
+                                                        const allVisibleSelected = visibleIds.every((id) =>
+                                                            selectedNewMemberIds.includes(id)
+                                                        );
+                                                        setSelectedNewMemberIds((prev) =>
+                                                            allVisibleSelected
+                                                                ? prev.filter((id) => !visibleIds.includes(id))
+                                                                : Array.from(new Set([...prev, ...visibleIds]))
+                                                        );
+                                                    }}
+                                                    className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline shrink-0 cursor-pointer pl-2 border-l border-[color:var(--border)]"
+                                                >
+                                                    {filteredAssignablePersonnel.every((u) =>
+                                                        selectedNewMemberIds.includes(u.id)
+                                                    )
+                                                        ? 'Unselect all'
+                                                        : 'Select all'}
+                                                </button>
+                                            )}
                                         </div>
 
-                                        <div className="space-y-1">
-                                            <Label htmlFor="add-event-member-role">Event Role</Label>
-                                            <select
-                                                id="add-event-member-role"
-                                                value={newMemberRole}
-                                                onChange={(e) => setNewMemberRole(e.target.value as 'Member' | 'Committee Chair')}
-                                                className="w-full px-3 py-2 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-md shadow-xs focus:outline-none focus:border-[color:var(--primary)] text-[color:var(--text)] cursor-pointer"
-                                            >
-                                                <option value="Member">Member</option>
-                                                <option value="Committee Chair">Committee Chair</option>
-                                            </select>
+                                        {selectedNewMemberUsers.length > 0 && (
+                                            <div className="px-3 py-2 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/30 flex flex-wrap items-center gap-1.5">
+                                                {selectedNewMemberUsers.map((u) => (
+                                                    <span
+                                                        key={u.id}
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[color:var(--primary)]/10 text-[color:var(--primary)] border border-[color:var(--primary)]/20"
+                                                    >
+                                                        <span>{u.name}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleNewMemberSelection(u.id)}
+                                                            aria-label={`Remove ${u.name}`}
+                                                            className="hover:opacity-75 cursor-pointer"
+                                                        >
+                                                            <X className="w-3 h-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedNewMemberIds([])}
+                                                    className="text-[0.6875rem] text-[color:var(--muted)] hover:text-[color:var(--text)] underline ml-auto cursor-pointer"
+                                                >
+                                                    Clear
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        <div className="max-h-52 overflow-y-auto divide-y divide-[color:var(--border)]">
+                                            {filteredAssignablePersonnel.length === 0 ? (
+                                                <div className="px-3 py-6 text-center text-xs text-[color:var(--muted)]">
+                                                    No personnel match &ldquo;{memberSearchQuery}&rdquo;.
+                                                </div>
+                                            ) : (
+                                                filteredAssignablePersonnel.map((u) => {
+                                                    const isSelected = selectedNewMemberIds.includes(u.id);
+                                                    return (
+                                                        <button
+                                                            key={u.id}
+                                                            type="button"
+                                                            onClick={() => toggleNewMemberSelection(u.id)}
+                                                            className={`w-full px-3 py-2 flex items-center gap-2.5 text-left text-xs transition-colors cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'bg-[color:var(--primary)]/8 text-[color:var(--text)]'
+                                                                    : 'hover:bg-[color:var(--soft-surface)] text-[color:var(--text)]'
+                                                            }`}
+                                                        >
+                                                            <span
+                                                                className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                                                                    isSelected
+                                                                        ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
+                                                                        : 'border-[color:var(--border-strong)] bg-[color:var(--card)]'
+                                                                }`}
+                                                            >
+                                                                {isSelected && <Check className="w-3 h-3" />}
+                                                            </span>
+                                                            <span className="font-medium truncate">{u.name}</span>
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
                                         </div>
                                     </div>
 
                                     {memberError && <InputError message={memberError} />}
 
-                                    <div className="flex justify-end gap-2 pt-2">
+                                    <div className="flex justify-end gap-2 pt-1">
                                         <Button
                                             type="button"
                                             variant="outline"
@@ -2873,10 +2998,12 @@ export default function ProjectShow({
                                         <Button
                                             type="submit"
                                             variant="primary"
-                                            disabled={!newMemberUserId || memberProcessing}
+                                            disabled={selectedNewMemberIds.length === 0 || memberProcessing}
                                             isLoading={memberProcessing}
                                         >
-                                            Add to Event
+                                            {selectedNewMemberIds.length > 1
+                                                ? `Add ${selectedNewMemberIds.length} to Event`
+                                                : 'Add to Event'}
                                         </Button>
                                     </div>
                                 </form>

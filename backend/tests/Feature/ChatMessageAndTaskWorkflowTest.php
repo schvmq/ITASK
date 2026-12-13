@@ -164,6 +164,40 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_bulk_personnel_assignment_adds_multiple_members_at_once(): void
+    {
+        $first = User::factory()->create(['name' => 'Bulk Member One']);
+        $second = User::factory()->create(['name' => 'Bulk Member Two']);
+
+        $this->actingAs($this->leader);
+        $response = $this->post("/projects/{$this->project->id}/personnel", [
+            'user_ids' => [$first->id, $second->id],
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+
+        $response->assertStatus(302);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $first->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $second->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Member One joined the event',
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Member Two joined the event',
+        ]);
+    }
+
     /**
      * 4. Test new members see full history (NEW_MEMBERS_SEE_HISTORY = true).
      */

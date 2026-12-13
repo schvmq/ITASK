@@ -10,67 +10,90 @@ use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class ProjectPersonnelController extends Controller
 {
     /**
-     * Assign a user as Project Staff or Project Member to the project.
+     * Assign one or more users as Committee Chair or Member to the project.
      */
     public function store(StoreProjectPersonnelRequest $request, Project $project): RedirectResponse
     {
-        // Only Project Leader can assign project roles
+        // Only Event Chairperson can assign project roles
         Gate::authorize('update', $project);
 
-        $userId = (int) $request->validated('user_id');
-        $role = \App\Services\Authorization\RoleRegistry::normalizeRole($request->validated('role')) ?? $request->validated('role');
+        $validated = $request->validated();
+        $userIds = collect($validated['user_ids'] ?? [])
+            ->when(! empty($validated['user_id']), fn ($c) => $c->push($validated['user_id']))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
 
-        // Guarantee creator / Event Chairperson cannot be modified
-        if ((int) $project->created_by === $userId) {
-            abort(403, 'The Event Chairperson assignment cannot be altered.');
-        }
+        $role = \App\Services\Authorization\RoleRegistry::normalizeRole($validated['role']) ?? $validated['role'];
 
-        $isExistingLeader = ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $userId)
-            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
-            ->exists();
-
-        if ($isExistingLeader) {
-            abort(403, 'The Event Chairperson assignment cannot be altered.');
-        }
-
-        $isNewMember = ! ProjectRoleAssignment::where('project_id', $project->id)
-            ->where('user_id', $userId)
-            ->exists();
-
-        ProjectRoleAssignment::updateOrCreate(
-            [
-                'project_id' => $project->id,
-                'user_id' => $userId,
-            ],
-            [
-                'role' => $role,
-            ]
-        );
-
-        if ($isNewMember) {
-            $assignedUser = User::find($userId);
-            if ($assignedUser && $project->chat) {
-                $msg = $project->chat->messages()->create([
-                    'sender_id' => null,
-                    'type' => Message::TYPE_SYSTEM,
-                    'body' => "{$assignedUser->name} joined the event",
-                ]);
-
-                try {
-                    broadcast(new MessageSent($msg))->toOthers();
-                } catch (\Throwable $e) {
-                    report($e);
-                }
+        foreach ($userIds as $userId) {
+            if ((int) $project->created_by === $userId) {
+                abort(403, 'The Event Chairperson assignment cannot be altered.');
             }
         }
 
-        return redirect()->route('projects.show', $project)->with('status', "Personnel assigned as {$role} successfully.");
+        $hasExistingLeader = ProjectRoleAssignment::where('project_id', $project->id)
+            ->whereIn('user_id', $userIds)
+            ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
+            ->exists();
+
+        if ($hasExistingLeader) {
+            abort(403, 'The Event Chairperson assignment cannot be altered.');
+        }
+
+        $createdMessages = [];
+
+        DB::transaction(function () use ($project, $userIds, $role, &$createdMessages): void {
+            $existingUserIds = ProjectRoleAssignment::where('project_id', $project->id)
+                ->whereIn('user_id', $userIds)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $usersById = User::whereIn('id', $userIds)->get()->keyBy('id');
+
+            foreach ($userIds as $userId) {
+                $isNewMember = ! in_array($userId, $existingUserIds, true);
+
+                ProjectRoleAssignment::updateOrCreate(
+                    [
+                        'project_id' => $project->id,
+                        'user_id' => $userId,
+                    ],
+                    [
+                        'role' => $role,
+                    ]
+                );
+
+                if ($isNewMember && ($assignedUser = $usersById->get($userId)) && $project->chat) {
+                    $createdMessages[] = $project->chat->messages()->create([
+                        'sender_id' => null,
+                        'type' => Message::TYPE_SYSTEM,
+                        'body' => "{$assignedUser->name} joined the event",
+                    ]);
+                }
+            }
+        });
+
+        foreach ($createdMessages as $msg) {
+            try {
+                broadcast(new MessageSent($msg))->toOthers();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        $statusMessage = $userIds->count() > 1
+            ? "{$userIds->count()} personnel assigned as {$role} successfully."
+            : "Personnel assigned as {$role} successfully.";
+
+        return redirect()->route('projects.show', $project)->with('status', $statusMessage);
     }
 
     /**

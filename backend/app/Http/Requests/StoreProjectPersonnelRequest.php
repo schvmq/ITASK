@@ -34,38 +34,54 @@ class StoreProjectPersonnelRequest extends FormRequest
             ? $this->route('project')->id
             : $this->route('project');
 
+        $validateCandidate = function ($attribute, $value, $fail) use ($projectId) {
+            $user = User::find($value);
+            if (! $user || ! $user->hasVerifiedEmail()) {
+                $fail('The user must have a verified institutional email address.');
+                return;
+            }
+
+            if ($user->isAdmin()) {
+                $fail('System Administrators cannot hold event or committee roles.');
+                return;
+            }
+
+            $project = Project::find($projectId);
+            if ($project && (int) $project->created_by === (int) $value) {
+                $fail('The Event Chairperson assignment cannot be changed.');
+                return;
+            }
+
+            $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
+                ->where('user_id', $value)
+                ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
+                ->exists();
+
+            if ($isLeader) {
+                $fail('The Event Chairperson assignment cannot be changed.');
+            }
+        };
+
         return [
             'user_id' => [
-                'required',
+                'required_without:user_ids',
+                'nullable',
                 'integer',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($projectId) {
-                    $user = User::find($value);
-                    if (! $user || ! $user->hasVerifiedEmail()) {
-                        $fail('The user must have a verified institutional email address.');
-                        return;
-                    }
-
-                    if ($user->isAdmin()) {
-                        $fail('System Administrators cannot hold event or committee roles.');
-                        return;
-                    }
-
-                    $project = Project::find($projectId);
-                    if ($project && (int) $project->created_by === (int) $value) {
-                        $fail('The Event Chairperson assignment cannot be changed.');
-                        return;
-                    }
-
-                    $isLeader = ProjectRoleAssignment::where('project_id', $projectId)
-                        ->where('user_id', $value)
-                        ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
-                        ->exists();
-
-                    if ($isLeader) {
-                        $fail('The Event Chairperson assignment cannot be changed.');
-                    }
-                },
+                $validateCandidate,
+            ],
+            'user_ids' => [
+                'required_without:user_id',
+                'nullable',
+                'array',
+                'min:1',
+            ],
+            'user_ids.*' => [
+                'required',
+                'integer',
+                'distinct',
+                'exists:users,id',
+                $validateCandidate,
             ],
             'role' => [
                 'required',
@@ -90,8 +106,11 @@ class StoreProjectPersonnelRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'user_id.required' => 'A valid user must be selected.',
+            'user_id.required_without' => 'At least one personnel member must be selected.',
             'user_id.exists' => 'The selected user was not found.',
+            'user_ids.required_without' => 'At least one personnel member must be selected.',
+            'user_ids.min' => 'Select at least one personnel member to add.',
+            'user_ids.*.exists' => 'One or more selected users were not found.',
             'role.required' => 'A project role must be selected.',
             'role.in' => 'The role must be either Committee Chair or Member.',
         ];
