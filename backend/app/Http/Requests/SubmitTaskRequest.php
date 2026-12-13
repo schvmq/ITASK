@@ -96,6 +96,10 @@ class SubmitTaskRequest extends FormRequest
             if ($task->hasIncompleteChecklistItems()) {
                 $validator->errors()->add('checklist', 'Complete all checklist items before submitting this task for review.');
             }
+
+            if ($task->requires_review && $task->evidences()->doesntExist()) {
+                $validator->errors()->add('evidence', 'Please attach at least one Evidence / MOV file before submitting this task for review.');
+            }
         });
     }
 

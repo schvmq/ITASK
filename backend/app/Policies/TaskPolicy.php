@@ -112,6 +112,14 @@ class TaskPolicy
     }
 
     /**
+     * Determine whether the user can cancel/withdraw a pending task review submission.
+     */
+    public function withdrawReview(User $user, Task $task): bool
+    {
+        return $this->authService->canWithdrawTaskReview($user, $task);
+    }
+
+    /**
      * Determine whether the user can upload evidence to the task.
      */
     public function uploadEvidence(User $user, Task $task): bool

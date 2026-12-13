@@ -210,6 +210,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
     const [showSubtaskForm, setShowSubtaskForm] = useState(false);
     const [showReturnBox, setShowReturnBox] = useState(false);
     const [confirmReopen, setConfirmReopen] = useState(false);
+    const [confirmWithdraw, setConfirmWithdraw] = useState(false);
     const [reviewFeedbackInput, setReviewFeedbackInput] = useState('');
 
     const [isSaving, setIsSaving] = useState(false);
@@ -321,7 +322,18 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
 
     const handleSubmitForReview = async () => {
         if (isSaving) return;
-        if (task.requires_review && evidences.length === 0) {
+        const hasIncompleteChecklist = checklist.some((item) => !item.is_completed);
+        const missingEvidence = Boolean(task.requires_review) && evidences.length === 0;
+
+        if (Boolean(task.requires_review) && hasIncompleteChecklist && missingEvidence) {
+            setErrorMsg('Complete all subtasks and attach at least 1 Evidence / MOV file below before submitting for review.');
+            return;
+        }
+        if (hasIncompleteChecklist) {
+            setErrorMsg('Complete all subtasks before submitting for review.');
+            return;
+        }
+        if (missingEvidence) {
             setErrorMsg('Attach at least 1 Evidence / MOV file below before submitting for review.');
             return;
         }
@@ -334,7 +346,25 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
             setStatusMsg('Submitted for Committee Chair review.');
             reloadMyTasks();
         } catch (err: any) {
-            setErrorMsg(err?.response?.data?.message || 'Attach required Evidence / MOV before submitting.');
+            setErrorMsg(err?.response?.data?.message || 'Unable to submit for review.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleWithdrawReview = async () => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setErrorMsg(null);
+        setStatusMsg(null);
+        try {
+            await axios.post(`${baseApiUrl}/withdraw-review`, {});
+            setStatus('In Progress');
+            setConfirmWithdraw(false);
+            setStatusMsg('Review submission canceled. Moved back to In Progress.');
+            reloadMyTasks();
+        } catch (err: any) {
+            setErrorMsg(err?.response?.data?.message || 'Unable to cancel review submission.');
         } finally {
             setIsSaving(false);
         }
@@ -526,7 +556,16 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
         Boolean(task.can?.uploadEvidence ?? false) &&
         !isUnderReview &&
         !(Boolean(task.requires_review) && isCompleted);
-    const canSubmit = Boolean(task.can?.submit ?? task.can?.submitReview ?? false) && !isUnderReview && !isCompleted;
+    const canSubmit =
+        Boolean(task.requires_review) &&
+        Boolean(task.can?.submit ?? task.can?.submitReview ?? false) &&
+        !isUnderReview &&
+        !isCompleted &&
+        !isReturned;
+    const canWithdrawReview =
+        Boolean(task.requires_review) &&
+        isUnderReview &&
+        Boolean(task.can?.withdrawReview ?? task.can?.submit ?? task.can?.submitReview ?? false);
     const canResubmit = Boolean(task.can?.resubmit ?? false) && isReturned;
     const canReview = Boolean(task.can?.review ?? false) && isUnderReview;
     const dueInfo = formatDueBadge(task.due_date, task.due_date_formatted, task.is_overdue);
@@ -930,8 +969,32 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                 </div>
             )}
 
+            {/* Inline Withdraw Review Confirmation */}
+            {confirmWithdraw && (
+                <div className="p-2 rounded-[8px] border border-amber-300/70 dark:border-amber-800/50 bg-amber-50/70 dark:bg-amber-950/20 flex items-center justify-between gap-2 text-[0.71875rem]">
+                    <span className="text-[color:var(--text)] font-medium">Cancel review submission &amp; edit?</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setConfirmWithdraw(false)}
+                            className="px-2 py-0.5 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                        >
+                            Keep
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={handleWithdrawReview}
+                            className="px-2 py-0.5 rounded-[5px] bg-[color:var(--accent)] text-white font-semibold cursor-pointer"
+                        >
+                            Confirm Cancel
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Footer Action Strip (in compact Board View, omit Deliverable & Mark done because they are in the floating overlay bar) */}
-            {(!compact || canResubmit || canReview) && (
+            {(!compact || canResubmit || canReview || canWithdrawReview) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[color:var(--border)]/60">
                     {!compact && (
                         <a
@@ -985,6 +1048,18 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                             >
                                 <Send className="w-3 h-3 shrink-0" />
                                 <span>Submit for review</span>
+                            </button>
+                        )}
+
+                        {canWithdrawReview && !confirmWithdraw && (
+                            <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={() => setConfirmWithdraw(true)}
+                                className="px-2 py-1 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-semibold text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                                <RotateCcw className="w-3 h-3 shrink-0" />
+                                <span>Cancel submission</span>
                             </button>
                         )}
 

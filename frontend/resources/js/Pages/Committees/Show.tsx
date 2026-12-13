@@ -246,6 +246,7 @@ export interface CommitteeTaskItem {
         manageChecklist: boolean;
         uploadEvidence: boolean;
         submitReview: boolean;
+        withdrawReview?: boolean;
         review: boolean;
         resubmit: boolean;
     };
@@ -1367,6 +1368,26 @@ export default function CommitteeShow({
                 onSuccess: () => setTaskModalSuccess('Task resubmitted to In Progress.'),
                 onError: (errs) => {
                     setTaskModalError(String(Object.values(errs)[0] || 'Unable to resubmit task.'));
+                },
+                onFinish: () => setTaskModalActionProcessing(false),
+            }
+        );
+    };
+
+    const handleCommitteeTaskWithdrawReview = async (task: CommitteeTaskItem) => {
+        setTaskModalActionProcessing(true);
+        setTaskModalError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${task.activity.id}/tasks/${task.id}/withdraw-review`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setViewingTask((prev) => (prev && prev.id === task.id ? { ...prev, status: 'In Progress' } : prev));
+                    setTaskModalSuccess('Review submission canceled. Task moved back to In Progress.');
+                },
+                onError: (errs) => {
+                    setTaskModalError(String(Object.values(errs)[0] || 'Unable to cancel review submission.'));
                 },
                 onFinish: () => setTaskModalActionProcessing(false),
             }
@@ -3735,6 +3756,9 @@ export default function CommitteeShow({
                 }}
                 onSubmitForReview={() => {
                     if (viewingTask) handleCommitteeTaskSubmitForReview(viewingTask);
+                }}
+                onWithdrawReview={() => {
+                    if (viewingTask) handleCommitteeTaskWithdrawReview(viewingTask);
                 }}
                 onApproveTask={() => {
                     if (viewingTask) handleCommitteeTaskApprove(viewingTask);

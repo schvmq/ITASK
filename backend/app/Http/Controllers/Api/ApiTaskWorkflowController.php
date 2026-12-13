@@ -259,11 +259,38 @@ class ApiTaskWorkflowController extends Controller
             }
         }
 
+        \App\Services\Cache\TabCache::forgetForTask($task);
         ProjectProgressService::clearProjectProgressCache($project->id);
 
         return response()->json([
             'message' => 'Task submitted for review successfully.',
             'status' => Task::STATUS_UNDER_REVIEW,
+        ]);
+    }
+
+    /**
+     * Cancel/withdraw a pending review submission and return the task to In Progress.
+     */
+    public function withdrawReview(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): JsonResponse
+    {
+        $this->verifyHierarchy($project, $committee, $activity, $task);
+        Gate::authorize('withdrawReview', $task);
+
+        if ($task->status !== Task::STATUS_UNDER_REVIEW) {
+            return response()->json([
+                'message' => 'Only tasks currently under review can have their review submission canceled.',
+            ], 422);
+        }
+
+        $task->update(['status' => Task::STATUS_IN_PROGRESS]);
+        $activity->reopenToInProgressIfIncomplete();
+
+        \App\Services\Cache\TabCache::forgetForTask($task);
+        ProjectProgressService::clearProjectProgressCache($project->id);
+
+        return response()->json([
+            'message' => 'Review submission canceled. Task moved back to In Progress.',
+            'status' => Task::STATUS_IN_PROGRESS,
         ]);
     }
 

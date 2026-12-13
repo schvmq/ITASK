@@ -60,6 +60,7 @@ Route::middleware(['web'])->group(function () {
         Route::match(['put', 'patch'], '/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}', [ApiTaskWorkflowController::class, 'updateTask'])->name('api.tasks.update');
         Route::delete('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}', [ApiTaskWorkflowController::class, 'deleteTask'])->name('api.tasks.destroy');
         Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/submit', [ApiTaskWorkflowController::class, 'submitTask'])->name('api.tasks.submit');
+        Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/withdraw-review', [ApiTaskWorkflowController::class, 'withdrawReview'])->name('api.tasks.withdraw-review');
         Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/approve', [ApiTaskWorkflowController::class, 'approveTask'])->name('api.tasks.approve');
         Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/return', [ApiTaskWorkflowController::class, 'returnTask'])->name('api.tasks.return');
         Route::post('/projects/{project}/committees/{committee}/activities/{activity}/tasks/{task}/resubmit', [ApiTaskWorkflowController::class, 'resubmitTask'])->name('api.tasks.resubmit');

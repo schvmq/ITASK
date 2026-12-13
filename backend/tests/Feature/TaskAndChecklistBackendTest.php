@@ -1361,4 +1361,81 @@ class TaskAndChecklistBackendTest extends TestCase
             ->assertRedirect();
         $this->assertSame(Task::STATUS_UNDER_REVIEW, $reviewTask->fresh()->status);
     }
+
+    public function test_submit_for_review_reports_both_checklist_and_evidence_errors_and_rejects_non_review_tasks(): void
+    {
+        $leader    = $this->createVerifiedUser();
+        $project   = $this->createProjectWithLeader($leader);
+        $staff     = $this->createVerifiedUser();
+        $committee = $this->createCommitteeWithStaff($project, $staff);
+        $member    = $this->createVerifiedUser();
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity  = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+
+        // Review task missing BOTH checklist completion and evidence reports both errors
+        $reviewTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => true,
+        ]);
+        $this->createChecklistItem($reviewTask, ['content' => 'Unfinished step', 'is_completed' => false]);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$reviewTask->id}/submit")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['checklist', 'evidence']);
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $reviewTask->fresh()->status);
+
+        // Task without requires_review cannot be submitted for review and exposes submit = false
+        $standardTask = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_IN_PROGRESS,
+            'requires_review' => false,
+        ]);
+
+        $caps = app(\App\Services\Authorization\AuthorizationService::class)->getTaskCapabilities($member, $standardTask);
+        $this->assertFalse($caps['submit']);
+        $this->assertFalse($caps['submitReview']);
+
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$standardTask->id}/submit")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('requires_review');
+    }
+
+    public function test_assigned_member_can_withdraw_pending_review_submission_back_to_in_progress(): void
+    {
+        $leader      = $this->createVerifiedUser();
+        $project     = $this->createProjectWithLeader($leader);
+        $staff       = $this->createVerifiedUser();
+        $committee   = $this->createCommitteeWithStaff($project, $staff);
+        $member      = $this->createVerifiedUser();
+        $otherMember = $this->createVerifiedUser();
+        $this->assignRole($project, $member, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $this->assignRole($project, $otherMember, ProjectRoleAssignment::ROLE_PROJECT_MEMBER, $committee->id);
+        $activity    = $this->createActivity($committee, $staff, ['status' => Activity::STATUS_IN_PROGRESS]);
+
+        $task = $this->createTask($activity, $member, [
+            'status' => Task::STATUS_UNDER_REVIEW,
+            'requires_review' => true,
+        ]);
+
+        $caps = app(\App\Services\Authorization\AuthorizationService::class)->getTaskCapabilities($member, $task);
+        $this->assertTrue($caps['withdrawReview']);
+
+        // Unassigned member cannot cancel another member's submission
+        $this->actingAs($otherMember)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$task->id}/withdraw-review")
+            ->assertStatus(403);
+        $this->assertSame(Task::STATUS_UNDER_REVIEW, $task->fresh()->status);
+
+        // Assigned member cancels review submission via web endpoint -> moves back to In Progress
+        $this->actingAs($member)
+            ->post("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$task->id}/withdraw-review")
+            ->assertRedirect();
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
+
+        // Canceling again when already In Progress is forbidden by policy/status check
+        $this->actingAs($member)
+            ->postJson("/projects/{$project->id}/committees/{$committee->id}/activities/{$activity->id}/tasks/{$task->id}/withdraw-review")
+            ->assertStatus(403);
+    }
 }

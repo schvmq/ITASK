@@ -68,6 +68,7 @@ export interface TaskPopupInput {
         delete?: boolean;
         submit?: boolean;
         submitReview?: boolean;
+        withdrawReview?: boolean;
         review?: boolean;
         resubmit?: boolean;
         manageChecklist?: boolean;
@@ -366,7 +367,17 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
 
     const handleSubmitForReview = async () => {
         if (!baseTaskUrl || isSaving) return;
-        if (activeTask.requires_review && evidences.length === 0) {
+        const hasIncompleteChecklist = checklist.some((item) => !item.is_completed);
+        const missingEvidence = Boolean(activeTask.requires_review) && evidences.length === 0;
+        if (Boolean(activeTask.requires_review) && hasIncompleteChecklist && missingEvidence) {
+            setErrorMsg('Complete all subtasks and attach at least 1 Evidence / MOV file before submitting for review.');
+            return;
+        }
+        if (hasIncompleteChecklist) {
+            setErrorMsg('Complete all subtasks before submitting for review.');
+            return;
+        }
+        if (missingEvidence) {
             setErrorMsg('Attach at least 1 Evidence / MOV file before submitting for review.');
             return;
         }
@@ -379,6 +390,22 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             reloadPopupCaches();
         } catch (err: any) {
             setErrorMsg(err?.response?.data?.message || 'Unable to submit for review.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleWithdrawReview = async () => {
+        if (!baseTaskUrl || isSaving) return;
+        setIsSaving(true);
+        setErrorMsg(null);
+        try {
+            await axios.post(`${baseTaskUrl}/withdraw-review`, {});
+            setStatus('In Progress');
+            setSuccessMsg('Review submission canceled. Task moved back to In Progress.');
+            reloadPopupCaches();
+        } catch (err: any) {
+            setErrorMsg(err?.response?.data?.message || 'Unable to cancel review submission.');
         } finally {
             setIsSaving(false);
         }
@@ -525,6 +552,7 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             onEvidenceUpload={handleEvidenceUpload}
             onEvidenceDelete={handleEvidenceDelete}
             onSubmitForReview={handleSubmitForReview}
+            onWithdrawReview={handleWithdrawReview}
             onApproveTask={handleApprove}
             onReturnTask={handleReturnTask}
             useInlineReturnBox

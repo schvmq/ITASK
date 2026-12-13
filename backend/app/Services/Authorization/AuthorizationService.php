@@ -679,6 +679,17 @@ class AuthorizationService
     }
 
     /**
+     * Determine whether an assigned user can cancel/withdraw a pending review submission
+     * before the Committee Chair approves or returns it.
+     */
+    public function canWithdrawTaskReview(?User $user, Task $task): bool
+    {
+        return (bool) $task->requires_review
+            && $task->status === Task::STATUS_UNDER_REVIEW
+            && $this->canSubmitTaskReview($user, $task);
+    }
+
+    /**
      * Determine whether the user can upload evidence to the task.
      */
     public function canUploadEvidence(?User $user, Task $task): bool
@@ -718,6 +729,7 @@ class AuthorizationService
                 'uploadEvidence' => false,
                 'submit' => false,
                 'submitReview' => false,
+                'withdrawReview' => false,
                 'review' => false,
                 'resubmit' => false,
             ];
@@ -739,6 +751,7 @@ class AuthorizationService
         $canSubmit = $this->canSubmitTaskReview($user, $task)
             && (bool) $task->requires_review
             && in_array($task->status, [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS], true);
+        $canWithdrawReview = $this->canWithdrawTaskReview($user, $task);
         $canReview = $this->canReviewTask($user, $task)
             && $task->status === Task::STATUS_UNDER_REVIEW;
         $canResubmit = $this->canResubmitTask($user, $task)
@@ -757,6 +770,7 @@ class AuthorizationService
             'uploadEvidence' => $canUploadEvidence,
             'submit' => $canSubmit,
             'submitReview' => $canSubmit,
+            'withdrawReview' => $canWithdrawReview,
             'review' => $canReview,
             'resubmit' => $canResubmit,
         ];

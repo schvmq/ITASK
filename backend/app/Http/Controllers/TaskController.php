@@ -628,7 +628,46 @@ class TaskController extends Controller
             }
         });
 
+        TabCache::forgetForTask($task);
+
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task submitted for review successfully.');
+    }
+
+    /**
+     * Cancel/withdraw a pending review submission and return the task to In Progress.
+     */
+    public function withdrawReview(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): RedirectResponse
+    {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        if ((int) $activity->committee_id !== (int) $committee->id || (int) $activity->project_id !== (int) $project->id) {
+            abort(404, 'Activity not found in this committee.');
+        }
+
+        if ((int) $task->activity_id !== (int) $activity->id) {
+            abort(404, 'Task not found in this activity.');
+        }
+
+        Gate::authorize('withdrawReview', $task);
+
+        if ($task->status !== Task::STATUS_UNDER_REVIEW) {
+            return back()->withErrors([
+                'status' => 'Only tasks currently under review can have their review submission canceled.',
+            ]);
+        }
+
+        DB::transaction(function () use ($task, $activity) {
+            $task->update([
+                'status' => Task::STATUS_IN_PROGRESS,
+            ]);
+            $activity->reopenToInProgressIfIncomplete();
+        });
+
+        TabCache::forgetForTask($task);
+
+        return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Review submission canceled. Task moved back to In Progress.');
     }
 
     /**
@@ -892,7 +931,16 @@ class TaskController extends Controller
     protected function redirectAfterTaskAction($request, Project $project, Committee $committee, Activity $activity, string $statusMessage): RedirectResponse
     {
         $referer = $request->header('referer');
-        if ($referer && str_contains($referer, '/my-tasks')) {
+        $refererPath = $referer ? (parse_url($referer, PHP_URL_PATH) ?: '') : '';
+        if (
+            $referer &&
+            (
+                $refererPath === '/' ||
+                str_contains($referer, '/dashboard') ||
+                str_contains($referer, '/my-tasks') ||
+                (str_contains($referer, '/committees/') && ! str_contains($referer, '/activities/'))
+            )
+        ) {
             return redirect()->back()->with('status', $statusMessage);
         }
 

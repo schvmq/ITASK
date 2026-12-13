@@ -110,6 +110,7 @@ export interface TaskItem {
         updateStatus?: boolean;
         manageChecklist?: boolean;
         submitReview?: boolean;
+        withdrawReview?: boolean;
         review?: boolean;
         resubmit?: boolean;
         uploadEvidence?: boolean;
@@ -653,6 +654,26 @@ export default function ActivityShow({
             {},
             {
                 preserveScroll: true,
+                onFinish: () => setTaskActionProcessing(false),
+            }
+        );
+    };
+
+    const handleWithdrawTaskReview = (task: TaskItem) => {
+        setTaskActionProcessing(true);
+        setTaskActionError(null);
+        router.post(
+            `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${task.id}/withdraw-review`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    syncTaskStatusLocally(task.id, 'In Progress');
+                },
+                onError: (errors) => {
+                    const first = Object.values(errors)[0];
+                    if (first) setTaskActionError(String(first));
+                },
                 onFinish: () => setTaskActionProcessing(false),
             }
         );
@@ -1982,19 +2003,41 @@ export default function ActivityShow({
                                                                     type="button"
                                                                     variant="primary"
                                                                     size="sm"
-                                                                    disabled={checklistCount > 0 && checklistCompleted < checklistCount}
+                                                                    disabled={taskActionProcessing}
                                                                     onClick={() => {
-                                                                        if ((task.evidences?.length ?? 0) === 0) {
+                                                                        const hasIncompleteChecklist =
+                                                                            checklistCount > 0 && checklistCompleted < checklistCount;
+                                                                        const missingEvidence = (task.evidences?.length ?? 0) === 0;
+
+                                                                        if (hasIncompleteChecklist && missingEvidence) {
+                                                                            setTaskActionError(
+                                                                                'Complete all subtasks and attach at least 1 Evidence / MOV file before submitting for review.'
+                                                                            );
                                                                             setViewingTask(task);
-                                                                        } else {
-                                                                            handleOpenSubmitTaskReview(task);
+                                                                            return;
                                                                         }
+                                                                        if (hasIncompleteChecklist) {
+                                                                            setTaskActionError(
+                                                                                'Complete all subtasks before submitting for review.'
+                                                                            );
+                                                                            setViewingTask(task);
+                                                                            return;
+                                                                        }
+                                                                        if (missingEvidence) {
+                                                                            setTaskActionError(
+                                                                                'Attach at least 1 Evidence / MOV file before submitting for review.'
+                                                                            );
+                                                                            setViewingTask(task);
+                                                                            return;
+                                                                        }
+                                                                        setTaskActionError(null);
+                                                                        handleOpenSubmitTaskReview(task);
                                                                     }}
                                                                     title={
                                                                         checklistCount > 0 && checklistCompleted < checklistCount
                                                                             ? 'Complete all checklist items before submitting for review'
                                                                             : (task.evidences?.length ?? 0) === 0
-                                                                              ? 'Open task to attach Evidence / MOV before submitting'
+                                                                              ? 'Attach Evidence / MOV before submitting for review'
                                                                               : 'Submit task for Committee Chair review'
                                                                     }
                                                                     className="cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
@@ -2102,6 +2145,7 @@ export default function ActivityShow({
                     onClose={() => {
                         setViewingTask(null);
                         setChecklistError(null);
+                        setTaskActionError(null);
                     }}
                     task={viewingTask as unknown as TaskDetailsData | null}
                     contextLabel={`${activity.title} · ${committee.name}`}
@@ -2162,6 +2206,9 @@ export default function ActivityShow({
                     onSubmitForReview={() => {
                         if (viewingTask) handleOpenSubmitTaskReview(viewingTask);
                     }}
+                    onWithdrawReview={() => {
+                        if (viewingTask) handleWithdrawTaskReview(viewingTask);
+                    }}
                     onApproveTask={() => {
                         if (viewingTask) handleOpenApproveTask(viewingTask);
                     }}
@@ -2190,6 +2237,7 @@ export default function ActivityShow({
                     evidenceProcessing={evidenceProcessing}
                     evidenceError={evidenceError}
                     evidenceSuccess={evidenceSuccess}
+                    errorMessage={taskActionError}
                 />
 
                 {/* ── Submit for Review Modal ── */}

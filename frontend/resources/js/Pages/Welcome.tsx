@@ -27,6 +27,9 @@ import {
     CalendarDays,
     ShieldCheck,
     ChevronRight,
+    AlertTriangle,
+    RotateCcw,
+    X,
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
@@ -94,6 +97,8 @@ export default function Welcome({
     const { auth } = page.props;
     const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
+    const [taskActionError, setTaskActionError] = useState<{ taskId: string; message: string } | null>(null);
+    const [confirmWithdrawTaskId, setConfirmWithdrawTaskId] = useState<string | null>(null);
 
     const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
     const todayFormatted = useMemo(
@@ -140,6 +145,66 @@ export default function Welcome({
         (task: DashboardTask) => {
             const taskIdStr = String(task.id);
             const isDone = isTaskCompleted(taskIdStr, task.status);
+            setTaskActionError(null);
+
+            if (task.status === 'Under Review') {
+                setConfirmWithdrawTaskId(taskIdStr);
+                return;
+            }
+
+            if (task.status === 'Returned' && task.requires_review) {
+                setCompletingTaskIds((prev) => new Set(prev).add(`task-${taskIdStr}`));
+                router.post(
+                    `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/resubmit`,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onError: (errs) => {
+                            setTaskActionError({
+                                taskId: taskIdStr,
+                                message: String(Object.values(errs)[0] || 'Unable to continue work on returned task.'),
+                            });
+                        },
+                        onFinish: () => {
+                            setCompletingTaskIds((prev) => {
+                                const updated = new Set(prev);
+                                updated.delete(`task-${taskIdStr}`);
+                                return updated;
+                            });
+                        },
+                    }
+                );
+                return;
+            }
+
+            if (!isDone) {
+                const hasIncompleteChecklist = (task.checklist_items ?? []).some((i) => !i.is_completed);
+                const missingEvidence = Boolean(task.requires_review) && (task.evidences?.length ?? 0) === 0;
+
+                if (task.requires_review && hasIncompleteChecklist && missingEvidence) {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: 'Complete all subtasks and attach at least 1 Evidence / MOV file before submitting for review.',
+                    });
+                    return;
+                }
+                if (hasIncompleteChecklist) {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: task.requires_review
+                            ? 'Complete all subtasks before submitting for review.'
+                            : 'Complete all subtasks before marking this task complete.',
+                    });
+                    return;
+                }
+                if (missingEvidence) {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: 'Attach at least 1 Evidence / MOV file before submitting for review.',
+                    });
+                    return;
+                }
+            }
 
             if (isDone) {
                 setLocallyCompletedTaskIds((prev) => {
@@ -159,12 +224,38 @@ export default function Welcome({
 
             setCompletingTaskIds((prev) => new Set(prev).add(`task-${taskIdStr}`));
 
+            const revertOptimistic = () => {
+                if (isDone) {
+                    setLocallyUncompletedTaskIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(taskIdStr);
+                        return next;
+                    });
+                } else {
+                    setLocallyCompletedTaskIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(taskIdStr);
+                        return next;
+                    });
+                }
+            };
+
             if (!isDone && task.requires_review) {
                 router.post(
                     `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/submit`,
                     {},
                     {
                         preserveScroll: true,
+                        onError: (errs) => {
+                            revertOptimistic();
+                            setTaskActionError({
+                                taskId: taskIdStr,
+                                message: String(
+                                    Object.values(errs)[0] ||
+                                        'Complete all subtasks and attach required Evidence / MOV before submitting for review.'
+                                ),
+                            });
+                        },
                         onFinish: () => {
                             setCompletingTaskIds((prev) => {
                                 const updated = new Set(prev);
@@ -181,6 +272,13 @@ export default function Welcome({
                     { status: nextStatus },
                     {
                         preserveScroll: true,
+                        onError: (errs) => {
+                            revertOptimistic();
+                            setTaskActionError({
+                                taskId: taskIdStr,
+                                message: String(Object.values(errs)[0] || 'Unable to update task status.'),
+                            });
+                        },
                         onFinish: () => {
                             setCompletingTaskIds((prev) => {
                                 const updated = new Set(prev);
@@ -194,6 +292,35 @@ export default function Welcome({
         },
         [isTaskCompleted]
     );
+
+    const handleWithdrawTaskReview = useCallback((task: DashboardTask) => {
+        const taskIdStr = String(task.id);
+        setTaskActionError(null);
+        setCompletingTaskIds((prev) => new Set(prev).add(`task-${taskIdStr}`));
+        router.post(
+            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/withdraw-review`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setConfirmWithdrawTaskId(null);
+                },
+                onError: (errs) => {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: String(Object.values(errs)[0] || 'Unable to cancel review submission.'),
+                    });
+                },
+                onFinish: () => {
+                    setCompletingTaskIds((prev) => {
+                        const updated = new Set(prev);
+                        updated.delete(`task-${taskIdStr}`);
+                        return updated;
+                    });
+                },
+            }
+        );
+    }, []);
 
     // Hierarchy ordered tasks for "Do this next"
     const hierarchyOrderedTasks = useMemo(() => {
@@ -771,7 +898,11 @@ export default function Welcome({
                                             <div className="pt-0.5 shrink-0">
                                                 <Checkbox
                                                     checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                                    disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                    disabled={
+                                                        completingTaskIds.has(`task-${topPriorityTask.id}`) ||
+                                                        topPriorityTask.status === 'Under Review' ||
+                                                        topPriorityTask.status === 'Returned'
+                                                    }
                                                     onChange={() => handleToggleAssignedTask(topPriorityTask)}
                                                     aria-label={`Toggle completion for ${topPriorityTask.title}`}
                                                 />
@@ -827,16 +958,85 @@ export default function Welcome({
                                         </div>
                                     </div>
 
-                                    <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center gap-2 flex-wrap">
-                                        <Button
-                                            variant="primary"
-                                            size="sm"
-                                            className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
-                                            isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                            onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                    {taskActionError && taskActionError.taskId === String(topPriorityTask.id) && (
+                                        <div
+                                            role="alert"
+                                            className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300 flex items-start justify-between gap-2"
                                         >
-                                            {topPriorityTask.requires_review ? 'Submit for review' : 'Mark complete'}
-                                        </Button>
+                                            <div className="flex items-start gap-2 min-w-0">
+                                                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                                                <span>{taskActionError.message}</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTaskActionError(null)}
+                                                aria-label="Dismiss error"
+                                                className="text-rose-500 hover:text-rose-700 cursor-pointer shrink-0"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center gap-2 flex-wrap">
+                                        {topPriorityTask.status === 'Under Review' ? (
+                                            confirmWithdrawTaskId === String(topPriorityTask.id) ? (
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className="text-xs text-[color:var(--muted)]">
+                                                        Cancel review submission &amp; move back to In Progress?
+                                                    </span>
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="!min-h-0 h-8 px-2.5 text-xs cursor-pointer"
+                                                        onClick={() => setConfirmWithdrawTaskId(null)}
+                                                        disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                    >
+                                                        Keep
+                                                    </Button>
+                                                    <Button
+                                                        variant="primary"
+                                                        size="sm"
+                                                        className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                        isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                        onClick={() => handleWithdrawTaskReview(topPriorityTask)}
+                                                    >
+                                                        Yes, Cancel Submission
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                    onClick={() => setConfirmWithdrawTaskId(String(topPriorityTask.id))}
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                    <span>Cancel submission</span>
+                                                </Button>
+                                            )
+                                        ) : topPriorityTask.status === 'Returned' && topPriorityTask.requires_review ? (
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                <span>Continue work</span>
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                            >
+                                                {topPriorityTask.requires_review ? 'Submit for review' : 'Mark complete'}
+                                            </Button>
+                                        )}
                                         <Button
                                             variant="secondary"
                                             size="sm"
