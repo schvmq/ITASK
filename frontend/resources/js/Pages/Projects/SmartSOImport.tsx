@@ -8,6 +8,7 @@ import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { Checkbox } from '@/Components/Checkbox';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { SearchableUserSelect } from '@/Components/SearchableUserSelect';
@@ -222,6 +223,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
     const [selectedCommitteeIndex, setSelectedCommitteeIndex] = useState<number>(0);
     const [activeReviewSection, setActiveReviewSection] = useState<'overview' | 'committees'>('overview');
     const [committeeInnerTab, setCommitteeInnerTab] = useState<'people' | 'deliverables' | 'tasks'>('people');
+    const reviewSectionIndicator = useSlidingIndicator<HTMLDivElement>(activeReviewSection);
     const prefersReducedMotion = useReducedMotion();
     const [removedCommitteeHistory, setRemovedCommitteeHistory] = useState<
         Array<{ committee: CommitteeStructure; index: number; wasExpanded: boolean }>
@@ -1446,20 +1448,13 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             onClick={() => setCommitteeInnerTab(tab.id)}
                                             className={`relative px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                                                 active
-                                                    ? 'text-white dark:text-[#0F171E]'
+                                                    ? 'bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E]'
                                                     : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                             }`}
                                         >
-                                            {active && (
-                                                <motion.span
-                                                    layoutId={alwaysExpanded ? 'so-committee-inner-tab' : `so-committee-inner-tab-${cIndex}`}
-                                                    transition={SPRING_UI}
-                                                    className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                                />
-                                            )}
-                                            <span className="relative z-10">{tab.label}</span>
+                                            <span>{tab.label}</span>
                                             <span
-                                                className={`relative z-10 font-mono text-[0.65625rem] tabular-nums ${
+                                                className={`font-mono text-[0.65625rem] tabular-nums ${
                                                     active ? 'text-white/80 dark:text-[#0F171E]/75' : 'text-[color:var(--muted)]'
                                                 }`}
                                             >
@@ -2366,10 +2361,15 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                         {/* ── 2. Clean Primary Workspace Switcher: Event & Leadership | Committees ── */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div
-                                className="inline-flex items-center p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] gap-1 self-start"
+                                ref={reviewSectionIndicator.containerRef}
+                                className="relative inline-flex items-center p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] gap-1 self-start"
                                 role="tablist"
                                 aria-label="S.O. review sections"
                             >
+                                <SlidingIndicator
+                                    rect={reviewSectionIndicator.rect}
+                                    className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+                                />
                                 {(
                                     [
                                         {
@@ -2394,22 +2394,16 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             type="button"
                                             role="tab"
                                             aria-selected={active}
+                                            data-pill-active={active ? 'true' : undefined}
                                             onClick={() => setActiveReviewSection(tab.id)}
-                                            className={`relative px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 ${
+                                            className={`relative z-10 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 ${
                                                 active
                                                     ? 'text-white dark:text-[#0F171E]'
                                                     : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                             }`}
                                         >
-                                            {active && (
-                                                <motion.span
-                                                    layoutId="so-review-section-pill"
-                                                    transition={SPRING_UI}
-                                                    className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                                />
-                                            )}
-                                            <span className={`relative z-10 w-1.5 h-1.5 rounded-full ${tab.statusDot}`} />
-                                            <span className="relative z-10">{tab.label}</span>
+                                            <span className={`w-1.5 h-1.5 rounded-full ${tab.statusDot}`} />
+                                            <span>{tab.label}</span>
                                         </button>
                                     );
                                 })}

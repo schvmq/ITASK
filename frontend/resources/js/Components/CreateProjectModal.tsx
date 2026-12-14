@@ -20,6 +20,7 @@ import {
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/Button';
 import { Checkbox } from '@/Components/Checkbox';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { modalOverlayVariant, modalPanelVariant, SPRING_UI } from '@/animations';
 
@@ -110,6 +111,7 @@ export function CreateProjectModal({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [memberSearch, setMemberSearch] = useState('');
     const [createMode, setCreateMode] = useState<'blank' | 'so_import'>('blank');
+    const createModeIndicator = useSlidingIndicator<HTMLDivElement>(createMode);
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm<{
         title: string;
@@ -291,7 +293,14 @@ export function CreateProjectModal({
                             </div>
 
                             {/* Animated Pill Mode Switcher */}
-                            <div className="inline-flex p-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] gap-1">
+                            <div
+                                ref={createModeIndicator.containerRef}
+                                className="relative inline-flex p-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] gap-1"
+                            >
+                                <SlidingIndicator
+                                    rect={createModeIndicator.rect}
+                                    className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+                                />
                                 {(
                                     [
                                         { id: 'blank', label: 'Blank event' },
@@ -303,28 +312,22 @@ export function CreateProjectModal({
                                         <button
                                             key={tab.id}
                                             type="button"
+                                            data-pill-active={active ? 'true' : undefined}
                                             onClick={() => setCreateMode(tab.id)}
-                                            className={`relative px-4 py-1.5 min-h-[2.125rem] rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                                            className={`relative z-10 px-4 py-1.5 min-h-[2.125rem] rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                                                 active
                                                     ? 'text-white dark:text-[#0F171E]'
                                                     : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                             }`}
                                         >
-                                            {active && (
-                                                <motion.span
-                                                    layoutId="create-event-mode-pill"
-                                                    transition={SPRING_UI}
-                                                    className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                                />
-                                            )}
                                             {tab.id === 'so_import' && (
                                                 <Sparkles
-                                                    className={`relative z-10 w-3.5 h-3.5 ${
+                                                    className={`w-3.5 h-3.5 ${
                                                         active ? 'text-[color:var(--accent)]' : ''
                                                     }`}
                                                 />
                                             )}
-                                            <span className="relative z-10">{tab.label}</span>
+                                            <span>{tab.label}</span>
                                         </button>
                                     );
                                 })}

@@ -44,6 +44,8 @@ export function OrbitalDeliverablesStage({
     const [isCirclePointerActive, setIsCirclePointerActive] = useState(false);
     const [isPinnedOpen, setIsPinnedOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
+    const activeIndexRef = useRef(0);
+    const wheelCooldownUntilRef = useRef(0);
     const closeTimerRef = useRef<number | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -148,6 +150,7 @@ export function OrbitalDeliverablesStage({
             }
         });
 
+        activeIndexRef.current = closestIdx;
         setActiveIndex(closestIdx);
         setScrollState({ scrollTop, clientHeight });
     }, []);
@@ -165,6 +168,7 @@ export function OrbitalDeliverablesStage({
             const container = scrollContainerRef.current;
             const node = itemRefs.current[clamped];
             if (!container || !node) return;
+            activeIndexRef.current = clamped;
             const targetTop =
                 node.offsetTop + node.offsetHeight / 2 - container.clientHeight / 2;
             container.scrollTo({
@@ -175,6 +179,31 @@ export function OrbitalDeliverablesStage({
         },
         [items.length, prefersReducedMotion]
     );
+
+    // Prevent discrete mouse-wheel clicks (±100–120px) from skipping over adjacent cards
+    useEffect(() => {
+        if (!isExpanded || items.length <= 1) return;
+        const container = scrollContainerRef.current;
+        if (!container) return;
+
+        const onWheel = (e: WheelEvent) => {
+            if (Math.abs(e.deltaY) < 1) return;
+            // Discrete mouse wheel notch (line/page mode or >= 48px single step)
+            const isDiscreteMouseWheel = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 48;
+            if (!isDiscreteMouseWheel) {
+                return;
+            }
+            e.preventDefault();
+            const now = performance.now();
+            if (now < wheelCooldownUntilRef.current) return;
+            wheelCooldownUntilRef.current = now + 170;
+            const direction = e.deltaY > 0 ? 1 : -1;
+            scrollToIndex(activeIndexRef.current + direction);
+        };
+
+        container.addEventListener('wheel', onWheel, { passive: false });
+        return () => container.removeEventListener('wheel', onWheel);
+    }, [isExpanded, items.length, scrollToIndex]);
 
     useEffect(() => {
         if (!isExpanded) return;
@@ -463,7 +492,7 @@ export function OrbitalDeliverablesStage({
                             <div
                                 ref={scrollContainerRef}
                                 onScroll={handleScroll}
-                                className="itask-orbit-scroll relative h-[22rem] overflow-y-auto overflow-x-visible snap-y snap-mandatory px-2 py-[7.5rem]"
+                                className="itask-orbit-scroll overscroll-contain relative h-[22rem] overflow-y-auto overflow-x-visible snap-y snap-mandatory px-2 py-[7.5rem]"
                             >
                                 <div className="flex flex-col items-stretch">
                                     {items.map((item, idx) => {

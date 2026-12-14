@@ -353,22 +353,9 @@ html.dark {
     }
 }
 
+/* Superseded by root-mounted <InteractiveDotField /> canvas in AppLayout */
 .itask-home-dotfield {
-    position: fixed;
-    inset: -32px;
-    z-index: 0;
-    pointer-events: none;
-    background-image: radial-gradient(circle, rgba(15, 23, 30, 0.11) 1.15px, transparent 1.15px);
-    background-size: 28px 28px;
-    animation: itask-dot-drift 28s linear infinite;
-    will-change: transform;
-    -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 42%, #000 35%, transparent 96%);
-    mask-image: radial-gradient(ellipse 78% 72% at 50% 42%, #000 35%, transparent 96%);
-}
-
-:root[data-theme="dark"] .itask-home-dotfield,
-html.dark .itask-home-dotfield {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.09) 1.15px, transparent 1.15px);
+    display: none;
 }
 
 .itask-orbit-cw {

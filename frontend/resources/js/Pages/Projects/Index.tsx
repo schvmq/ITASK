@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
 import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { Button } from '@/Components/Button';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
@@ -82,6 +83,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
 
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [roleFilter, setRoleFilter] = useState<string>(initialRole);
+    const roleTabUnderline = useSlidingIndicator<HTMLDivElement>(roleFilter);
     const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
     const [currentPage, setCurrentPage] = useState<number>(Number.isInteger(initialPage) && initialPage > 0 ? initialPage : 1);
     const [pageSize, setPageSize] = useState<number>([5, 10, 25].includes(initialSize) ? initialSize : 5);
@@ -281,10 +283,16 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                     <div className="px-5 pt-3.5 pb-0 border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-5">
                             <div
-                                className="inline-flex items-center gap-5"
+                                ref={roleTabUnderline.containerRef}
+                                className="relative inline-flex items-center gap-5"
                                 role="tablist"
                                 aria-label="Filter events by role"
                             >
+                                <SlidingIndicator
+                                    rect={roleTabUnderline.rect}
+                                    variant="underline"
+                                    className="bg-[color:var(--accent)]"
+                                />
                                 {[
                                     { id: 'ALL', label: 'All' },
                                     { id: 'Chairing', label: 'Chairing' },
@@ -300,6 +308,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                             type="button"
                                             role="tab"
                                             aria-selected={isSelected}
+                                            data-pill-active={isSelected ? 'true' : undefined}
                                             onClick={() => handleRoleFilterChange(tab.id)}
                                             className={`relative pb-3 text-[0.8125rem] transition-colors cursor-pointer ${
                                                 isSelected
@@ -308,14 +317,6 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                             }`}
                                         >
                                             <span>{tab.label}</span>
-                                            {isSelected && (
-                                                <motion.span
-                                                    layoutId="projects-role-underline"
-                                                    transition={SPRING_UI}
-                                                    aria-hidden="true"
-                                                    className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
-                                                />
-                                            )}
                                         </button>
                                     );
                                 })}

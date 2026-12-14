@@ -1455,9 +1455,7 @@ export default function ProjectShow({
                                             </span>
                                         )}
                                         {isActive && (
-                                            <motion.span
-                                                layoutId="project-show-tab-pill"
-                                                transition={SPRING_UI}
+                                            <span
                                                 aria-hidden="true"
                                                 className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
                                             />

@@ -1,6 +1,12 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { motion, useReducedMotion } from 'motion/react';
+import {
+    motion,
+    useMotionTemplate,
+    useMotionValue,
+    useReducedMotion,
+    useSpring,
+} from 'motion/react';
 import {
     AppLayout,
     openCreateProjectModal,
@@ -68,6 +74,75 @@ function truncateTitle(text: string, maxChars = 32): string {
     const clean = (text || '').trim();
     if (clean.length <= maxChars) return clean;
     return `${clean.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+interface CursorGlowTileProps {
+    href: string;
+    value: number;
+    label: string;
+    tone: 'ember' | 'teal';
+}
+
+function CursorGlowTile({ href, value, label, tone }: CursorGlowTileProps) {
+    const prefersReducedMotion = useReducedMotion();
+    const [isHovered, setIsHovered] = useState(false);
+    const pointerX = useMotionValue(50);
+    const pointerY = useMotionValue(50);
+    const smoothX = useSpring(pointerX, { stiffness: 260, damping: 26, mass: 0.4 });
+    const smoothY = useSpring(pointerY, { stiffness: 260, damping: 26, mass: 0.4 });
+
+    const emberGlow = useMotionTemplate`radial-gradient(circle 140px at ${smoothX}% ${smoothY}%, rgba(255, 224, 194, 0.48) 0%, rgba(255, 134, 68, 0.24) 44%, rgba(201, 74, 12, 0) 76%)`;
+    const tealGlow = useMotionTemplate`radial-gradient(circle 140px at ${smoothX}% ${smoothY}%, rgba(186, 238, 255, 0.38) 0%, rgba(56, 178, 212, 0.2) 44%, rgba(15, 76, 100, 0) 76%)`;
+
+    const handleMove = useCallback(
+        (e: React.MouseEvent<HTMLElement>) => {
+            if (prefersReducedMotion) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            pointerX.set(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
+            pointerY.set(Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)));
+        },
+        [prefersReducedMotion, pointerX, pointerY]
+    );
+
+    const handleLeave = useCallback(() => {
+        setIsHovered(false);
+        pointerX.set(50);
+        pointerY.set(50);
+    }, [pointerX, pointerY]);
+
+    return (
+        <Link
+            href={href}
+            prefetch
+            onMouseEnter={(e) => {
+                setIsHovered(true);
+                handleMove(e);
+            }}
+            onMouseMove={handleMove}
+            onMouseLeave={handleLeave}
+            className={`relative overflow-hidden rounded-[18px] ${
+                tone === 'ember' ? 'bg-[#C94A0C]' : 'bg-[#0F4C64]'
+            } text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow),inset_0_1px_1px_rgba(255,255,255,0.22)] hover:-translate-y-[3px] hover:shadow-[var(--glass-shadow-hover),inset_0_1px_1px_rgba(255,255,255,0.28)] transition-[transform,box-shadow] duration-200`}
+        >
+            {!prefersReducedMotion && (
+                <motion.span
+                    aria-hidden="true"
+                    style={{ background: tone === 'ember' ? emberGlow : tealGlow }}
+                    animate={{ opacity: isHovered ? 1 : 0.25 }}
+                    transition={{ duration: 0.25, ease: 'easeOut' }}
+                    className="pointer-events-none absolute inset-0 rounded-[18px]"
+                />
+            )}
+            <NumberCounter
+                value={value}
+                className="relative z-10 text-[1.75rem] font-bold leading-none text-white"
+            />
+            <span className="relative z-10 text-[0.75rem] font-medium text-white/95 leading-snug mt-3">
+                {label}
+            </span>
+        </Link>
+    );
 }
 
 function getTimeGreeting(): string {
@@ -877,35 +952,20 @@ export default function Welcome({
                                 </div>
                             </Card>
 
-                            {/* 2-Up Metric Tiles (Warm Ember + Deep Slate Teal) */}
+                            {/* 2-Up Metric Tiles (Warm Ember + Deep Slate Teal with Cursor-Follow Gradient) */}
                             <div className="grid grid-cols-2 gap-3">
-                                <Link
+                                <CursorGlowTile
                                     href="/my-tasks?due=OVERDUE"
-                                    prefetch
-                                    className="rounded-[18px] bg-[#C94A0C] text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow)] hover:-translate-y-[3px] hover:shadow-[var(--glass-shadow-hover)] transition-[transform,box-shadow] duration-200"
-                                >
-                                    <NumberCounter
-                                        value={overdueDeliverablesCount}
-                                        className="text-[1.75rem] font-bold leading-none text-white"
-                                    />
-                                    <span className="text-[0.75rem] font-medium text-white/90 leading-snug mt-3">
-                                        Overdue items
-                                    </span>
-                                </Link>
-
-                                <Link
+                                    value={overdueDeliverablesCount}
+                                    label="Overdue items"
+                                    tone="ember"
+                                />
+                                <CursorGlowTile
                                     href="/projects"
-                                    prefetch
-                                    className="rounded-[18px] bg-[#0F4C64] text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow)] hover:-translate-y-[3px] hover:shadow-[var(--glass-shadow-hover)] transition-[transform,box-shadow] duration-200"
-                                >
-                                    <NumberCounter
-                                        value={activeEventsCount}
-                                        className="text-[1.75rem] font-bold leading-none text-white"
-                                    />
-                                    <span className="text-[0.75rem] font-medium text-white/90 leading-snug mt-3">
-                                        Active events
-                                    </span>
-                                </Link>
+                                    value={activeEventsCount}
+                                    label="Active events"
+                                    tone="teal"
+                                />
                             </div>
 
                             {/* Your Events Compact Card (Shortened Uniform Titles + Full Hover Tooltip) */}

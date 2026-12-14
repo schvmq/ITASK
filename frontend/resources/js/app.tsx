@@ -77,6 +77,9 @@ if (typeof window !== 'undefined') {
         const urlStr = String(visit.url ?? '');
         if (
             urlStr.includes('/projects/smart-import/confirm') ||
+            urlStr.includes('/messages') ||
+            urlStr.includes('/chat') ||
+            Boolean((window as any).__itaskInboxMorphActive) ||
             ExtractionProgress.getSnapshot().isOpen
         ) {
             return;

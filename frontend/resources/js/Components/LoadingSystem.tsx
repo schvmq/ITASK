@@ -60,28 +60,27 @@ export const GlobalLoadingOverlay: React.FC = () => {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={FADE_EASE}
-                    className="fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-[4px]"
-                    style={{ backgroundColor: 'var(--overlay-scrim)' }}
+                    className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F7F8FA]/28 dark:bg-[#0E1013]/42 backdrop-blur-[6px]"
                 >
                     <motion.div
                         variants={modalPanelVariant}
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[24px] shadow-[var(--shadow-modal)] px-8 py-6 flex flex-col items-center gap-3.5"
+                        className="flex flex-col items-center gap-3.5"
                     >
-                        <div className="relative w-20 h-20 flex items-center justify-center">
+                        <div className="relative w-24 h-24 rounded-full bg-white/35 dark:bg-[#171A1F]/40 backdrop-blur-[10px] border border-white/60 dark:border-white/12 shadow-[0_14px_40px_rgba(15,23,30,0.08)] flex items-center justify-center">
                             <motion.span
                                 aria-hidden="true"
                                 initial={{ rotate: -180, scale: 0.78 }}
                                 animate={{ rotate: 0, scale: 1 }}
                                 transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-                                className="absolute inset-0 rounded-full border border-dashed border-[color:var(--accent)]/50"
+                                className="absolute inset-1.5 rounded-full border-[1.5px] border-dashed border-[color:var(--accent)]/60"
                             />
                             <LoaderGooeyBlobs size={13} color="#C94A0C" />
                         </div>
                         {spinner.label && (
-                            <span className="text-xs font-mono text-[color:var(--muted)]">
+                            <span className="px-3 py-1 rounded-full bg-white/55 dark:bg-[#171A1F]/60 backdrop-blur-[8px] border border-white/60 dark:border-white/10 text-xs font-mono font-medium text-[color:var(--text)]">
                                 {spinner.label}
                             </span>
                         )}

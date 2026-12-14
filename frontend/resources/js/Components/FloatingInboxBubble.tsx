@@ -234,6 +234,9 @@ export function FloatingInboxBubble({
             if (navTimerRef.current !== null) {
                 window.clearTimeout(navTimerRef.current);
             }
+            if (typeof window !== 'undefined') {
+                (window as any).__itaskInboxMorphActive = false;
+            }
         };
     }, [clearCloseTimer]);
 
@@ -272,14 +275,17 @@ export function FloatingInboxBubble({
                   };
 
             setMorphTarget({ href, label, originRect });
+            (window as any).__itaskInboxMorphActive = true;
 
             // Begin Inertia navigation mid-morph so Inbox mounts seamlessly as the bubble finishes expanding
             navTimerRef.current = window.setTimeout(() => {
                 router.visit(href, {
                     onFinish: () => {
+                        (window as any).__itaskInboxMorphActive = false;
                         setMorphTarget(null);
                     },
                     onError: () => {
+                        (window as any).__itaskInboxMorphActive = false;
                         setMorphTarget(null);
                     },
                 });

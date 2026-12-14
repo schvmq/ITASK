@@ -1,6 +1,5 @@
-import React, { useId, useRef } from 'react';
-import { motion } from 'motion/react';
-import { SPRING_UI } from '@/animations';
+import React from 'react';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 
 export interface TabItem<T extends string = string> {
     id: T;
@@ -22,11 +21,8 @@ export function Tabs<T extends string = string>({
     activeTab,
     onChange,
     className = '',
-    layoutId,
 }: TabsProps<T>) {
-    const listRef = useRef<HTMLDivElement>(null);
-    const generatedId = useId();
-    const activeIndicatorId = layoutId ?? `itask-tabs-${generatedId}`;
+    const { containerRef, rect } = useSlidingIndicator<HTMLDivElement>(activeTab);
 
     const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
         if (e.key === 'ArrowRight') {
@@ -48,10 +44,14 @@ export function Tabs<T extends string = string>({
 
     return (
         <div
-            ref={listRef}
+            ref={containerRef}
             role="tablist"
-            className={`bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center gap-1 p-1 overflow-x-auto ${className}`}
+            className={`relative bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center gap-1 p-1 overflow-x-auto ${className}`}
         >
+            <SlidingIndicator
+                rect={rect}
+                className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+            />
             {tabs.map((tab, idx) => {
                 const isActive = tab.id === activeTab;
                 const Icon = tab.icon;
@@ -63,29 +63,22 @@ export function Tabs<T extends string = string>({
                         id={`tab-${tab.id}`}
                         aria-selected={isActive}
                         aria-controls={`panel-${tab.id}`}
+                        data-pill-active={isActive ? 'true' : undefined}
                         tabIndex={isActive ? 0 : -1}
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(e) => handleKeyDown(e, idx)}
                         type="button"
-                        className={`relative flex items-center gap-2 px-4 min-h-[40px] sm:min-h-[36px] rounded-full text-[0.8125rem] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                        className={`relative z-10 flex items-center gap-2 px-4 min-h-[40px] sm:min-h-[36px] rounded-full text-[0.8125rem] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
                             isActive
                                 ? 'text-white dark:text-[#16130F] font-semibold'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                         }`}
                     >
-                        {isActive && (
-                            <motion.span
-                                layoutId={activeIndicatorId}
-                                transition={SPRING_UI}
-                                aria-hidden="true"
-                                className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                            />
-                        )}
-                        {Icon && <Icon className="relative z-10 w-4 h-4 shrink-0" />}
-                        <span className="relative z-10">{tab.label}</span>
+                        {Icon && <Icon className="w-4 h-4 shrink-0" />}
+                        <span>{tab.label}</span>
                         {tab.count !== undefined && (
                             <span
-                                className={`relative z-10 px-1.5 py-0.5 rounded-full text-[0.6875rem] font-mono tabular-nums font-semibold leading-none ${
+                                className={`px-1.5 py-0.5 rounded-full text-[0.6875rem] font-mono tabular-nums font-semibold leading-none ${
                                     isActive
                                         ? 'bg-[color:var(--primary)] text-[color:var(--primary-btn-text)]'
                                         : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'

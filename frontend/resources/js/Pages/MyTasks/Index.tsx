@@ -8,6 +8,7 @@ import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { Search, X, ChevronLeft, ChevronRight, ChevronDown, Calendar } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import { calculateProgressPercentage } from '@/lib/progress';
@@ -45,6 +46,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
 
     const [viewMode, setViewMode] = useState<ViewMode>(initialView);
     const [scopeMode, setScopeMode] = useState<ScopeMode>(initialScope);
+    const viewPillIndicator = useSlidingIndicator<HTMLDivElement>(viewMode);
+    const scopePillIndicator = useSlidingIndicator<HTMLDivElement>(scopeMode);
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [projectFilter, setProjectFilter] = useState<string>(initialProject);
     const [dueMode, setDueMode] = useState<DueFilterMode>(initialDueMode);
@@ -564,10 +567,15 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     </div>
 
                     <div
-                        className="bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center p-1 shrink-0 self-start sm:self-auto"
+                        ref={viewPillIndicator.containerRef}
+                        className="relative bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center p-1 shrink-0 self-start sm:self-auto"
                         role="tablist"
                         aria-label="Tasks view mode"
                     >
+                        <SlidingIndicator
+                            rect={viewPillIndicator.rect}
+                            className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+                        />
                         {(['board', 'list', 'calendar'] as ViewMode[]).map((mode) => {
                             const active = viewMode === mode;
                             const label =
@@ -578,23 +586,16 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     type="button"
                                     role="tab"
                                     aria-selected={active}
+                                    data-pill-active={active ? 'true' : undefined}
                                     onClick={() => handleViewToggle(mode)}
                                     data-testid={`tasks-${mode}-view-btn`}
-                                    className={`relative px-4 min-h-[34px] rounded-full text-[0.78125rem] font-medium transition-colors cursor-pointer ${
+                                    className={`relative z-10 px-4 min-h-[34px] rounded-full text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                         active
                                             ? 'text-white dark:text-[#0F171E] font-semibold'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                     }`}
                                 >
-                                    {active && (
-                                        <motion.span
-                                            layoutId="mytasks-view-pill"
-                                            transition={SPRING_UI}
-                                            aria-hidden="true"
-                                            className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                        />
-                                    )}
-                                    <span className="relative z-10">{label}</span>
+                                    <span>{label}</span>
                                 </button>
                             );
                         })}
@@ -608,51 +609,42 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 >
                     <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                         <div
-                            className="bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center p-1 shrink-0"
+                            ref={scopePillIndicator.containerRef}
+                            className="relative bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center p-1 shrink-0"
                             role="tablist"
                             aria-label="Task scope"
                         >
+                            <SlidingIndicator
+                                rect={scopePillIndicator.rect}
+                                className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+                            />
                             <button
                                 type="button"
                                 role="tab"
                                 aria-selected={scopeMode === 'mine'}
+                                data-pill-active={scopeMode === 'mine' ? 'true' : undefined}
                                 onClick={() => handleScopeToggle('mine')}
-                                className={`relative px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                                className={`relative z-10 px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'mine'
                                         ? 'text-white dark:text-[#0F171E] font-semibold'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                 }`}
                             >
-                                {scopeMode === 'mine' && (
-                                    <motion.span
-                                        layoutId="mytasks-scope-pill"
-                                        transition={SPRING_UI}
-                                        aria-hidden="true"
-                                        className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                    />
-                                )}
-                                <span className="relative z-10">Assigned to me</span>
+                                <span>Assigned to me</span>
                             </button>
                             <button
                                 type="button"
                                 role="tab"
                                 aria-selected={scopeMode === 'all'}
+                                data-pill-active={scopeMode === 'all' ? 'true' : undefined}
                                 onClick={() => handleScopeToggle('all')}
-                                className={`relative px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                                className={`relative z-10 px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'all'
                                         ? 'text-white dark:text-[#0F171E] font-semibold'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                 }`}
                             >
-                                {scopeMode === 'all' && (
-                                    <motion.span
-                                        layoutId="mytasks-scope-pill"
-                                        transition={SPRING_UI}
-                                        aria-hidden="true"
-                                        className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                    />
-                                )}
-                                <span className="relative z-10">All team tasks</span>
+                                <span>All team tasks</span>
                             </button>
                         </div>
 

@@ -5,6 +5,7 @@ import { CalendarDays, GanttChartSquare } from 'lucide-react';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { GanttTimeline } from '@/Components/GanttTimeline';
 import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { EmptyState } from '@/Components/EmptyState';
 import { Card } from '@/Components/Card';
 import { FADE_EASE, SPRING_UI, staggerContainer, surfaceRiseVariant } from '@/animations';
@@ -40,6 +41,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
     initialTimelines,
 }) => {
     const [mode, setMode] = useState<'calendar' | 'timeline'>(initialMode);
+    const modeUnderline = useSlidingIndicator<HTMLDivElement>(mode);
 
     // Calendar data state
     const [calendarEvents, setCalendarEvents] = useState<WorkspaceCalendarEvent[]>(
@@ -174,14 +176,21 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                 </div>
 
                 <div
-                    className="inline-flex items-center gap-5 border-b border-[color:var(--border)] shrink-0 self-start sm:self-auto"
+                    ref={modeUnderline.containerRef}
+                    className="relative inline-flex items-center gap-5 border-b border-[color:var(--border)] shrink-0 self-start sm:self-auto"
                     role="tablist"
                     aria-label="Schedule view switcher"
                 >
+                    <SlidingIndicator
+                        rect={modeUnderline.rect}
+                        variant="underline"
+                        className="bg-[color:var(--accent)]"
+                    />
                     <button
                         type="button"
                         role="tab"
                         aria-selected={mode === 'calendar'}
+                        data-pill-active={mode === 'calendar' ? 'true' : undefined}
                         onClick={() => setMode('calendar')}
                         className={`relative pb-2.5 text-[0.875rem] transition-colors cursor-pointer ${
                             mode === 'calendar'
@@ -190,19 +199,12 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                         }`}
                     >
                         <span>Calendar</span>
-                        {mode === 'calendar' && (
-                            <motion.span
-                                layoutId="schedule-mode-underline"
-                                transition={SPRING_UI}
-                                aria-hidden="true"
-                                className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
-                            />
-                        )}
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={mode === 'timeline'}
+                        data-pill-active={mode === 'timeline' ? 'true' : undefined}
                         onClick={() => setMode('timeline')}
                         className={`relative pb-2.5 text-[0.875rem] transition-colors cursor-pointer ${
                             mode === 'timeline'
@@ -211,14 +213,6 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                         }`}
                     >
                         <span>Timeline</span>
-                        {mode === 'timeline' && (
-                            <motion.span
-                                layoutId="schedule-mode-underline"
-                                transition={SPRING_UI}
-                                aria-hidden="true"
-                                className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
-                            />
-                        )}
                     </button>
                 </div>
             </div>

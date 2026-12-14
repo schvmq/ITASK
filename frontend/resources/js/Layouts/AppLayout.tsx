@@ -27,6 +27,8 @@ import { Alert } from '@/Components/Alert';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 import { NotificationDropdown } from '@/Components/NotificationDropdown';
 import { FloatingInboxBubble } from '@/Components/FloatingInboxBubble';
+import { InteractiveDotField } from '@/Components/InteractiveDotField';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { CommandPalette } from '@/Components/CommandPalette';
 import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
@@ -193,9 +195,7 @@ function SidebarNavItem({
             aria-current={isActive ? 'page' : undefined}
         >
             {isActive && (
-                <motion.span
-                    layoutId="sidebar-active-nav-pill"
-                    transition={SPRING_UI}
+                <span
                     aria-hidden="true"
                     className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] shadow-[0_8px_20px_rgba(22,19,15,0.18)] pointer-events-none"
                 />
@@ -827,6 +827,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         [allNavItems]
     );
     const mobileNavItems = primaryNavItems;
+    const activeNavHref = React.useMemo(
+        () => mobileNavItems.find((item) => isNavItemActive(item, currentPath))?.href ?? null,
+        [mobileNavItems, currentPath]
+    );
+    const topNavIndicator = useSlidingIndicator<HTMLElement>(activeNavHref, 'itask-topnav');
+    const mobileNavIndicator = useSlidingIndicator<HTMLElement>(activeNavHref, 'itask-mobilenav');
     const formattedTodayLabel = React.useMemo(() => {
         const now = new Date();
         const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
@@ -836,7 +842,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }, []);
 
     return (
-        <div className="min-h-screen flex flex-col bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
+        <div className="relative min-h-screen flex flex-col bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
+            {/* Subtle Animated Cursor-Reactive Architectural Dot-Matrix Backdrop */}
+            <InteractiveDotField />
+
             <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-full focus:bg-[color:var(--accent)] focus:text-white focus:font-semibold focus:text-sm"
@@ -845,7 +854,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </a>
 
             {/* ══ Top Horizontal Pill Navigation Shell (Symmetric 3-Column Grid, Accessibility-Safe) ═════════ */}
-            <div className="flex flex-col min-w-0 w-full flex-1">
+            <div className="relative z-10 flex flex-col min-w-0 w-full flex-1">
                 <header className="sticky top-0 z-30 w-full bg-[color:var(--canvas)]/95 backdrop-blur-[6px] border-b border-transparent">
                     <div className="max-w-[104rem] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 min-h-[4rem] py-2 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
                         {/* Left: iTasks Brand Mark (icon.svg + logo_itasks) */}
@@ -879,11 +888,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             />
                         </Link>
 
-                        {/* Center: Floating White Pill Nav — Always Dead-Center & Responsive Across Font Scales */}
+                        {/* Center: Floating White Pill Nav — Always Dead-Center & Scroll-Locked */}
                         <nav
+                            ref={topNavIndicator.containerRef}
                             aria-label="Main Navigation"
-                            className="hidden md:flex justify-self-center items-center gap-0.5 p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-xs)] max-w-full overflow-x-auto"
+                            className="relative hidden md:flex justify-self-center items-center gap-0.5 p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-xs)] max-w-full overflow-x-auto"
                         >
+                            <SlidingIndicator
+                                rect={topNavIndicator.rect}
+                                fromRect={topNavIndicator.fromRect}
+                                className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+                            />
                             {mobileNavItems.map((item) => {
                                 const isActive = isNavItemActive(item, currentPath);
                                 const inboxUnreadCount = unreadMessagesCount || 0;
@@ -900,24 +915,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         href={item.href}
                                         prefetch
                                         aria-current={isActive ? 'page' : undefined}
-                                        className={`relative px-3.5 lg:px-4 py-1.5 min-h-[2.125rem] rounded-full text-[0.8125rem] leading-none inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap select-none cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                                        data-pill-active={isActive ? 'true' : undefined}
+                                        className={`relative z-10 px-3.5 lg:px-4 py-1.5 min-h-[2.125rem] rounded-full text-[0.8125rem] leading-none inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap select-none cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
                                             isActive
                                                 ? 'text-white dark:text-[#0F171E] font-semibold'
                                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                                         }`}
                                     >
-                                        {isActive && (
-                                            <motion.span
-                                                layoutId="topnav-active-pill"
-                                                transition={SPRING_UI}
-                                                aria-hidden="true"
-                                                className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                            />
-                                        )}
-                                        <span className="relative z-10">{item.name}</span>
+                                        <span>{item.name}</span>
                                         {badgeCount > 0 && (
                                             <span
-                                                className={`relative z-10 px-1.5 py-0.5 rounded-full font-mono text-[0.625rem] font-bold leading-none tabular-nums ${
+                                                className={`px-1.5 py-0.5 rounded-full font-mono text-[0.625rem] font-bold leading-none tabular-nums ${
                                                     isActive
                                                         ? 'bg-[color:var(--accent)] text-white'
                                                         : 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)]'
@@ -1149,9 +1157,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
             {/* ══ Mobile Floating White Pill Dock (< 768px) ══════════════ */}
             <nav
+                ref={mobileNavIndicator.containerRef}
                 aria-label="Mobile Navigation"
                 className="md:hidden fixed bottom-2.5 inset-x-3 z-30 h-16 bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-popover)] rounded-full flex items-stretch justify-around px-1.5 py-1.5"
             >
+                <SlidingIndicator
+                    rect={mobileNavIndicator.rect}
+                    fromRect={mobileNavIndicator.fromRect}
+                    className="rounded-full bg-[#0F171E] dark:bg-[#F3F4F6]"
+                />
                 {mobileNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = isNavItemActive(item, currentPath);
@@ -1171,20 +1185,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             href={item.href}
                             prefetch
                             aria-current={isActive ? 'page' : undefined}
-                            className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-full transition-colors ${isActive
+                            data-pill-active={isActive ? 'true' : undefined}
+                            className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-full transition-colors ${isActive
                                 ? 'text-white dark:text-[#0F171E] font-semibold'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                                 }`}
                         >
-                            {isActive && (
-                                <motion.span
-                                    layoutId="mobile-active-nav-pill"
-                                    transition={SPRING_UI}
-                                    aria-hidden="true"
-                                    className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
-                                />
-                            )}
-                            <div className="relative z-10">
+                            <div className="relative">
                                 <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[color:var(--accent)]' : ''}`} />
                                 {badge > 0 && (
                                     <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[0.5625rem] font-mono font-bold">
@@ -1192,7 +1199,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     </span>
                                 )}
                             </div>
-                            <span className="relative z-10 text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
+                            <span className="text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
                         </Link>
                     );
                 })}
