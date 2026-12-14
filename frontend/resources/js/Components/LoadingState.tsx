@@ -47,9 +47,9 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ message = 'Loadi
         <div
             role="status"
             aria-live="polite"
-            className="glass-strong absolute inset-0 flex flex-col items-center justify-center gap-3 z-20"
+            className="bg-[color:var(--surface)]/92 absolute inset-0 flex flex-col items-center justify-center gap-3 z-20 rounded-[20px]"
         >
-            <LoaderGooeyBlobs size={14} color="#FF5A36" />
+            <LoaderGooeyBlobs size={14} color="#C94A0C" />
             <p className="text-xs font-mono font-medium text-[color:var(--muted)]">{message}</p>
         </div>
     );
@@ -62,8 +62,8 @@ export interface PageLoaderProps {
 export const PageLoader: React.FC<PageLoaderProps> = ({ message = 'Loading workspace...' }) => {
     return (
         <div role="status" aria-live="polite" className="min-h-[50vh] flex flex-col items-center justify-center p-8">
-            <div className="glass px-8 py-6 flex flex-col items-center gap-3">
-                <LoaderGooeyBlobs size={18} color="#FF5A36" />
+            <div className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)] px-8 py-6 flex flex-col items-center gap-3">
+                <LoaderGooeyBlobs size={18} color="#C94A0C" />
                 <p className="text-xs font-mono font-medium text-[color:var(--muted)]">{message}</p>
             </div>
         </div>

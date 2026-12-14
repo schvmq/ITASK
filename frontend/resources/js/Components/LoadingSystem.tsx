@@ -60,7 +60,7 @@ export const GlobalLoadingOverlay: React.FC = () => {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={FADE_EASE}
-                    className="fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-[16px]"
+                    className="fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-[4px]"
                     style={{ backgroundColor: 'var(--overlay-scrim)' }}
                 >
                     <motion.div
@@ -68,9 +68,9 @@ export const GlobalLoadingOverlay: React.FC = () => {
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        className="glass-strong px-8 py-6 flex flex-col items-center gap-3"
+                        className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--shadow-modal)] px-8 py-6 flex flex-col items-center gap-3"
                     >
-                        <LoaderGooeyBlobs size={16} color="#FF5A36" />
+                        <LoaderGooeyBlobs size={16} color="#C94A0C" />
                         {spinner.label && (
                             <span className="text-xs font-mono text-[color:var(--muted)]">
                                 {spinner.label}
@@ -88,7 +88,7 @@ export const GlobalLoadingOverlay: React.FC = () => {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={FADE_EASE}
-                    className="fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-[16px]"
+                    className="fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-[4px]"
                     style={{ backgroundColor: 'var(--overlay-scrim)' }}
                 >
                     <motion.div
