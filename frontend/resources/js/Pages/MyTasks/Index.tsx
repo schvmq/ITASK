@@ -541,12 +541,13 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="my-tasks">
             <Head title="My Tasks" />
+            <div className="itask-home-dotfield" aria-hidden="true" />
 
             <motion.div
                 variants={staggerContainer}
                 initial="hidden"
                 animate="visible"
-                className="space-y-5 pt-2"
+                className="relative z-10 space-y-5 pt-2"
             >
                 {/* ══ 1. Slim Header + View Mode Switcher ══ */}
                 <motion.div

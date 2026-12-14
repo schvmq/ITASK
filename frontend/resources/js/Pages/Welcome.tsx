@@ -60,6 +60,12 @@ interface DashboardPageProps {
     unreadNotificationsCount?: number;
 }
 
+function truncateTitle(text: string, maxChars = 32): string {
+    const clean = (text || '').trim();
+    if (clean.length <= maxChars) return clean;
+    return `${clean.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
 function getTimeGreeting(): string {
     const hour = new Date().getHours();
     if (hour < 12) return 'Good morning';
@@ -525,12 +531,17 @@ export default function Welcome({
 
     const prefersReducedMotion = useReducedMotion();
 
-    const floatingCardSpecs = [
-        { offsetClass: 'sm:self-start sm:ml-6 lg:ml-8', duration: 4.4, delay: 0 },
-        { offsetClass: 'sm:self-end sm:mr-2 lg:mr-4', duration: 5.1, delay: 0.6 },
-        { offsetClass: 'sm:self-center sm:ml-10 lg:ml-14', duration: 4.7, delay: 1.1 },
-        { offsetClass: 'sm:self-start sm:ml-2 lg:ml-4', duration: 5.4, delay: 0.35 },
+    const cornerFloatSpecs = [
+        { posClass: 'sm:justify-self-start sm:self-start', fromX: 28, fromY: 22, duration: 4.4, delay: 0 },
+        { posClass: 'sm:justify-self-end sm:self-start', fromX: -28, fromY: 22, duration: 5.0, delay: 0.45 },
+        { posClass: 'sm:justify-self-start sm:self-end', fromX: 28, fromY: -22, duration: 4.7, delay: 0.9 },
+        { posClass: 'sm:justify-self-end sm:self-end', fromX: -28, fromY: -22, duration: 5.3, delay: 0.25 },
     ] as const;
+
+    const progressArcRadius = 22;
+    const progressArcCircumference = 2 * Math.PI * progressArcRadius;
+    const progressArcOffset =
+        progressArcCircumference * (1 - Math.max(0, Math.min(100, workspaceProgressPct)) / 100);
 
     return (
         <AppLayout hidePageHeadingBanner={true}>
@@ -731,9 +742,9 @@ export default function Welcome({
                     </motion.div>
                 )}
 
-                {/* ══ Main 3-Column Editorial Bento (Fluid rem Tracks for Accessibility Font Scaling) ══ */}
+                {/* ══ Main 3-Column Editorial Bento (Activates 3-col at xl so 4-corner orbital stage always has room) ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(14rem,16.5rem)_minmax(0,1fr)_minmax(15.5rem,18.5rem)] gap-5 items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(14rem,16rem)_minmax(0,1fr)_minmax(15.5rem,17.5rem)] gap-5 items-start">
                         {/* ── LEFT COLUMN: Greeting, Progress, Stat Tiles, Your Events ── */}
                         <motion.div variants={surfaceRiseVariant} className="space-y-4">
                             <div className="pt-1">
@@ -744,19 +755,54 @@ export default function Welcome({
                                 </h1>
                             </div>
 
-                            {/* Workspace Progress Card */}
-                            <Card padding="sm" className="space-y-3">
+                            {/* Workspace Progress Card with Animated Spin-In Progress Ring */}
+                            <Card padding="sm" interactive className="space-y-3">
                                 <p className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
                                     WORKSPACE PROGRESS
                                 </p>
-                                <div className="flex items-baseline gap-1.5">
-                                    <NumberCounter
-                                        value={workspaceProgressPct}
-                                        className="text-[2rem] font-bold leading-none text-[color:var(--text)] tracking-[-0.03em]"
-                                    />
-                                    <span className="font-mono text-xs text-[color:var(--muted)]">
-                                        % complete
-                                    </span>
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-baseline gap-1.5">
+                                        <NumberCounter
+                                            value={workspaceProgressPct}
+                                            className="text-[2rem] font-bold leading-none text-[color:var(--text)] tracking-[-0.03em]"
+                                        />
+                                        <span className="font-mono text-xs text-[color:var(--muted)]">
+                                            % complete
+                                        </span>
+                                    </div>
+                                    <svg
+                                        width="52"
+                                        height="52"
+                                        viewBox="0 0 52 52"
+                                        className="shrink-0 -rotate-90"
+                                        aria-hidden="true"
+                                    >
+                                        <circle
+                                            cx="26"
+                                            cy="26"
+                                            r={progressArcRadius}
+                                            fill="none"
+                                            stroke="var(--border)"
+                                            strokeWidth="4"
+                                        />
+                                        <motion.circle
+                                            cx="26"
+                                            cy="26"
+                                            r={progressArcRadius}
+                                            fill="none"
+                                            stroke="var(--accent)"
+                                            strokeWidth="4"
+                                            strokeLinecap="round"
+                                            strokeDasharray={progressArcCircumference}
+                                            initial={
+                                                prefersReducedMotion
+                                                    ? { strokeDashoffset: progressArcOffset }
+                                                    : { strokeDashoffset: progressArcCircumference }
+                                            }
+                                            animate={{ strokeDashoffset: progressArcOffset }}
+                                            transition={{ duration: 1.05, ease: [0.16, 1, 0.3, 1] }}
+                                        />
+                                    </svg>
                                 </div>
                                 <div className="grid grid-cols-7 gap-1 pt-1">
                                     {weekStripDays.map((d) => {
@@ -786,7 +832,7 @@ export default function Welcome({
                                 <Link
                                     href="/my-tasks?due=OVERDUE"
                                     prefetch
-                                    className="rounded-[18px] bg-[#C94A0C] text-white p-4 flex flex-col justify-between min-h-[108px] shadow-[var(--glass-shadow)] hover:-translate-y-[2px] transition-transform"
+                                    className="rounded-[18px] bg-[#C94A0C] text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow)] hover:-translate-y-[3px] hover:shadow-[var(--glass-shadow-hover)] transition-[transform,box-shadow] duration-200"
                                 >
                                     <NumberCounter
                                         value={overdueDeliverablesCount}
@@ -800,7 +846,7 @@ export default function Welcome({
                                 <Link
                                     href="/projects"
                                     prefetch
-                                    className="rounded-[18px] bg-[#0F4C64] text-white p-4 flex flex-col justify-between min-h-[108px] shadow-[var(--glass-shadow)] hover:-translate-y-[2px] transition-transform"
+                                    className="rounded-[18px] bg-[#0F4C64] text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow)] hover:-translate-y-[3px] hover:shadow-[var(--glass-shadow-hover)] transition-[transform,box-shadow] duration-200"
                                 >
                                     <NumberCounter
                                         value={activeEventsCount}
@@ -812,7 +858,7 @@ export default function Welcome({
                                 </Link>
                             </div>
 
-                            {/* Your Events Compact Card */}
+                            {/* Your Events Compact Card (Shortened Uniform Titles + Full Hover Tooltip) */}
                             <Card padding="none" className="overflow-hidden">
                                 <div className="px-4 py-3 flex items-center justify-between border-b border-[color:var(--border)]">
                                     <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
@@ -844,7 +890,8 @@ export default function Welcome({
                                                     key={p.id}
                                                     href={`/projects/${p.id}`}
                                                     prefetch
-                                                    className="px-4 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/70 transition-colors group"
+                                                    title={p.title}
+                                                    className="px-4 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/75 transition-colors group"
                                                 >
                                                     <div className="flex items-center gap-2.5 min-w-0">
                                                         <span className="w-7 h-7 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E] font-mono text-[0.625rem] font-bold flex items-center justify-center shrink-0">
@@ -852,7 +899,7 @@ export default function Welcome({
                                                         </span>
                                                         <div className="min-w-0">
                                                             <p className="text-xs font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
-                                                                {p.title}
+                                                                {truncateTitle(p.title, 26)}
                                                             </p>
                                                             <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">
                                                                 {p.role || 'Member'}
@@ -870,161 +917,172 @@ export default function Welcome({
                             </Card>
                         </motion.div>
 
-                        {/* ── CENTER COLUMN: Animated Orbital Due-Today Stage + Staggered Floating Cards ── */}
+                        {/* ── CENTER COLUMN: True-Center Spin-to-Settle Focal Circle + 4 Uniform Corner Floating Cards ── */}
                         <motion.div
                             variants={surfaceRiseVariant}
-                            className="relative flex flex-col items-center justify-center py-4 lg:py-6 px-1 sm:px-2 space-y-5 min-w-0"
+                            className="relative flex flex-col items-center justify-center py-4 xl:py-6 px-1 sm:px-2 space-y-6 min-w-0"
                         >
-                            {/* Subtle Rotating Concentric Hairline Orbits Behind Center Stage */}
-                            <div
-                                className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
-                                aria-hidden="true"
-                            >
-                                <svg
-                                    viewBox="0 0 420 420"
-                                    className="w-[22rem] h-[22rem] sm:w-[25rem] sm:h-[25rem] max-w-full opacity-90"
-                                    fill="none"
+                            {/* Symmetric 4-Corner Orbital Stage */}
+                            <div className="relative w-full max-w-[35rem] min-h-[21rem] sm:min-h-[23rem] flex flex-col items-center justify-center">
+                                {/* Animated Concentric Orbital SVG with Spin-to-Settle Entrance */}
+                                <motion.div
+                                    aria-hidden="true"
+                                    initial={
+                                        prefersReducedMotion
+                                            ? { opacity: 1, scale: 1, rotate: 0 }
+                                            : { opacity: 0, scale: 0.72, rotate: -210 }
+                                    }
+                                    animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                                    transition={{ duration: 1.15, ease: [0.16, 1, 0.3, 1] }}
+                                    className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
                                 >
-                                    <g className="itask-orbit-cw">
-                                        <circle
-                                            cx="210"
-                                            cy="210"
-                                            r="186"
-                                            stroke="var(--border-strong)"
-                                            strokeOpacity="0.45"
-                                            strokeWidth="1"
-                                            strokeDasharray="4 6"
-                                        />
-                                        <circle cx="210" cy="24" r="3.5" fill="var(--accent)" />
-                                    </g>
-                                    <g className="itask-orbit-ccw">
-                                        <circle
-                                            cx="210"
-                                            cy="210"
-                                            r="132"
-                                            stroke="var(--border-strong)"
-                                            strokeOpacity="0.38"
-                                            strokeWidth="1"
-                                        />
-                                        <circle cx="342" cy="210" r="3" fill="var(--accent-2)" />
-                                    </g>
-                                </svg>
-                            </div>
-
-                            {/* Top Scattered Floating Card (above focal ring — breaks straight column) */}
-                            {centerOrbitItems[0] && (
-                                <motion.button
-                                    key={centerOrbitItems[0].id}
-                                    type="button"
-                                    onClick={centerOrbitItems[0].onClick}
-                                    animate={prefersReducedMotion ? undefined : { y: [0, -6, 0] }}
-                                    transition={{
-                                        duration: floatingCardSpecs[0].duration,
-                                        repeat: Infinity,
-                                        ease: 'easeInOut',
-                                        delay: floatingCardSpecs[0].delay,
-                                    }}
-                                    whileHover={prefersReducedMotion ? undefined : { y: -8, scale: 1.03 }}
-                                    whileTap={{ scale: 0.98 }}
-                                    className={`relative z-10 w-full sm:w-auto sm:min-w-[12.5rem] sm:max-w-[17rem] text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-4 py-3 cursor-pointer group ${floatingCardSpecs[0].offsetClass}`}
-                                >
-                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug break-words transition-colors">
-                                        {centerOrbitItems[0].title}
-                                    </p>
-                                    <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-1 leading-snug break-words">
-                                        {centerOrbitItems[0].meta}
-                                    </p>
-                                </motion.button>
-                            )}
-
-                            {/* Middle Row: Animated Due-Today Focal Ring + Organically Staggered Floating Cards */}
-                            <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-5 sm:gap-6 w-full max-w-[34rem]">
-                                <Link
-                                    href="/calendar"
-                                    prefetch
-                                    className="relative w-[10.5rem] h-[10.5rem] rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
-                                    aria-label={`${dueTodayItems.length} due today — open schedule`}
-                                >
-                                    {/* Animated Breathing Outer Dashed Ring */}
-                                    <motion.span
-                                        aria-hidden="true"
-                                        animate={
-                                            prefersReducedMotion
-                                                ? undefined
-                                                : { rotate: 360, scale: [1, 1.035, 1] }
-                                        }
-                                        transition={{
-                                            rotate: { duration: 40, repeat: Infinity, ease: 'linear' },
-                                            scale: { duration: 4.5, repeat: Infinity, ease: 'easeInOut' },
-                                        }}
-                                        className="absolute inset-0 rounded-full border border-dashed border-[color:var(--border-strong)] pointer-events-none"
-                                    />
-
-                                    {/* Interactive Warm Ember Core */}
-                                    <motion.span
-                                        animate={prefersReducedMotion ? undefined : { scale: [1, 1.025, 1] }}
-                                        transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-                                        whileHover={prefersReducedMotion ? undefined : { scale: 1.07 }}
-                                        whileTap={{ scale: 0.96 }}
-                                        className="relative w-[7rem] h-[7rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_12px_28px_rgba(201,74,12,0.28)] px-2 text-center"
+                                    <svg
+                                        viewBox="0 0 420 420"
+                                        className="w-[21rem] h-[21rem] sm:w-[23.5rem] sm:h-[23.5rem] max-w-full"
+                                        fill="none"
                                     >
-                                        <NumberCounter
-                                            value={dueTodayItems.length}
-                                            className="text-[1.875rem] font-bold leading-none text-white"
-                                        />
-                                        <span className="text-[0.71875rem] font-medium text-white/95 mt-1 leading-tight">
-                                            due today
-                                        </span>
-                                    </motion.span>
-                                </Link>
+                                        <g className="itask-orbit-cw">
+                                            <circle
+                                                cx="210"
+                                                cy="210"
+                                                r="176"
+                                                stroke="var(--border-strong)"
+                                                strokeOpacity="0.5"
+                                                strokeWidth="1"
+                                                strokeDasharray="4 6"
+                                            />
+                                            <circle cx="210" cy="34" r="3.5" fill="var(--accent)" />
+                                            <circle cx="210" cy="386" r="2.5" fill="var(--border-strong)" />
+                                        </g>
+                                        <g className="itask-orbit-ccw">
+                                            <circle
+                                                cx="210"
+                                                cy="210"
+                                                r="122"
+                                                stroke="var(--border-strong)"
+                                                strokeOpacity="0.4"
+                                                strokeWidth="1"
+                                            />
+                                            <circle cx="332" cy="210" r="3" fill="var(--accent-2)" />
+                                        </g>
+                                    </svg>
+                                </motion.div>
 
-                                {/* Remaining Organically Staggered Floating Cards (Non-Aligned) */}
-                                <div className="w-full flex-1 flex flex-col gap-3 min-w-0">
-                                    {centerOrbitItems.length === 0 ? (
-                                        <motion.div
-                                            animate={prefersReducedMotion ? undefined : { y: [0, -4, 0] }}
-                                            transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
-                                            className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[14px] shadow-[var(--glass-shadow)] px-4 py-3.5 text-center sm:text-left"
+                                {/* Dead-Center Focal Circle (Sm+ absolutely centered between the 4 corners; mobile sits cleanly on top) */}
+                                <div className="relative z-20 sm:absolute sm:inset-0 sm:pointer-events-none flex items-center justify-center mb-5 sm:mb-0">
+                                    <Link
+                                        href="/calendar"
+                                        prefetch
+                                        className="pointer-events-auto relative w-[9.5rem] h-[9.5rem] rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
+                                        aria-label={`${dueTodayItems.length} due today — open schedule`}
+                                    >
+                                        {/* Spin-to-Settle Outer Dashed Ring */}
+                                        <motion.span
+                                            aria-hidden="true"
+                                            initial={
+                                                prefersReducedMotion
+                                                    ? { rotate: 0, scale: 1 }
+                                                    : { rotate: 180, scale: 0.78 }
+                                            }
+                                            animate={{ rotate: 0, scale: 1 }}
+                                            transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
+                                            className="absolute inset-0 rounded-full border border-dashed border-[color:var(--accent)]/55 pointer-events-none"
+                                        />
+
+                                        {/* Warm Ember Core (Stays upright for legibility while rings spin smoothly into place) */}
+                                        <motion.span
+                                            initial={
+                                                prefersReducedMotion
+                                                    ? { scale: 1, opacity: 1 }
+                                                    : { scale: 0.8, opacity: 0 }
+                                            }
+                                            animate={{ scale: 1, opacity: 1 }}
+                                            transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+                                            whileHover={prefersReducedMotion ? undefined : { scale: 1.07 }}
+                                            whileTap={{ scale: 0.96 }}
+                                            className="relative w-[6.75rem] h-[6.75rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_14px_30px_rgba(201,74,12,0.28)] px-2 text-center"
                                         >
-                                            <p className="text-sm font-semibold text-[color:var(--text)]">
-                                                You are all caught up
-                                            </p>
-                                            <p className="text-xs text-[color:var(--muted)] mt-0.5 leading-relaxed">
-                                                No upcoming deadlines scheduled right now.
-                                            </p>
-                                        </motion.div>
-                                    ) : (
-                                        centerOrbitItems.slice(1).map((item, idx) => {
-                                            const spec = floatingCardSpecs[(idx + 1) % floatingCardSpecs.length];
-                                            return (
-                                                <motion.button
-                                                    key={item.id}
-                                                    type="button"
-                                                    onClick={item.onClick}
-                                                    animate={prefersReducedMotion ? undefined : { y: [0, -6, 0] }}
-                                                    transition={{
-                                                        duration: spec.duration,
-                                                        repeat: Infinity,
-                                                        ease: 'easeInOut',
-                                                        delay: spec.delay,
-                                                    }}
-                                                    whileHover={
-                                                        prefersReducedMotion ? undefined : { y: -8, scale: 1.03 }
-                                                    }
-                                                    whileTap={{ scale: 0.98 }}
-                                                    className={`w-full sm:w-auto sm:min-w-[12rem] sm:max-w-[16.5rem] text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-4 py-3 cursor-pointer group ${spec.offsetClass}`}
-                                                >
-                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug break-words transition-colors">
-                                                        {item.title}
-                                                    </p>
-                                                    <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-1 leading-snug break-words">
-                                                        {item.meta}
-                                                    </p>
-                                                </motion.button>
-                                            );
-                                        })
-                                    )}
+                                            <NumberCounter
+                                                value={dueTodayItems.length}
+                                                className="text-[1.875rem] font-bold leading-none text-white"
+                                            />
+                                            <span className="text-[0.6875rem] font-medium text-white/95 mt-1 leading-tight">
+                                                due today
+                                            </span>
+                                        </motion.span>
+                                    </Link>
                                 </div>
+
+                                {/* 4 Uniform Corner Floating Deliverable / Task Cards */}
+                                {centerOrbitItems.length === 0 ? (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        transition={{ delay: 0.3, duration: 0.4, ease: 'easeOut' }}
+                                        className="relative z-10 sm:mt-[14rem] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[14px] shadow-[var(--glass-shadow)] px-4 py-3 text-center"
+                                    >
+                                        <p className="text-sm font-semibold text-[color:var(--text)]">
+                                            You are all caught up
+                                        </p>
+                                        <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                            No upcoming deadlines scheduled right now.
+                                        </p>
+                                    </motion.div>
+                                ) : (
+                                    <div className="relative z-10 w-full grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-2 gap-3 sm:gap-x-[9.5rem] sm:gap-y-[8.5rem] items-center">
+                                        {centerOrbitItems.slice(0, 4).map((item, idx) => {
+                                            const spec = cornerFloatSpecs[idx % cornerFloatSpecs.length];
+                                            return (
+                                                <motion.div
+                                                    key={item.id}
+                                                    initial={
+                                                        prefersReducedMotion
+                                                            ? { opacity: 1, x: 0, y: 0, scale: 1 }
+                                                            : { opacity: 0, x: spec.fromX, y: spec.fromY, scale: 0.9 }
+                                                    }
+                                                    animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                                                    transition={{
+                                                        duration: 0.7,
+                                                        delay: 0.16 + idx * 0.08,
+                                                        ease: [0.16, 1, 0.3, 1],
+                                                    }}
+                                                    className={`w-full sm:w-[11.75rem] ${spec.posClass}`}
+                                                >
+                                                    <motion.button
+                                                        type="button"
+                                                        onClick={item.onClick}
+                                                        title={item.title}
+                                                        animate={
+                                                            prefersReducedMotion
+                                                                ? undefined
+                                                                : { y: [0, -5, 0] }
+                                                        }
+                                                        transition={{
+                                                            duration: spec.duration,
+                                                            repeat: Infinity,
+                                                            ease: 'easeInOut',
+                                                            delay: spec.delay,
+                                                        }}
+                                                        whileHover={
+                                                            prefersReducedMotion
+                                                                ? undefined
+                                                                : { y: -7, scale: 1.04 }
+                                                        }
+                                                        whileTap={{ scale: 0.98 }}
+                                                        className="w-full min-h-[4.5rem] text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-3.5 py-2.5 flex flex-col justify-center cursor-pointer group"
+                                                    >
+                                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug line-clamp-1 transition-colors">
+                                                            {truncateTitle(item.title, 28)}
+                                                        </p>
+                                                        <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-1 leading-none truncate">
+                                                            {item.meta}
+                                                        </p>
+                                                    </motion.button>
+                                                </motion.div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Top Priority Quick-Complete Card (Preserves Checkbox Flow & rem Scaling) */}
@@ -1039,8 +1097,11 @@ export default function Welcome({
                                             <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
                                                 UP NEXT TO COMPLETE
                                             </span>
-                                            <span className="text-[0.71875rem] font-mono text-[color:var(--muted)] truncate max-w-full">
-                                                {topPriorityTask.project.title}
+                                            <span
+                                                title={topPriorityTask.project.title}
+                                                className="text-[0.71875rem] font-mono text-[color:var(--muted)] truncate max-w-[16rem]"
+                                            >
+                                                {truncateTitle(topPriorityTask.project.title, 30)}
                                             </span>
                                         </div>
                                         <div className="flex items-start gap-2.5 flex-wrap sm:flex-nowrap">
@@ -1056,9 +1117,10 @@ export default function Welcome({
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOpenTaskInPopup(topPriorityTask)}
+                                                    title={topPriorityTask.title}
                                                     className="text-left text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors cursor-pointer break-words"
                                                 >
-                                                    {topPriorityTask.title}
+                                                    {truncateTitle(topPriorityTask.title, 48)}
                                                 </button>
                                                 <p className="text-xs text-[color:var(--muted)] mt-0.5 break-words">
                                                     {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)} · {topPriorityTask.committee.name}
@@ -1090,7 +1152,7 @@ export default function Welcome({
                                     <button
                                         type="button"
                                         onClick={() => openCreateProjectModal()}
-                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer"
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--accent)]/50 hover:-translate-y-[2px] hover:shadow-[var(--shadow-xs)] transition-all duration-150 cursor-pointer"
                                     >
                                         <p className="text-xs font-semibold text-[color:var(--text)]">Create event</p>
                                         <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">Start a new event</p>
@@ -1098,7 +1160,7 @@ export default function Welcome({
                                     <button
                                         type="button"
                                         onClick={() => openJoinProjectModal()}
-                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer"
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--accent)]/50 hover:-translate-y-[2px] hover:shadow-[var(--shadow-xs)] transition-all duration-150 cursor-pointer"
                                     >
                                         <p className="text-xs font-semibold text-[color:var(--text)]">Join code</p>
                                         <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">Enter an invite</p>
@@ -1106,7 +1168,7 @@ export default function Welcome({
                                     <Link
                                         href="/projects/smart-import"
                                         prefetch
-                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors"
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--accent)]/50 hover:-translate-y-[2px] hover:shadow-[var(--shadow-xs)] transition-all duration-150"
                                     >
                                         <p className="text-xs font-semibold text-[color:var(--text)]">Smart S.O. Import</p>
                                         <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">Parse an order</p>
@@ -1114,7 +1176,7 @@ export default function Welcome({
                                     <Link
                                         href="/my-tasks"
                                         prefetch
-                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors"
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--accent)]/50 hover:-translate-y-[2px] hover:shadow-[var(--shadow-xs)] transition-all duration-150"
                                     >
                                         <p className="text-xs font-semibold text-[color:var(--text)]">My tasks</p>
                                         <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
@@ -1149,6 +1211,7 @@ export default function Welcome({
                                             <button
                                                 key={item.id}
                                                 type="button"
+                                                title={`${item.title} — ${item.subtitle}`}
                                                 onClick={() => {
                                                     if (item.rawTask) {
                                                         handleOpenTaskInPopup(item.rawTask);
@@ -1156,7 +1219,7 @@ export default function Welcome({
                                                         router.visit(item.actionUrl);
                                                     }
                                                 }}
-                                                className="w-full text-left px-4 py-2.5 flex items-center gap-2.5 hover:bg-[color:var(--soft-surface)]/70 transition-colors cursor-pointer group min-w-0"
+                                                className="w-full text-left px-4 py-2.5 flex items-center gap-2.5 hover:bg-[color:var(--soft-surface)]/75 transition-colors cursor-pointer group min-w-0"
                                             >
                                                 <span
                                                     className={`px-2 py-1 rounded-[6px] font-mono text-[0.625rem] font-bold uppercase shrink-0 ${
@@ -1175,10 +1238,10 @@ export default function Welcome({
                                                 </span>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-xs font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
-                                                        {item.title}
+                                                        {truncateTitle(item.title, 34)}
                                                     </p>
                                                     <p className="text-[0.6875rem] text-[color:var(--muted)] truncate mt-0.5">
-                                                        {item.subtitle}
+                                                        {truncateTitle(item.subtitle, 36)}
                                                     </p>
                                                 </div>
                                             </button>
@@ -1209,13 +1272,17 @@ export default function Welcome({
                                 {weekStripDays.map((day) => {
                                     const firstTask = day.tasks[0];
                                     const firstEvent = day.events[0];
-                                    const primaryTitle = firstTask?.title || firstEvent?.title || 'Nothing due';
+                                    const rawTitle = firstTask?.title || firstEvent?.title || 'Nothing due';
                                     const isEmpty = !firstTask && !firstEvent;
 
                                     return (
-                                        <button
+                                        <motion.button
                                             key={day.iso}
                                             type="button"
+                                            title={rawTitle}
+                                            whileHover={prefersReducedMotion ? undefined : { y: -3 }}
+                                            whileTap={{ scale: 0.98 }}
+                                            transition={SPRING_UI}
                                             onClick={() => {
                                                 if (firstTask) {
                                                     handleOpenTaskInPopup(firstTask);
@@ -1225,10 +1292,10 @@ export default function Welcome({
                                                     router.visit('/calendar');
                                                 }
                                             }}
-                                            className={`p-3 rounded-[12px] text-left flex flex-col justify-between min-h-[76px] transition-all cursor-pointer border ${
+                                            className={`p-3 rounded-[12px] text-left flex flex-col justify-between min-h-[4.75rem] transition-colors cursor-pointer border ${
                                                 day.isToday
                                                     ? 'bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E] border-transparent shadow-[var(--shadow-xs)]'
-                                                    : 'bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] border-[color:var(--border)] hover:border-[color:var(--border-strong)] text-[color:var(--text)]'
+                                                    : 'bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] border-[color:var(--border)] hover:border-[color:var(--accent)]/50 text-[color:var(--text)]'
                                             }`}
                                         >
                                             <span
@@ -1249,9 +1316,9 @@ export default function Welcome({
                                                           : 'text-[color:var(--text)]'
                                                 }`}
                                             >
-                                                {primaryTitle}
+                                                {isEmpty ? rawTitle : truncateTitle(rawTitle, 28)}
                                             </span>
-                                        </button>
+                                        </motion.button>
                                     );
                                 })}
                             </div>

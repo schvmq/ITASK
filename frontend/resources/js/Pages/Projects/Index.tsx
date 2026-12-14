@@ -219,12 +219,13 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="projects">
             <Head title="Events" />
+            <div className="itask-home-dotfield" aria-hidden="true" />
 
             <motion.div
                 variants={staggerContainer}
                 initial="hidden"
                 animate="visible"
-                className="space-y-5 pt-2"
+                className="relative z-10 space-y-5 pt-2"
             >
                 {/* ══ 1. Page Header ══ */}
                 <motion.div
@@ -429,8 +430,11 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                 aria-hidden="true"
                                                                 className={`w-1 rounded-full shrink-0 ${getRoleAccentColor(project.role)}`}
                                                             />
-                                                            <div className="min-w-0">
-                                                                <span className="font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent-text)] transition-colors block leading-snug">
+                                                            <div className="min-w-0 max-w-[26rem]">
+                                                                <span
+                                                                    title={project.title}
+                                                                    className="font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent-text)] transition-colors block leading-snug truncate"
+                                                                >
                                                                     {project.title}
                                                                 </span>
                                                                 <span className="text-xs text-[color:var(--muted)]">

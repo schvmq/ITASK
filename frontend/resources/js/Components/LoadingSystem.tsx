@@ -68,9 +68,18 @@ export const GlobalLoadingOverlay: React.FC = () => {
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--shadow-modal)] px-8 py-6 flex flex-col items-center gap-3"
+                        className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[24px] shadow-[var(--shadow-modal)] px-8 py-6 flex flex-col items-center gap-3.5"
                     >
-                        <LoaderGooeyBlobs size={16} color="#C94A0C" />
+                        <div className="relative w-20 h-20 flex items-center justify-center">
+                            <motion.span
+                                aria-hidden="true"
+                                initial={{ rotate: -180, scale: 0.78 }}
+                                animate={{ rotate: 0, scale: 1 }}
+                                transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                                className="absolute inset-0 rounded-full border border-dashed border-[color:var(--accent)]/50"
+                            />
+                            <LoaderGooeyBlobs size={13} color="#C94A0C" />
+                        </div>
                         {spinner.label && (
                             <span className="text-xs font-mono text-[color:var(--muted)]">
                                 {spinner.label}

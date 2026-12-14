@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card } from '@/Components/Card';
-import { staggerContainer, surfaceRiseVariant } from '@/animations';
+import { FADE_EASE, staggerContainer, surfaceRiseVariant } from '@/animations';
 
 export interface WorkspaceCalendarEvent {
     id: string;
@@ -195,11 +195,13 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
     ];
 
     return (
+        <>
+        <div className="itask-home-dotfield" aria-hidden="true" />
         <motion.div
             variants={staggerContainer}
             initial="hidden"
             animate="visible"
-            className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-5 items-start"
+            className="relative z-10 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-5 items-start"
         >
             {/* Left Column: Crisp White Month Calendar Card */}
             <motion.div variants={surfaceRiseVariant}>
@@ -249,9 +251,17 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                         ))}
                     </div>
 
-                    {/* Clean Hairline Grid */}
+                    {/* Clean Hairline Grid with Smooth Month Cross-Fade */}
                     <div className="px-3 sm:px-5">
-                        <div className="grid grid-cols-7 border border-[color:var(--border)] rounded-[12px] overflow-hidden divide-x divide-y divide-[color:var(--border)]">
+                        <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                            key={`${viewYear}-${viewMonth}`}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            transition={FADE_EASE}
+                            className="grid grid-cols-7 border border-[color:var(--border)] rounded-[12px] overflow-hidden divide-x divide-y divide-[color:var(--border)]"
+                        >
                             {Array.from({ length: firstDayWeekday }).map((_, i) => {
                                 const dayNumber = daysInPrevMonth - firstDayWeekday + i + 1;
                                 return (
@@ -320,7 +330,8 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                     {i + 1}
                                 </div>
                             ))}
-                        </div>
+                        </motion.div>
+                        </AnimatePresence>
                     </div>
 
                     {/* Interactive Pastel Legend Bar */}
@@ -368,12 +379,20 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
             {/* Right Column: Unified Crisp White Agenda Card (Selected Day + NEXT UP) */}
             <motion.div variants={surfaceRiseVariant}>
                 <Card padding="none" className="overflow-hidden">
-                    {/* Selected Day Section */}
+                    {/* Selected Day Section with Smooth Day Switch */}
                     <div className="p-5 space-y-4">
                         <h3 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[color:var(--muted)]">
                             {formatAgendaHeading(selectedDate)}
                         </h3>
 
+                        <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                            key={selectedDate || 'none'}
+                            initial={{ opacity: 0, y: 5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -5 }}
+                            transition={FADE_EASE}
+                        >
                         {selectedEvents.length === 0 ? (
                             <p className="text-[0.8125rem] text-[color:var(--muted)] leading-relaxed">
                                 {emptyTitle}
@@ -411,6 +430,8 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                 })}
                             </div>
                         )}
+                        </motion.div>
+                        </AnimatePresence>
                     </div>
 
                     {/* Next Up Section */}
@@ -451,5 +472,6 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                 </Card>
             </motion.div>
         </motion.div>
+        </>
     );
 };

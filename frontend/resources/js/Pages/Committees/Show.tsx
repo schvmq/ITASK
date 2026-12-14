@@ -1456,12 +1456,13 @@ export default function CommitteeShow({
             ]}
         >
             <Head title={`${committee.name} — ${project.title} — ITASK`} />
+            <div className="itask-home-dotfield" aria-hidden="true" />
 
             <motion.div
                 variants={staggerContainer}
                 initial="hidden"
                 animate="visible"
-                className="space-y-5 pt-3 pb-10"
+                className="relative z-10 space-y-5 pt-3 pb-10"
             >
                 {/* ── Floating Frosted Glass Workspace Header ── */}
                 <motion.div variants={surfaceRiseVariant} className="max-w-7xl mx-auto">
