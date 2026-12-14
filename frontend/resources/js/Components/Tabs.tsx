@@ -1,4 +1,6 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useId, useRef } from 'react';
+import { motion } from 'motion/react';
+import { SPRING_UI } from '@/animations';
 
 export interface TabItem<T extends string = string> {
     id: T;
@@ -12,6 +14,7 @@ export interface TabsProps<T extends string = string> {
     activeTab: T;
     onChange: (tabId: T) => void;
     className?: string;
+    layoutId?: string;
 }
 
 export function Tabs<T extends string = string>({
@@ -19,8 +22,11 @@ export function Tabs<T extends string = string>({
     activeTab,
     onChange,
     className = '',
+    layoutId,
 }: TabsProps<T>) {
     const listRef = useRef<HTMLDivElement>(null);
+    const generatedId = useId();
+    const activeIndicatorId = layoutId ?? `itask-tabs-${generatedId}`;
 
     const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
         if (e.key === 'ArrowRight') {
@@ -44,7 +50,7 @@ export function Tabs<T extends string = string>({
         <div
             ref={listRef}
             role="tablist"
-            className={`flex items-center gap-1 p-1 bg-[color:var(--soft-surface)] rounded-[10px] border border-[color:var(--border)] overflow-x-auto ${className}`}
+            className={`glass-subtle !rounded-full inline-flex items-center gap-1 p-1 overflow-x-auto ${className}`}
         >
             {tabs.map((tab, idx) => {
                 const isActive = tab.id === activeTab;
@@ -61,20 +67,28 @@ export function Tabs<T extends string = string>({
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(e) => handleKeyDown(e, idx)}
                         type="button"
-                        className={`relative flex items-center gap-2 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-[8px] text-[0.8125rem] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                        className={`relative flex items-center gap-2 px-4 min-h-[40px] sm:min-h-[36px] rounded-full text-[0.8125rem] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer select-none focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
                             isActive
-                                ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:color-mix(in_srgb,var(--text)_4%,transparent)] border border-transparent'
+                                ? 'text-white dark:text-[#16130F] font-semibold'
+                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                         }`}
                     >
-                        {Icon && <Icon className="w-4 h-4 shrink-0" />}
-                        <span>{tab.label}</span>
+                        {isActive && (
+                            <motion.span
+                                layoutId={activeIndicatorId}
+                                transition={SPRING_UI}
+                                aria-hidden="true"
+                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                            />
+                        )}
+                        {Icon && <Icon className="relative z-10 w-4 h-4 shrink-0" />}
+                        <span className="relative z-10">{tab.label}</span>
                         {tab.count !== undefined && (
                             <span
-                                className={`px-1.5 py-0.2 rounded-full text-[0.6875rem] tabular-nums font-semibold ${
+                                className={`relative z-10 px-1.5 py-0.5 rounded-full text-[0.6875rem] font-mono tabular-nums font-semibold leading-none ${
                                     isActive
-                                        ? 'bg-[color:var(--primary)] text-white'
-                                        : 'bg-[color:var(--border)] text-[color:var(--muted)]'
+                                        ? 'bg-[color:var(--primary)] text-[color:var(--primary-btn-text)]'
+                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
                                 }`}
                             >
                                 {tab.count}

@@ -144,7 +144,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                   <div
                       ref={popoverRef}
                       style={{ top: coords.top, left: coords.left }}
-                      className="fixed z-50 w-64 rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg p-2 space-y-2"
+                      className="glass-strong fixed z-50 w-64 !rounded-[20px] p-2.5 space-y-2"
                   >
                       <div className="flex items-center justify-between px-1.5 pt-0.5">
                           <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -154,7 +154,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                               <button
                                   type="button"
                                   onClick={handleResetAll}
-                                  className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                  className="text-[0.6875rem] font-semibold text-[color:var(--accent-text)] hover:underline cursor-pointer"
                               >
                                   Clear all
                               </button>
@@ -170,7 +170,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                                   onChange={(e) => setSearchQuery(e.target.value)}
                                   placeholder="Search..."
                                   autoFocus
-                                  className="itask-borderless-input w-full pl-8 pr-2.5 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-lg text-[color:var(--text)] placeholder:text-slate-400 focus:border-[color:var(--primary)]"
+                                  className="itask-borderless-input w-full pl-8 pr-2.5 py-1.5 text-xs bg-[color:var(--input)] border border-[color:var(--glass-border)] rounded-[12px] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:border-[color:var(--primary)]"
                               />
                           </div>
                       )}
@@ -262,8 +262,8 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                 aria-expanded={open}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     activeCount > 0 || open
-                        ? 'bg-[color:var(--primary)]/10 text-[color:var(--primary)] border-[color:var(--primary)]/40'
-                        : 'bg-[color:var(--card)] text-slate-600 dark:text-slate-300 border-[color:var(--border)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--text)]'
+                        ? 'bg-[color:var(--primary)]/14 text-[color:var(--accent-text)] border-[color:var(--primary)]/40'
+                        : 'glass-subtle !rounded-full text-[color:var(--muted)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--text)]'
                 }`}
             >
                 <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
