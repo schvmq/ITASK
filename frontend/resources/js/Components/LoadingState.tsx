@@ -1,4 +1,5 @@
 import React from 'react';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 
 export interface SpinnerProps {
     size?: 'sm' | 'md' | 'lg';
@@ -46,11 +47,10 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ message = 'Loadi
         <div
             role="status"
             aria-live="polite"
-            className="absolute inset-0 backdrop-blur-[4px] flex flex-col items-center justify-center z-20 rounded-[12px]"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--surface) 78%, transparent)' }}
+            className="glass-strong absolute inset-0 flex flex-col items-center justify-center gap-3 z-20"
         >
-            <Spinner size="md" />
-            <p className="text-[12.5px] font-medium text-[color:var(--muted)] mt-2.5">{message}</p>
+            <LoaderGooeyBlobs size={14} color="#FF5A36" />
+            <p className="text-xs font-mono font-medium text-[color:var(--muted)]">{message}</p>
         </div>
     );
 };
@@ -62,13 +62,10 @@ export interface PageLoaderProps {
 export const PageLoader: React.FC<PageLoaderProps> = ({ message = 'Loading workspace...' }) => {
     return (
         <div role="status" aria-live="polite" className="min-h-[50vh] flex flex-col items-center justify-center p-8">
-            <div
-                className="p-3 rounded-[16px] border border-[color:var(--status-primary-border)] bg-[color:var(--status-primary-bg)] mb-3"
-                style={{ boxShadow: 'var(--shadow-xs)' }}
-            >
-                <Spinner size="lg" />
+            <div className="glass px-8 py-6 flex flex-col items-center gap-3">
+                <LoaderGooeyBlobs size={18} color="#FF5A36" />
+                <p className="text-xs font-mono font-medium text-[color:var(--muted)]">{message}</p>
             </div>
-            <p className="text-[13.5px] font-medium text-[color:var(--muted)]">{message}</p>
         </div>
     );
 };

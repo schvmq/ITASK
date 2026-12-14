@@ -1,10 +1,13 @@
 import React, { useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
     ExtractionProgress,
     GlobalSpinner,
     useExtractionProgress,
     useGlobalSpinner,
 } from '@/lib/loading';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
+import { FADE_EASE, modalPanelVariant } from '@/animations';
 
 export { GlobalSpinner, ExtractionProgress, useGlobalSpinner, useExtractionProgress };
 
@@ -31,29 +34,6 @@ export const GlobalLoadingOverlay: React.FC = () => {
         }
     }, [isExtractionOpen, extraction.status, extraction.hasRetry]);
 
-    if (!isOverlayOpen) {
-        return null;
-    }
-
-    if (isSpinnerOpen) {
-        return (
-            <div
-                role="status"
-                aria-label={spinner.label || 'Loading'}
-                aria-live="polite"
-                data-testid="global-throbber"
-                className="fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-[4px] animate-fade-in"
-                style={{ backgroundColor: 'var(--overlay-scrim)' }}
-            >
-                <div
-                    className="w-14 h-14 rounded-full border-[5px] border-[color:var(--border)] border-t-[color:var(--primary)] animate-spin itask-loading-spin"
-                    aria-hidden="true"
-                />
-                <span className="sr-only">{spinner.label || 'Loading'}</span>
-            </div>
-        );
-    }
-
     const totalSteps = extraction.steps.length;
     const roundedPercent = Math.round(Math.max(0, Math.min(100, extraction.percent)));
     const isError = extraction.status === 'error';
@@ -68,20 +48,62 @@ export const GlobalLoadingOverlay: React.FC = () => {
             : '';
 
     return (
-        <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-[4px] animate-fade-in"
-            style={{ backgroundColor: 'var(--overlay-scrim)' }}
-        >
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="itask-extraction-title"
-                data-testid="so-extraction-dialog"
-                className={`itask-loading-card w-full max-w-[440px] p-6 rounded-[16px] bg-[color:var(--card)] text-[color:var(--text)] border border-[color:var(--border-strong)] ${
-                    isError ? 'is-error' : ''
-                }`}
-                style={{ boxShadow: 'var(--shadow-modal)' }}
-            >
+        <AnimatePresence>
+            {isSpinnerOpen && (
+                <motion.div
+                    key="global-gooey-overlay"
+                    role="status"
+                    aria-label={spinner.label || 'Loading'}
+                    aria-live="polite"
+                    data-testid="global-throbber"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={FADE_EASE}
+                    className="fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-[16px]"
+                    style={{ backgroundColor: 'var(--overlay-scrim)' }}
+                >
+                    <motion.div
+                        variants={modalPanelVariant}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
+                        className="glass-strong px-8 py-6 flex flex-col items-center gap-3"
+                    >
+                        <LoaderGooeyBlobs size={16} color="#FF5A36" />
+                        {spinner.label && (
+                            <span className="text-xs font-mono text-[color:var(--muted)]">
+                                {spinner.label}
+                            </span>
+                        )}
+                    </motion.div>
+                    <span className="sr-only">{spinner.label || 'Loading'}</span>
+                </motion.div>
+            )}
+
+            {isExtractionOpen && (
+                <motion.div
+                    key="extraction-overlay"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={FADE_EASE}
+                    className="fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-[16px]"
+                    style={{ backgroundColor: 'var(--overlay-scrim)' }}
+                >
+                    <motion.div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="itask-extraction-title"
+                        data-testid="so-extraction-dialog"
+                        variants={modalPanelVariant}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
+                        className={`itask-loading-card glass-strong w-full max-w-[440px] p-6 text-[color:var(--text)] ${
+                            isError ? 'is-error' : ''
+                        }`}
+                    >
                 {/* Header */}
                 <div className="flex items-baseline justify-between gap-3 mb-4">
                     <h2
@@ -222,7 +244,9 @@ export const GlobalLoadingOverlay: React.FC = () => {
                         </div>
                     </>
                 )}
-            </div>
-        </div>
+                    </motion.div>
+                </motion.div>
+            )}
+        </AnimatePresence>
     );
 };
