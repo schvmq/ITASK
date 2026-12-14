@@ -121,21 +121,20 @@ function CursorGlowTile({ href, value, label, tone }: CursorGlowTileProps) {
             }}
             onMouseMove={handleMove}
             onMouseLeave={handleLeave}
-            className={`relative overflow-hidden rounded-[18px] ${
+            className={`relative isolate overflow-hidden rounded-[18px] ${
                 tone === 'ember' ? 'bg-[#C94A0C]' : 'bg-[#0F4C64]'
-            } text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow),inset_0_1px_1px_rgba(255,255,255,0.28)] hover:-translate-y-[3px] ${
-                tone === 'ember'
-                    ? 'hover:shadow-[0_14px_34px_rgba(201,74,12,0.34),inset_0_1px_2px_rgba(255,255,255,0.4)]'
-                    : 'hover:shadow-[0_14px_34px_rgba(15,76,100,0.34),inset_0_1px_2px_rgba(255,255,255,0.38)]'
-            } transition-[transform,box-shadow] duration-200`}
+            } text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[0_4px_14px_rgba(15,23,30,0.09),inset_0_1px_1px_rgba(255,255,255,0.28)] hover:-translate-y-[3px] hover:shadow-[0_10px_22px_rgba(15,23,30,0.16),inset_0_1px_2px_rgba(255,255,255,0.42)] transition-[transform,box-shadow] duration-200`}
         >
             {!prefersReducedMotion && (
                 <motion.span
                     aria-hidden="true"
-                    style={{ background: tone === 'ember' ? emberGlow : tealGlow }}
+                    style={{
+                        background: tone === 'ember' ? emberGlow : tealGlow,
+                        clipPath: 'inset(0 round 18px)',
+                    }}
                     animate={{ opacity: isHovered ? 1 : 0.34 }}
                     transition={{ duration: 0.22, ease: 'easeOut' }}
-                    className="pointer-events-none absolute inset-0 rounded-[18px]"
+                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-[18px]"
                 />
             )}
             <NumberCounter
