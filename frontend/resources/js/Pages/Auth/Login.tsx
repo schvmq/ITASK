@@ -71,13 +71,13 @@ export default function Login() {
                         step: '01',
                         title: 'S.O. Extraction',
                         detail: 'Parse roles & committees with line-level source verification.',
-                        dotColor: 'bg-[#C94A0C]',
+                        dotColor: 'bg-[#FF5A36]',
                     },
                     {
                         step: '02',
                         title: 'Committee Flow',
                         detail: 'Track task milestones, comments, and member deliverables.',
-                        dotColor: 'bg-[#3B82F6]',
+                        dotColor: 'bg-[#7B6CFF]',
                     },
                     {
                         step: '03',
@@ -88,7 +88,7 @@ export default function Login() {
                 ].map((item) => (
                     <div
                         key={item.step}
-                        className="p-4 rounded-[10px] bg-[#0F171E]/90 border border-white/15 space-y-1.5"
+                        className="p-4 rounded-[20px] bg-[#16130F]/55 backdrop-blur-[16px] border border-white/20 space-y-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.22)]"
                     >
                         <div className="flex items-center justify-between gap-2">
                             <span className="font-mono text-[0.6875rem] font-semibold text-slate-300">
@@ -199,7 +199,7 @@ export default function Login() {
                     Don't have an account?{' '}
                     <Link
                         href="/register"
-                        className="font-semibold text-[color:var(--primary)] hover:underline"
+                        className="font-semibold text-[color:var(--accent-text)] hover:underline"
                     >
                         Register here
                     </Link>

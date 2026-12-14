@@ -54,6 +54,8 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/Components/ui/tooltip';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
+import { SPRING_UI } from '@/animations';
 import {
     getNavigationForRole,
     ROLE_CONFIGS,
@@ -172,15 +174,14 @@ function SidebarNavItem({
 }: SidebarNavItemProps) {
     const Icon = item.icon;
 
-    // Dark ink sidebar active & hover tokens (--ink-hover / --ink-active)
-    const activeClass =
-        'bg-[color:var(--ink-active)] text-white font-semibold';
+    // Glass pill sidebar active & hover tokens (solid dark active pill)
+    const activeClass = 'text-white dark:text-[#16130F] font-semibold';
     const inactiveClass =
-        'text-slate-300 hover:text-white hover:bg-[color:var(--ink-hover)] font-medium';
+        'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--ink-hover)] font-medium';
 
     const baseClass = isCollapsed
-        ? 'group relative flex items-center justify-center w-11 h-11 mx-auto rounded-[8px] transition-colors duration-150 cursor-pointer'
-        : 'group relative flex items-center gap-3.5 px-3.5 py-2.5 min-h-[2.625rem] rounded-[8px] text-[0.9375rem] leading-snug transition-colors duration-150 w-full cursor-pointer';
+        ? 'group relative flex items-center justify-center w-11 h-11 mx-auto rounded-full transition-colors duration-150 cursor-pointer'
+        : 'group relative flex items-center gap-3 px-3.5 py-2.5 min-h-[2.625rem] rounded-full text-[0.875rem] leading-snug transition-colors duration-150 w-full cursor-pointer';
 
     const linkContent = (
         <Link
@@ -191,29 +192,40 @@ function SidebarNavItem({
             aria-label={item.name}
             aria-current={isActive ? 'page' : undefined}
         >
-            <div className="relative shrink-0 flex items-center justify-center">
+            {isActive && (
+                <motion.span
+                    layoutId="sidebar-active-nav-pill"
+                    transition={SPRING_UI}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] shadow-[0_8px_20px_rgba(22,19,15,0.18)] pointer-events-none"
+                />
+            )}
+
+            <div className="relative z-10 shrink-0 flex items-center justify-center">
                 <Icon
                     className={`w-[1.125rem] h-[1.125rem] shrink-0 stroke-[2px] transition-colors ${isActive
-                        ? 'text-[color:var(--accent)]'
-                        : 'text-slate-400 group-hover:text-white'
+                        ? 'text-[#FF5A36]'
+                        : 'text-[color:var(--muted)] group-hover:text-[color:var(--text)]'
                         }`}
                 />
                 {isHighlighted && !isActive && (
-                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[color:var(--accent)] ring-2 ring-[color:var(--ink)]" />
+                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[color:var(--accent)] ring-2 ring-[color:var(--canvas)]" />
                 )}
             </div>
 
             {!isCollapsed && (
-                <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                <div className="relative z-10 flex-1 min-w-0 flex items-center justify-between gap-2">
                     <span className="truncate">{item.name}</span>
                 </div>
             )}
 
             {!isCollapsed && badgeCount !== undefined && badgeCount > 0 && (
                 <span
-                    className={`px-2 py-0.5 text-xs font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
-                        ? 'bg-[color:var(--accent)] text-white'
-                        : 'bg-white/10 text-slate-200 border border-white/10'
+                    className={`relative z-10 px-2 py-0.5 text-xs font-mono font-semibold rounded-full tabular-nums shrink-0 ${isUrgent
+                        ? 'bg-[color:var(--accent)] text-[color:var(--primary-btn-text)]'
+                        : isActive
+                          ? 'bg-white/15 text-white dark:bg-[#16130F]/15 dark:text-[#16130F]'
+                          : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
                         }`}
                 >
                     {badgeCount}
@@ -226,13 +238,13 @@ function SidebarNavItem({
         return (
             <Tooltip>
                 <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-                <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
+                <TooltipContent side="right" className="text-xs font-medium">
                     <p className="font-semibold">{item.name}</p>
                     {item.description && (
-                        <p className="text-[0.6875rem] text-slate-300 font-normal">{item.description}</p>
+                        <p className="text-[0.6875rem] text-[color:var(--muted)] font-normal">{item.description}</p>
                     )}
                     {badgeCount !== undefined && badgeCount > 0 && (
-                        <p className="text-[0.625rem] text-amber-300 font-semibold mt-0.5">{badgeCount} unread/open</p>
+                        <p className="text-[0.625rem] text-[color:var(--accent-text)] font-mono font-semibold mt-0.5">{badgeCount} unread/open</p>
                     )}
                 </TooltipContent>
             </Tooltip>
@@ -302,7 +314,7 @@ function SidebarContent({
     const inboxUnreadCount = unreadMessagesCount || 0;
 
     return (
-        <div className="flex flex-col h-full bg-[color:var(--ink)] text-slate-100 select-none">
+        <div className="flex flex-col h-full bg-transparent text-[color:var(--text)] select-none">
             {/* ── Brand Header ── */}
             <div
                 className={`h-[4.25rem] flex items-center shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'}`}
@@ -312,13 +324,13 @@ function SidebarContent({
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             onClick={onNavClick}
-                            className="flex items-center gap-3 min-h-[2.75rem] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[6px]"
+                            className="flex items-center gap-3 min-h-[2.75rem] min-w-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[12px]"
                         >
-                            <div className="w-8.5 h-8.5 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
+                            <div className="w-8.5 h-8.5 rounded-[12px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-[color:var(--primary-btn-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
                                 <CheckSquare className="w-4 h-4 stroke-[2.2]" />
                             </div>
                             <div className="min-w-0">
-                                <span className="font-heading font-bold text-base tracking-tight text-white block leading-none">
+                                <span className="font-heading font-bold text-base tracking-[-0.02em] text-[color:var(--text)] block leading-none">
                                     ITASK
                                 </span>
                             </div>
@@ -327,7 +339,7 @@ function SidebarContent({
                             <button
                                 type="button"
                                 onClick={onToggleCollapse}
-                                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[6px] text-slate-500 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors cursor-pointer"
+                                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--ink-hover)] transition-colors cursor-pointer"
                                 title="Collapse sidebar"
                                 aria-label="Collapse sidebar"
                             >
@@ -342,19 +354,19 @@ function SidebarContent({
                                 <button
                                     type="button"
                                     onClick={onToggleCollapse}
-                                    className="w-11 h-11 rounded-[8px] bg-[color:var(--ink-hover)] flex items-center justify-center text-white hover:bg-[color:var(--ink-active)] transition-colors cursor-pointer"
+                                    className="w-11 h-11 rounded-full bg-[color:var(--ink-hover)] flex items-center justify-center text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
                                     title="Expand sidebar"
                                     aria-label="Expand sidebar"
                                 >
                                     <ChevronRight className="w-4 h-4 stroke-[2px]" />
                                 </button>
                             </TooltipTrigger>
-                            <TooltipContent side="right" className="text-xs font-medium bg-[color:var(--ink)] text-white border border-white/15">
+                            <TooltipContent side="right" className="text-xs font-medium">
                                 Expand sidebar
                             </TooltipContent>
                         </Tooltip>
                     ) : (
-                        <div className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-white">
+                        <div className="w-8 h-8 rounded-[12px] bg-[color:var(--accent)] flex items-center justify-center shrink-0 text-[color:var(--primary-btn-text)]">
                             <CheckSquare className="w-4 h-4 stroke-[2px]" />
                         </div>
                     )
@@ -407,14 +419,14 @@ function SidebarContent({
 
                 {/* ── Secondary List: PINNED EVENTS (user-pinned only) ── */}
                 {!isCollapsed && !isAdmin && (
-                    <div className="space-y-1.5 pt-4 border-t border-white/10">
-                        <p className="px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-slate-400 inline-flex items-center gap-1.5">
+                    <div className="space-y-1.5 pt-4 border-t border-[color:var(--border)]">
+                        <p className="px-3 py-1 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-[color:var(--muted)] inline-flex items-center gap-1.5">
                             <Pin className="w-3 h-3" />
                             <span>Pinned Events</span>
                         </p>
 
                         {pinnedEvents.length === 0 ? (
-                            <p className="px-3 py-1.5 text-xs text-slate-500">
+                            <p className="px-3 py-1.5 text-xs text-[color:var(--muted)]">
                                 No pinned events yet
                             </p>
                         ) : (
@@ -430,18 +442,18 @@ function SidebarContent({
                                                         onNavClick?.();
                                                         onOpenEventPopup?.(ev.id);
                                                     }}
-                                                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 pr-7 min-h-[2.375rem] rounded-[7px] text-[0.8125rem] leading-snug text-slate-200 hover:text-white hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
+                                                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 pr-7 min-h-[2.375rem] rounded-[14px] text-[0.8125rem] leading-snug text-[color:var(--text)] hover:bg-[color:var(--ink-hover)] transition-colors text-left cursor-pointer"
                                                 >
                                                     <div className="min-w-0 flex-1">
-                                                        <span className="truncate block">{ev.title}</span>
+                                                        <span className="truncate block font-medium">{ev.title}</span>
                                                         {ev.role && (
-                                                            <span className="text-[0.6875rem] text-slate-400 truncate block leading-tight mt-0.5">
+                                                            <span className="text-[0.6875rem] text-[color:var(--muted)] truncate block leading-tight mt-0.5">
                                                                 {formatRole(ev.role)}
                                                             </span>
                                                         )}
                                                     </div>
                                                     {ev.endDate && (
-                                                        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0 tabular-nums group-hover/pin:opacity-0 transition-opacity">
+                                                        <span className="font-mono text-[0.6875rem] text-[color:var(--muted)] shrink-0 tabular-nums group-hover/pin:opacity-0 transition-opacity">
                                                             {ev.endDate}
                                                         </span>
                                                     )}
@@ -455,7 +467,7 @@ function SidebarContent({
                                                         }}
                                                         title="Unpin event"
                                                         aria-label={`Unpin ${ev.title}`}
-                                                        className="absolute right-1.5 w-5 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                                                        className="absolute right-1.5 w-5 h-5 rounded-full inline-flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                                                     >
                                                         <X className="w-3 h-3" />
                                                     </button>
@@ -837,18 +849,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const mobileNavItems = getNavigationForRole(userRole, isAdmin);
 
     return (
-        <div className="min-h-screen flex bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
+        <div className="relative min-h-screen flex bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
+            {/* Full-bleed soft mesh gradient backdrop behind all glass panels */}
+            <div className="itask-mesh-bg" aria-hidden="true" />
+
             <a
                 href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-[8px] focus:bg-[color:var(--accent)] focus:text-white focus:font-semibold focus:text-sm"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-full focus:bg-[color:var(--accent)] focus:text-[color:var(--primary-btn-text)] focus:font-semibold focus:text-sm"
             >
                 Skip to main content
             </a>
 
-            {/* ══ Desktop / Tablet Dark Ink Sidebar (Auto-compressed inside workspaces, hidden on < 768px) ════════ */}
+            {/* ══ Desktop / Tablet Frosted Glass Sidebar (Floating rail, hidden on < 768px) ════════ */}
             <aside
                 aria-label="Primary sidebar"
-                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'
+                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-3 left-3 z-30 glass overflow-hidden transition-[width] duration-200 ease-out ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'
                     }`}
             >
                 <SidebarContent
@@ -874,21 +889,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 />
             </aside>
 
-            {/* ══ Main Shell Area (Offset for sidebar on >= 768px) ═════════ */}
+            {/* ══ Main Shell Area (Offset for floating sidebar on >= 768px) ═════════ */}
             <div
-                className={`flex flex-col min-w-0 w-full transition-all duration-200 ease-in-out ${
-                    effectiveCollapsed ? 'md:pl-[4.5rem]' : 'md:pl-64'
+                className={`relative z-10 flex flex-col min-w-0 w-full transition-[padding] duration-200 ease-out ${
+                    effectiveCollapsed ? 'md:pl-[5.75rem]' : 'md:pl-[17.5rem]'
                 }`}
             >
-                {/* ── Sticky Top Bar ── */}
+                {/* ── Sticky Floating Glass Top Bar ── */}
                 {!isWorkspaceFocus && (
-                    <header className="h-14 px-3 sm:px-6 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--card)] shrink-0 sticky top-0 z-30">
+                    <header className="mx-3 sm:mx-6 mt-3 h-14 px-3 sm:px-5 glass !rounded-full flex items-center justify-between gap-2 shrink-0 sticky top-3 z-30">
                     {/* Left: Mobile Brand Mark + Jump to event, task, or member (Ctrl K) */}
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             prefetch
-                            className="md:hidden flex items-center justify-center w-9 h-9 rounded-[8px] bg-[color:var(--accent)] text-white shrink-0"
+                            className="md:hidden flex items-center justify-center w-9 h-9 rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]"
                             aria-label="ITASK Home"
                         >
                             <CheckSquare className="w-4 h-4 stroke-[2px]" />
@@ -897,7 +912,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsCommandPaletteOpen(true)}
-                            className="inline-flex items-center justify-center sm:justify-between gap-2 px-2.5 sm:px-3 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] text-[0.8125rem] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
+                            className="glass-subtle !rounded-full inline-flex items-center justify-center sm:justify-between gap-2 px-3 sm:px-4 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full hover:border-[color:var(--border-strong)] text-[0.8125rem] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
                             aria-label="Jump to event, task, or member (Ctrl+K)"
                         >
                             <span className="inline-flex items-center gap-2 min-w-0">
@@ -906,22 +921,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </span>
                             <kbd
                                 aria-hidden="true"
-                                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[0.625rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded text-[color:var(--muted)] shrink-0"
+                                className="hidden md:inline-flex items-center px-2 py-0.5 text-[0.625rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-full text-[color:var(--muted)] shrink-0"
                             >
                                 Ctrl K
                             </kbd>
                         </button>
                     </div>
 
-                    {/* Right: Throbber (when slow) + Notification Bell beside Profile Circle */}
+                    {/* Right: Gooey loader (when slow) + Notification Bell beside Profile Circle */}
                     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                         {isSlowNavigation && (
                             <span
                                 role="status"
                                 aria-live="polite"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-[0.71875rem] font-medium text-[color:var(--muted)]"
+                                className="glass-subtle !rounded-full inline-flex items-center gap-2 px-3 py-1 text-[0.71875rem] font-mono font-medium text-[color:var(--muted)]"
                             >
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--accent)] shrink-0" />
+                                <LoaderGooeyBlobs size={6} color="#FF5A36" />
                                 <span className="hidden lg:inline">Loading...</span>
                             </span>
                         )}
@@ -936,7 +951,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         data-testid="topbar-account-menu"
                                         title={user.name}
                                         aria-label={`Account menu for ${user.name}`}
-                                        className="inline-flex items-center justify-center p-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                                        className="glass-subtle !rounded-full inline-flex items-center justify-center p-1 hover:bg-[color:var(--glass-bg-strong)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
                                     >
                                         {user.avatar_url && !avatarLoadError ? (
                                             <img
@@ -946,7 +961,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                 className="w-8 h-8 rounded-full object-cover shrink-0"
                                             />
                                         ) : (
-                                            <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                            <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] text-xs font-bold flex items-center justify-center shrink-0">
                                                 {getInitials(user.name) || 'U'}
                                             </div>
                                         )}
@@ -956,7 +971,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     side="bottom"
                                     align="end"
                                     sideOffset={8}
-                                    className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
+                                    className="w-60 p-1.5 text-[color:var(--text)] focus:outline-none"
                                 >
                                     <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
                                         <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
@@ -1002,7 +1017,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 {((breadcrumbs && breadcrumbs.length > 0) || isWorkspaceFocus) && (
                     <nav
                         aria-label="Breadcrumb"
-                        className="px-4 sm:px-6 py-2 bg-[color:var(--soft-surface)] border-b border-[color:var(--border)] flex items-center justify-between gap-3 sticky top-0 z-30"
+                        className="mx-3 sm:mx-6 mt-3 px-4 sm:px-5 py-2 glass !rounded-full flex items-center justify-between gap-3 sticky top-3 z-30"
                     >
                         {breadcrumbs && breadcrumbs.length > 0 ? (
                             <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--text)]/75 min-w-0">
@@ -1069,7 +1084,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                                     className="w-8 h-8 rounded-full object-cover shrink-0"
                                                 />
                                             ) : (
-                                                <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                                <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] text-xs font-bold flex items-center justify-center shrink-0">
                                                     {getInitials(user.name) || 'U'}
                                                 </div>
                                             )}
@@ -1079,7 +1094,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         side="bottom"
                                         align="end"
                                         sideOffset={8}
-                                        className="w-60 p-1.5 bg-[color:var(--card)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] focus:outline-none"
+                                        className="w-60 p-1.5 text-[color:var(--text)] focus:outline-none"
                                     >
                                         <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
                                             <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
@@ -1197,10 +1212,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 </main>
             </div>
 
-            {/* ══ Mobile Fixed 64px Bottom Navigation (< 768px) ══════════════ */}
+            {/* ══ Mobile Floating Glass Bottom Navigation (< 768px) ══════════════ */}
             <nav
                 aria-label="Mobile Navigation"
-                className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-[color:var(--ink)] border-t border-white/10 flex items-stretch justify-around px-1"
+                className="md:hidden fixed bottom-2.5 inset-x-3 z-30 h-16 glass-strong !rounded-full flex items-stretch justify-around px-1.5 py-1.5"
             >
                 {mobileNavItems.map((item) => {
                     const Icon = item.icon;
@@ -1221,20 +1236,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             href={item.href}
                             prefetch
                             aria-current={isActive ? 'page' : undefined}
-                            className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-[8px] transition-colors ${isActive
-                                ? 'text-white font-semibold'
-                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                            className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-full transition-colors ${isActive
+                                ? 'text-white dark:text-[#16130F] font-semibold'
+                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                                 }`}
                         >
-                            <div className="relative">
-                                <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[color:var(--accent)]' : ''}`} />
+                            {isActive && (
+                                <motion.span
+                                    layoutId="mobile-active-nav-pill"
+                                    transition={SPRING_UI}
+                                    aria-hidden="true"
+                                    className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                />
+                            )}
+                            <div className="relative z-10">
+                                <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[#FF5A36]' : ''}`} />
                                 {badge > 0 && (
-                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[0.5625rem] font-mono font-bold">
+                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] text-[0.5625rem] font-mono font-bold">
                                         {badge > 99 ? '99+' : badge}
                                     </span>
                                 )}
                             </div>
-                            <span className="text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
+                            <span className="relative z-10 text-[0.6875rem] leading-none truncate max-w-[68px]">{item.name}</span>
                         </Link>
                     );
                 })}
