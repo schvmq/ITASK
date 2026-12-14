@@ -796,11 +796,12 @@ export default function Welcome({
                     <div className="itask-home-bento">
                         {/* ── LEFT COLUMN: Greeting, Progress, Stat Tiles, Your Events ── */}
                         <motion.div variants={surfaceRiseVariant} className="space-y-4">
-                            <div className="pt-1">
-                                <h1 className="font-heading text-[2rem] sm:text-[2.25rem] font-bold text-[color:var(--text)] tracking-[-0.035em] leading-[1.08]">
-                                    {getTimeGreeting()},
-                                    <br />
-                                    {firstName}
+                            <div className="pt-0.5 min-w-0">
+                                <h1
+                                    title={`${getTimeGreeting()}, ${firstName}`}
+                                    className="font-heading text-[1.25rem] sm:text-[1.375rem] font-bold text-[color:var(--text)] tracking-[-0.025em] leading-snug whitespace-nowrap truncate"
+                                >
+                                    {getTimeGreeting()}, {firstName}
                                 </h1>
                             </div>
 
