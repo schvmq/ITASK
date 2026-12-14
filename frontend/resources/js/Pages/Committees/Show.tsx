@@ -664,10 +664,32 @@ export default function CommitteeShow({
     });
 
     const eligibleMembers = React.useMemo(() => {
-        return availableMembers.filter(
-            (m) => !committee.members.some((cm) => cm.id === m.id)
-        );
-    }, [availableMembers, committee.members]);
+        const currentMemberIds = new Set(committee.members.map((cm) => cm.id));
+        const seenIds = new Set<number>();
+        const merged: MemberItem[] = [];
+
+        availableMembers.forEach((m) => {
+            if (!currentMemberIds.has(m.id) && !seenIds.has(m.id)) {
+                seenIds.add(m.id);
+                merged.push(m);
+            }
+        });
+
+        (recommendations ?? []).forEach((r) => {
+            if (!currentMemberIds.has(r.user_id) && !seenIds.has(r.user_id)) {
+                seenIds.add(r.user_id);
+                merged.push({
+                    id: r.user_id,
+                    name: r.name,
+                    email: r.email,
+                    is_event_participant: r.is_event_participant,
+                    has_resume: r.has_resume,
+                });
+            }
+        });
+
+        return merged;
+    }, [availableMembers, committee.members, recommendations]);
 
     const filteredEligibleMembers = React.useMemo(() => {
         if (!memberSearchQuery.trim()) return eligibleMembers;
@@ -756,6 +778,7 @@ export default function CommitteeShow({
         clearAssignErrors();
         setMemberSearchQuery('');
         setIsAssignModalOpen(true);
+        router.reload({ only: ['availableMembers', 'committee'] });
         handleFetchRecommendations();
     };
 

@@ -818,6 +818,10 @@ class CommitteeController extends Controller
 
         $committeeChairUserIds = ProjectRoleAssignment::where('project_id', $project->id)
             ->whereIn('role', [\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, 'Project Committee', 'Project Staff'])
+            ->where(function ($q) use ($committee) {
+                $q->whereNull('committee_id')
+                    ->orWhere('committee_id', $committee->id);
+            })
             ->pluck('user_id');
 
         $excludedUserIds = $alreadyInCommitteeUserIds

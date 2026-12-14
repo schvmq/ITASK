@@ -391,6 +391,37 @@ class CommitteeMemberAssignmentTest extends TestCase
         $this->assertEquals(0, $committee->fresh()->memberAssignments->count());
     }
 
+    public function test_committee_chair_from_another_committee_can_be_assigned_as_a_member(): void
+    {
+        $leader = $this->createVerifiedUser();
+        $chairA = $this->createVerifiedUser(['name' => 'Chair A']);
+        $chairB = $this->createVerifiedUser(['name' => 'Chair B']);
+        $project = $this->createProjectWithLeader($leader);
+
+        $committeeA = $this->createCommittee($project, ['name' => 'Committee A']);
+        $committeeB = $this->createCommittee($project, ['name' => 'Committee B']);
+        $this->assignProjectRole($project, $chairA, ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR, $committeeA->id);
+        $this->assignProjectRole($project, $chairB, ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR, $committeeB->id);
+
+        $response = $this->actingAs($chairA)->post(route('projects.committees.members.store', [$project, $committeeA]), [
+            'user_id' => $chairB->id,
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'committee_id' => $committeeA->id,
+            'user_id' => $chairB->id,
+            'role' => ProjectRoleAssignment::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'committee_id' => $committeeB->id,
+            'user_id' => $chairB->id,
+            'role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR,
+        ]);
+    }
+
     public function test_a_project_leader_can_be_assigned_as_a_committee_member_while_preserving_chairperson_role(): void
     {
         $leader = $this->createVerifiedUser();
