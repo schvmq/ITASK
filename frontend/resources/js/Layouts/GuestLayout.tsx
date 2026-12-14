@@ -27,36 +27,31 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                     <header className="flex items-center justify-between gap-4">
                         <Link
                             href="/login"
-                            className="inline-flex items-center gap-2.5 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[12px]"
+                            className="inline-flex items-center gap-2 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[10px]"
                             aria-label="iTasks"
                         >
                             <img
                                 src="/images/icon.svg"
                                 alt=""
                                 aria-hidden="true"
-                                className="h-7 w-auto shrink-0 dark:hidden select-none"
+                                className="h-6 w-auto shrink-0 dark:hidden select-none"
                             />
                             <img
                                 src="/images/icon-dark.svg"
                                 alt=""
                                 aria-hidden="true"
-                                className="h-7 w-auto shrink-0 hidden dark:block select-none"
+                                className="h-6 w-auto shrink-0 hidden dark:block select-none"
                             />
-                            <div className="text-left">
-                                <img
-                                    src="/images/logo_itasks.png"
-                                    alt="iTasks"
-                                    className="h-[1.375rem] w-auto dark:hidden select-none"
-                                />
-                                <img
-                                    src="/images/logo_itasks_dark.png"
-                                    alt="iTasks"
-                                    className="h-[1.375rem] w-auto hidden dark:block select-none"
-                                />
-                                <span className="text-[0.6875rem] font-mono font-medium text-[color:var(--muted)] block mt-1 leading-none">
-                                    CarSU CCIS Institutional Workspace
-                                </span>
-                            </div>
+                            <img
+                                src="/images/logo_itasks.png"
+                                alt="iTasks"
+                                className="h-[1.375rem] w-auto dark:hidden select-none"
+                            />
+                            <img
+                                src="/images/logo_itasks_dark.png"
+                                alt="iTasks"
+                                className="h-[1.375rem] w-auto hidden dark:block select-none"
+                            />
                         </Link>
 
                         <div className="lg:hidden">
@@ -87,18 +82,14 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                         {children}
                     </motion.main>
 
-                    <footer className="pt-4 border-t border-[color:var(--border)] flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start sm:items-center lg:items-start xl:items-center justify-between gap-1.5 text-[0.71875rem] text-[color:var(--muted)]">
-                        <p className="font-semibold text-[color:var(--text)]">
-                            College of Computing and Information Sciences
-                        </p>
-                        <p className="font-mono text-[0.6875rem]">
-                            Caraga State University
-                        </p>
+                    <footer className="pt-4 border-t border-[color:var(--border)] flex items-center justify-between gap-2 text-[0.71875rem] text-[color:var(--muted)]">
+                        <span className="font-medium text-[color:var(--text)]">CarSU · CCIS</span>
+                        <span className="font-mono text-[0.6875rem]">Institutional Portal</span>
                     </footer>
                 </div>
 
                 {/* Right: Full-Height Architectural Campus Hero */}
-                <div className="hidden lg:flex relative flex-col justify-between p-10 xl:p-12 text-white overflow-hidden">
+                <div className="hidden lg:flex relative flex-col justify-between p-10 xl:p-14 text-white overflow-hidden">
                     {backgroundImage && (
                         <div className="absolute inset-0 z-0 pointer-events-none select-none" aria-hidden="true">
                             <img
@@ -106,17 +97,12 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                                 alt="CarSU Hiraya Building"
                                 className="w-full h-full object-cover object-center"
                             />
-                            <div className="absolute inset-0 bg-[#0F171E]/62 dark:bg-[#0B1117]/74" />
+                            <div className="absolute inset-0 bg-[#0F171E]/54 dark:bg-[#0B1117]/68" />
                         </div>
                     )}
 
-                    <div className="relative z-10 flex items-center justify-between gap-4">
-                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0F171E]/85 border border-white/15 text-[0.6875rem] font-mono font-medium text-slate-100 tracking-wide">
-                            <span className="w-2 h-2 rounded-full bg-[#C94A0C]" aria-hidden="true" />
-                            <span>Hiraya Campus Hub · Institutional Portal</span>
-                        </div>
-
-                        <div className="bg-[#0F171E]/85 rounded-full border border-white/15 p-1">
+                    <div className="relative z-10 flex items-center justify-end">
+                        <div className="bg-[#0F171E]/80 rounded-full border border-white/15 p-1">
                             <ThemeToggle darkSurface={true} />
                         </div>
                     </div>

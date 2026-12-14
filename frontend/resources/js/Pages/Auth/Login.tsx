@@ -49,63 +49,26 @@ export default function Login() {
     };
 
     const loginAside = (
-        <div className="space-y-7 max-w-2xl">
-            <div className="space-y-3">
-                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[#FDBA74]">
-                    CarSU CCIS · Institutional Task Force Platform
-                </p>
-                <h2
-                    className="font-heading text-[2.125rem] xl:text-[2.5rem] font-semibold tracking-[-0.025em] !text-white leading-[1.1]"
-                    style={{ color: '#FFFFFF' }}
-                >
-                    Where university events move from order to proof
-                </h2>
-                <p className="text-[0.90625rem] text-slate-200 leading-relaxed max-w-[52ch]">
-                    ITASK unites Special Orders, committee workflows, interactive task checklists, and verifiable Means of Verification in one institutional hub.
-                </p>
-            </div>
+        <div className="space-y-5 max-w-xl">
+            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[#FDBA74]">
+                Caraga State University · CCIS
+            </p>
+            <h2
+                className="font-heading text-[2.25rem] xl:text-[2.75rem] font-semibold tracking-[-0.03em] !text-white leading-[1.08]"
+                style={{ color: '#FFFFFF' }}
+            >
+                Events, committees, and deliverables — in one place.
+            </h2>
 
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 pt-2">
-                {[
-                    {
-                        step: '01',
-                        title: 'S.O. Extraction',
-                        detail: 'Parse roles & committees with line-level source verification.',
-                        dotColor: 'bg-[#C94A0C]',
-                    },
-                    {
-                        step: '02',
-                        title: 'Committee Flow',
-                        detail: 'Track task milestones, comments, and member deliverables.',
-                        dotColor: 'bg-[#0F4C64]',
-                    },
-                    {
-                        step: '03',
-                        title: 'MOV Verification',
-                        detail: 'Collect reviewable proof and completion readiness metrics.',
-                        dotColor: 'bg-[#126B46]',
-                    },
-                ].map((item) => (
-                    <div
-                        key={item.step}
-                        className="p-4 rounded-[14px] bg-[#0F171E]/88 border border-white/15 space-y-1.5"
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+                {['Special Orders', 'Committee Tasks', 'Verified Deliverables'].map((pill) => (
+                    <span
+                        key={pill}
+                        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0F171E]/78 border border-white/15 text-xs font-medium text-white/95"
                     >
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[0.6875rem] font-semibold text-slate-300">
-                                {item.step}
-                            </span>
-                            <span className={`w-2 h-2 rounded-full ${item.dotColor}`} aria-hidden="true" />
-                        </div>
-                        <p
-                            className="font-heading text-sm font-semibold !text-white leading-snug"
-                            style={{ color: '#FFFFFF' }}
-                        >
-                            {item.title}
-                        </p>
-                        <p className="text-xs text-slate-300 leading-relaxed">
-                            {item.detail}
-                        </p>
-                    </div>
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF751F]" aria-hidden="true" />
+                        {pill}
+                    </span>
                 ))}
             </div>
         </div>
@@ -113,8 +76,8 @@ export default function Login() {
 
     return (
         <GuestLayout
-            title="Sign in to ITASK"
-            subtitle="Enter your @carsu.edu.ph institutional credentials"
+            title="Sign in"
+            subtitle="Use your @carsu.edu.ph institutional account."
             aside={loginAside}
         >
             <Head title="Sign In" />
@@ -138,7 +101,6 @@ export default function Login() {
                     placeholder="username@carsu.edu.ph"
                     required
                     error={errors.email}
-                    helperText="Official @carsu.edu.ph institutional address"
                     autoComplete="username"
                     autoFocus
                 />
@@ -169,16 +131,12 @@ export default function Login() {
                     </button>
                 </div>
 
-                <div className="flex items-center justify-between pt-1 text-[0.8125rem]">
+                <div className="pt-1 text-[0.8125rem]">
                     <Checkbox
                         label="Keep me signed in"
                         checked={data.remember}
                         onChange={(e) => setData('remember', e.target.checked)}
                     />
-
-                    <span className="text-xs text-[color:var(--muted)]">
-                        @carsu.edu.ph access
-                    </span>
                 </div>
 
                 <div className="pt-2">
@@ -194,24 +152,14 @@ export default function Login() {
                 </div>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-[color:var(--border)] text-center space-y-2">
+            <div className="mt-6 pt-5 border-t border-[color:var(--border)] text-center">
                 <p className="text-[0.8125rem] text-[color:var(--muted)]">
                     Don't have an account?{' '}
                     <Link
                         href="/register"
                         className="font-semibold text-[color:var(--accent-text)] hover:underline"
                     >
-                        Register here
-                    </Link>
-                </p>
-
-                <p className="text-xs text-[color:var(--muted)]">
-                    New to ITASK?{' '}
-                    <Link
-                        href="/dev/showcase"
-                        className="text-[color:var(--muted)] hover:text-[color:var(--text)] underline"
-                    >
-                        View product overview
+                        Register
                     </Link>
                 </p>
             </div>
