@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
+import { motion } from 'motion/react';
 import { PageProps, type ProjectTimelineData } from '@/types';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { NumberCounter } from '@/Components/NumberCounter';
+import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
@@ -1454,31 +1457,42 @@ export default function CommitteeShow({
         >
             <Head title={`${committee.name} — ${project.title} — ITASK`} />
 
-            <div className="-mx-4 sm:-mx-6 -mt-6">
-                {/* ── Tier 1 & Tier 2 ClickUp-Style Top Workspace Header ── */}
-                <div className="bg-[color:var(--card)] border-b border-[color:var(--border)]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0 space-y-2">
+            <motion.div
+                variants={staggerContainer}
+                initial="hidden"
+                animate="visible"
+                className="space-y-5 pt-3 pb-10"
+            >
+                {/* ── Floating Frosted Glass Workspace Header ── */}
+                <motion.div variants={surfaceRiseVariant} className="max-w-7xl mx-auto">
+                    <div className="glass px-5 sm:px-7 pt-5 pb-4 space-y-3.5">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div className="space-y-1 min-w-0">
-                                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+                                <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-[color:var(--text)] truncate">
                                     {committee.name}
                                 </h1>
-                                <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
+                                <div className="flex items-center gap-2 text-sm text-[color:var(--muted)] flex-wrap">
                                     {committee.head ? (
-                                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.625rem] flex items-center justify-center shrink-0">
+                                        <div className="flex items-center gap-1.5 font-medium text-[color:var(--text)]">
+                                            <span className="w-5 h-5 rounded-full bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)] font-bold text-[0.625rem] flex items-center justify-center shrink-0">
                                                 {getInitials(committee.head.name)}
                                             </span>
                                             <span>{committee.head.name}</span>
-                                            <span className="text-slate-500 dark:text-slate-400 font-normal">(Committee Chair)</span>
+                                            <span className="text-[color:var(--muted)] font-normal">(Committee Chair)</span>
                                         </div>
                                     ) : (
-                                        <span className="text-slate-400 dark:text-slate-500 italic">No Committee Chair Assigned</span>
+                                        <span className="text-[color:var(--muted)] italic">No Committee Chair Assigned</span>
                                     )}
-                                    <span className="text-slate-300 dark:text-slate-600">•</span>
-                                    <span>{committee.members.length} member{committee.members.length === 1 ? '' : 's'}</span>
-                                    <span className="text-slate-300 dark:text-slate-600">•</span>
-                                    <span>{(committee.activities || []).length} deliverable{(committee.activities || []).length === 1 ? '' : 's'}</span>
+                                    <span className="text-[color:var(--border-strong)]">•</span>
+                                    <span>
+                                        <NumberCounter value={committee.members.length} className="font-semibold text-[color:var(--text)]" />{' '}
+                                        member{committee.members.length === 1 ? '' : 's'}
+                                    </span>
+                                    <span className="text-[color:var(--border-strong)]">•</span>
+                                    <span>
+                                        <NumberCounter value={(committee.activities || []).length} className="font-semibold text-[color:var(--text)]" />{' '}
+                                        deliverable{(committee.activities || []).length === 1 ? '' : 's'}
+                                    </span>
                                 </div>
                             </div>
 
@@ -1517,13 +1531,13 @@ export default function CommitteeShow({
                                         <DropdownMenuTrigger asChild>
                                             <button
                                                 type="button"
-                                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-[color:var(--card)] text-slate-600 dark:text-slate-300 hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                                className="glass-subtle !rounded-full inline-flex items-center justify-center w-9 h-9 text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--glass-bg-strong)] transition-colors cursor-pointer"
                                                 aria-label="Committee actions"
                                             >
                                                 <MoreHorizontal className="w-4 h-4" />
                                             </button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg rounded-xl p-1 z-50">
+                                        <DropdownMenuContent align="end" className="w-56 text-[color:var(--text)] z-50">
                                             {committee.can.createActivity && committee.can.createTask && hasDeliverables && (
                                                 <DropdownMenuItem
                                                     onClick={() => {
@@ -1629,14 +1643,14 @@ export default function CommitteeShow({
                                         />
                                     </div>
                                     <span className="text-xs font-bold tabular-nums text-[color:var(--text)] shrink-0">
-                                        {isDone ? '100%' : `${cVal}%`}
+                                        {isDone ? '100%' : <NumberCounter value={cVal} suffix="%" />}
                                     </span>
                                 </div>
                             );
                         })()}
 
-                        {/* Tier 2: Horizontal Single-Row View Switcher Tab Bar */}
-                        <div className="flex items-center space-x-1 overflow-x-auto pt-0.5">
+                        {/* Tier 2: Spring-Animated Pill View Switcher Tab Bar */}
+                        <div className="glass-subtle !rounded-full inline-flex items-center gap-1 p-1 max-w-full overflow-x-auto">
                             {committeeTabs.map((tab) => {
                                 const isActive = activeTab === tab.key;
                                 return (
@@ -1644,15 +1658,29 @@ export default function CommitteeShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-2.5 px-3 text-sm font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`relative px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
-                                                ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
-                                                : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                ? 'text-white dark:text-[#16130F] font-semibold'
+                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                         }`}
                                     >
-                                        <span>{tab.label}</span>
+                                        {isActive && (
+                                            <motion.span
+                                                layoutId="committee-show-tab-pill"
+                                                transition={SPRING_UI}
+                                                aria-hidden="true"
+                                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                            />
+                                        )}
+                                        <span className="relative z-10">{tab.label}</span>
                                         {tab.count !== undefined && (
-                                            <span className="text-[0.6875rem] font-bold px-1.5 py-0.2 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                            <span
+                                                className={`relative z-10 text-[0.6875rem] font-mono font-bold px-1.5 py-0.5 rounded-full tabular-nums leading-none ${
+                                                    isActive
+                                                        ? 'bg-[color:var(--primary)] text-[color:var(--primary-btn-text)]'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
+                                                }`}
+                                            >
                                                 {tab.count}
                                             </span>
                                         )}
@@ -1661,10 +1689,10 @@ export default function CommitteeShow({
                             })}
                         </div>
                     </div>
-                </div>
+                </motion.div>
 
                 {/* ── Workspace Body Tabs ── */}
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-10 space-y-4">
+                <motion.div variants={surfaceRiseVariant} className="max-w-7xl mx-auto space-y-4">
                     {bulkReminderFeedback && (
                         <div
                             className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
@@ -1701,7 +1729,7 @@ export default function CommitteeShow({
                                         value={taskSearchQuery}
                                         onChange={(e) => setTaskSearchQuery(e.target.value)}
                                         placeholder="Search tasks or deliverables..."
-                                        className="itask-borderless-input w-full pl-8 pr-8 py-1.5 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-full focus:border-[color:var(--primary)]"
+                                        className="itask-borderless-input glass-subtle !rounded-full w-full pl-9 pr-8 py-2 text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:border-[color:var(--primary)]"
                                     />
                                     {taskSearchQuery && (
                                         <button
@@ -1929,7 +1957,7 @@ export default function CommitteeShow({
                                 isInlineAddingTask ? (
                                     <form
                                         onSubmit={handleCreateTaskSubmit}
-                                        className="rounded-[12px] border-2 border-slate-800 dark:border-slate-400 bg-[color:var(--card)] p-4 shadow-sm space-y-3"
+                                        className="glass border-[color:var(--accent)]/45 p-5 space-y-3"
                                     >
                                         {duplicateConflict && duplicateConflict.type === 'task' && (
                                             <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
@@ -2653,8 +2681,8 @@ export default function CommitteeShow({
                             )}
                         </div>
                     )}
-                </div>
-            </div>
+                </motion.div>
+            </motion.div>
 
             {/* ── Assign Member Modal ── */}
             <Modal

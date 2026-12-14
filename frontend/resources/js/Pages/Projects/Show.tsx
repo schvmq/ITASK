@@ -1,7 +1,8 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
-import { staggerContainer, cardVariant, rowVariant } from '@/animations';
+import { staggerContainer, cardVariant, rowVariant, surfaceRiseVariant, SPRING_UI } from '@/animations';
+import { NumberCounter } from '@/Components/NumberCounter';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { type ProjectRole } from '@/Config/navigation';
 import type { ProjectTimelineData } from '@/types';
@@ -1128,10 +1129,15 @@ export default function ProjectShow({
         >
             <Head title={initialProject.title} />
 
-            <div className="-mx-4 sm:-mx-6 -mt-6">
-                {/* ── Edge-to-Edge Compact Workspace Header ── */}
-                <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-3">
+            <motion.div
+                variants={staggerContainer}
+                initial="hidden"
+                animate="visible"
+                className="space-y-6 pt-3 pb-12"
+            >
+                {/* ── Floating Frosted Glass Workspace Header ── */}
+                <motion.div variants={surfaceRiseVariant} className="max-w-7xl mx-auto">
+                    <div className="glass px-5 sm:px-7 pt-5 pb-4 space-y-4">
                         {/* Pending Overall Chair Transfer Banners (FR15) */}
                         {initialProject.pendingTransfer && initialProject.pendingTransfer.can_accept_or_decline && (
                             <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
@@ -1235,9 +1241,10 @@ export default function ProjectShow({
                                     <span className="text-slate-300 dark:text-slate-600">•</span>
                                     <div>
                                         <span>Committees: </span>
-                                        <span className="font-semibold text-[color:var(--text)]">
-                                            {allCommittees.length}
-                                        </span>
+                                        <NumberCounter
+                                            value={allCommittees.length}
+                                            className="font-semibold text-[color:var(--text)]"
+                                        />
                                     </div>
 
                                     {initialProject.end_date && (
@@ -1277,7 +1284,7 @@ export default function ProjectShow({
                                                 <MoreHorizontal className="w-4 h-4" />
                                             </Button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
+                                        <DropdownMenuContent align="end" className="w-56 text-[color:var(--text)]">
                                             {initialProject.join_code && (
                                                 <>
                                                     <DropdownMenuItem
@@ -1413,14 +1420,14 @@ export default function ProjectShow({
                                         />
                                     </div>
                                     <span className={`px-2.5 py-0.5 rounded-full font-bold text-xs border tabular-nums shadow-2xs shrink-0 ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}>
-                                        {isComplete ? 'Complete' : `${progVal}%`}
+                                        {isComplete ? 'Complete' : <NumberCounter value={progVal} suffix="%" />}
                                     </span>
                                 </div>
                             );
                         })()}
 
-                        {/* Tier 3: Attached Navigation Tabs */}
-                        <div className="flex items-center space-x-2 overflow-x-auto pt-1">
+                        {/* Tier 3: Spring-Animated Pill Navigation Tabs */}
+                        <div className="glass-subtle !rounded-full inline-flex items-center gap-1 p-1 max-w-full overflow-x-auto">
                             {tabs.map((tab) => {
                                 const isActive = effectiveTab === tab.key;
                                 return (
@@ -1428,15 +1435,29 @@ export default function ProjectShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`pb-3 px-3 text-[0.9375rem] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`relative px-4 py-2 rounded-full text-[0.875rem] font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
-                                                ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
-                                                : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                ? 'text-white dark:text-[#16130F] font-semibold'
+                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                         }`}
                                     >
-                                        <span>{tab.label}</span>
+                                        {isActive && (
+                                            <motion.span
+                                                layoutId="project-show-tab-pill"
+                                                transition={SPRING_UI}
+                                                aria-hidden="true"
+                                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                            />
+                                        )}
+                                        <span className="relative z-10">{tab.label}</span>
                                         {tab.count !== undefined && (
-                                            <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
+                                            <span
+                                                className={`relative z-10 text-xs font-mono font-bold px-1.5 py-0.5 rounded-full tabular-nums leading-none ${
+                                                    isActive
+                                                        ? 'bg-[color:var(--primary)] text-[color:var(--primary-btn-text)]'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
+                                                }`}
+                                            >
                                                 {tab.count}
                                             </span>
                                         )}
@@ -1445,10 +1466,10 @@ export default function ProjectShow({
                             })}
                         </div>
                     </div>
-                </div>
+                </motion.div>
 
                 {/* ══ TAB CONTENTS (instant switch, no fade delay) ══ */}
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
+                <motion.div variants={surfaceRiseVariant} className="max-w-7xl mx-auto space-y-6">
                     {/* ── TAB: OVERVIEW ── */}
                     {effectiveTab === 'overview' && (
                         <Card padding="none" className="border-[color:var(--border)]">
@@ -2337,8 +2358,8 @@ export default function ProjectShow({
                         )}
                     </div>
                 )}
-                </div>
-            </div>
+                </motion.div>
+            </motion.div>
 
             {/* ══ MODALS (Edit Project, Archive, Create Committee, Upload Document) ══ */}
             <Modal
