@@ -9,12 +9,14 @@ use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Authorization\RoleRegistry;
+use App\Services\Cache\TabCache;
 use Illuminate\Support\Facades\DB;
 
 class CommitteeMembershipService
 {
     /**
-     * Enroll validated event participants as Members of the target committee.
+     * Enroll validated users (either existing event participants or newly added verified users)
+     * as Members of the target committee.
      *
      * @param  array<int>  $userIds
      */
@@ -57,6 +59,17 @@ class CommitteeMembershipService
                 }
             }
         });
+
+        foreach ($userIds as $userId) {
+            TabCache::forgetUserTabs($userId, [
+                TabCache::HOME,
+                TabCache::HOME_API,
+                TabCache::EVENTS,
+                TabCache::PROJECT_DETAIL,
+                TabCache::CALENDAR,
+                TabCache::MESSAGES,
+            ]);
+        }
     }
 
     /**

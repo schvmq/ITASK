@@ -107,19 +107,6 @@ class AssignCommitteeMemberRequest extends FormRequest
                 return;
             }
 
-            $isParticipant = ($project && (int) $id === (int) $project->created_by)
-                || ProjectRoleAssignment::where('project_id', $projectId)
-                    ->where('user_id', $id)
-                    ->exists()
-                || \App\Models\CoChairDesignation::where('project_id', $projectId)
-                    ->where('user_id', $id)
-                    ->exists();
-
-            if (! $isParticipant) {
-                $fail('The selected user must be an assigned participant of this event.');
-                return;
-            }
-
             $alreadyInCommittee = ProjectRoleAssignment::where('project_id', $projectId)
                 ->where('committee_id', $committeeId)
                 ->where('user_id', $id)

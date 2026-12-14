@@ -439,13 +439,19 @@ class ProjectInformationDisplayTest extends TestCase
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Committees/Show')
-            // Available staff must contain Project B staff and NOT Project A staff
+            // Available staff must remain strictly scoped to Project B staff
             ->has('availableStaff', 1)
             ->where('availableStaff.0.id', $staffB->id)
-            // Available members must contain Project B member + Project B Event Chairperson and NOT Project A member
-            ->has('availableMembers', 2)
+            // Available members prioritize Project B participants first, followed by outside-event verified users
+            ->has('availableMembers', 4)
             ->where('availableMembers.0.id', $memberB->id)
+            ->where('availableMembers.0.is_event_participant', true)
             ->where('availableMembers.1.id', $leader->id)
+            ->where('availableMembers.1.is_event_participant', true)
+            ->where('availableMembers.2.id', $memberA->id)
+            ->where('availableMembers.2.is_event_participant', false)
+            ->where('availableMembers.3.id', $staffA->id)
+            ->where('availableMembers.3.is_event_participant', false)
         );
     }
 }

@@ -3032,7 +3032,7 @@ export default function CommitteeShow({
                 isOpen={isAssignModalOpen}
                 onClose={() => !assignProcessing && setIsAssignModalOpen(false)}
                 title="Assign Committee Members"
-                description={`Select eligible Members from ${project.title} to assign to ${committee.name}.`}
+                description={`Select verified personnel to assign to ${committee.name}, including event participants and other institutional accounts not yet added to the event.`}
                 maxWidth="2xl"
             >
                 <form onSubmit={handleAssignMemberSubmit} className="space-y-4 pt-1">
@@ -3276,7 +3276,7 @@ export default function CommitteeShow({
                                 <span>No Eligible Members Available</span>
                             </div>
                             <p className="leading-relaxed">
-                                All Members in this event are already assigned to this committee, or no Members have been added to {project.title} yet.
+                                All eligible verified users are already assigned to this committee.
                             </p>
                         </div>
                     )}
