@@ -26,6 +26,7 @@ import {
 import { Alert } from '@/Components/Alert';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 import { NotificationDropdown } from '@/Components/NotificationDropdown';
+import { FloatingInboxBubble } from '@/Components/FloatingInboxBubble';
 import { CommandPalette } from '@/Components/CommandPalette';
 import { QuickNewTaskModal } from '@/Components/QuickNewTaskModal';
 import { CreateProjectModal } from '@/Components/CreateProjectModal';
@@ -819,7 +820,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         router.reload();
     }, [refreshSidebarLists]);
 
-    const mobileNavItems = getNavigationForRole(userRole, isAdmin);
+    const allNavItems = getNavigationForRole(userRole, isAdmin);
+    // Inbox lives in the floating bottom-right bubble on desktop & mobile
+    const primaryNavItems = React.useMemo(
+        () => allNavItems.filter((item) => item.href !== '/messages'),
+        [allNavItems]
+    );
+    const mobileNavItems = primaryNavItems;
     const formattedTodayLabel = React.useMemo(() => {
         const now = new Date();
         const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
@@ -840,7 +847,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             {/* ══ Top Horizontal Pill Navigation Shell (Symmetric 3-Column Grid, Accessibility-Safe) ═════════ */}
             <div className="flex flex-col min-w-0 w-full flex-1">
                 <header className="sticky top-0 z-30 w-full bg-[color:var(--canvas)]/95 backdrop-blur-[6px] border-b border-transparent">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[4rem] py-2 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
+                    <div className="max-w-[104rem] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 min-h-[4rem] py-2 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
                         {/* Left: ITASK Brand Mark */}
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
@@ -1003,7 +1010,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav
                         aria-label="Breadcrumb"
-                        className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-1 pb-1"
+                        className="w-full max-w-[104rem] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-1 pb-1"
                     >
                         <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--muted)] min-w-0">
                             <li>
@@ -1071,10 +1078,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <main
                     id="main-content"
                     tabIndex={-1}
-                    className={`flex-1 w-full max-w-7xl mx-auto ${
+                    className={`flex-1 w-full max-w-[104rem] mx-auto ${
                         pageKey === 'inbox'
-                            ? 'px-4 sm:px-6 pt-2 pb-20 md:pb-6'
-                            : 'px-4 sm:px-6 pt-3 pb-24 md:pb-10'
+                            ? 'px-4 sm:px-6 lg:px-8 xl:px-10 pt-2 pb-20 md:pb-6'
+                            : 'px-4 sm:px-6 lg:px-8 xl:px-10 pt-3 pb-24 md:pb-10'
                     }`}
                 >
                     {/* Global Flash Alerts with Spring Motion */}
@@ -1174,6 +1181,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     );
                 })}
             </nav>
+
+            {/* ══ Floating Bottom-Right Inbox Bubble (Hover for Chats, Click for Inbox) ══ */}
+            {user && !isAdmin && (
+                <FloatingInboxBubble
+                    unreadCount={unreadMessagesCount || 0}
+                    currentPath={currentPath}
+                    userId={(user as any).id ?? user.email}
+                />
+            )}
 
             {/* ══ Global App Modals & Centered Pop-ups ════════════════════════ */}
             <CommandPalette

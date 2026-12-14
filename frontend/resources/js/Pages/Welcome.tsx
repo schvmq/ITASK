@@ -8,6 +8,10 @@ import {
     openTaskPopup,
 } from '@/Layouts/AppLayout';
 import { NumberCounter } from '@/Components/NumberCounter';
+import {
+    OrbitalDeliverablesStage,
+    type OrbitalDeliverableItem,
+} from '@/Components/OrbitalDeliverablesStage';
 import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { can } from '@/lib/permissions';
 import {
@@ -498,45 +502,90 @@ export default function Welcome({
         return items;
     }, [assignedTasks, upcomingDeliverables, todayStr, handleOpenTaskInPopup]);
 
-    const centerOrbitItems = useMemo(() => {
-        const list = [...dueTodayItems];
-        if (list.length < 4) {
-            upcomingDeliverables
-                .filter((d) => !list.some((x) => x.id === `today-d-${d.id}`))
-                .slice(0, 4 - list.length)
-                .forEach((d) =>
-                    list.push({
-                        id: `up-d-${d.id}`,
-                        title: d.title,
-                        meta: `Deliverable · ${d.due_date_formatted || formatDueRelativeChip(d.due_date, d.is_overdue)}`,
-                        onClick: () => router.visit(d.action_url),
-                    })
-                );
-        }
-        if (list.length < 4) {
-            openAssignedTasks
-                .filter((t) => !list.some((x) => x.id === `today-t-${t.id}`))
-                .slice(0, 4 - list.length)
-                .forEach((t) =>
-                    list.push({
-                        id: `up-t-${t.id}`,
-                        title: t.title,
-                        meta: `Task · ${formatDueRelativeChip(t.due_date, t.is_overdue)}`,
-                        onClick: () => handleOpenTaskInPopup(t),
-                    })
-                );
-        }
-        return list.slice(0, 4);
-    }, [dueTodayItems, upcomingDeliverables, openAssignedTasks, handleOpenTaskInPopup]);
+    const allOrbitDeliverables = useMemo<OrbitalDeliverableItem[]>(() => {
+        const seen = new Set<string>();
+        const list: Array<OrbitalDeliverableItem & { sortRank: number; sortDate: string }> = [];
+
+        // 1. All upcoming & overdue project deliverables
+        upcomingDeliverables.forEach((d) => {
+            const key = `deliv-${d.id}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            const isToday = d.due_date === todayStr || d.days_until_due === 0;
+            const isOverdue = Boolean(d.is_overdue);
+            list.push({
+                id: key,
+                title: d.title,
+                projectTitle: d.project?.title || 'Event',
+                meta: isToday
+                    ? 'Today'
+                    : d.due_date_formatted || formatDueRelativeChip(d.due_date, isOverdue),
+                kind: 'deliverable',
+                isOverdue,
+                isToday,
+                onClick: () => router.visit(d.action_url),
+                sortRank: isToday ? 1 : isOverdue ? 2 : 3,
+                sortDate: d.due_date || '9999-99-99',
+            });
+        });
+
+        // 2. All open assigned tasks
+        openAssignedTasks.forEach((t) => {
+            const key = `task-${t.id}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            const isToday = t.due_date === todayStr;
+            const isOverdue = Boolean(t.is_overdue);
+            list.push({
+                id: key,
+                title: t.title,
+                projectTitle: t.project?.title || 'Event',
+                meta: isToday ? 'Today' : formatDueRelativeChip(t.due_date, isOverdue),
+                kind: 'task',
+                isOverdue,
+                isToday,
+                onClick: () => handleOpenTaskInPopup(t),
+                sortRank: isToday ? 1 : isOverdue ? 2 : 4,
+                sortDate: t.due_date || '9999-99-99',
+            });
+        });
+
+        // 3. Active events with target deadlines (so projects with no tasks yet still appear)
+        projects
+            .filter((p) => p.status !== 'Archived' && p.status !== 'Completed')
+            .forEach((p) => {
+                const key = `event-${p.id}`;
+                if (seen.has(key)) return;
+                seen.add(key);
+                const isToday = p.end_date === todayStr;
+                const isOverdue = Boolean(p.end_date && p.end_date < todayStr);
+                list.push({
+                    id: key,
+                    title: p.title,
+                    projectTitle: p.role || 'Event',
+                    meta: p.end_date
+                        ? isToday
+                            ? 'Deadline today'
+                            : formatDueRelativeChip(p.end_date, isOverdue)
+                        : `${Math.round(p.progressPercentage || 0)}% done`,
+                    kind: 'event',
+                    isOverdue,
+                    isToday,
+                    onClick: () => router.visit(`/projects/${p.id}`),
+                    sortRank: isToday ? 1 : isOverdue ? 5 : 6,
+                    sortDate: p.end_date || '9999-99-99',
+                });
+            });
+
+        return list
+            .sort((a, b) => {
+                if (a.sortRank !== b.sortRank) return a.sortRank - b.sortRank;
+                return a.sortDate.localeCompare(b.sortDate);
+            })
+            .map(({ sortRank: _sr, sortDate: _sd, ...rest }) => rest);
+    }, [upcomingDeliverables, openAssignedTasks, projects, todayStr, handleOpenTaskInPopup]);
 
     const prefersReducedMotion = useReducedMotion();
-
-    const cornerFloatSpecs = [
-        { posClass: 'sm:col-start-1 sm:row-start-1 sm:justify-self-start sm:self-start', fromX: 28, fromY: 22, duration: 4.4, delay: 0 },
-        { posClass: 'sm:col-start-2 sm:row-start-1 sm:justify-self-end sm:self-start', fromX: -28, fromY: 22, duration: 5.0, delay: 0.45 },
-        { posClass: 'sm:col-start-1 sm:row-start-2 sm:justify-self-start sm:self-end', fromX: 28, fromY: -22, duration: 4.7, delay: 0.9 },
-        { posClass: 'sm:col-start-2 sm:row-start-2 sm:justify-self-end sm:self-end', fromX: -28, fromY: -22, duration: 5.3, delay: 0.25 },
-    ] as const;
 
     const progressArcRadius = 22;
     const progressArcCircumference = 2 * Math.PI * progressArcRadius;
@@ -742,9 +791,9 @@ export default function Welcome({
                     </motion.div>
                 )}
 
-                {/* ══ Main 3-Column Editorial Bento (Activates 3-col at xl so 4-corner orbital stage always has room) ══ */}
+                {/* ══ Main Full-Width Accessibility-Adaptive Bento ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(14rem,16rem)_minmax(0,1fr)_minmax(15.5rem,17.5rem)] gap-5 items-stretch">
+                    <div className="itask-home-bento">
                         {/* ── LEFT COLUMN: Greeting, Progress, Stat Tiles, Your Events ── */}
                         <motion.div variants={surfaceRiseVariant} className="space-y-4">
                             <div className="pt-1">
@@ -917,173 +966,15 @@ export default function Welcome({
                             </Card>
                         </motion.div>
 
-                        {/* ── CENTER COLUMN: True-Center Spin-to-Settle Focal Circle + 4 Uniform Corner Floating Cards ── */}
+                        {/* ── CENTER COLUMN: Hover-Expanding Orbital Circle + Curved Scrollable Deliverables ── */}
                         <motion.div
                             variants={surfaceRiseVariant}
-                            className="relative flex flex-col items-center justify-center self-stretch py-6 xl:py-0 px-1 sm:px-2 space-y-6 min-w-0 min-h-[26rem]"
+                            className="itask-home-center relative flex flex-col items-center justify-center self-stretch py-4 xl:py-0 px-1 sm:px-2 space-y-5 min-w-0"
                         >
-                            {/* Symmetric 4-Corner Orbital Stage (Exact 50%/50% Center Circle) */}
-                            <div className="relative w-full max-w-[35rem] sm:h-[26rem] flex flex-col items-center justify-center">
-                                {/* Animated Concentric Orbital SVG with Spin-to-Settle Entrance */}
-                                <motion.div
-                                    aria-hidden="true"
-                                    initial={
-                                        prefersReducedMotion
-                                            ? { opacity: 1, scale: 1, rotate: 0 }
-                                            : { opacity: 0, scale: 0.72, rotate: -210 }
-                                    }
-                                    animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                                    transition={{ duration: 1.15, ease: [0.16, 1, 0.3, 1] }}
-                                    className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
-                                >
-                                    <svg
-                                        viewBox="0 0 420 420"
-                                        className="w-[21rem] h-[21rem] sm:w-[23.5rem] sm:h-[23.5rem] max-w-full"
-                                        fill="none"
-                                    >
-                                        <g className="itask-orbit-cw">
-                                            <circle
-                                                cx="210"
-                                                cy="210"
-                                                r="176"
-                                                stroke="var(--border-strong)"
-                                                strokeOpacity="0.5"
-                                                strokeWidth="1"
-                                                strokeDasharray="4 6"
-                                            />
-                                            <circle cx="210" cy="34" r="3.5" fill="var(--accent)" />
-                                            <circle cx="210" cy="386" r="2.5" fill="var(--border-strong)" />
-                                        </g>
-                                        <g className="itask-orbit-ccw">
-                                            <circle
-                                                cx="210"
-                                                cy="210"
-                                                r="122"
-                                                stroke="var(--border-strong)"
-                                                strokeOpacity="0.4"
-                                                strokeWidth="1"
-                                            />
-                                            <circle cx="332" cy="210" r="3" fill="var(--accent-2)" />
-                                        </g>
-                                    </svg>
-                                </motion.div>
-
-                                {/* Dead-Center Focal Circle (Sm+ absolutely centered between the 4 corners; mobile sits cleanly on top) */}
-                                <div className="relative z-20 sm:absolute sm:inset-0 sm:pointer-events-none flex items-center justify-center mb-5 sm:mb-0">
-                                    <Link
-                                        href="/calendar"
-                                        prefetch
-                                        className="pointer-events-auto relative w-[9.5rem] h-[9.5rem] rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
-                                        aria-label={`${dueTodayItems.length} due today — open schedule`}
-                                    >
-                                        {/* Spin-to-Settle Outer Dashed Ring */}
-                                        <motion.span
-                                            aria-hidden="true"
-                                            initial={
-                                                prefersReducedMotion
-                                                    ? { rotate: 0, scale: 1 }
-                                                    : { rotate: 180, scale: 0.78 }
-                                            }
-                                            animate={{ rotate: 0, scale: 1 }}
-                                            transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
-                                            className="absolute inset-0 rounded-full border border-dashed border-[color:var(--accent)]/55 pointer-events-none"
-                                        />
-
-                                        {/* Warm Ember Core (Stays upright for legibility while rings spin smoothly into place) */}
-                                        <motion.span
-                                            initial={
-                                                prefersReducedMotion
-                                                    ? { scale: 1, opacity: 1 }
-                                                    : { scale: 0.8, opacity: 0 }
-                                            }
-                                            animate={{ scale: 1, opacity: 1 }}
-                                            transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
-                                            whileHover={prefersReducedMotion ? undefined : { scale: 1.07 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            className="relative w-[6.75rem] h-[6.75rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_14px_30px_rgba(201,74,12,0.28)] px-2 text-center"
-                                        >
-                                            <NumberCounter
-                                                value={dueTodayItems.length}
-                                                className="text-[1.875rem] font-bold leading-none text-white"
-                                            />
-                                            <span className="text-[0.6875rem] font-medium text-white/95 mt-1 leading-tight">
-                                                due today
-                                            </span>
-                                        </motion.span>
-                                    </Link>
-                                </div>
-
-                                {/* 4 Uniform Corner Floating Deliverable / Task Cards */}
-                                {centerOrbitItems.length === 0 ? (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 10 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: 0.3, duration: 0.4, ease: 'easeOut' }}
-                                        className="relative z-10 sm:mt-[14rem] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[14px] shadow-[var(--glass-shadow)] px-4 py-3 text-center"
-                                    >
-                                        <p className="text-sm font-semibold text-[color:var(--text)]">
-                                            You are all caught up
-                                        </p>
-                                        <p className="text-xs text-[color:var(--muted)] mt-0.5">
-                                            No upcoming deadlines scheduled right now.
-                                        </p>
-                                    </motion.div>
-                                ) : (
-                                    <div className="relative z-10 w-full sm:h-full grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-2 gap-3 sm:gap-x-[9.5rem] sm:gap-y-0 p-1">
-                                        {centerOrbitItems.slice(0, 4).map((item, idx) => {
-                                            const spec = cornerFloatSpecs[idx % cornerFloatSpecs.length];
-                                            return (
-                                                <motion.div
-                                                    key={item.id}
-                                                    initial={
-                                                        prefersReducedMotion
-                                                            ? { opacity: 1, x: 0, y: 0, scale: 1 }
-                                                            : { opacity: 0, x: spec.fromX, y: spec.fromY, scale: 0.9 }
-                                                    }
-                                                    animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                                                    transition={{
-                                                        duration: 0.7,
-                                                        delay: 0.16 + idx * 0.08,
-                                                        ease: [0.16, 1, 0.3, 1],
-                                                    }}
-                                                    className={`w-full sm:w-[11.75rem] ${spec.posClass}`}
-                                                >
-                                                    <motion.button
-                                                        type="button"
-                                                        onClick={item.onClick}
-                                                        title={item.title}
-                                                        animate={
-                                                            prefersReducedMotion
-                                                                ? undefined
-                                                                : { y: [0, -5, 0] }
-                                                        }
-                                                        transition={{
-                                                            duration: spec.duration,
-                                                            repeat: Infinity,
-                                                            ease: 'easeInOut',
-                                                            delay: spec.delay,
-                                                        }}
-                                                        whileHover={
-                                                            prefersReducedMotion
-                                                                ? undefined
-                                                                : { y: -7, scale: 1.04 }
-                                                        }
-                                                        whileTap={{ scale: 0.98 }}
-                                                        className="w-full min-h-[4.5rem] text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-3.5 py-2.5 flex flex-col justify-center cursor-pointer group"
-                                                    >
-                                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug line-clamp-1 transition-colors">
-                                                            {truncateTitle(item.title, 28)}
-                                                        </p>
-                                                        <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-1 leading-none truncate">
-                                                            {item.meta}
-                                                        </p>
-                                                    </motion.button>
-                                                </motion.div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
+                            <OrbitalDeliverablesStage
+                                dueTodayCount={dueTodayItems.length}
+                                items={allOrbitDeliverables}
+                            />
 
                             {/* Top Priority Quick-Complete Card (Preserves Checkbox Flow & rem Scaling) */}
                             {topPriorityTask && (
@@ -1268,7 +1159,7 @@ export default function Welcome({
                                 </Link>
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                            <div className="itask-week-strip grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                                 {weekStripDays.map((day) => {
                                     const firstTask = day.tasks[0];
                                     const firstEvent = day.events[0];

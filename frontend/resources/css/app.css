@@ -776,3 +776,119 @@ textarea:focus-visible,
     border-top-color: var(--primary) !important;
     border-left-color: var(--primary) !important;
 }
+
+/* ==========================================================================
+   HOME DASHBOARD — FULL-WIDTH FLUID BENTO & ACCESSIBILITY FONT-SCALE ADAPTATION
+   ========================================================================== */
+.itask-home-bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: stretch;
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .itask-home-bento {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.5rem;
+    }
+    .itask-home-center {
+        grid-column: 1 / -1;
+        order: -1;
+    }
+}
+
+@media (min-width: 1280px) {
+    .itask-home-bento {
+        grid-template-columns: minmax(17.5rem, 21rem) minmax(0, 1fr) minmax(18.5rem, 22rem);
+        gap: 1.5rem;
+    }
+    .itask-home-center {
+        grid-column: auto;
+        order: 0;
+    }
+}
+
+/* Large accessibility text (18.4px root): give center orbital stage full width until 1480px */
+:root[data-font-size="large"] .itask-home-bento {
+    gap: 1.35rem;
+}
+
+@media (min-width: 1024px) and (max-width: 1479px) {
+    :root[data-font-size="large"] .itask-home-bento {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    :root[data-font-size="large"] .itask-home-center {
+        grid-column: 1 / -1;
+        order: -1;
+    }
+}
+
+@media (min-width: 1480px) {
+    :root[data-font-size="large"] .itask-home-bento {
+        grid-template-columns: minmax(16.5rem, 20rem) minmax(0, 1fr) minmax(17.5rem, 21rem);
+    }
+    :root[data-font-size="large"] .itask-home-center {
+        grid-column: auto;
+        order: 0;
+    }
+}
+
+/* Very Large accessibility text (20.8px root): prevent column crowding across all desktop widths */
+@media (min-width: 1120px) {
+    :root[data-font-size="very-large"] .itask-home-bento {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.5rem;
+    }
+    :root[data-font-size="very-large"] .itask-home-center {
+        grid-column: 1 / -1;
+        order: -1;
+    }
+}
+
+:root[data-font-size="very-large"] .itask-week-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 768px) {
+    :root[data-font-size="very-large"] .itask-week-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+/* Smooth curved orbital scroll rail */
+.itask-orbit-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--border-strong) 55%, transparent) transparent;
+}
+
+.itask-orbit-scroll::-webkit-scrollbar {
+    width: 4px;
+}
+
+.itask-orbit-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--border-strong) 60%, transparent);
+    border-radius: 9999px;
+}
+
+@keyframes itask-bubble-pulse {
+    0%, 100% {
+        transform: scale(1);
+        opacity: 0.45;
+    }
+    50% {
+        transform: scale(1.16);
+        opacity: 0;
+    }
+}
+
+.itask-bubble-ring {
+    animation: itask-bubble-pulse 2.2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .itask-bubble-ring {
+        animation: none !important;
+        opacity: 0 !important;
+    }
+}

@@ -22,6 +22,11 @@ Route::middleware(['web'])->group(function () {
         Route::get('/auth/me', [ApiAuthController::class, 'me'])->name('api.auth.me');
         Route::get('/me', [ApiAuthController::class, 'me'])->name('api.me');
         Route::post('/email/verification-notification', [ApiAuthController::class, 'resendVerification'])->name('api.verification.send');
+        Route::get('/users/available', function (\Illuminate\Http\Request $request, \App\Services\SharedPropsService $sharedProps) {
+            return response()->json([
+                'users' => $sharedProps->availableUsers($request->user()),
+            ]);
+        })->name('api.users.available');
 
         // Project & Personnel Endpoints
         Route::get('/projects', [ApiProjectController::class, 'index'])->name('api.projects.index');
