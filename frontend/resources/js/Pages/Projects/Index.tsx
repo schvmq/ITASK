@@ -245,7 +245,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             <button
                                 type="button"
                                 onClick={() => setIsJoinCodeOpen(true)}
-                                className="glass-subtle !rounded-full inline-flex items-center gap-1.5 h-9 px-4 hover:bg-[color:var(--glass-bg-strong)] text-xs font-medium text-[color:var(--text)] cursor-pointer transition-colors"
+                                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] shadow-[var(--shadow-2xs)] text-xs font-medium text-[color:var(--text)] cursor-pointer transition-colors"
                             >
                                 <KeyRound className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                 <span>Join code</span>
@@ -255,9 +255,9 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                 href="/projects/smart-import"
                                 prefetch
                                 data-testid="events-smart-so-import"
-                                className="glass-subtle !rounded-full inline-flex items-center gap-1.5 h-9 px-4 border-[color:var(--accent-2)]/35 hover:bg-[color:var(--glass-bg-strong)] text-xs font-semibold text-[#4C3FD6] dark:text-[#C4BDFF] transition-colors"
+                                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] shadow-[var(--shadow-2xs)] text-xs font-medium text-[color:var(--text)] transition-colors"
                             >
-                                <FileText className="w-3.5 h-3.5 shrink-0" />
+                                <FileText className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                 <span>Smart S.O. Import</span>
                             </Link>
 
@@ -274,89 +274,86 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                     )}
                 </motion.div>
 
-                {/* ══ 2. Search & Segmented Role Tabs ══ */}
-                <motion.div
-                    variants={surfaceRiseVariant}
-                    className="flex flex-wrap items-center gap-2.5"
-                >
-                    <div className="relative flex-1 min-w-[200px] max-w-xs">
-                        <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
-                        <input
-                            type="text"
-                            placeholder="Search events..."
-                            value={searchTerm}
-                            onChange={(e) => handleSearchChange(e.target.value)}
-                            className="glass-subtle !rounded-[16px] w-full h-10 pl-9 pr-8 text-xs text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
-                        />
-                        {searchTerm && (
-                            <button
-                                type="button"
-                                onClick={() => handleSearchChange('')}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                aria-label="Clear search"
-                            >
-                                <X className="w-3.5 h-3.5" />
-                            </button>
-                        )}
-                    </div>
-
-                    <div
-                        className="glass-subtle !rounded-full inline-flex items-center p-1"
-                        role="tablist"
-                        aria-label="Filter events by role"
-                    >
-                        {[
-                            { id: 'ALL', label: 'All' },
-                            { id: 'Chairing', label: 'Chairing' },
-                            { id: 'Committee', label: 'Committee' },
-                        ].map((tab) => {
-                            const isSelected =
-                                roleFilter === tab.id ||
-                                (tab.id === 'Chairing' && roleFilter === 'Leader') ||
-                                (tab.id === 'Committee' && roleFilter === 'Staff');
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={isSelected}
-                                    onClick={() => handleRoleFilterChange(tab.id)}
-                                    className={`relative px-3.5 h-8 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                                        isSelected
-                                            ? 'text-white dark:text-[#16130F] font-semibold'
-                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                    }`}
-                                >
-                                    {isSelected && (
-                                        <motion.span
-                                            layoutId="projects-role-tab-pill"
-                                            transition={SPRING_UI}
-                                            aria-hidden="true"
-                                            className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
-                                        />
-                                    )}
-                                    <span className="relative z-10">{tab.label}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => handleStatusFilterChange(e.target.value)}
-                        className="glass-subtle !rounded-[16px] h-10 py-1 px-3 text-xs text-[color:var(--text)] cursor-pointer"
-                        aria-label="Filter by event status"
-                    >
-                        <option value="ALL">All statuses</option>
-                        <option value="Active">Active only</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Archived">Archived</option>
-                    </select>
-                </motion.div>
-
-                {/* ══ 3. Clean 4-Column Frosted Glass Events Card ══ */}
+                {/* ══ 2. Single Crisp White Events Card with Inline Underlined Filter Strip ══ */}
                 <motion.div variants={surfaceRiseVariant}>
                 <Card padding="none" className="overflow-hidden">
+                    <div className="px-5 pt-3.5 pb-0 border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-5">
+                            <div
+                                className="inline-flex items-center gap-5"
+                                role="tablist"
+                                aria-label="Filter events by role"
+                            >
+                                {[
+                                    { id: 'ALL', label: 'All' },
+                                    { id: 'Chairing', label: 'Chairing' },
+                                    { id: 'Committee', label: 'Committee' },
+                                ].map((tab) => {
+                                    const isSelected =
+                                        roleFilter === tab.id ||
+                                        (tab.id === 'Chairing' && roleFilter === 'Leader') ||
+                                        (tab.id === 'Committee' && roleFilter === 'Staff');
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isSelected}
+                                            onClick={() => handleRoleFilterChange(tab.id)}
+                                            className={`relative pb-3 text-[0.8125rem] transition-colors cursor-pointer ${
+                                                isSelected
+                                                    ? 'text-[color:var(--text)] font-semibold'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
+                                            }`}
+                                        >
+                                            <span>{tab.label}</span>
+                                            {isSelected && (
+                                                <motion.span
+                                                    layoutId="projects-role-underline"
+                                                    transition={SPRING_UI}
+                                                    aria-hidden="true"
+                                                    className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
+                                                />
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => handleStatusFilterChange(e.target.value)}
+                                className="mb-2.5 h-8 py-0.5 pl-2.5 pr-7 text-xs bg-transparent hover:bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent hover:border-[color:var(--border)] rounded-[8px] cursor-pointer font-medium"
+                                aria-label="Filter by event status"
+                            >
+                                <option value="ALL">All statuses</option>
+                                <option value="Active">Active only</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Archived">Archived</option>
+                            </select>
+                        </div>
+
+                        <div className="relative mb-2.5 w-full sm:w-56">
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
+                            <input
+                                type="text"
+                                placeholder="Search events..."
+                                value={searchTerm}
+                                onChange={(e) => handleSearchChange(e.target.value)}
+                                className="w-full h-8 pl-8 pr-7 text-xs bg-[color:var(--card-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus:bg-[color:var(--surface)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)] transition-colors"
+                            />
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleSearchChange('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                    aria-label="Clear search"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
                     {totalItems === 0 ? (
                         <div className="p-8">
                             <EmptyState

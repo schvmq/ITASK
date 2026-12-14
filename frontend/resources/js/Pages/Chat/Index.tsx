@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import axios from 'axios';
 import { Head, router, usePage, Link } from '@inertiajs/react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { useEcho, useConnectionStatus, echo } from '@laravel/echo-react';
 import {
     MessageSquare,
@@ -2012,8 +2013,8 @@ export default function ChatIndex({
                 className="hidden"
             />
 
-            {/* ══ Full-Height 2-Pane Messaging Workspace (Details toggleable) ════ */}
-            <div className="messaging-root messaging-shell h-[calc(100vh-5.25rem)] min-h-[540px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[12px]">
+            {/* ══ Crisp White 3-Pane Messaging Card (Matches Mockup 1) ════ */}
+            <div className="messaging-root messaging-shell h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]">
 
                 {/* ─────────────────────────────────────────────────────────────
                    PANE 1: CONVERSATION SIDEBAR (Three-Tier FR13 Navigation)
@@ -2047,9 +2048,9 @@ export default function ChatIndex({
                     >
                         {/* Conversation Switching Loading Overlay */}
                         {isSwitchingChat && (
-                            <div className="absolute inset-0 bg-[color:var(--card)]/60 backdrop-blur-[1px] flex items-center justify-center z-30 pointer-events-none transition-opacity duration-150">
-                                <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-md text-xs font-semibold text-[color:var(--text)]">
-                                    <Loader2 className="w-4 h-4 animate-spin text-[color:var(--primary)]" />
+                            <div className="absolute inset-0 bg-[color:var(--card)]/75 flex items-center justify-center z-30 pointer-events-none transition-opacity duration-150">
+                                <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-popover)] text-xs font-mono font-medium text-[color:var(--text)]">
+                                    <LoaderGooeyBlobs size={7} color="#C94A0C" />
                                     <span>Loading conversation...</span>
                                 </div>
                             </div>
@@ -2475,8 +2476,8 @@ export default function ChatIndex({
                                                                                     msg.is_deleted
                                                                                         ? 'italic bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
                                                                                         : isMine
-                                                                                        ? 'msg-bubble-sent bg-[color:var(--primary)] text-white font-normal rounded-tr-xs shadow-xs'
-                                                                                        : 'msg-bubble-received bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-tl-xs'
+                                                                                        ? 'msg-bubble-sent bg-[#FDECE3] dark:bg-[#402216] text-[color:var(--text)] border border-[#F6D3C1] dark:border-[#6A3520] font-normal rounded-tr-[6px]'
+                                                                                        : 'msg-bubble-received bg-[color:var(--card-surface)] border border-[color:var(--border)] text-[color:var(--text)] rounded-tl-[6px]'
                                                                                 }`}
                                                                             >
                                                                                 {msg.is_deleted ? (
@@ -2486,7 +2487,7 @@ export default function ChatIndex({
                                                                                         {/* Text Body */}
                                                                                         {msg.body && !msg.task_id && (
                                                                                             <p className="whitespace-pre-wrap select-text cursor-text">
-                                                                                                {renderMessageTextWithMentions(msg.body, isMine)}
+                                                                                                {renderMessageTextWithMentions(msg.body, false)}
                                                                                             </p>
                                                                                         )}
 
@@ -2495,13 +2496,13 @@ export default function ChatIndex({
                                                                                             <div
                                                                                                 className={`border border-[color:var(--border)] p-3 rounded-xl min-w-[280px] max-w-full space-y-2 mt-1.5 ${
                                                                                                     isMine
-                                                                                                        ? 'bg-black/15 dark:bg-white/10 text-white border-white/20'
-                                                                                                        : 'bg-[color:var(--soft-surface)]/75 text-[color:var(--text)]'
+                                                                                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)]'
+                                                                                                        : 'bg-[color:var(--surface)] text-[color:var(--text)]'
                                                                                                 } ${msg.isJustCreatedTask ? 'animate-task-highlight' : ''}`}
                                                                                             >
                                                                                                 <div className="flex items-center justify-between gap-2">
                                                                                                     <div className="flex items-center gap-1.5 font-bold text-xs">
-                                                                                                        <CheckSquare className={`w-4 h-4 ${isMine ? 'text-white' : 'text-[color:var(--primary)]'}`} />
+                                                                                                        <CheckSquare className="w-4 h-4 text-[color:var(--primary)]" />
                                                                                                         <span className="truncate">
                                                                                                             {msg.task.title}
                                                                                                         </span>
