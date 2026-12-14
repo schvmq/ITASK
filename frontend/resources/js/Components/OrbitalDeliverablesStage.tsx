@@ -45,7 +45,13 @@ export function OrbitalDeliverablesStage({
     const [isPinnedOpen, setIsPinnedOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const activeIndexRef = useRef(0);
-    const wheelCooldownUntilRef = useRef(0);
+    const lastWheelTimeRef = useRef(0);
+    const targetScrollTopRef = useRef(0);
+    const isAnimatingScrollRef = useRef(false);
+    const isSnapSettlingRef = useRef(false);
+    const glideRafRef = useRef<number | null>(null);
+    const glideLastFrameRef = useRef<number>(0);
+    const snapTimerRef = useRef<number | null>(null);
     const closeTimerRef = useRef<number | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -126,100 +132,266 @@ export function OrbitalDeliverablesStage({
         }, 260);
     }, [clearCloseTimer]);
 
+    const stopGlide = useCallback(() => {
+        if (glideRafRef.current !== null) {
+            window.cancelAnimationFrame(glideRafRef.current);
+            glideRafRef.current = null;
+        }
+        isAnimatingScrollRef.current = false;
+        isSnapSettlingRef.current = false;
+    }, []);
+
+    const clearSnapTimer = useCallback(() => {
+        if (snapTimerRef.current !== null) {
+            window.clearTimeout(snapTimerRef.current);
+            snapTimerRef.current = null;
+        }
+    }, []);
+
     useEffect(() => {
         return () => {
             clearCloseTimer();
+            clearSnapTimer();
+            stopGlide();
             if (rafRef.current !== null) {
                 window.cancelAnimationFrame(rafRef.current);
             }
         };
-    }, [clearCloseTimer]);
+    }, [clearCloseTimer, clearSnapTimer, stopGlide]);
+
+    const getCardScrollTop = useCallback((idx: number): number => {
+        const container = scrollContainerRef.current;
+        const node = itemRefs.current[idx];
+        if (!container || !node) return 0;
+        const raw = node.offsetTop + node.offsetHeight / 2 - container.clientHeight / 2;
+        const maxNative = Math.max(0, container.scrollHeight - container.clientHeight);
+        return Math.max(0, Math.min(maxNative, raw));
+    }, []);
+
+    const getNearestCardIndex = useCallback(
+        (scrollTop: number): number => {
+            const container = scrollContainerRef.current;
+            if (!container || items.length === 0) return 0;
+            const viewCenter = scrollTop + (container.clientHeight || 352) / 2;
+            let closestIdx = 0;
+            let closestDist = Infinity;
+            for (let idx = 0; idx < items.length; idx++) {
+                const node = itemRefs.current[idx];
+                if (!node) continue;
+                const center = node.offsetTop + node.offsetHeight / 2;
+                const d = Math.abs(center - viewCenter);
+                if (d < closestDist) {
+                    closestDist = d;
+                    closestIdx = idx;
+                }
+            }
+            return closestIdx;
+        },
+        [items.length]
+    );
 
     const measureScroll = useCallback(() => {
         const el = scrollContainerRef.current;
         if (!el) return;
         const scrollTop = el.scrollTop;
         const clientHeight = el.clientHeight || 352;
-        const viewCenter = scrollTop + clientHeight / 2;
-
-        // Find the card closest to vertical center
-        let closestIdx = 0;
-        let closestDist = Infinity;
-        itemRefs.current.forEach((node, idx) => {
-            if (!node) return;
-            const center = node.offsetTop + node.offsetHeight / 2;
-            const d = Math.abs(center - viewCenter);
-            if (d < closestDist) {
-                closestDist = d;
-                closestIdx = idx;
-            }
-        });
+        const closestIdx = getNearestCardIndex(scrollTop);
 
         activeIndexRef.current = closestIdx;
         setActiveIndex(closestIdx);
         setScrollState({ scrollTop, clientHeight });
-    }, []);
+    }, [getNearestCardIndex]);
+
+    const startSmoothGlide = useCallback(
+        (isSnap = false) => {
+            const container = scrollContainerRef.current;
+            if (!container) return;
+
+            if (prefersReducedMotion) {
+                stopGlide();
+                container.scrollTop = targetScrollTopRef.current;
+                measureScroll();
+                return;
+            }
+
+            isSnapSettlingRef.current = isSnap;
+            if (isAnimatingScrollRef.current) return;
+
+            isAnimatingScrollRef.current = true;
+            glideLastFrameRef.current = performance.now();
+
+            const step = (now: number) => {
+                const el = scrollContainerRef.current;
+                if (!el) {
+                    stopGlide();
+                    return;
+                }
+
+                const dt = Math.min(0.05, Math.max(0.001, (now - glideLastFrameRef.current) / 1000));
+                glideLastFrameRef.current = now;
+
+                const current = el.scrollTop;
+                const target = targetScrollTopRef.current;
+                const diff = target - current;
+
+                if (Math.abs(diff) < 0.45) {
+                    el.scrollTop = target;
+                    measureScroll();
+                    stopGlide();
+                    return;
+                }
+
+                // Responsive glide during active scrolling, softer settle when snapping to center
+                const stiffness = isSnapSettlingRef.current ? 11 : 15;
+                const factor = 1 - Math.exp(-stiffness * dt);
+                el.scrollTop = current + diff * factor;
+                measureScroll();
+
+                glideRafRef.current = window.requestAnimationFrame(step);
+            };
+
+            glideRafRef.current = window.requestAnimationFrame(step);
+        },
+        [measureScroll, prefersReducedMotion, stopGlide]
+    );
+
+    const scheduleSettleSnap = useCallback(
+        (delayMs = 140) => {
+            clearSnapTimer();
+            snapTimerRef.current = window.setTimeout(() => {
+                const container = scrollContainerRef.current;
+                if (!container || items.length <= 1) return;
+                const referenceTop = isAnimatingScrollRef.current
+                    ? targetScrollTopRef.current
+                    : container.scrollTop;
+                const nearestIdx = getNearestCardIndex(referenceTop);
+                const snapTop = getCardScrollTop(nearestIdx);
+                targetScrollTopRef.current = snapTop;
+                if (Math.abs(container.scrollTop - snapTop) > 0.5) {
+                    startSmoothGlide(true);
+                } else {
+                    measureScroll();
+                }
+            }, delayMs);
+        },
+        [clearSnapTimer, getCardScrollTop, getNearestCardIndex, items.length, measureScroll, startSmoothGlide]
+    );
 
     const handleScroll = useCallback(() => {
+        if (isAnimatingScrollRef.current) return;
+        const container = scrollContainerRef.current;
+        if (container) {
+            targetScrollTopRef.current = container.scrollTop;
+        }
         if (rafRef.current !== null) {
             window.cancelAnimationFrame(rafRef.current);
         }
         rafRef.current = window.requestAnimationFrame(measureScroll);
-    }, [measureScroll]);
+        scheduleSettleSnap(165);
+    }, [measureScroll, scheduleSettleSnap]);
 
     const scrollToIndex = useCallback(
         (targetIndex: number) => {
             const clamped = Math.max(0, Math.min(items.length - 1, targetIndex));
             const container = scrollContainerRef.current;
-            const node = itemRefs.current[clamped];
-            if (!container || !node) return;
+            if (!container || !itemRefs.current[clamped]) return;
+            clearSnapTimer();
             activeIndexRef.current = clamped;
-            const targetTop =
-                node.offsetTop + node.offsetHeight / 2 - container.clientHeight / 2;
-            container.scrollTo({
-                top: Math.max(0, targetTop),
-                behavior: prefersReducedMotion ? 'auto' : 'smooth',
-            });
             setActiveIndex(clamped);
+            targetScrollTopRef.current = getCardScrollTop(clamped);
+            startSmoothGlide(true);
         },
-        [items.length, prefersReducedMotion]
+        [clearSnapTimer, getCardScrollTop, items.length, startSmoothGlide]
     );
 
-    // Prevent discrete mouse-wheel clicks (±100–120px) from skipping over adjacent cards
+    // Velocity-aware smooth wheel scrolling:
+    // - Slow / deliberate mouse clicks step smoothly 1 card at a time & settle centered
+    // - Fast mouse wheel spins or trackpad swipes glide fluidly across multiple cards, then snap gently on pause
     useEffect(() => {
         if (!isExpanded || items.length <= 1) return;
         const container = scrollContainerRef.current;
         if (!container) return;
 
         const onWheel = (e: WheelEvent) => {
-            if (Math.abs(e.deltaY) < 1) return;
-            // Discrete mouse wheel notch (line/page mode or >= 48px single step)
+            if (Math.abs(e.deltaY) < 0.5) return;
+            e.preventDefault();
+
+            const now = performance.now();
+            const gap = now - lastWheelTimeRef.current;
+            lastWheelTimeRef.current = now;
+
+            const minTop = getCardScrollTop(0);
+            const maxTop = getCardScrollTop(items.length - 1);
+
+            const firstNode = itemRefs.current[0];
+            const secondNode = itemRefs.current[1];
+            const cardStep =
+                firstNode && secondNode
+                    ? Math.max(56, Math.abs(secondNode.offsetTop - firstNode.offsetTop))
+                    : 74;
+
+            if (!isAnimatingScrollRef.current) {
+                targetScrollTopRef.current = container.scrollTop;
+            }
+
             const isDiscreteMouseWheel = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 48;
-            if (!isDiscreteMouseWheel) {
+
+            if (isDiscreteMouseWheel) {
+                const direction = e.deltaY > 0 ? 1 : -1;
+                if (gap > 115) {
+                    // Careful slow scroll: advance cleanly by exactly 1 card center (never skips)
+                    const currentIdx = getNearestCardIndex(targetScrollTopRef.current);
+                    const nextIdx = Math.max(0, Math.min(items.length - 1, currentIdx + direction));
+                    targetScrollTopRef.current = getCardScrollTop(nextIdx);
+                    clearSnapTimer();
+                    startSmoothGlide(true);
+                    return;
+                }
+                // Fast wheel spin: continuous fluid acceleration with no dropped clicks
+                const boost = gap < 55 ? 1.55 : 1.15;
+                targetScrollTopRef.current = Math.max(
+                    minTop,
+                    Math.min(maxTop, targetScrollTopRef.current + direction * cardStep * boost)
+                );
+                startSmoothGlide(false);
+                scheduleSettleSnap(135);
                 return;
             }
-            e.preventDefault();
-            const now = performance.now();
-            if (now < wheelCooldownUntilRef.current) return;
-            wheelCooldownUntilRef.current = now + 170;
-            const direction = e.deltaY > 0 ? 1 : -1;
-            scrollToIndex(activeIndexRef.current + direction);
+
+            // Smooth trackpad / precision wheel: fluid direct glide + soft center snap on rest
+            targetScrollTopRef.current = Math.max(
+                minTop,
+                Math.min(maxTop, targetScrollTopRef.current + e.deltaY * 1.05)
+            );
+            startSmoothGlide(false);
+            scheduleSettleSnap(145);
         };
 
         container.addEventListener('wheel', onWheel, { passive: false });
         return () => container.removeEventListener('wheel', onWheel);
-    }, [isExpanded, items.length, scrollToIndex]);
+    }, [
+        clearSnapTimer,
+        getCardScrollTop,
+        getNearestCardIndex,
+        isExpanded,
+        items.length,
+        scheduleSettleSnap,
+        startSmoothGlide,
+    ]);
 
     useEffect(() => {
-        if (!isExpanded) return;
+        if (!isExpanded) {
+            clearSnapTimer();
+            stopGlide();
+            return;
+        }
         const id = window.requestAnimationFrame(() => {
             // Center first card cleanly when expanding
             if (scrollContainerRef.current && itemRefs.current[0]) {
                 const container = scrollContainerRef.current;
-                const first = itemRefs.current[0];
-                const targetTop =
-                    first.offsetTop + first.offsetHeight / 2 - container.clientHeight / 2;
-                container.scrollTop = Math.max(0, targetTop);
+                const firstTop = getCardScrollTop(0);
+                container.scrollTop = firstTop;
+                targetScrollTopRef.current = firstTop;
             }
             measureScroll();
         });
@@ -233,7 +405,7 @@ export function OrbitalDeliverablesStage({
             window.cancelAnimationFrame(id);
             ro.disconnect();
         };
-    }, [isExpanded, items.length, measureScroll]);
+    }, [clearSnapTimer, getCardScrollTop, isExpanded, items.length, measureScroll, stopGlide]);
 
     return (
         <div className="relative w-full min-h-[26rem] sm:min-h-[28.5rem] flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-3 px-1 sm:px-2 py-3 select-none">
@@ -491,7 +663,7 @@ export function OrbitalDeliverablesStage({
                             <div
                                 ref={scrollContainerRef}
                                 onScroll={handleScroll}
-                                className="itask-orbit-scroll overscroll-contain relative h-[22rem] overflow-y-auto overflow-x-visible snap-y snap-mandatory px-2 py-[7.5rem]"
+                                className="itask-orbit-scroll overscroll-contain relative h-[22rem] overflow-y-auto overflow-x-visible px-2 py-[7.5rem]"
                             >
                                 <div className="flex flex-col items-stretch">
                                     {items.map((item, idx) => {
@@ -506,25 +678,35 @@ export function OrbitalDeliverablesStage({
                                         const absDist = Math.abs(rawDist);
                                         const isFocused = absDist < 0.45;
 
-                                        // Curved orbital path: active center bows outward (+24px), background cards curve inward behind it
+                                        // Curved orbital path: active center bows outward (+22px), background cards curve inward behind it
                                         const arcFactor = Math.cos(
                                             Math.min(1, absDist / 1.9) * (Math.PI / 2)
                                         );
                                         const arcX = prefersReducedMotion
                                             ? 0
-                                            : Math.round(arcFactor * 26 - 4);
+                                            : Number((arcFactor * 26 - 4).toFixed(2));
 
-                                        // Center card is noticeably larger (1.06), non-focused cards step down smoothly (0.90 -> 0.80)
+                                        // Center card is noticeably larger (1.06), non-focused cards step down smoothly (0.90 -> 0.78)
                                         const cardScale = prefersReducedMotion
                                             ? 1
-                                            : Math.max(0.78, 1.06 - Math.min(absDist, 2.2) * 0.14);
+                                            : Number(
+                                                  Math.max(
+                                                      0.78,
+                                                      1.06 - Math.min(absDist, 2.2) * 0.14
+                                                  ).toFixed(4)
+                                              );
 
                                         // Non-focused cards fade gracefully while staying clearly visible behind the active center card
                                         const cardOpacity = prefersReducedMotion
                                             ? isFocused
                                                 ? 1
                                                 : 0.55
-                                            : Math.max(0.26, 1 - Math.min(absDist, 2.2) * 0.38);
+                                            : Number(
+                                                  Math.max(
+                                                      0.26,
+                                                      1 - Math.min(absDist, 2.2) * 0.38
+                                                  ).toFixed(3)
+                                              );
 
                                         // Layer active card on top of adjacent faded cards
                                         const zIndex = isFocused
@@ -542,7 +724,7 @@ export function OrbitalDeliverablesStage({
                                                 : 'bg-[#0F171E] dark:bg-[#F3F4F6]';
 
                                         return (
-                                            <motion.button
+                                            <button
                                                 key={item.id}
                                                 ref={(node) => {
                                                     itemRefs.current[idx] = node;
@@ -560,38 +742,17 @@ export function OrbitalDeliverablesStage({
                                                         ? `Open ${item.title} — ${item.projectTitle}`
                                                         : `Focus ${item.title}`
                                                 }
-                                                initial={
-                                                    prefersReducedMotion
-                                                        ? { opacity: cardOpacity }
-                                                        : { opacity: 0, x: -18, scale: 0.88 }
-                                                }
-                                                animate={{
-                                                    opacity: cardOpacity,
-                                                    x: arcX,
-                                                    scale: cardScale,
-                                                }}
-                                                whileHover={
-                                                    prefersReducedMotion
-                                                        ? undefined
-                                                        : {
-                                                              opacity: isFocused ? 1 : Math.min(0.88, cardOpacity + 0.25),
-                                                              x: arcX + (isFocused ? 4 : 6),
-                                                          }
-                                                }
-                                                whileTap={{ scale: cardScale * 0.97 }}
-                                                transition={{
-                                                    opacity: { duration: 0.16, ease: 'easeOut' },
-                                                    x: { type: 'spring', stiffness: 320, damping: 28 },
-                                                    scale: { type: 'spring', stiffness: 320, damping: 28 },
-                                                }}
                                                 style={{
                                                     zIndex,
+                                                    opacity: cardOpacity,
+                                                    transform: `translate3d(${arcX}px, 0, 0) scale(${cardScale})`,
                                                     transformOrigin: 'left center',
+                                                    willChange: 'transform, opacity',
                                                 }}
-                                                className={`relative snap-center -my-1 w-[calc(100%-1.5rem)] text-left rounded-[16px] px-4 py-3 flex items-center justify-between gap-2.5 cursor-pointer transition-[border-color,box-shadow,background-color] ${
+                                                className={`group relative -my-1 w-[calc(100%-1.5rem)] text-left rounded-[16px] px-4 py-3 flex items-center justify-between gap-2.5 cursor-pointer transition-[border-color,box-shadow,background-color] duration-150 ${
                                                     isFocused
                                                         ? 'bg-[color:var(--surface)] border-[1.5px] border-[color:var(--accent)] shadow-[0_14px_32px_rgba(15,23,30,0.12)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.55)]'
-                                                        : 'bg-[color:var(--surface)]/95 border border-[color:var(--border)] shadow-[var(--shadow-2xs)]'
+                                                        : 'bg-[color:var(--surface)]/95 border border-[color:var(--border)] hover:border-[color:var(--accent)]/55 shadow-[var(--shadow-2xs)]'
                                                 }`}
                                             >
                                                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -632,12 +793,12 @@ export function OrbitalDeliverablesStage({
                                                 {isFocused ? (
                                                     <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[color:var(--accent-soft)] text-[color:var(--accent-text)] font-mono text-[0.625rem] font-semibold shrink-0">
                                                         <span>Open</span>
-                                                        <ChevronRight className="w-3 h-3" />
+                                                        <ChevronRight className="w-3 h-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                                                     </span>
                                                 ) : (
-                                                    <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0 opacity-60" />
+                                                    <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0 opacity-60 transition-transform duration-150 group-hover:translate-x-0.5" />
                                                 )}
-                                            </motion.button>
+                                            </button>
                                         );
                                     })}
                                 </div>
