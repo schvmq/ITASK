@@ -1426,8 +1426,8 @@ export default function ProjectShow({
                             );
                         })()}
 
-                        {/* Tier 3: Spring-Animated Pill Navigation Tabs */}
-                        <div className="glass-subtle !rounded-full inline-flex items-center gap-1 p-1 max-w-full overflow-x-auto">
+                        {/* Tier 3: Underlined Spring Navigation Tabs */}
+                        <div className="inline-flex items-center gap-5 border-b border-[color:var(--border)] w-full overflow-x-auto pt-1">
                             {tabs.map((tab) => {
                                 const isActive = effectiveTab === tab.key;
                                 return (
@@ -1435,31 +1435,31 @@ export default function ProjectShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`relative px-4 py-2 rounded-full text-[0.875rem] font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`relative pb-3 text-[0.875rem] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
-                                                ? 'text-white dark:text-[#16130F] font-semibold'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                ? 'text-[color:var(--text)] font-semibold'
+                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                                         }`}
                                     >
+                                        <span>{tab.label}</span>
+                                        {tab.count !== undefined && (
+                                            <span
+                                                className={`text-xs font-mono font-semibold px-1.5 py-0.5 rounded-full tabular-nums leading-none ${
+                                                    isActive
+                                                        ? 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)]'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
+                                                }`}
+                                            >
+                                                {tab.count}
+                                            </span>
+                                        )}
                                         {isActive && (
                                             <motion.span
                                                 layoutId="project-show-tab-pill"
                                                 transition={SPRING_UI}
                                                 aria-hidden="true"
-                                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                                className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
                                             />
-                                        )}
-                                        <span className="relative z-10">{tab.label}</span>
-                                        {tab.count !== undefined && (
-                                            <span
-                                                className={`relative z-10 text-xs font-mono font-bold px-1.5 py-0.5 rounded-full tabular-nums leading-none ${
-                                                    isActive
-                                                        ? 'bg-[color:var(--primary)] text-[color:var(--primary-btn-text)]'
-                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
-                                                }`}
-                                            >
-                                                {tab.count}
-                                            </span>
                                         )}
                                     </button>
                                 );

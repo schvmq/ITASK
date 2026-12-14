@@ -563,7 +563,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                     </div>
 
                     <div
-                        className="glass-subtle !rounded-full inline-flex items-center p-1 shrink-0 self-start sm:self-auto"
+                        className="bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center p-1 shrink-0 self-start sm:self-auto"
                         role="tablist"
                         aria-label="Tasks view mode"
                     >
@@ -581,7 +581,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     data-testid={`tasks-${mode}-view-btn`}
                                     className={`relative px-4 min-h-[34px] rounded-full text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                         active
-                                            ? 'text-white dark:text-[#16130F] font-semibold'
+                                            ? 'text-white dark:text-[#0F171E] font-semibold'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                     }`}
                                 >
@@ -590,7 +590,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                             layoutId="mytasks-view-pill"
                                             transition={SPRING_UI}
                                             aria-hidden="true"
-                                            className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                            className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
                                         />
                                     )}
                                     <span className="relative z-10">{label}</span>
@@ -607,7 +607,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 >
                     <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                         <div
-                            className="glass-subtle !rounded-full inline-flex items-center p-1 shrink-0"
+                            className="bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center p-1 shrink-0"
                             role="tablist"
                             aria-label="Task scope"
                         >
@@ -618,7 +618,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 onClick={() => handleScopeToggle('mine')}
                                 className={`relative px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'mine'
-                                        ? 'text-white dark:text-[#16130F] font-semibold'
+                                        ? 'text-white dark:text-[#0F171E] font-semibold'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                 }`}
                             >
@@ -627,7 +627,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                         layoutId="mytasks-scope-pill"
                                         transition={SPRING_UI}
                                         aria-hidden="true"
-                                        className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                        className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
                                     />
                                 )}
                                 <span className="relative z-10">Assigned to me</span>
@@ -639,7 +639,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 onClick={() => handleScopeToggle('all')}
                                 className={`relative px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'all'
-                                        ? 'text-white dark:text-[#16130F] font-semibold'
+                                        ? 'text-white dark:text-[#0F171E] font-semibold'
                                         : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                 }`}
                             >
@@ -648,7 +648,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                         layoutId="mytasks-scope-pill"
                                         transition={SPRING_UI}
                                         aria-hidden="true"
-                                        className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                        className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
                                     />
                                 )}
                                 <span className="relative z-10">All team tasks</span>
@@ -662,7 +662,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 placeholder="Search task or assignee..."
                                 value={searchTerm}
                                 onChange={(e) => handleSearchChange(e.target.value)}
-                                className="glass-subtle !rounded-[16px] w-full min-h-[38px] pl-9 pr-7 text-[0.78125rem] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                                className="w-full min-h-[38px] pl-9 pr-7 text-[0.78125rem] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-[10px] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                             />
                             {searchTerm && (
                                 <button

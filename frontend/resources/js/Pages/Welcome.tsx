@@ -1,11 +1,14 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { motion } from 'motion/react';
 import {
     AppLayout,
     openCreateProjectModal,
     openJoinProjectModal,
     openTaskPopup,
 } from '@/Layouts/AppLayout';
+import { NumberCounter } from '@/Components/NumberCounter';
+import { staggerContainer, surfaceRiseVariant } from '@/animations';
 import { can } from '@/lib/permissions';
 import {
     PageProps,
@@ -438,33 +441,120 @@ export default function Welcome({
         return `${todayFormatted} · ${taskPart}.`;
     }, [todayFormatted, openAssignedTasks.length, overdueEventsCount, overdueTasks.length]);
 
+    const workspaceProgressPct = useMemo(() => {
+        const totalTasks = assignedTasks.length || (stats?.assignedTasksCount ?? 0);
+        const doneTasks =
+            assignedTasks.filter((t) => isTaskCompleted(String(t.id), t.status)).length ||
+            (stats?.completedTasksCount ?? 0);
+        if (totalTasks > 0) {
+            return calculateProgressPercentage(doneTasks, totalTasks);
+        }
+        if (projects.length > 0) {
+            return Math.round(
+                projects.reduce((sum, p) => sum + (p.progressPercentage || 0), 0) / projects.length
+            );
+        }
+        return 0;
+    }, [assignedTasks, stats, isTaskCompleted, projects]);
+
+    const overdueDeliverablesCount = useMemo(() => {
+        const overdueDeliv = upcomingDeliverables.filter((d) => d.is_overdue).length;
+        return overdueDeliv || overdueTasks.length || overdueEventsCount;
+    }, [upcomingDeliverables, overdueTasks.length, overdueEventsCount]);
+
+    const activeEventsCount = useMemo(
+        () => stats?.activeProjectsCount ?? projects.filter((p) => p.status !== 'Archived').length,
+        [stats, projects]
+    );
+
+    const dueTodayItems = useMemo(() => {
+        const items: Array<{ id: string; title: string; meta: string; onClick: () => void }> = [];
+        assignedTasks
+            .filter((t) => t.status !== 'Completed' && t.due_date === todayStr)
+            .forEach((t) =>
+                items.push({
+                    id: `today-t-${t.id}`,
+                    title: t.title,
+                    meta: `Task · today`,
+                    onClick: () => handleOpenTaskInPopup(t),
+                })
+            );
+        upcomingDeliverables
+            .filter((d) => d.due_date === todayStr || d.days_until_due === 0)
+            .forEach((d) =>
+                items.push({
+                    id: `today-d-${d.id}`,
+                    title: d.title,
+                    meta: `Deliverable · today`,
+                    onClick: () => router.visit(d.action_url),
+                })
+            );
+        return items;
+    }, [assignedTasks, upcomingDeliverables, todayStr, handleOpenTaskInPopup]);
+
+    const centerOrbitItems = useMemo(() => {
+        const list = [...dueTodayItems];
+        if (list.length < 4) {
+            upcomingDeliverables
+                .filter((d) => !list.some((x) => x.id === `today-d-${d.id}`))
+                .slice(0, 4 - list.length)
+                .forEach((d) =>
+                    list.push({
+                        id: `up-d-${d.id}`,
+                        title: d.title,
+                        meta: `Deliverable · ${d.due_date_formatted || formatDueRelativeChip(d.due_date, d.is_overdue)}`,
+                        onClick: () => router.visit(d.action_url),
+                    })
+                );
+        }
+        if (list.length < 4) {
+            openAssignedTasks
+                .filter((t) => !list.some((x) => x.id === `today-t-${t.id}`))
+                .slice(0, 4 - list.length)
+                .forEach((t) =>
+                    list.push({
+                        id: `up-t-${t.id}`,
+                        title: t.title,
+                        meta: `Task · ${formatDueRelativeChip(t.due_date, t.is_overdue)}`,
+                        onClick: () => handleOpenTaskInPopup(t),
+                    })
+                );
+        }
+        return list.slice(0, 4);
+    }, [dueTodayItems, upcomingDeliverables, openAssignedTasks, handleOpenTaskInPopup]);
+
     return (
         <AppLayout hidePageHeadingBanner={true}>
             <Head title={`${getTimeGreeting()}, ${firstName} — ITASK`} />
 
-            <div className="space-y-4 sm:space-y-5">
+            <motion.div
+                variants={staggerContainer}
+                initial="hidden"
+                animate="visible"
+                className="space-y-5 pt-1"
+            >
                 {/* ══ Pending Leadership Invitations (Chairperson Transfer FR15) ══ */}
                 {pendingLeadershipInvitations.length > 0 && (
-                    <div className="space-y-3">
+                    <motion.div variants={surfaceRiseVariant} className="space-y-3">
                         {pendingLeadershipInvitations.map((inv) => (
                             <div
                                 key={inv.id}
-                                className="p-4 sm:p-5 rounded-[12px] border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                                className="p-4 sm:p-5 rounded-[16px] border border-[color:var(--status-info-border)] bg-[color:var(--status-info-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                             >
                                 <div className="flex items-start gap-3">
-                                    <div className="p-2 rounded-[8px] bg-blue-600 text-white shrink-0">
+                                    <div className="p-2 rounded-[10px] bg-[color:var(--status-info)] text-white shrink-0">
                                         <Users className="w-5 h-5" />
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-sm font-bold text-blue-950 dark:text-blue-100">
+                                            <span className="text-sm font-bold text-[color:var(--text)]">
                                                 Event Chairperson Leadership Invitation
                                             </span>
                                             <Badge variant="accent">Response Required</Badge>
                                         </div>
-                                        <p className="text-[0.8125rem] text-blue-900/80 dark:text-blue-200 mt-1">
-                                            <strong>{inv.initiator_name}</strong> invited you to take over as{' '}
-                                            <strong>Chairperson</strong> for <strong>"{inv.project_title}"</strong>.
+                                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-1">
+                                            <strong className="text-[color:var(--text)]">{inv.initiator_name}</strong> invited you to take over as{' '}
+                                            <strong className="text-[color:var(--text)]">Chairperson</strong> for <strong className="text-[color:var(--text)]">"{inv.project_title}"</strong>.
                                         </p>
                                     </div>
                                 </div>
@@ -490,12 +580,15 @@ export default function Welcome({
                                 </div>
                             </div>
                         ))}
-                    </div>
+                    </motion.div>
                 )}
 
                 {/* ══ Skill Onboarding Banner ══ */}
                 {needsSkillOnboarding && (
-                    <div className="px-4 py-3 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <motion.div
+                        variants={surfaceRiseVariant}
+                        className="px-4 py-3 rounded-[14px] border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
                         <div className="flex items-center gap-2.5 min-w-0">
                             <Sparkles className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
                             <p className="text-[0.8125rem] text-[color:var(--text)] truncate">
@@ -507,21 +600,21 @@ export default function Welcome({
                                 Complete Profile
                             </Button>
                         </Link>
-                    </div>
+                    </motion.div>
                 )}
 
-                {/* ══ 1. Greeting Header ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                    <div>
-                        <h1 className="font-heading text-2xl sm:text-[1.625rem] font-bold text-[color:var(--text)] tracking-tight leading-tight">
-                            {getTimeGreeting()}, {firstName}
-                        </h1>
-                        <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                            {subtitleText}
-                        </p>
-                    </div>
-
-                    {isAdmin && (
+                {/* Admin Console Shortcut Header */}
+                {isAdmin && (
+                    <motion.div
+                        variants={surfaceRiseVariant}
+                        className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
+                    >
+                        <div>
+                            <h1 className="font-heading text-3xl font-bold text-[color:var(--text)] tracking-[-0.03em] leading-tight">
+                                {getTimeGreeting()}, {firstName}
+                            </h1>
+                            <p className="text-sm text-[color:var(--muted)] mt-1">{subtitleText}</p>
+                        </div>
                         <Link href="/admin/dashboard" className="shrink-0">
                             <Button
                                 variant="primary"
@@ -531,481 +624,521 @@ export default function Welcome({
                                 Open Admin Console
                             </Button>
                         </Link>
-                    )}
-                </div>
-
-                {/* ══ Enterprise Quick-Navigation & Completion Strip ══ */}
-                {!isAdmin && (
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        <Link
-                            href="/my-tasks"
-                            prefetch
-                            className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
-                        >
-                            <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
-                                Open tasks
-                            </p>
-                            <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
-                                {openAssignedTasks.length}
-                            </p>
-                        </Link>
-
-                        <Link
-                            href="/projects"
-                            prefetch
-                            className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
-                        >
-                            <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
-                                Active events
-                            </p>
-                            <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
-                                {stats?.activeProjectsCount ?? projects.filter((p) => p.status !== 'Archived').length}
-                            </p>
-                        </Link>
-
-                        <Link
-                            href="/my-tasks?status=Under+Review"
-                            prefetch
-                            className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
-                        >
-                            <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
-                                Awaiting review
-                            </p>
-                            <p className="font-heading text-2xl font-bold text-[color:var(--text)] mt-1 leading-tight">
-                                {pendingReviews.length}
-                            </p>
-                        </Link>
-
-                        <div className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] flex flex-col justify-center">
-                            {(() => {
-                                const totalTasks = assignedTasks.length || (stats?.assignedTasksCount ?? 0);
-                                const doneTasks =
-                                    assignedTasks.filter((t) => isTaskCompleted(String(t.id), t.status)).length ||
-                                    (stats?.completedTasksCount ?? 0);
-                                const pct =
-                                    totalTasks > 0
-                                        ? calculateProgressPercentage(doneTasks, totalTasks)
-                                        : projects.length > 0
-                                            ? Math.round(
-                                                  projects.reduce((sum, p) => sum + (p.progressPercentage || 0), 0) /
-                                                      projects.length
-                                              )
-                                            : 0;
-                                return (
-                                    <StatusProgressBar
-                                        progress={pct}
-                                        isCompleted={totalTasks > 0 && doneTasks >= totalTasks}
-                                        size="sm"
-                                        showLabel
-                                        showBadge
-                                        labelText={
-                                            totalTasks > 0
-                                                ? `${doneTasks}/${totalTasks} tasks done`
-                                                : 'Workspace progress'
-                                        }
-                                        ariaLabel="Overall task completion progress"
-                                    />
-                                );
-                            })()}
-                        </div>
-                    </div>
+                    </motion.div>
                 )}
 
                 {/* First Login Onboarding */}
                 {isFirstLogin && !isAdmin && (
-                    <Card className="p-5 sm:p-6 space-y-4">
-                        <div className="flex items-start justify-between gap-4 flex-wrap">
-                            <div>
-                                <h2 className="font-heading text-lg font-bold text-[color:var(--text)]">
-                                    Get started with ITASK
-                                </h2>
-                                <p className="text-[0.8125rem] text-[color:var(--muted)] mt-1">
-                                    Create an event directly, import an official Special Order, or join with an invitation code.
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {createProjectPerm.allowed && (
-                                    <Button
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={() => openCreateProjectModal()}
-                                        leftIcon={<Plus className="w-4 h-4" />}
-                                    >
-                                        Create event
-                                    </Button>
-                                )}
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => openJoinProjectModal()}
-                                >
-                                    Join with code
-                                </Button>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[color:var(--border)]">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    handleTemplateClick(
-                                        'CCIS Accreditation Visit Task Force',
-                                        'Institutional accreditation self-survey tasks, documents, and exhibit preparations.'
-                                    )
-                                }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
-                            >
-                                <BookOpen className="w-4 h-4 text-[color:var(--accent)] mb-1" />
-                                Accreditation Visit
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    handleTemplateClick(
-                                        'Curriculum Revision Technical Working Group',
-                                        'Program curricular redesign, syllabus updates, and stakeholder consultations.'
-                                    )
-                                }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
-                            >
-                                <Users className="w-4 h-4 text-[color:var(--accent)] mb-1" />
-                                Curriculum Revision TWG
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    handleTemplateClick(
-                                        'College Days & IT Congress Coordination',
-                                        'Event logistics, committees, symposium coordination, and registration.'
-                                    )
-                                }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
-                            >
-                                <CalendarDays className="w-4 h-4 text-[color:var(--accent)] mb-1" />
-                                College Days / Congress
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    handleTemplateClick(
-                                        'Faculty Research Colloquium Committee',
-                                        'Research presentation scheduling, peer reviews, and proceedings documentation.'
-                                    )
-                                }
-                                className="p-3 min-h-[44px] text-left rounded-[8px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
-                            >
-                                <FileText className="w-4 h-4 text-[color:var(--accent)] mb-1" />
-                                Research Colloquium
-                            </button>
-                        </div>
-                    </Card>
-                )}
-
-                {/* ══ 2. Priority Triage Row: Do this next (Left) + Needs attention (Right) ══ */}
-                {!isAdmin && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 items-start">
-                        {/* Left: Do this next */}
-                        <Card
-                            isAttention={Boolean(topPriorityTask)}
-                            padding="none"
-                            className="min-w-0 overflow-hidden"
-                        >
-                            <div className="px-4 py-2.5 border-b border-[color:var(--border)] flex items-center justify-between gap-3">
-                                <h2 className="text-sm font-bold text-[color:var(--text)] whitespace-nowrap shrink-0">
-                                    Do this next
-                                </h2>
-                                {topPriorityTask && (
-                                    <button
-                                        type="button"
-                                        onClick={() => router.visit(`/projects/${topPriorityTask.project.id}`)}
-                                        title={`${topPriorityTask.project.title} · ${topPriorityTask.committee.name}`}
-                                        className="text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] truncate min-w-0 cursor-pointer transition-colors"
-                                    >
-                                        {topPriorityTask.project.title} · {topPriorityTask.committee.name}
-                                    </button>
-                                )}
-                            </div>
-
-                            {!topPriorityTask ? (
-                                <div className="p-5 py-6 text-center space-y-3">
-                                    <div className="w-10 h-10 rounded-full bg-[color:var(--status-success-bg)] text-[color:var(--status-success-text)] flex items-center justify-center mx-auto">
-                                        <CheckCircle2 className="w-5 h-5 stroke-[2]" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <p className="text-[0.9375rem] font-semibold text-[color:var(--text)]">
-                                            You are all caught up
-                                        </p>
-                                        <p className="text-sm text-slate-600 dark:text-slate-300">
-                                            No pending tasks assigned to you right now.
-                                        </p>
-                                    </div>
-                                    <div className="pt-1 flex items-center justify-center gap-2.5 flex-wrap">
-                                        {createProjectPerm.allowed && (
-                                            <Button
-                                                variant="primary"
-                                                size="sm"
-                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
-                                                onClick={() => openCreateProjectModal()}
-                                                leftIcon={<Plus className="w-3.5 h-3.5" />}
-                                            >
-                                                Create Event
-                                            </Button>
-                                        )}
-                                        <Link href="/my-tasks" prefetch>
-                                            <Button
-                                                variant="secondary"
-                                                size="sm"
-                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
-                                            >
-                                                View My Tasks
-                                            </Button>
-                                        </Link>
-                                    </div>
+                    <motion.div variants={surfaceRiseVariant}>
+                        <Card className="p-5 sm:p-6 space-y-4">
+                            <div className="flex items-start justify-between gap-4 flex-wrap">
+                                <div>
+                                    <h2 className="font-heading text-lg font-bold text-[color:var(--text)]">
+                                        Get started with ITASK
+                                    </h2>
+                                    <p className="text-[0.8125rem] text-[color:var(--muted)] mt-1">
+                                        Create an event directly, import an official Special Order, or join with an invitation code.
+                                    </p>
                                 </div>
-                            ) : (
-                                <div className="p-4 space-y-3">
-                                    <div className="space-y-2 min-w-0">
-                                        <div className="flex items-start gap-2.5 min-w-0">
-                                            <div className="pt-0.5 shrink-0">
-                                                <Checkbox
-                                                    checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                                    disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                                    onChange={() => handleToggleAssignedTask(topPriorityTask)}
-                                                    aria-label={`Toggle completion for ${topPriorityTask.title}`}
-                                                />
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenTaskInPopup(topPriorityTask)}
-                                                className="text-left min-w-0 flex-1 cursor-pointer group"
-                                            >
-                                                <h3 className="font-heading text-base sm:text-[1.0625rem] font-bold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors leading-snug break-words">
-                                                    {topPriorityTask.title}
-                                                </h3>
-                                            </button>
-                                        </div>
-
-                                        <div className="flex items-center gap-2 flex-wrap text-xs pl-7">
-                                            <span
-                                                className={`px-2 py-0.5 rounded-[6px] text-[0.6875rem] font-semibold shrink-0 ${
-                                                    topPriorityTask.is_overdue
-                                                        ? 'bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]'
-                                                        : 'bg-[color:var(--soft-surface)] text-slate-700 dark:text-slate-200'
-                                                }`}
-                                            >
-                                                {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)}
-                                            </span>
-                                            <Link
-                                                href={topPriorityTask.action_url}
-                                                className="text-[color:var(--muted)] hover:text-[color:var(--accent)] font-medium truncate transition-colors"
-                                            >
-                                                {topPriorityTask.status === 'Returned'
-                                                    ? 'Returned for revision'
-                                                    : topPriorityTask.activity.title}
-                                            </Link>
-                                        </div>
-
-                                        <div className="pt-0.5 pl-7">
-                                            <StatusProgressBar
-                                                progress={calculateTaskCompletionPercentage({
-                                                    status: isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)
-                                                        ? 'Completed'
-                                                        : completingTaskIds.has(`task-${topPriorityTask.id}`) && topPriorityTask.requires_review
-                                                            ? 'Under Review'
-                                                            : topPriorityTask.status,
-                                                })}
-                                                status={topPriorityTask.status}
-                                                isCompleted={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                                size="sm"
-                                                showLabel
-                                                showBadge
-                                                labelText={`Stage: ${topPriorityTask.status}`}
-                                                ariaLabel="Top priority task progress"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center gap-2 flex-wrap">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {createProjectPerm.allowed && (
                                         <Button
                                             variant="primary"
                                             size="sm"
-                                            className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                            onClick={() => openCreateProjectModal()}
+                                            leftIcon={<Plus className="w-4 h-4" />}
+                                        >
+                                            Create event
+                                        </Button>
+                                    )}
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => openJoinProjectModal()}
+                                    >
+                                        Join with code
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[color:var(--border)]">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        handleTemplateClick(
+                                            'CCIS Accreditation Visit Task Force',
+                                            'Institutional accreditation self-survey tasks, documents, and exhibit preparations.'
+                                        )
+                                    }
+                                    className="p-3 min-h-[44px] text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
+                                >
+                                    <BookOpen className="w-4 h-4 text-[color:var(--accent)] mb-1" />
+                                    Accreditation Visit
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        handleTemplateClick(
+                                            'Curriculum Revision Technical Working Group',
+                                            'Program curricular redesign, syllabus updates, and stakeholder consultations.'
+                                        )
+                                    }
+                                    className="p-3 min-h-[44px] text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
+                                >
+                                    <Users className="w-4 h-4 text-[color:var(--accent)] mb-1" />
+                                    Curriculum Revision TWG
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        handleTemplateClick(
+                                            'College Days & IT Congress Coordination',
+                                            'Event logistics, committees, symposium coordination, and registration.'
+                                        )
+                                    }
+                                    className="p-3 min-h-[44px] text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
+                                >
+                                    <CalendarDays className="w-4 h-4 text-[color:var(--accent)] mb-1" />
+                                    College Days / Congress
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        handleTemplateClick(
+                                            'Faculty Research Colloquium Committee',
+                                            'Research presentation scheduling, peer reviews, and proceedings documentation.'
+                                        )
+                                    }
+                                    className="p-3 min-h-[44px] text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:border-[color:var(--accent)] transition-colors cursor-pointer text-[0.8125rem] font-medium"
+                                >
+                                    <FileText className="w-4 h-4 text-[color:var(--accent)] mb-1" />
+                                    Research Colloquium
+                                </button>
+                            </div>
+                        </Card>
+                    </motion.div>
+                )}
+
+                {/* ══ Main 3-Column Editorial Bento (Matches Mockup 4) ══ */}
+                {!isAdmin && (
+                    <div className="grid grid-cols-1 lg:grid-cols-[272px_1fr_308px] gap-5 items-start">
+                        {/* ── LEFT COLUMN: Greeting, Progress, Stat Tiles, Your Events ── */}
+                        <motion.div variants={surfaceRiseVariant} className="space-y-4">
+                            <div className="pt-1">
+                                <h1 className="font-heading text-[2rem] sm:text-[2.25rem] font-bold text-[color:var(--text)] tracking-[-0.035em] leading-[1.08]">
+                                    {getTimeGreeting()},
+                                    <br />
+                                    {firstName}
+                                </h1>
+                            </div>
+
+                            {/* Workspace Progress Card */}
+                            <Card padding="sm" className="space-y-3">
+                                <p className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                    WORKSPACE PROGRESS
+                                </p>
+                                <div className="flex items-baseline gap-1.5">
+                                    <NumberCounter
+                                        value={workspaceProgressPct}
+                                        className="text-[2rem] font-bold leading-none text-[color:var(--text)] tracking-[-0.03em]"
+                                    />
+                                    <span className="font-mono text-xs text-[color:var(--muted)]">
+                                        % complete
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-7 gap-1 pt-1">
+                                    {weekStripDays.map((d) => {
+                                        const hasLoad = d.tasks.length > 0 || d.events.length > 0;
+                                        return (
+                                            <div key={`dot-${d.iso}`} className="flex flex-col items-center gap-1">
+                                                <span className="font-mono text-[0.625rem] text-[color:var(--muted)]">
+                                                    {d.label.slice(0, 1)}
+                                                </span>
+                                                <span
+                                                    className={`w-1.5 h-1.5 rounded-full ${
+                                                        d.isToday
+                                                            ? 'bg-[color:var(--accent)]'
+                                                            : hasLoad
+                                                              ? 'bg-[color:var(--text)]'
+                                                              : 'bg-[color:var(--border-strong)]'
+                                                    }`}
+                                                />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </Card>
+
+                            {/* 2-Up Metric Tiles (Warm Ember + Deep Slate Teal) */}
+                            <div className="grid grid-cols-2 gap-3">
+                                <Link
+                                    href="/my-tasks?due=OVERDUE"
+                                    prefetch
+                                    className="rounded-[18px] bg-[#C94A0C] text-white p-4 flex flex-col justify-between min-h-[108px] shadow-[var(--glass-shadow)] hover:-translate-y-[2px] transition-transform"
+                                >
+                                    <NumberCounter
+                                        value={overdueDeliverablesCount}
+                                        className="text-[1.75rem] font-bold leading-none text-white"
+                                    />
+                                    <span className="text-[0.75rem] font-medium text-white/90 leading-snug mt-3">
+                                        Overdue items
+                                    </span>
+                                </Link>
+
+                                <Link
+                                    href="/projects"
+                                    prefetch
+                                    className="rounded-[18px] bg-[#0F4C64] text-white p-4 flex flex-col justify-between min-h-[108px] shadow-[var(--glass-shadow)] hover:-translate-y-[2px] transition-transform"
+                                >
+                                    <NumberCounter
+                                        value={activeEventsCount}
+                                        className="text-[1.75rem] font-bold leading-none text-white"
+                                    />
+                                    <span className="text-[0.75rem] font-medium text-white/90 leading-snug mt-3">
+                                        Active events
+                                    </span>
+                                </Link>
+                            </div>
+
+                            {/* Your Events Compact Card */}
+                            <Card padding="none" className="overflow-hidden">
+                                <div className="px-4 py-3 flex items-center justify-between border-b border-[color:var(--border)]">
+                                    <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                        YOUR EVENTS
+                                    </span>
+                                    <Link
+                                        href="/projects"
+                                        prefetch
+                                        className="text-xs font-semibold text-[color:var(--accent-text)] hover:underline"
+                                    >
+                                        View all
+                                    </Link>
+                                </div>
+                                {projects.length === 0 ? (
+                                    <p className="p-4 text-xs text-[color:var(--muted)]">
+                                        No active events yet.
+                                    </p>
+                                ) : (
+                                    <div className="divide-y divide-[color:var(--border)]">
+                                        {projects.slice(0, 4).map((p) => {
+                                            const initials = p.title
+                                                .split(/\s+/)
+                                                .slice(0, 2)
+                                                .map((w) => w[0]?.toUpperCase() ?? '')
+                                                .join('');
+                                            const prog = Math.round(p.progressPercentage || 0);
+                                            return (
+                                                <Link
+                                                    key={p.id}
+                                                    href={`/projects/${p.id}`}
+                                                    prefetch
+                                                    className="px-4 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/70 transition-colors group"
+                                                >
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <span className="w-7 h-7 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E] font-mono text-[0.625rem] font-bold flex items-center justify-center shrink-0">
+                                                            {initials || 'EV'}
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
+                                                                {p.title}
+                                                            </p>
+                                                            <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">
+                                                                {p.role || 'Member'}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <span className="px-2 py-0.5 rounded-[6px] bg-[color:var(--soft-surface)] font-mono text-[0.6875rem] font-semibold text-[color:var(--text)] shrink-0 tabular-nums">
+                                                        {prog}%
+                                                    </span>
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </Card>
+                        </motion.div>
+
+                        {/* ── CENTER COLUMN: Calm Due-Today Focal Ring + Upcoming Cards ── */}
+                        <motion.div
+                            variants={surfaceRiseVariant}
+                            className="flex flex-col items-center justify-center py-4 lg:py-8 space-y-6"
+                        >
+                            {/* Concentric Ring + Due-Today Focal Circle */}
+                            <div className="relative flex flex-col sm:flex-row items-center justify-center gap-6 w-full max-w-[520px]">
+                                <Link
+                                    href="/calendar"
+                                    prefetch
+                                    className="relative w-44 h-44 rounded-full border border-dashed border-[color:var(--border-strong)] flex items-center justify-center shrink-0 group cursor-pointer"
+                                    aria-label={`${dueTodayItems.length} due today — open schedule`}
+                                >
+                                    <span className="w-28 h-28 rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_12px_28px_rgba(201,74,12,0.28)] group-hover:scale-[1.03] transition-transform">
+                                        <NumberCounter
+                                            value={dueTodayItems.length}
+                                            className="text-3xl font-bold leading-none text-white"
+                                        />
+                                        <span className="text-[0.71875rem] font-medium text-white/90 mt-1">
+                                            due today
+                                        </span>
+                                    </span>
+                                </Link>
+
+                                {/* Clean Floating Upcoming Task/Deliverable Cards */}
+                                <div className="w-full flex-1 space-y-2.5">
+                                    {centerOrbitItems.length === 0 ? (
+                                        <div className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[14px] shadow-[var(--glass-shadow)] px-4 py-3.5 text-center sm:text-left">
+                                            <p className="text-sm font-semibold text-[color:var(--text)]">
+                                                You are all caught up
+                                            </p>
+                                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                                No upcoming deadlines scheduled right now.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        centerOrbitItems.map((item) => (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={item.onClick}
+                                                className="w-full text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)]/60 rounded-[14px] shadow-[var(--glass-shadow)] hover:-translate-y-[2px] transition-[transform,border-color,box-shadow] px-4 py-3 cursor-pointer group"
+                                            >
+                                                <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
+                                                    {item.title}
+                                                </p>
+                                                <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-0.5 truncate">
+                                                    {item.meta}
+                                                </p>
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Top Priority Quick-Complete Card (Preserves Checkbox Flow) */}
+                            {topPriorityTask && (
+                                <Card padding="sm" className="w-full max-w-[520px] space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                            UP NEXT TO COMPLETE
+                                        </span>
+                                        <span className="text-[0.71875rem] font-mono text-[color:var(--muted)] truncate">
+                                            {topPriorityTask.project.title}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-start gap-2.5">
+                                        <div className="pt-0.5">
+                                            <Checkbox
+                                                checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
+                                                disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                onChange={() => handleToggleAssignedTask(topPriorityTask)}
+                                                aria-label={`Toggle completion for ${topPriorityTask.title}`}
+                                            />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenTaskInPopup(topPriorityTask)}
+                                                className="text-left text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors cursor-pointer"
+                                            >
+                                                {topPriorityTask.title}
+                                            </button>
+                                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                                {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)} · {topPriorityTask.committee.name}
+                                            </p>
+                                        </div>
+                                        <Button
+                                            variant="primary"
+                                            size="sm"
+                                            className="!min-h-0 h-8 px-3 text-xs shrink-0"
                                             isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
                                             onClick={() => handleToggleAssignedTask(topPriorityTask)}
                                         >
-                                            {topPriorityTask.requires_review ? 'Submit for review' : 'Mark complete'}
-                                        </Button>
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
-                                            onClick={() => handleOpenTaskInPopup(topPriorityTask)}
-                                        >
-                                            Open details
+                                            {topPriorityTask.requires_review ? 'Submit' : 'Done'}
                                         </Button>
                                     </div>
-                                </div>
+                                </Card>
                             )}
-                        </Card>
+                        </motion.div>
 
-                        {/* Right: Needs attention (Clean hairline clickable rows) */}
-                        <Card padding="none" className="min-w-0 overflow-hidden">
-                            <div className="px-4 py-2.5 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
-                                <h2 className="text-sm font-bold text-[color:var(--text)]">
-                                    Needs attention
-                                </h2>
-                                {attentionItems.length > 0 && (
-                                    <span className="px-2 py-0.5 text-xs font-semibold rounded-[6px] bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]">
-                                        {attentionItems.length}
-                                    </span>
-                                )}
-                            </div>
-
-                            {attentionItems.length === 0 ? (
-                                <div className="p-4 text-center text-[0.8125rem] text-slate-600 dark:text-slate-300">
-                                    Nothing urgent flagged right now.
+                        {/* ── RIGHT COLUMN: Quick Actions + Needs Attention ── */}
+                        <motion.div variants={surfaceRiseVariant} className="space-y-4">
+                            {/* Quick Actions Card */}
+                            <Card padding="sm" className="space-y-3">
+                                <p className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                    QUICK ACTIONS
+                                </p>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => openCreateProjectModal()}
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer"
+                                    >
+                                        <p className="text-xs font-semibold text-[color:var(--text)]">Create event</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">Start a new event</p>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => openJoinProjectModal()}
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer"
+                                    >
+                                        <p className="text-xs font-semibold text-[color:var(--text)]">Join code</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">Enter an invite</p>
+                                    </button>
+                                    <Link
+                                        href="/projects/smart-import"
+                                        prefetch
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors"
+                                    >
+                                        <p className="text-xs font-semibold text-[color:var(--text)]">Smart S.O. Import</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">Parse an order</p>
+                                    </Link>
+                                    <Link
+                                        href="/my-tasks"
+                                        prefetch
+                                        className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--border-strong)] transition-colors"
+                                    >
+                                        <p className="text-xs font-semibold text-[color:var(--text)]">My tasks</p>
+                                        <p className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
+                                            {openAssignedTasks.length === 0
+                                                ? 'Nothing assigned'
+                                                : `${openAssignedTasks.length} open`}
+                                        </p>
+                                    </Link>
                                 </div>
-                            ) : (
-                                <div className="divide-y divide-[color:var(--border)]">
-                                    {attentionItems.map((item) => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => {
-                                                if (item.rawTask) {
-                                                    handleOpenTaskInPopup(item.rawTask);
-                                                } else {
-                                                    router.visit(item.actionUrl);
-                                                }
-                                            }}
-                                            title={`${item.title} — ${item.subtitle}`}
-                                            className="w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/55 transition-colors cursor-pointer group min-w-0"
-                                        >
-                                            <div className="min-w-0 flex-1 flex items-start gap-2.5 overflow-hidden">
+                            </Card>
+
+                            {/* Needs Attention Card */}
+                            <Card padding="none" className="overflow-hidden">
+                                <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
+                                    <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                        NEEDS ATTENTION
+                                    </span>
+                                    {attentionItems.length > 0 && (
+                                        <span className="px-2 py-0.5 rounded-[6px] bg-[#B42318] text-white font-mono text-[0.6875rem] font-bold tabular-nums">
+                                            {attentionItems.length}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {attentionItems.length === 0 ? (
+                                    <p className="p-4 text-xs text-[color:var(--muted)] text-center">
+                                        Nothing urgent flagged right now.
+                                    </p>
+                                ) : (
+                                    <div className="divide-y divide-[color:var(--border)]">
+                                        {attentionItems.map((item) => (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    if (item.rawTask) {
+                                                        handleOpenTaskInPopup(item.rawTask);
+                                                    } else {
+                                                        router.visit(item.actionUrl);
+                                                    }
+                                                }}
+                                                className="w-full text-left px-4 py-2.5 flex items-center gap-2.5 hover:bg-[color:var(--soft-surface)]/70 transition-colors cursor-pointer group min-w-0"
+                                            >
                                                 <span
-                                                    aria-hidden="true"
-                                                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                                                        item.urgency === 'approaching'
-                                                            ? 'bg-orange-500'
-                                                            : item.urgency === 'overdue'
-                                                                ? 'bg-rose-500'
-                                                                : item.urgency === 'review'
-                                                                    ? 'bg-amber-500'
-                                                                    : 'bg-slate-400'
+                                                    className={`px-2 py-1 rounded-[6px] font-mono text-[0.625rem] font-bold uppercase shrink-0 ${
+                                                        item.urgency === 'overdue'
+                                                            ? 'bg-[#B42318] text-white'
+                                                            : item.urgency === 'review'
+                                                              ? 'bg-[color:var(--status-neutral-bg)] text-[color:var(--status-neutral-text)]'
+                                                              : 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)]'
                                                     }`}
-                                                />
-                                                <div className="min-w-0 flex-1 overflow-hidden">
-                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate">
+                                                >
+                                                    {item.urgency === 'overdue'
+                                                        ? 'Due'
+                                                        : item.urgency === 'review'
+                                                          ? 'Rev'
+                                                          : 'Soon'}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-xs font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
                                                         {item.title}
                                                     </p>
-                                                    <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
+                                                    <p className="text-[0.6875rem] text-[color:var(--muted)] truncate mt-0.5">
                                                         {item.subtitle}
                                                     </p>
                                                 </div>
-                                            </div>
-                                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[color:var(--muted)] group-hover:text-[color:var(--accent)] shrink-0 transition-colors">
-                                                <span>{item.actionLabel}</span>
-                                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </Card>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </Card>
+                        </motion.div>
                     </div>
                 )}
 
-                {/* ══ 3. Unified Next 7 Days Strip Card ══ */}
+                {/* ══ Bottom Bar: NEXT 7 DAYS Editorial Strip ══ */}
                 {!isAdmin && (
-                    <Card padding="none" className="overflow-hidden">
-                        <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between">
-                            <h2 className="text-sm font-bold text-[color:var(--text)]">
-                                Next 7 days
-                            </h2>
-                            <Link
-                                href="/calendar"
-                                className="text-[0.8125rem] font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors"
-                            >
-                                Full schedule →
-                            </Link>
-                        </div>
+                    <motion.div variants={surfaceRiseVariant}>
+                        <Card padding="sm" className="space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                    NEXT 7 DAYS
+                                </span>
+                                <Link href="/calendar" prefetch>
+                                    <Button variant="primary" size="sm" className="!min-h-0 h-8 px-3.5 text-xs">
+                                        Full schedule →
+                                    </Button>
+                                </Link>
+                            </div>
 
-                        {!hasUpcomingWeekItems ? (
-                            <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[color:var(--card)]">
-                                <p className="text-[0.8125rem] text-slate-600 dark:text-slate-300">
-                                    No tasks or event deadlines scheduled for the next 7 days.
-                                </p>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                    {weekStripDays.map((day) => (
-                                        <span
+                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                                {weekStripDays.map((day) => {
+                                    const firstTask = day.tasks[0];
+                                    const firstEvent = day.events[0];
+                                    const primaryTitle = firstTask?.title || firstEvent?.title || 'Nothing due';
+                                    const isEmpty = !firstTask && !firstEvent;
+
+                                    return (
+                                        <button
                                             key={day.iso}
-                                            className={`px-2 py-0.5 rounded-md text-xs font-medium border ${
+                                            type="button"
+                                            onClick={() => {
+                                                if (firstTask) {
+                                                    handleOpenTaskInPopup(firstTask);
+                                                } else if (firstEvent) {
+                                                    router.visit(`/projects/${firstEvent.id}`);
+                                                } else {
+                                                    router.visit('/calendar');
+                                                }
+                                            }}
+                                            className={`p-3 rounded-[12px] text-left flex flex-col justify-between min-h-[76px] transition-all cursor-pointer border ${
                                                 day.isToday
-                                                    ? 'border-[color:var(--accent)]/40 bg-[#FFF3EC] dark:bg-orange-950/30 text-[color:var(--accent)] font-semibold'
-                                                    : 'border-[color:var(--border)] bg-[color:var(--soft-surface)]/50 text-slate-600 dark:text-slate-300'
+                                                    ? 'bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E] border-transparent shadow-[var(--shadow-xs)]'
+                                                    : 'bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] border-[color:var(--border)] hover:border-[color:var(--border-strong)] text-[color:var(--text)]'
                                             }`}
                                         >
-                                            {day.isToday ? `Today · ${day.label}` : day.label}
-                                        </span>
-                                    ))}
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--border)]">
-                                {weekStripDays.map((day) => (
-                                    <div
-                                        key={day.iso}
-                                        className={`p-2.5 flex flex-col gap-1.5 ${
-                                            day.isToday ? 'bg-[color:var(--soft-surface)]/45' : 'bg-[color:var(--card)]'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between gap-1">
                                             <span
-                                                className={`text-xs font-semibold ${
-                                                    day.isToday ? 'text-[color:var(--accent)]' : 'text-slate-700 dark:text-slate-200'
+                                                className={`font-mono text-[0.6875rem] font-semibold ${
+                                                    day.isToday
+                                                        ? 'text-white/75 dark:text-[#0F171E]/70'
+                                                        : 'text-[color:var(--muted)]'
                                                 }`}
                                             >
                                                 {day.label}
                                             </span>
-                                            {day.isToday && (
-                                                <span className="px-1.5 py-0.5 rounded bg-[#FFF3EC] dark:bg-orange-950/40 text-[#C94A0C] dark:text-orange-300 text-xs font-semibold">
-                                                    Today
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            {day.tasks.slice(0, 2).map((t) => (
-                                                <button
-                                                    key={`wtask-${t.id}`}
-                                                    type="button"
-                                                    onClick={() => handleOpenTaskInPopup(t)}
-                                                    className="w-full text-left px-2 py-1 rounded-[6px] bg-[color:var(--soft-surface)]/70 hover:bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--text)] truncate cursor-pointer transition-colors"
-                                                >
-                                                    {t.title}
-                                                </button>
-                                            ))}
-                                            {day.events.slice(0, 1).map((ev) => (
-                                                <button
-                                                    key={`wev-${ev.id}`}
-                                                    type="button"
-                                                    onClick={() => router.visit(`/projects/${ev.id}`)}
-                                                    className="w-full text-left px-2 py-1 rounded-[6px] bg-emerald-500/10 hover:bg-emerald-500/15 text-xs font-medium text-emerald-800 dark:text-emerald-300 truncate cursor-pointer transition-colors"
-                                                >
-                                                    {ev.title}
-                                                </button>
-                                            ))}
-                                            {day.tasks.length === 0 && day.events.length === 0 && (
-                                                <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
+                                            <span
+                                                className={`text-xs font-medium mt-1.5 line-clamp-2 leading-snug ${
+                                                    day.isToday
+                                                        ? 'text-white dark:text-[#0F171E]'
+                                                        : isEmpty
+                                                          ? 'text-[color:var(--muted)]'
+                                                          : 'text-[color:var(--text)]'
+                                                }`}
+                                            >
+                                                {primaryTitle}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
-                        )}
-                    </Card>
+                        </Card>
+                    </motion.div>
                 )}
-            </div>
+            </motion.div>
         </AppLayout>
     );
 }

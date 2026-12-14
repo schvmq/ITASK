@@ -1649,8 +1649,8 @@ export default function CommitteeShow({
                             );
                         })()}
 
-                        {/* Tier 2: Spring-Animated Pill View Switcher Tab Bar */}
-                        <div className="glass-subtle !rounded-full inline-flex items-center gap-1 p-1 max-w-full overflow-x-auto">
+                        {/* Tier 2: Underlined Spring View Switcher Tab Bar */}
+                        <div className="inline-flex items-center gap-5 border-b border-[color:var(--border)] w-full overflow-x-auto pt-1">
                             {committeeTabs.map((tab) => {
                                 const isActive = activeTab === tab.key;
                                 return (
@@ -1658,31 +1658,31 @@ export default function CommitteeShow({
                                         key={tab.key}
                                         type="button"
                                         onClick={() => setActiveTab(tab.key)}
-                                        className={`relative px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                        className={`relative pb-2.5 text-sm transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                                             isActive
-                                                ? 'text-white dark:text-[#16130F] font-semibold'
-                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                ? 'text-[color:var(--text)] font-semibold'
+                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                                         }`}
                                     >
+                                        <span>{tab.label}</span>
+                                        {tab.count !== undefined && (
+                                            <span
+                                                className={`text-[0.6875rem] font-mono font-semibold px-1.5 py-0.5 rounded-full tabular-nums leading-none ${
+                                                    isActive
+                                                        ? 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)]'
+                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)]'
+                                                }`}
+                                            >
+                                                {tab.count}
+                                            </span>
+                                        )}
                                         {isActive && (
                                             <motion.span
                                                 layoutId="committee-show-tab-pill"
                                                 transition={SPRING_UI}
                                                 aria-hidden="true"
-                                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                                className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
                                             />
-                                        )}
-                                        <span className="relative z-10">{tab.label}</span>
-                                        {tab.count !== undefined && (
-                                            <span
-                                                className={`relative z-10 text-[0.6875rem] font-mono font-bold px-1.5 py-0.5 rounded-full tabular-nums leading-none ${
-                                                    isActive
-                                                        ? 'bg-[color:var(--primary)] text-[color:var(--primary-btn-text)]'
-                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
-                                                }`}
-                                            >
-                                                {tab.count}
-                                            </span>
                                         )}
                                     </button>
                                 );

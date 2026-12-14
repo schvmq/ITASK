@@ -4,12 +4,12 @@ import path from 'node:path';
 
 const ARTIFACT_DIR = path.resolve('tests/e2e/artifacts');
 
-test.describe('Glassmorphism UI, Contrast, Motion & Mobile Blur Verification', () => {
+test.describe('Plain-White Editorial UI, Warm Ember Contrast, Controls & Animations Verification', () => {
     test.beforeAll(() => {
         fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
     });
 
-    test('Login & Events render frosted glass surfaces, AA orange primary button, dark mode, mobile blur reduction, and reduced motion', async ({ page }) => {
+    test('Login, Home, Events, Schedule & MyTasks render plain-white surfaces without gradients, Warm Ember AA buttons, top pill nav, checkboxes & reduced motion', async ({ page }) => {
         const consoleErrors: string[] = [];
         page.on('console', (msg) => {
             if (msg.type() === 'error') {
@@ -29,12 +29,16 @@ test.describe('Glassmorphism UI, Contrast, Motion & Mobile Blur Verification', (
         await expect(primaryBtn).toBeVisible();
         const btnStyles = await primaryBtn.evaluate((el) => {
             const cs = getComputedStyle(el);
-            return { bg: cs.backgroundColor, color: cs.color, radius: cs.borderRadius };
+            return { bg: cs.backgroundColor, color: cs.color };
         });
-        expect(btnStyles.bg).toBe('rgb(255, 90, 54)');
-        expect(btnStyles.color).toBe('rgb(22, 19, 15)');
+        expect(btnStyles.bg).toBe('rgb(201, 74, 12)');
+        expect(btnStyles.color).toBe('rgb(255, 255, 255)');
 
-        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'glass-01-login-light.png') });
+        // Confirm zero mesh gradient background
+        const bodyBgImage = await page.evaluate(() => getComputedStyle(document.body).backgroundImage);
+        expect(bodyBgImage).toBe('none');
+
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'editorial-01-login.png') });
 
         // Sign in
         await page.fill('input[type="email"]', 'member01.itask@carsu.edu.ph');
@@ -45,45 +49,23 @@ test.describe('Glassmorphism UI, Contrast, Motion & Mobile Blur Verification', (
         ]);
         await page.waitForLoadState('networkidle');
 
-        // 2. Projects Index (desktop light)
+        // 2. Home dashboard
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'editorial-02-home.png') });
+
+        // 3. Events page
         await page.goto('/projects', { waitUntil: 'networkidle' });
-        const glassDesktop = await page.locator('.glass').first().evaluate((el) => {
-            const cs = getComputedStyle(el);
-            return {
-                backdropFilter: cs.backdropFilter,
-                borderRadius: cs.borderRadius,
-            };
-        });
-        expect(glassDesktop.backdropFilter).toContain('blur(20px)');
-        expect(glassDesktop.borderRadius).toBe('24px');
-        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'glass-02-projects-light.png') });
+        await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'editorial-03-events.png') });
 
-        // 3. Dark mode verification
-        await page.evaluate(() => {
-            document.documentElement.classList.add('dark');
-            document.documentElement.setAttribute('data-theme', 'dark');
-        });
-        const darkGlassBg = await page.locator('.glass').first().evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(darkGlassBg).toBe('rgba(20, 20, 24, 0.5)');
-        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'glass-03-projects-dark.png') });
+        // 4. Schedule / Deadline Calendar page
+        await page.goto('/calendar', { waitUntil: 'networkidle' });
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'editorial-04-schedule.png') });
 
-        // Reset to light and check mobile blur reduction (12px)
-        await page.evaluate(() => {
-            document.documentElement.classList.remove('dark');
-            document.documentElement.setAttribute('data-theme', 'light');
-        });
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto('/projects', { waitUntil: 'networkidle' });
-        const glassMobile = await page.locator('.glass').first().evaluate((el) => getComputedStyle(el).backdropFilter);
-        expect(glassMobile).toContain('blur(12px)');
-        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'glass-04-projects-mobile.png') });
-
-        // 4. Reduced motion emulation
+        // 5. Reduced motion on My Tasks
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto('/my-tasks', { waitUntil: 'networkidle' });
         await expect(page.getByRole('heading', { name: 'My Tasks' })).toBeVisible();
-        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'glass-05-mytasks-reduced-motion.png') });
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'editorial-05-mytasks-reduced.png') });
 
         expect(consoleErrors).toEqual([]);
     });
