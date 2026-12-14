@@ -961,7 +961,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             {user && !isAdmin && <NotificationDropdown />}
 
                             {user && (
-                                <DropdownMenu>
+                                <DropdownMenu modal={false}>
                                     <DropdownMenuTrigger asChild>
                                         <button
                                             type="button"

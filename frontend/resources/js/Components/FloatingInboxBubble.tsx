@@ -7,6 +7,7 @@ import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { SPRING_UI } from '@/animations';
 
 export const INBOX_BUBBLE_MORPH_STORAGE_KEY = 'itask:inbox-bubble-morph-ts';
+export const INBOX_RETURN_URL_STORAGE_KEY = 'itask:inbox-return-url';
 
 interface BubbleChatItem {
     id: number;
@@ -251,6 +252,16 @@ export function FloatingInboxBubble({
             }
 
             try {
+                const currentFull = `${window.location.pathname}${window.location.search}`;
+                if (
+                    !currentFull.startsWith('/messages') &&
+                    !currentFull.startsWith('/chat')
+                ) {
+                    window.sessionStorage.setItem(
+                        INBOX_RETURN_URL_STORAGE_KEY,
+                        currentFull || '/dashboard'
+                    );
+                }
                 window.sessionStorage.setItem(
                     INBOX_BUBBLE_MORPH_STORAGE_KEY,
                     String(Date.now())

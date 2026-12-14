@@ -91,8 +91,8 @@ function CursorGlowTile({ href, value, label, tone }: CursorGlowTileProps) {
     const smoothX = useSpring(pointerX, { stiffness: 260, damping: 26, mass: 0.4 });
     const smoothY = useSpring(pointerY, { stiffness: 260, damping: 26, mass: 0.4 });
 
-    const emberGlow = useMotionTemplate`radial-gradient(circle 140px at ${smoothX}% ${smoothY}%, rgba(255, 224, 194, 0.48) 0%, rgba(255, 134, 68, 0.24) 44%, rgba(201, 74, 12, 0) 76%)`;
-    const tealGlow = useMotionTemplate`radial-gradient(circle 140px at ${smoothX}% ${smoothY}%, rgba(186, 238, 255, 0.38) 0%, rgba(56, 178, 212, 0.2) 44%, rgba(15, 76, 100, 0) 76%)`;
+    const emberGlow = useMotionTemplate`radial-gradient(circle 160px at ${smoothX}% ${smoothY}%, rgba(255, 245, 228, 0.85) 0%, rgba(255, 174, 96, 0.56) 34%, rgba(255, 108, 42, 0.26) 60%, rgba(201, 74, 12, 0) 80%)`;
+    const tealGlow = useMotionTemplate`radial-gradient(circle 160px at ${smoothX}% ${smoothY}%, rgba(226, 251, 255, 0.82) 0%, rgba(92, 214, 245, 0.52) 34%, rgba(34, 152, 196, 0.24) 60%, rgba(15, 76, 100, 0) 80%)`;
 
     const handleMove = useCallback(
         (e: React.MouseEvent<HTMLElement>) => {
@@ -123,22 +123,26 @@ function CursorGlowTile({ href, value, label, tone }: CursorGlowTileProps) {
             onMouseLeave={handleLeave}
             className={`relative overflow-hidden rounded-[18px] ${
                 tone === 'ember' ? 'bg-[#C94A0C]' : 'bg-[#0F4C64]'
-            } text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow),inset_0_1px_1px_rgba(255,255,255,0.22)] hover:-translate-y-[3px] hover:shadow-[var(--glass-shadow-hover),inset_0_1px_1px_rgba(255,255,255,0.28)] transition-[transform,box-shadow] duration-200`}
+            } text-white p-4 flex flex-col justify-between min-h-[6.5rem] shadow-[var(--glass-shadow),inset_0_1px_1px_rgba(255,255,255,0.28)] hover:-translate-y-[3px] ${
+                tone === 'ember'
+                    ? 'hover:shadow-[0_14px_34px_rgba(201,74,12,0.34),inset_0_1px_2px_rgba(255,255,255,0.4)]'
+                    : 'hover:shadow-[0_14px_34px_rgba(15,76,100,0.34),inset_0_1px_2px_rgba(255,255,255,0.38)]'
+            } transition-[transform,box-shadow] duration-200`}
         >
             {!prefersReducedMotion && (
                 <motion.span
                     aria-hidden="true"
                     style={{ background: tone === 'ember' ? emberGlow : tealGlow }}
-                    animate={{ opacity: isHovered ? 1 : 0.25 }}
-                    transition={{ duration: 0.25, ease: 'easeOut' }}
+                    animate={{ opacity: isHovered ? 1 : 0.34 }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
                     className="pointer-events-none absolute inset-0 rounded-[18px]"
                 />
             )}
             <NumberCounter
                 value={value}
-                className="relative z-10 text-[1.75rem] font-bold leading-none text-white"
+                className="relative z-10 text-[1.75rem] font-bold leading-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
             />
-            <span className="relative z-10 text-[0.75rem] font-medium text-white/95 leading-snug mt-3">
+            <span className="relative z-10 text-[0.75rem] font-medium text-white/95 leading-snug mt-3 drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]">
                 {label}
             </span>
         </Link>

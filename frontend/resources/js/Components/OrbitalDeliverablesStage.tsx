@@ -73,20 +73,25 @@ export function OrbitalDeliverablesStage({
     const coreParallaxX = useTransform(smoothPointerX, [0, 100], [-3.5, 3.5]);
     const coreParallaxY = useTransform(smoothPointerY, [0, 100], [-3.5, 3.5]);
 
-    const coreCursorGradient = useMotionTemplate`radial-gradient(circle 96px at ${smoothPointerX}% ${smoothPointerY}%, rgba(255, 224, 194, 0.54) 0%, rgba(255, 134, 68, 0.3) 42%, rgba(201, 74, 12, 0) 76%)`;
-    const ringCursorHalo = useMotionTemplate`radial-gradient(circle 104px at ${smoothPointerX}% ${smoothPointerY}%, rgba(201, 74, 12, 0.24) 0%, rgba(255, 122, 61, 0.1) 46%, rgba(201, 74, 12, 0) 76%)`;
+    const coreOrbRef = useRef<HTMLSpanElement | null>(null);
+    const coreCursorGradient = useMotionTemplate`radial-gradient(circle 92px at ${smoothPointerX}% ${smoothPointerY}%, rgba(255, 236, 212, 0.72) 0%, rgba(255, 152, 82, 0.42) 40%, rgba(201, 74, 12, 0) 76%)`;
 
     const handleCirclePointerMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {
+            // Ensure hover recovers cleanly even if pointer entered while a menu was dismissing
+            clearCloseTimer();
+            setIsHovered(true);
+            setIsCirclePointerActive(true);
             if (prefersReducedMotion) return;
-            const rect = e.currentTarget.getBoundingClientRect();
+            const targetEl = coreOrbRef.current ?? e.currentTarget;
+            const rect = targetEl.getBoundingClientRect();
             if (!rect.width || !rect.height) return;
             const pctX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
             const pctY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
             pointerX.set(pctX);
             pointerY.set(pctY);
         },
-        [prefersReducedMotion, pointerX, pointerY]
+        [clearCloseTimer, prefersReducedMotion, pointerX, pointerY]
     );
 
     const handleCircleEnter = useCallback(
@@ -302,17 +307,6 @@ export function OrbitalDeliverablesStage({
                             className="relative w-full h-full rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
                             aria-label={`${dueTodayCount} due today — open schedule`}
                         >
-                            {/* Cursor-Follow Outer Halo (clipped cleanly inside the dashed orbital ring) */}
-                            {!prefersReducedMotion && (
-                                <motion.span
-                                    aria-hidden="true"
-                                    style={{ background: ringCursorHalo }}
-                                    animate={{ opacity: isCirclePointerActive ? 1 : 0 }}
-                                    transition={{ duration: 0.25, ease: 'easeOut' }}
-                                    className="pointer-events-none absolute inset-0 rounded-full"
-                                />
-                            )}
-
                             {/* Spin-to-Settle Outer Dashed Ring */}
                             <motion.span
                                 aria-hidden="true"
@@ -332,8 +326,9 @@ export function OrbitalDeliverablesStage({
                                 className="absolute inset-0 rounded-full border-[1.5px] border-dashed border-[color:var(--accent)]/60 pointer-events-none"
                             />
 
-                            {/* Warm Ember Core with Interactive Cursor-Follow Specular Gradient */}
+                            {/* Warm Ember Core — Glow Strictly Contained Inside Circle */}
                             <motion.span
+                                ref={coreOrbRef}
                                 initial={
                                     prefersReducedMotion
                                         ? { scale: 1, opacity: 1 }
@@ -345,21 +340,25 @@ export function OrbitalDeliverablesStage({
                                 }}
                                 style={
                                     prefersReducedMotion
-                                        ? undefined
-                                        : { x: coreParallaxX, y: coreParallaxY }
+                                        ? { clipPath: 'circle(50% at 50% 50%)' }
+                                        : {
+                                              x: coreParallaxX,
+                                              y: coreParallaxY,
+                                              clipPath: 'circle(50% at 50% 50%)',
+                                          }
                                 }
                                 transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                                 whileHover={prefersReducedMotion ? undefined : { scale: isExpanded ? 0.94 : 1.04 }}
                                 whileTap={{ scale: 0.95 }}
-                                className="relative w-[8.5rem] h-[8.5rem] rounded-full overflow-hidden bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_16px_34px_rgba(201,74,12,0.3),inset_0_1px_1px_rgba(255,255,255,0.28)] px-3 text-center"
+                                className="relative w-[8.5rem] h-[8.5rem] rounded-full overflow-hidden bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_14px_28px_rgba(15,23,30,0.16),inset_0_1px_1px_rgba(255,255,255,0.3)] px-3 text-center"
                             >
-                                {/* Cursor-follow luminous ember sheen inside the orb */}
+                                {/* Cursor-follow luminous ember sheen strictly clipped inside the orb */}
                                 {!prefersReducedMotion && (
                                     <motion.span
                                         aria-hidden="true"
                                         style={{ background: coreCursorGradient }}
-                                        animate={{ opacity: isCirclePointerActive ? 1 : 0.38 }}
-                                        transition={{ duration: 0.25, ease: 'easeOut' }}
+                                        animate={{ opacity: isCirclePointerActive ? 1 : 0.35 }}
+                                        transition={{ duration: 0.22, ease: 'easeOut' }}
                                         className="pointer-events-none absolute inset-0 rounded-full"
                                     />
                                 )}

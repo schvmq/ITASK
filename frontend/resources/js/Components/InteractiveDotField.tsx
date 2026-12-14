@@ -19,9 +19,9 @@ export const InteractiveDotField: React.FC = () => {
         if (!ctx) return;
 
         const SPACING = 28;
-        const BASE_RADIUS = 1.05;
-        const MAX_RADIUS_ADD = 1.1; // Peak ~2.15px right under cursor
-        const INFLUENCE_RADIUS = 132;
+        const BASE_RADIUS = 1.0;
+        const MAX_RADIUS_ADD = 0.85; // Subtle enlargement (~1.85px peak) so it stays calm
+        const INFLUENCE_RADIUS = 128;
         const INFLUENCE_RADIUS_SQ = INFLUENCE_RADIUS * INFLUENCE_RADIUS;
         const DRIFT_SPEED = 0.11;
 
@@ -176,22 +176,22 @@ export const InteractiveDotField: React.FC = () => {
                 }
                 ctx.fill();
 
-                // 2. Draw subtly enlarged & tinted dots near the cursor
+                // 2. Draw subtly enlarged & gently tinted dots near the cursor (muted, non-distracting)
                 for (let i = 0; i < activeDots.length; i++) {
                     const dot = activeDots[i];
-                    // Smooth blend from neutral ink toward soft Warm Ember
                     const alpha = isDark
-                        ? 0.09 + dot.t * 0.22
-                        : 0.11 + dot.t * 0.19;
+                        ? 0.085 + dot.t * 0.095
+                        : 0.105 + dot.t * 0.085;
+                    const tint = dot.t * 0.22;
                     if (isDark) {
-                        const r = Math.round(241 - (241 - 234) * dot.t);
-                        const g = Math.round(245 - (245 - 112) * dot.t);
-                        const b = Math.round(249 - (249 - 58) * dot.t);
+                        const r = Math.round(241 - (241 - 234) * tint);
+                        const g = Math.round(245 - (245 - 148) * tint);
+                        const b = Math.round(249 - (249 - 110) * tint);
                         ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
                     } else {
-                        const r = Math.round(15 + (201 - 15) * dot.t);
-                        const g = Math.round(23 + (74 - 23) * dot.t);
-                        const b = Math.round(30 + (12 - 30) * dot.t);
+                        const r = Math.round(15 + (175 - 15) * tint);
+                        const g = Math.round(23 + (78 - 23) * tint);
+                        const b = Math.round(30 + (34 - 30) * tint);
                         ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
                     }
                     ctx.beginPath();

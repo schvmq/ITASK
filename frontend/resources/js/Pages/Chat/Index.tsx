@@ -3,7 +3,10 @@ import axios from 'axios';
 import { Head, router, usePage, Link } from '@inertiajs/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AppLayout } from '@/Layouts/AppLayout';
-import { INBOX_BUBBLE_MORPH_STORAGE_KEY } from '@/Components/FloatingInboxBubble';
+import {
+    INBOX_BUBBLE_MORPH_STORAGE_KEY,
+    INBOX_RETURN_URL_STORAGE_KEY,
+} from '@/Components/FloatingInboxBubble';
 import { SPRING_UI } from '@/animations';
 import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { useEcho, useConnectionStatus, echo } from '@laravel/echo-react';
@@ -2004,6 +2007,7 @@ export default function ChatIndex({
     }, [messages, currentUserIdNum]);
 
     const prefersReducedMotion = useReducedMotion();
+    const [isClosingInbox, setIsClosingInbox] = useState(false);
     const arrivedFromBubble = useMemo(() => {
         if (typeof window === 'undefined') return false;
         try {
@@ -2016,6 +2020,29 @@ export default function ChatIndex({
             return false;
         }
     }, []);
+
+    const handleCloseInbox = useCallback(() => {
+        if (isClosingInbox) return;
+        let returnUrl = '/dashboard';
+        if (typeof window !== 'undefined') {
+            try {
+                const saved = window.sessionStorage.getItem(INBOX_RETURN_URL_STORAGE_KEY);
+                if (saved && !saved.startsWith('/messages') && !saved.startsWith('/chat')) {
+                    returnUrl = saved;
+                }
+            } catch {
+                // Fallback to /dashboard
+            }
+        }
+        if (prefersReducedMotion) {
+            router.visit(returnUrl);
+            return;
+        }
+        setIsClosingInbox(true);
+        window.setTimeout(() => {
+            router.visit(returnUrl);
+        }, 180);
+    }, [isClosingInbox, prefersReducedMotion]);
 
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="inbox">
@@ -2039,15 +2066,36 @@ export default function ChatIndex({
                           ? { opacity: 0, scale: 0.9, y: 28, borderRadius: 32 }
                           : { opacity: 0, y: 10 }
                 }
-                animate={{ opacity: 1, scale: 1, y: 0, borderRadius: 20 }}
-                transition={
-                    arrivedFromBubble
-                        ? { ...SPRING_UI, opacity: { duration: 0.24, ease: 'easeOut' } }
-                        : { duration: 0.24, ease: 'easeOut' }
+                animate={
+                    isClosingInbox
+                        ? { opacity: 0, scale: 0.92, y: 24, borderRadius: 28 }
+                        : { opacity: 1, scale: 1, y: 0, borderRadius: 20 }
                 }
-                style={{ transformOrigin: arrivedFromBubble ? 'bottom right' : 'center top' }}
-                className="messaging-root messaging-shell h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]"
+                transition={
+                    isClosingInbox
+                        ? { duration: 0.18, ease: 'easeIn' }
+                        : arrivedFromBubble
+                          ? { ...SPRING_UI, opacity: { duration: 0.24, ease: 'easeOut' } }
+                          : { duration: 0.24, ease: 'easeOut' }
+                }
+                style={{
+                    transformOrigin:
+                        arrivedFromBubble || isClosingInbox ? 'bottom right' : 'center top',
+                }}
+                className="relative messaging-root messaging-shell h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]"
             >
+                {/* Mobile Exit Button (when viewing conversation sidebar) */}
+                {!showMobileThread && (
+                    <button
+                        type="button"
+                        onClick={handleCloseInbox}
+                        aria-label="Close Inbox"
+                        title="Close Inbox"
+                        className="md:hidden absolute top-3 right-3 z-30 w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--border-strong)] flex items-center justify-center shadow-[var(--shadow-2xs)] cursor-pointer transition-colors"
+                    >
+                        <X className="w-4 h-4 stroke-[2.2]" />
+                    </button>
+                )}
 
                 {/* ─────────────────────────────────────────────────────────────
                    PANE 1: CONVERSATION SIDEBAR (Three-Tier FR13 Navigation)
@@ -2277,6 +2325,18 @@ export default function ChatIndex({
                                             title={isPinned ? 'Unpin chat' : 'Pin chat'}
                                         >
                                             <Pin className="w-3.5 h-3.5" />
+                                        </button>
+
+                                        <span className="h-5 w-px bg-[color:var(--border)] mx-0.5 hidden sm:inline-block" aria-hidden="true" />
+
+                                        <button
+                                            type="button"
+                                            onClick={handleCloseInbox}
+                                            aria-label="Close Inbox"
+                                            title="Close Inbox"
+                                            className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer shrink-0"
+                                        >
+                                            <X className="w-4 h-4 stroke-[2.2]" />
                                         </button>
                                     </div>
                                 </div>
@@ -2989,7 +3049,16 @@ export default function ChatIndex({
                             </>
                         ) : (
                             /* Empty Selection State */
-                            <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-3 text-[color:var(--muted)]">
+                            <div className="relative h-full flex flex-col items-center justify-center p-8 text-center space-y-3 text-[color:var(--muted)]">
+                                <button
+                                    type="button"
+                                    onClick={handleCloseInbox}
+                                    aria-label="Close Inbox"
+                                    title="Close Inbox"
+                                    className="absolute top-3 right-4 inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer"
+                                >
+                                    <X className="w-4 h-4 stroke-[2.2]" />
+                                </button>
                                 <div className="w-14 h-14 rounded-2xl bg-[color:var(--status-primary-bg)] text-[color:var(--primary)] flex items-center justify-center shadow-xs">
                                     <MessageSquare className="w-7 h-7" />
                                 </div>
