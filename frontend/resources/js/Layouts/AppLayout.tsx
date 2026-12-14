@@ -848,19 +848,35 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <div className="flex flex-col min-w-0 w-full flex-1">
                 <header className="sticky top-0 z-30 w-full bg-[color:var(--canvas)]/95 backdrop-blur-[6px] border-b border-transparent">
                     <div className="max-w-[104rem] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 min-h-[4rem] py-2 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
-                        {/* Left: ITASK Brand Mark */}
+                        {/* Left: iTasks Brand Mark (icon.svg + logo_itasks) */}
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             prefetch
-                            className="justify-self-start inline-flex items-center gap-2.5 min-h-[2.5rem] rounded-[10px] shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
-                            aria-label="ITASK Home"
+                            className="justify-self-start inline-flex items-center gap-2 min-h-[2.5rem] rounded-[10px] shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                            aria-label="iTasks Home"
                         >
-                            <span className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] text-white flex items-center justify-center shrink-0 shadow-[var(--shadow-xs)]">
-                                <CheckSquare className="w-4 h-4 stroke-[2.3]" />
-                            </span>
-                            <span className="font-heading font-bold text-[1.0625rem] tracking-[-0.025em] text-[color:var(--text)] leading-none">
-                                ITASK
-                            </span>
+                            <img
+                                src="/images/icon.svg"
+                                alt=""
+                                aria-hidden="true"
+                                className="h-6 w-auto shrink-0 dark:hidden select-none"
+                            />
+                            <img
+                                src="/images/icon-dark.svg"
+                                alt=""
+                                aria-hidden="true"
+                                className="h-6 w-auto shrink-0 hidden dark:block select-none"
+                            />
+                            <img
+                                src="/images/logo_itasks.png"
+                                alt="iTasks"
+                                className="h-[1.375rem] w-auto shrink-0 dark:hidden select-none"
+                            />
+                            <img
+                                src="/images/logo_itasks_dark.png"
+                                alt="iTasks"
+                                className="h-[1.375rem] w-auto shrink-0 hidden dark:block select-none"
+                            />
                         </Link>
 
                         {/* Center: Floating White Pill Nav — Always Dead-Center & Responsive Across Font Scales */}

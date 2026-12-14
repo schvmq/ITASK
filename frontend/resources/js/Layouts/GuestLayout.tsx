@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
 import { motion } from 'motion/react';
-import { CheckSquare } from 'lucide-react';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 import { surfaceRiseVariant } from '@/animations';
 
@@ -28,16 +27,33 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                     <header className="flex items-center justify-between gap-4">
                         <Link
                             href="/login"
-                            className="inline-flex items-center gap-3 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[12px]"
+                            className="inline-flex items-center gap-2.5 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[12px]"
+                            aria-label="iTasks"
                         >
-                            <div className="w-9 h-9 rounded-[12px] bg-[color:var(--accent)] flex items-center justify-center text-[color:var(--primary-btn-text)] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
-                                <CheckSquare className="w-4 h-4 stroke-[2.2]" />
-                            </div>
+                            <img
+                                src="/images/icon.svg"
+                                alt=""
+                                aria-hidden="true"
+                                className="h-7 w-auto shrink-0 dark:hidden select-none"
+                            />
+                            <img
+                                src="/images/icon-dark.svg"
+                                alt=""
+                                aria-hidden="true"
+                                className="h-7 w-auto shrink-0 hidden dark:block select-none"
+                            />
                             <div className="text-left">
-                                <span className="font-heading text-[1.0625rem] font-bold tracking-[-0.02em] text-[color:var(--text)] block leading-none">
-                                    ITASK
-                                </span>
-                                <span className="text-[0.6875rem] font-mono font-medium text-[color:var(--muted)] block mt-0.5 leading-none">
+                                <img
+                                    src="/images/logo_itasks.png"
+                                    alt="iTasks"
+                                    className="h-[1.375rem] w-auto dark:hidden select-none"
+                                />
+                                <img
+                                    src="/images/logo_itasks_dark.png"
+                                    alt="iTasks"
+                                    className="h-[1.375rem] w-auto hidden dark:block select-none"
+                                />
+                                <span className="text-[0.6875rem] font-mono font-medium text-[color:var(--muted)] block mt-1 leading-none">
                                     CarSU CCIS Institutional Workspace
                                 </span>
                             </div>
@@ -119,16 +135,33 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
             <header className="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between gap-4">
                 <Link
                     href="/login"
-                    className="inline-flex items-center gap-3 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[12px]"
+                    className="inline-flex items-center gap-2.5 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[12px]"
+                    aria-label="iTasks"
                 >
-                    <div className="w-9 h-9 rounded-[12px] bg-[color:var(--accent)] flex items-center justify-center text-[color:var(--primary-btn-text)] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
-                        <CheckSquare className="w-4 h-4 stroke-[2.2]" />
-                    </div>
+                    <img
+                        src="/images/icon.svg"
+                        alt=""
+                        aria-hidden="true"
+                        className="h-7 w-auto shrink-0 dark:hidden select-none"
+                    />
+                    <img
+                        src="/images/icon-dark.svg"
+                        alt=""
+                        aria-hidden="true"
+                        className="h-7 w-auto shrink-0 hidden dark:block select-none"
+                    />
                     <div className="text-left">
-                        <span className="font-heading text-lg font-bold tracking-[-0.02em] text-[color:var(--text)] block leading-none">
-                            ITASK
-                        </span>
-                        <span className="text-[0.71875rem] font-mono font-medium text-[color:var(--muted)] block mt-0.5 leading-none">
+                        <img
+                            src="/images/logo_itasks.png"
+                            alt="iTasks"
+                            className="h-[1.375rem] w-auto dark:hidden select-none"
+                        />
+                        <img
+                            src="/images/logo_itasks_dark.png"
+                            alt="iTasks"
+                            className="h-[1.375rem] w-auto hidden dark:block select-none"
+                        />
+                        <span className="text-[0.71875rem] font-mono font-medium text-[color:var(--muted)] block mt-1 leading-none">
                             CarSU CCIS Institutional Event Workspace
                         </span>
                     </div>
