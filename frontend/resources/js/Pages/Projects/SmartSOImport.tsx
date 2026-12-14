@@ -1632,7 +1632,7 @@ export default function SmartSOImport({ users = [], currentUser }: SmartSOImport
                                             className="w-full sm:w-auto min-h-[44px]"
                                             leftIcon={<Sparkles className="w-4 h-4 text-[#C94A0C]" />}
                                         >
-                                            Try Sample S.O. No. 755
+                                            Try Sample Document
                                         </Button>
                                     </div>
 
