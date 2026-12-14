@@ -323,6 +323,73 @@ html.dark {
 }
 
 /* ==========================================================================
+   ANIMATED ARCHITECTURAL DOT-MATRIX BACKDROP (Homepage — Zero Gradients)
+   ========================================================================== */
+
+@keyframes itask-dot-drift {
+    0% {
+        transform: translate3d(0, 0, 0);
+    }
+    100% {
+        transform: translate3d(28px, 28px, 0);
+    }
+}
+
+@keyframes itask-orbit-cw {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes itask-orbit-ccw {
+    from {
+        transform: rotate(360deg);
+    }
+    to {
+        transform: rotate(0deg);
+    }
+}
+
+.itask-home-dotfield {
+    position: fixed;
+    inset: -32px;
+    z-index: 0;
+    pointer-events: none;
+    background-image: radial-gradient(circle, rgba(15, 23, 30, 0.11) 1.15px, transparent 1.15px);
+    background-size: 28px 28px;
+    animation: itask-dot-drift 28s linear infinite;
+    will-change: transform;
+    -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 42%, #000 35%, transparent 96%);
+    mask-image: radial-gradient(ellipse 78% 72% at 50% 42%, #000 35%, transparent 96%);
+}
+
+:root[data-theme="dark"] .itask-home-dotfield,
+html.dark .itask-home-dotfield {
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.09) 1.15px, transparent 1.15px);
+}
+
+.itask-orbit-cw {
+    animation: itask-orbit-cw 52s linear infinite;
+    transform-origin: center;
+}
+
+.itask-orbit-ccw {
+    animation: itask-orbit-ccw 38s linear infinite;
+    transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .itask-home-dotfield,
+    .itask-orbit-cw,
+    .itask-orbit-ccw {
+        animation: none !important;
+    }
+}
+
+/* ==========================================================================
    GLOBAL TYPOGRAPHY & RESETS
    ========================================================================== */
 

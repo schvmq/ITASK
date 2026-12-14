@@ -64,8 +64,10 @@ try {
 const appName = import.meta.env.VITE_APP_NAME || 'ITASK';
 
 // Track active foreground Inertia navigations globally (skip prefetches & S.O. import card)
+// Delay full-screen overlay by 220ms so fast navbar tab switches feel instant with zero flash
 if (typeof window !== 'undefined') {
-    const trackedVisits = new WeakSet<object>();
+    const SPINNER_DELAY_MS = 220;
+    const trackedVisits = new WeakMap<object, { timer: number | null; shown: boolean }>();
 
     router.on('start', (event: any) => {
         const visit = event?.detail?.visit;
@@ -80,18 +82,33 @@ if (typeof window !== 'undefined') {
             return;
         }
         if (!trackedVisits.has(visit)) {
-            trackedVisits.add(visit);
-            GlobalSpinner.show('Loading...');
+            const entry: { timer: number | null; shown: boolean } = { timer: null, shown: false };
+            entry.timer = window.setTimeout(() => {
+                entry.timer = null;
+                entry.shown = true;
+                GlobalSpinner.show('Loading...');
+            }, SPINNER_DELAY_MS);
+            trackedVisits.set(visit, entry);
         }
     });
 
-    router.on('finish', (event: any) => {
+    const clearVisit = (event: any) => {
         const visit = event?.detail?.visit;
-        if (visit && typeof visit === 'object' && trackedVisits.has(visit)) {
-            trackedVisits.delete(visit);
+        if (!visit || typeof visit !== 'object') return;
+        const entry = trackedVisits.get(visit);
+        if (!entry) return;
+        if (entry.timer !== null) {
+            window.clearTimeout(entry.timer);
+            entry.timer = null;
+        }
+        if (entry.shown) {
             GlobalSpinner.hide();
         }
-    });
+        trackedVisits.delete(visit);
+    };
+
+    router.on('finish', clearVisit);
+    router.on('error', clearVisit);
 }
 
 createInertiaApp({

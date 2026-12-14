@@ -54,7 +54,6 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/Components/ui/tooltip';
-import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { SPRING_UI } from '@/animations';
 import {
     getNavigationForRole,
@@ -540,34 +539,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }, [user?.avatar_url]);
 
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
-    const [isSlowNavigation, setIsSlowNavigation] = useState(false);
-
-    // Delayed throbber (> 200ms) for heavy server navigations so instant tabs never flash spinners
-    useEffect(() => {
-        let showTimer: number | null = null;
-        const removeStart = router.on('start', () => {
-            if (showTimer !== null) window.clearTimeout(showTimer);
-            showTimer = window.setTimeout(() => {
-                setIsSlowNavigation(true);
-            }, 200);
-        });
-        const stopLoading = () => {
-            if (showTimer !== null) {
-                window.clearTimeout(showTimer);
-                showTimer = null;
-            }
-            setIsSlowNavigation(false);
-        };
-        const removeFinish = router.on('finish', stopLoading);
-        const removeError = router.on('error', stopLoading);
-
-        return () => {
-            if (showTimer !== null) window.clearTimeout(showTimer);
-            removeStart();
-            removeFinish();
-            removeError();
-        };
-    }, []);
 
     useEffect(() => {
         clearEventPopupCache();
@@ -816,9 +787,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     };
 
     const { url } = usePage();
-    const currentPath = typeof window !== 'undefined'
-        ? window.location.pathname + window.location.search
-        : url || '/dashboard';
+    const currentPath =
+        url ||
+        (typeof window !== 'undefined'
+            ? window.location.pathname + window.location.search
+            : '/dashboard');
     const currentPathname = currentPath.split('?')[0];
     const transitionKey = pageKey ?? currentPathname;
 
@@ -864,15 +837,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 Skip to main content
             </a>
 
-            {/* ══ Top Horizontal Pill Navigation Shell (Matches Editorial Mockups) ═════════ */}
+            {/* ══ Top Horizontal Pill Navigation Shell (Symmetric 3-Column Grid, Accessibility-Safe) ═════════ */}
             <div className="flex flex-col min-w-0 w-full flex-1">
-                <header className="sticky top-0 z-30 w-full bg-[color:var(--canvas)]/95 backdrop-blur-[6px]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                <header className="sticky top-0 z-30 w-full bg-[color:var(--canvas)]/95 backdrop-blur-[6px] border-b border-transparent">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[4rem] py-2 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
                         {/* Left: ITASK Brand Mark */}
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             prefetch
-                            className="inline-flex items-center gap-2.5 min-h-[40px] rounded-[10px] shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                            className="justify-self-start inline-flex items-center gap-2.5 min-h-[2.5rem] rounded-[10px] shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
                             aria-label="ITASK Home"
                         >
                             <span className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] text-white flex items-center justify-center shrink-0 shadow-[var(--shadow-xs)]">
@@ -883,10 +856,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </span>
                         </Link>
 
-                        {/* Center: Floating White Pill Nav with Solid Dark Active Spring Pill */}
+                        {/* Center: Floating White Pill Nav — Always Dead-Center & Responsive Across Font Scales */}
                         <nav
                             aria-label="Main Navigation"
-                            className="hidden md:inline-flex items-center gap-0.5 p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-xs)]"
+                            className="hidden md:flex justify-self-center items-center gap-0.5 p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-xs)] max-w-full overflow-x-auto"
                         >
                             {mobileNavItems.map((item) => {
                                 const isActive = isNavItemActive(item, currentPath);
@@ -904,7 +877,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         href={item.href}
                                         prefetch
                                         aria-current={isActive ? 'page' : undefined}
-                                        className={`relative px-4 py-1.5 min-h-[34px] rounded-full text-[0.8125rem] leading-none inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap select-none cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                                        className={`relative px-3.5 lg:px-4 py-1.5 min-h-[2.125rem] rounded-full text-[0.8125rem] leading-none inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap select-none cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
                                             isActive
                                                 ? 'text-white dark:text-[#0F171E] font-semibold'
                                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
@@ -935,19 +908,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             })}
                         </nav>
 
-                        {/* Right: Slow indicator + Quick Search + Date Pill + Notification Bell + Profile Avatar */}
-                        <div className="flex items-center gap-2 shrink-0">
-                            {isSlowNavigation && (
-                                <span
-                                    role="status"
-                                    aria-live="polite"
-                                    className="inline-flex items-center gap-2 px-3 h-9 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] text-[0.71875rem] font-mono font-medium text-[color:var(--muted)]"
-                                >
-                                    <LoaderGooeyBlobs size={6} color="#C94A0C" />
-                                    <span className="hidden xl:inline">Loading...</span>
-                                </span>
-                            )}
-
+                        {/* Right: Quick Search + Date Pill + Notification Bell + Profile Avatar */}
+                        <div className="justify-self-end flex items-center gap-2 shrink-0">
                             <button
                                 type="button"
                                 onClick={() => setIsCommandPaletteOpen(true)}
@@ -959,7 +921,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             </button>
 
                             <span
-                                className="hidden lg:inline-flex items-center px-3.5 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] font-mono text-xs font-medium text-[color:var(--text)] select-none"
+                                className="hidden xl:inline-flex items-center px-3.5 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] font-mono text-xs font-medium text-[color:var(--text)] select-none whitespace-nowrap"
                                 aria-label={`Today is ${formattedTodayLabel}`}
                             >
                                 {formattedTodayLabel}

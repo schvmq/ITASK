@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
     AppLayout,
     openCreateProjectModal,
@@ -8,7 +8,7 @@ import {
     openTaskPopup,
 } from '@/Layouts/AppLayout';
 import { NumberCounter } from '@/Components/NumberCounter';
-import { staggerContainer, surfaceRiseVariant } from '@/animations';
+import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { can } from '@/lib/permissions';
 import {
     PageProps,
@@ -523,15 +523,27 @@ export default function Welcome({
         return list.slice(0, 4);
     }, [dueTodayItems, upcomingDeliverables, openAssignedTasks, handleOpenTaskInPopup]);
 
+    const prefersReducedMotion = useReducedMotion();
+
+    const floatingCardSpecs = [
+        { offsetClass: 'sm:self-start sm:ml-6 lg:ml-8', duration: 4.4, delay: 0 },
+        { offsetClass: 'sm:self-end sm:mr-2 lg:mr-4', duration: 5.1, delay: 0.6 },
+        { offsetClass: 'sm:self-center sm:ml-10 lg:ml-14', duration: 4.7, delay: 1.1 },
+        { offsetClass: 'sm:self-start sm:ml-2 lg:ml-4', duration: 5.4, delay: 0.35 },
+    ] as const;
+
     return (
         <AppLayout hidePageHeadingBanner={true}>
             <Head title={`${getTimeGreeting()}, ${firstName} — ITASK`} />
+
+            {/* Subtle Animated Plain-White Architectural Dot-Matrix Backdrop (Zero Gradients) */}
+            <div className="itask-home-dotfield" aria-hidden="true" />
 
             <motion.div
                 variants={staggerContainer}
                 initial="hidden"
                 animate="visible"
-                className="space-y-5 pt-1"
+                className="relative z-10 space-y-5 pt-1"
             >
                 {/* ══ Pending Leadership Invitations (Chairperson Transfer FR15) ══ */}
                 {pendingLeadershipInvitations.length > 0 && (
@@ -719,9 +731,9 @@ export default function Welcome({
                     </motion.div>
                 )}
 
-                {/* ══ Main 3-Column Editorial Bento (Matches Mockup 4) ══ */}
+                {/* ══ Main 3-Column Editorial Bento (Fluid rem Tracks for Accessibility Font Scaling) ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[272px_1fr_308px] gap-5 items-start">
+                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(14rem,16.5rem)_minmax(0,1fr)_minmax(15.5rem,18.5rem)] gap-5 items-start">
                         {/* ── LEFT COLUMN: Greeting, Progress, Stat Tiles, Your Events ── */}
                         <motion.div variants={surfaceRiseVariant} className="space-y-4">
                             <div className="pt-1">
@@ -858,104 +870,212 @@ export default function Welcome({
                             </Card>
                         </motion.div>
 
-                        {/* ── CENTER COLUMN: Calm Due-Today Focal Ring + Upcoming Cards ── */}
+                        {/* ── CENTER COLUMN: Animated Orbital Due-Today Stage + Staggered Floating Cards ── */}
                         <motion.div
                             variants={surfaceRiseVariant}
-                            className="flex flex-col items-center justify-center py-4 lg:py-8 space-y-6"
+                            className="relative flex flex-col items-center justify-center py-4 lg:py-6 px-1 sm:px-2 space-y-5 min-w-0"
                         >
-                            {/* Concentric Ring + Due-Today Focal Circle */}
-                            <div className="relative flex flex-col sm:flex-row items-center justify-center gap-6 w-full max-w-[520px]">
+                            {/* Subtle Rotating Concentric Hairline Orbits Behind Center Stage */}
+                            <div
+                                className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+                                aria-hidden="true"
+                            >
+                                <svg
+                                    viewBox="0 0 420 420"
+                                    className="w-[22rem] h-[22rem] sm:w-[25rem] sm:h-[25rem] max-w-full opacity-90"
+                                    fill="none"
+                                >
+                                    <g className="itask-orbit-cw">
+                                        <circle
+                                            cx="210"
+                                            cy="210"
+                                            r="186"
+                                            stroke="var(--border-strong)"
+                                            strokeOpacity="0.45"
+                                            strokeWidth="1"
+                                            strokeDasharray="4 6"
+                                        />
+                                        <circle cx="210" cy="24" r="3.5" fill="var(--accent)" />
+                                    </g>
+                                    <g className="itask-orbit-ccw">
+                                        <circle
+                                            cx="210"
+                                            cy="210"
+                                            r="132"
+                                            stroke="var(--border-strong)"
+                                            strokeOpacity="0.38"
+                                            strokeWidth="1"
+                                        />
+                                        <circle cx="342" cy="210" r="3" fill="var(--accent-2)" />
+                                    </g>
+                                </svg>
+                            </div>
+
+                            {/* Top Scattered Floating Card (above focal ring — breaks straight column) */}
+                            {centerOrbitItems[0] && (
+                                <motion.button
+                                    key={centerOrbitItems[0].id}
+                                    type="button"
+                                    onClick={centerOrbitItems[0].onClick}
+                                    animate={prefersReducedMotion ? undefined : { y: [0, -6, 0] }}
+                                    transition={{
+                                        duration: floatingCardSpecs[0].duration,
+                                        repeat: Infinity,
+                                        ease: 'easeInOut',
+                                        delay: floatingCardSpecs[0].delay,
+                                    }}
+                                    whileHover={prefersReducedMotion ? undefined : { y: -8, scale: 1.03 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    className={`relative z-10 w-full sm:w-auto sm:min-w-[12.5rem] sm:max-w-[17rem] text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-4 py-3 cursor-pointer group ${floatingCardSpecs[0].offsetClass}`}
+                                >
+                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug break-words transition-colors">
+                                        {centerOrbitItems[0].title}
+                                    </p>
+                                    <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-1 leading-snug break-words">
+                                        {centerOrbitItems[0].meta}
+                                    </p>
+                                </motion.button>
+                            )}
+
+                            {/* Middle Row: Animated Due-Today Focal Ring + Organically Staggered Floating Cards */}
+                            <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-5 sm:gap-6 w-full max-w-[34rem]">
                                 <Link
                                     href="/calendar"
                                     prefetch
-                                    className="relative w-44 h-44 rounded-full border border-dashed border-[color:var(--border-strong)] flex items-center justify-center shrink-0 group cursor-pointer"
+                                    className="relative w-[10.5rem] h-[10.5rem] rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
                                     aria-label={`${dueTodayItems.length} due today — open schedule`}
                                 >
-                                    <span className="w-28 h-28 rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_12px_28px_rgba(201,74,12,0.28)] group-hover:scale-[1.03] transition-transform">
+                                    {/* Animated Breathing Outer Dashed Ring */}
+                                    <motion.span
+                                        aria-hidden="true"
+                                        animate={
+                                            prefersReducedMotion
+                                                ? undefined
+                                                : { rotate: 360, scale: [1, 1.035, 1] }
+                                        }
+                                        transition={{
+                                            rotate: { duration: 40, repeat: Infinity, ease: 'linear' },
+                                            scale: { duration: 4.5, repeat: Infinity, ease: 'easeInOut' },
+                                        }}
+                                        className="absolute inset-0 rounded-full border border-dashed border-[color:var(--border-strong)] pointer-events-none"
+                                    />
+
+                                    {/* Interactive Warm Ember Core */}
+                                    <motion.span
+                                        animate={prefersReducedMotion ? undefined : { scale: [1, 1.025, 1] }}
+                                        transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+                                        whileHover={prefersReducedMotion ? undefined : { scale: 1.07 }}
+                                        whileTap={{ scale: 0.96 }}
+                                        className="relative w-[7rem] h-[7rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_12px_28px_rgba(201,74,12,0.28)] px-2 text-center"
+                                    >
                                         <NumberCounter
                                             value={dueTodayItems.length}
-                                            className="text-3xl font-bold leading-none text-white"
+                                            className="text-[1.875rem] font-bold leading-none text-white"
                                         />
-                                        <span className="text-[0.71875rem] font-medium text-white/90 mt-1">
+                                        <span className="text-[0.71875rem] font-medium text-white/95 mt-1 leading-tight">
                                             due today
                                         </span>
-                                    </span>
+                                    </motion.span>
                                 </Link>
 
-                                {/* Clean Floating Upcoming Task/Deliverable Cards */}
-                                <div className="w-full flex-1 space-y-2.5">
+                                {/* Remaining Organically Staggered Floating Cards (Non-Aligned) */}
+                                <div className="w-full flex-1 flex flex-col gap-3 min-w-0">
                                     {centerOrbitItems.length === 0 ? (
-                                        <div className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[14px] shadow-[var(--glass-shadow)] px-4 py-3.5 text-center sm:text-left">
+                                        <motion.div
+                                            animate={prefersReducedMotion ? undefined : { y: [0, -4, 0] }}
+                                            transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
+                                            className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[14px] shadow-[var(--glass-shadow)] px-4 py-3.5 text-center sm:text-left"
+                                        >
                                             <p className="text-sm font-semibold text-[color:var(--text)]">
                                                 You are all caught up
                                             </p>
-                                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                            <p className="text-xs text-[color:var(--muted)] mt-0.5 leading-relaxed">
                                                 No upcoming deadlines scheduled right now.
                                             </p>
-                                        </div>
+                                        </motion.div>
                                     ) : (
-                                        centerOrbitItems.map((item) => (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                onClick={item.onClick}
-                                                className="w-full text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)]/60 rounded-[14px] shadow-[var(--glass-shadow)] hover:-translate-y-[2px] transition-[transform,border-color,box-shadow] px-4 py-3 cursor-pointer group"
-                                            >
-                                                <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
-                                                    {item.title}
-                                                </p>
-                                                <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-0.5 truncate">
-                                                    {item.meta}
-                                                </p>
-                                            </button>
-                                        ))
+                                        centerOrbitItems.slice(1).map((item, idx) => {
+                                            const spec = floatingCardSpecs[(idx + 1) % floatingCardSpecs.length];
+                                            return (
+                                                <motion.button
+                                                    key={item.id}
+                                                    type="button"
+                                                    onClick={item.onClick}
+                                                    animate={prefersReducedMotion ? undefined : { y: [0, -6, 0] }}
+                                                    transition={{
+                                                        duration: spec.duration,
+                                                        repeat: Infinity,
+                                                        ease: 'easeInOut',
+                                                        delay: spec.delay,
+                                                    }}
+                                                    whileHover={
+                                                        prefersReducedMotion ? undefined : { y: -8, scale: 1.03 }
+                                                    }
+                                                    whileTap={{ scale: 0.98 }}
+                                                    className={`w-full sm:w-auto sm:min-w-[12rem] sm:max-w-[16.5rem] text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-4 py-3 cursor-pointer group ${spec.offsetClass}`}
+                                                >
+                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug break-words transition-colors">
+                                                        {item.title}
+                                                    </p>
+                                                    <p className="font-mono text-[0.6875rem] text-[color:var(--muted)] mt-1 leading-snug break-words">
+                                                        {item.meta}
+                                                    </p>
+                                                </motion.button>
+                                            );
+                                        })
                                     )}
                                 </div>
                             </div>
 
-                            {/* Top Priority Quick-Complete Card (Preserves Checkbox Flow) */}
+                            {/* Top Priority Quick-Complete Card (Preserves Checkbox Flow & rem Scaling) */}
                             {topPriorityTask && (
-                                <Card padding="sm" className="w-full max-w-[520px] space-y-3">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
-                                            UP NEXT TO COMPLETE
-                                        </span>
-                                        <span className="text-[0.71875rem] font-mono text-[color:var(--muted)] truncate">
-                                            {topPriorityTask.project.title}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-start gap-2.5">
-                                        <div className="pt-0.5">
-                                            <Checkbox
-                                                checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                                disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                                onChange={() => handleToggleAssignedTask(topPriorityTask)}
-                                                aria-label={`Toggle completion for ${topPriorityTask.title}`}
-                                            />
+                                <motion.div
+                                    whileHover={prefersReducedMotion ? undefined : { y: -2 }}
+                                    transition={SPRING_UI}
+                                    className="relative z-10 w-full max-w-[32rem]"
+                                >
+                                    <Card padding="sm" className="w-full space-y-3">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
+                                                UP NEXT TO COMPLETE
+                                            </span>
+                                            <span className="text-[0.71875rem] font-mono text-[color:var(--muted)] truncate max-w-full">
+                                                {topPriorityTask.project.title}
+                                            </span>
                                         </div>
-                                        <div className="min-w-0 flex-1">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenTaskInPopup(topPriorityTask)}
-                                                className="text-left text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors cursor-pointer"
+                                        <div className="flex items-start gap-2.5 flex-wrap sm:flex-nowrap">
+                                            <div className="pt-0.5 shrink-0">
+                                                <Checkbox
+                                                    checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
+                                                    disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                    onChange={() => handleToggleAssignedTask(topPriorityTask)}
+                                                    aria-label={`Toggle completion for ${topPriorityTask.title}`}
+                                                />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenTaskInPopup(topPriorityTask)}
+                                                    className="text-left text-sm font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors cursor-pointer break-words"
+                                                >
+                                                    {topPriorityTask.title}
+                                                </button>
+                                                <p className="text-xs text-[color:var(--muted)] mt-0.5 break-words">
+                                                    {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)} · {topPriorityTask.committee.name}
+                                                </p>
+                                            </div>
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs shrink-0"
+                                                isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                onClick={() => handleToggleAssignedTask(topPriorityTask)}
                                             >
-                                                {topPriorityTask.title}
-                                            </button>
-                                            <p className="text-xs text-[color:var(--muted)] mt-0.5">
-                                                {formatDueRelativeChip(topPriorityTask.due_date, topPriorityTask.is_overdue)} · {topPriorityTask.committee.name}
-                                            </p>
+                                                {topPriorityTask.requires_review ? 'Submit' : 'Done'}
+                                            </Button>
                                         </div>
-                                        <Button
-                                            variant="primary"
-                                            size="sm"
-                                            className="!min-h-0 h-8 px-3 text-xs shrink-0"
-                                            isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                            onClick={() => handleToggleAssignedTask(topPriorityTask)}
-                                        >
-                                            {topPriorityTask.requires_review ? 'Submit' : 'Done'}
-                                        </Button>
-                                    </div>
-                                </Card>
+                                    </Card>
+                                </motion.div>
                             )}
                         </motion.div>
 
