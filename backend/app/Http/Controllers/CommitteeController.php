@@ -792,13 +792,38 @@ class CommitteeController extends Controller
             return $rec;
         };
 
+        $sortedRecommendations = $deliberation['recommendations']
+            ->map($mapParticipant)
+            ->sort(function ($a, $b) {
+                $scoreA = (float) ($a['suitability_score'] ?? -1);
+                $scoreB = (float) ($b['suitability_score'] ?? -1);
+                if ($scoreB !== $scoreA) {
+                    return $scoreB <=> $scoreA;
+                }
+
+                $inEventA = ! empty($a['is_event_participant']) ? 1 : 0;
+                $inEventB = ! empty($b['is_event_participant']) ? 1 : 0;
+                if ($inEventB !== $inEventA) {
+                    return $inEventB <=> $inEventA;
+                }
+
+                $hasResumeA = ! empty($a['has_resume']) ? 1 : 0;
+                $hasResumeB = ! empty($b['has_resume']) ? 1 : 0;
+                if ($hasResumeB !== $hasResumeA) {
+                    return $hasResumeB <=> $hasResumeA;
+                }
+
+                return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+            })
+            ->values();
+
         return response()->json([
             'success' => true,
             'ollama_active' => $deliberation['llm_provenance']['server_reachable'],
             'needs_clarification' => $deliberation['needs_clarification'],
             'clarification_message' => $deliberation['clarification_message'],
             'required_skills' => $deliberation['required_skills'],
-            'recommendations' => $deliberation['recommendations']->map($mapParticipant)->values(),
+            'recommendations' => $sortedRecommendations,
             'excluded_candidates' => $deliberation['excluded_candidates']->map($mapParticipant)->values(),
             'llm_provenance' => $deliberation['llm_provenance'],
         ]);

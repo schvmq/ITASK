@@ -719,6 +719,12 @@ export default function CommitteeShow({
                 return scoreB - scoreA; // Best fit (highest score) shows up first!
             }
 
+            const inEventA = (recMap.get(a.id)?.is_event_participant ?? a.is_event_participant) !== false ? 1 : 0;
+            const inEventB = (recMap.get(b.id)?.is_event_participant ?? b.is_event_participant) !== false ? 1 : 0;
+            if (inEventB !== inEventA) {
+                return inEventB - inEventA;
+            }
+
             const hasResumeA = recMap.get(a.id)?.has_resume ?? a.has_resume;
             const hasResumeB = recMap.get(b.id)?.has_resume ?? b.has_resume;
             if (hasResumeA !== hasResumeB) {
