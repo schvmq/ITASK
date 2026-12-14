@@ -23,50 +23,51 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
         return (
             <div className="relative min-h-screen grid grid-cols-1 lg:grid-cols-[460px_1fr] bg-[color:var(--canvas)] font-sans selection:bg-[color:var(--accent)] selection:text-white overflow-x-hidden">
                 {/* Left: Crisp Plain White Institutional Auth Panel */}
-                <div className="relative z-10 flex flex-col justify-between bg-[color:var(--surface)] text-[color:var(--text)] border-b lg:border-b-0 lg:border-r border-[color:var(--border)] px-6 sm:px-10 py-7 lg:py-9">
-                    <header className="flex items-center justify-between gap-4">
-                        <Link
-                            href="/login"
-                            className="inline-flex items-center gap-2 min-h-[44px] focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 rounded-[10px]"
-                            aria-label="iTasks"
-                        >
-                            <img
-                                src="/images/icon.svg"
-                                alt=""
-                                aria-hidden="true"
-                                className="h-6 w-auto shrink-0 dark:hidden select-none"
-                            />
-                            <img
-                                src="/images/icon-dark.svg"
-                                alt=""
-                                aria-hidden="true"
-                                className="h-6 w-auto shrink-0 hidden dark:block select-none"
-                            />
-                            <img
-                                src="/images/logo_itasks.png"
-                                alt="iTasks"
-                                className="h-[1.375rem] w-auto dark:hidden select-none"
-                            />
-                            <img
-                                src="/images/logo_itasks_dark.png"
-                                alt="iTasks"
-                                className="h-[1.375rem] w-auto hidden dark:block select-none"
-                            />
-                        </Link>
-
-                        <div className="lg:hidden">
-                            <ThemeToggle />
-                        </div>
-                    </header>
+                <div className="relative z-10 flex flex-col justify-between bg-[color:var(--surface)] text-[color:var(--text)] border-b lg:border-b-0 lg:border-r border-[color:var(--border)] px-6 sm:px-10 py-6 lg:py-8">
+                    <div className="flex items-center justify-end lg:hidden mb-2">
+                        <ThemeToggle />
+                    </div>
 
                     <motion.main
                         variants={surfaceRiseVariant}
                         initial="hidden"
                         animate="visible"
-                        className="w-full max-w-[380px] mx-auto my-8 lg:my-auto py-4"
+                        className="w-full max-w-[380px] mx-auto my-auto py-2"
                     >
+                        {/* Enlarged Brand Lockup — Primary Icon Anchor + Secondary Wordmark */}
+                        <header className="mb-7 pb-6 border-b border-[color:var(--border)]">
+                            <Link
+                                href="/login"
+                                className="inline-flex items-end gap-4 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4 rounded-[12px]"
+                                aria-label="iTasks"
+                            >
+                                <img
+                                    src="/images/icon.svg"
+                                    alt=""
+                                    aria-hidden="true"
+                                    className="h-[3.5rem] w-auto shrink-0 dark:hidden select-none"
+                                />
+                                <img
+                                    src="/images/icon-dark.svg"
+                                    alt=""
+                                    aria-hidden="true"
+                                    className="h-[3.5rem] w-auto shrink-0 hidden dark:block select-none"
+                                />
+                                <img
+                                    src="/images/logo_itasks.png"
+                                    alt="iTasks"
+                                    className="h-[2.75rem] w-auto translate-y-[2px] dark:hidden select-none"
+                                />
+                                <img
+                                    src="/images/logo_itasks_dark.png"
+                                    alt="iTasks"
+                                    className="h-[2.75rem] w-auto translate-y-[2px] hidden dark:block select-none"
+                                />
+                            </Link>
+                        </header>
+
                         {(title || subtitle) && (
-                            <div className="mb-6">
+                            <div className="mb-5">
                                 {title && (
                                     <h1 className="font-heading text-[1.75rem] font-bold tracking-[-0.03em] text-[color:var(--text)] leading-tight">
                                         {title}
