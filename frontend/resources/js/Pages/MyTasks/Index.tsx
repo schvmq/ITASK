@@ -1,7 +1,10 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { Head, router } from '@inertiajs/react';
+import { motion } from 'motion/react';
 import { AppLayout, openCreateTaskModal } from '@/Layouts/AppLayout';
+import { NumberCounter } from '@/Components/NumberCounter';
+import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { Search, X, ChevronLeft, ChevronRight, ChevronDown, Calendar } from 'lucide-react';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
@@ -539,20 +542,28 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         <AppLayout hidePageHeadingBanner={true} pageKey="my-tasks">
             <Head title="My Tasks" />
 
-            <div className="space-y-4">
-                {/* ══ 1. Slim ClickUp Header + View Mode Switcher ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <motion.div
+                variants={staggerContainer}
+                initial="hidden"
+                animate="visible"
+                className="space-y-5 pt-2"
+            >
+                {/* ══ 1. Slim Header + View Mode Switcher ══ */}
+                <motion.div
+                    variants={surfaceRiseVariant}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
                     <div>
-                        <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-2xl sm:text-[1.75rem] font-bold text-[color:var(--text)] tracking-[-0.03em] leading-tight">
                             My Tasks
                         </h1>
-                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
+                        <p className="text-[0.84375rem] text-[color:var(--muted)] mt-1 max-w-[72ch]">
                             Drag tasks across status columns or click to expand subtasks and MOV attachments.
                         </p>
                     </div>
 
                     <div
-                        className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0 self-start sm:self-auto"
+                        className="glass-subtle !rounded-full inline-flex items-center p-1 shrink-0 self-start sm:self-auto"
                         role="tablist"
                         aria-label="Tasks view mode"
                     >
@@ -568,24 +579,35 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     aria-selected={active}
                                     onClick={() => handleViewToggle(mode)}
                                     data-testid={`tasks-${mode}-view-btn`}
-                                    className={`px-3.5 min-h-[32px] rounded-[6px] text-[0.78125rem] font-medium transition-colors cursor-pointer ${
+                                    className={`relative px-4 min-h-[34px] rounded-full text-[0.78125rem] font-medium transition-colors cursor-pointer ${
                                         active
-                                            ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)] shadow-[var(--shadow-2xs)]'
-                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                            ? 'text-white dark:text-[#16130F] font-semibold'
+                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                     }`}
                                 >
-                                    {label}
+                                    {active && (
+                                        <motion.span
+                                            layoutId="mytasks-view-pill"
+                                            transition={SPRING_UI}
+                                            aria-hidden="true"
+                                            className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                        />
+                                    )}
+                                    <span className="relative z-10">{label}</span>
                                 </button>
                             );
                         })}
                     </div>
-                </div>
+                </motion.div>
 
-                {/* ══ 2. Compact ClickUp Filter & Progress Toolbar ══ */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                {/* ══ 2. Compact Filter & Progress Toolbar ══ */}
+                <motion.div
+                    variants={surfaceRiseVariant}
+                    className="flex flex-wrap items-center justify-between gap-2.5"
+                >
                     <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                         <div
-                            className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0"
+                            className="glass-subtle !rounded-full inline-flex items-center p-1 shrink-0"
                             role="tablist"
                             aria-label="Task scope"
                         >
@@ -594,37 +616,53 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 role="tab"
                                 aria-selected={scopeMode === 'mine'}
                                 onClick={() => handleScopeToggle('mine')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                                className={`relative px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'mine'
-                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                        ? 'text-white dark:text-[#16130F] font-semibold'
+                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                 }`}
                             >
-                                Assigned to me
+                                {scopeMode === 'mine' && (
+                                    <motion.span
+                                        layoutId="mytasks-scope-pill"
+                                        transition={SPRING_UI}
+                                        aria-hidden="true"
+                                        className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                    />
+                                )}
+                                <span className="relative z-10">Assigned to me</span>
                             </button>
                             <button
                                 type="button"
                                 role="tab"
                                 aria-selected={scopeMode === 'all'}
                                 onClick={() => handleScopeToggle('all')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                                className={`relative px-3.5 min-h-[30px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                     scopeMode === 'all'
-                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                        ? 'text-white dark:text-[#16130F] font-semibold'
+                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                 }`}
                             >
-                                All team tasks
+                                {scopeMode === 'all' && (
+                                    <motion.span
+                                        layoutId="mytasks-scope-pill"
+                                        transition={SPRING_UI}
+                                        aria-hidden="true"
+                                        className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                    />
+                                )}
+                                <span className="relative z-10">All team tasks</span>
                             </button>
                         </div>
 
                         <div className="relative flex-1 min-w-[180px] max-w-xs">
-                            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
                             <input
                                 type="text"
                                 placeholder="Search task or assignee..."
                                 value={searchTerm}
                                 onChange={(e) => handleSearchChange(e.target.value)}
-                                className="w-full min-h-[38px] pl-8 pr-7 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+                                className="glass-subtle !rounded-[16px] w-full min-h-[38px] pl-9 pr-7 text-[0.78125rem] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
                             />
                             {searchTerm && (
                                 <button
@@ -703,9 +741,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         </div>
                     </div>
 
-                    {/* Compact ClickUp Completion Pill */}
+                    {/* Compact Glass Completion Pill */}
                     <div
-                        className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] shrink-0"
+                        className="glass-subtle !rounded-full inline-flex items-center gap-2.5 px-3.5 py-1.5 shrink-0"
                         title={`${scopedStats.done} of ${scopedStats.total} tasks completed`}
                     >
                         <span className="font-mono text-[0.71875rem] font-medium text-[color:var(--muted)] tabular-nums">
@@ -717,13 +755,16 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                 style={{ width: `${scopedStats.pct}%` }}
                             />
                         </div>
-                        <span className="font-mono text-[0.6875rem] font-semibold text-[color:var(--text)] tabular-nums">
-                            {scopedStats.pct}%
-                        </span>
+                        <NumberCounter
+                            value={scopedStats.pct}
+                            suffix="%"
+                            className="text-[0.6875rem] font-semibold text-[color:var(--text)]"
+                        />
                     </div>
-                </div>
+                </motion.div>
 
                 {/* ══ 3. Active Mode Content ══ */}
+                <motion.div variants={surfaceRiseVariant}>
                 {totalItems === 0 ? (
                     <Card className="py-10">
                         <EmptyState
@@ -1040,7 +1081,8 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         onPageSizeChange={handlePageSizeChange}
                     />
                 )}
-            </div>
+                </motion.div>
+            </motion.div>
         </AppLayout>
     );
 }

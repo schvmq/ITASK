@@ -139,11 +139,11 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                     </div>
                 )}
 
-                <div className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[12px] overflow-hidden">
+                <div className="glass overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
+                                <tr className="border-b border-[color:var(--border)] bg-[color:var(--glass-bg-subtle)] font-mono text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)]">
                                     <th className="py-2.5 pl-5 pr-3">Task</th>
                                     <th className="py-2.5 px-3">Assignee</th>
                                     <th className="py-2.5 px-3">Event</th>

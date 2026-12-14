@@ -192,10 +192,10 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                         }
                                     }
                                 }}
-                                className={`w-full md:flex-1 md:min-w-[245px] rounded-[12px] p-2.5 flex flex-col min-h-[260px] transition-all border ${
+                                className={`glass w-full md:flex-1 md:min-w-[245px] p-2.5 sm:p-3 flex flex-col min-h-[260px] transition-[border-color,box-shadow] duration-200 ${
                                     isDragTarget
-                                        ? 'bg-[color:var(--primary)]/5 border-[color:var(--accent)] ring-2 ring-[color:var(--accent)]/25'
-                                        : 'bg-[color:var(--soft-surface)]/80 border-[color:var(--border)]/60'
+                                        ? 'border-[color:var(--accent)] ring-2 ring-[color:var(--accent)]/30'
+                                        : ''
                                 }`}
                             >
                                 {/* ClickUp Colored Column Header Pill */}
@@ -275,12 +275,12 @@ export const MyTasksBoardView: React.FC<MyTasksBoardViewProps> = React.memo(
                                                     setDraggingTaskId(null);
                                                     setDragOverColId(null);
                                                 }}
-                                                className={`group relative rounded-[10px] border bg-[color:var(--surface)] px-3.5 py-3 transition-all duration-150 ${
+                                                className={`group relative glass-subtle px-3.5 py-3 transition-[transform,box-shadow,border-color,opacity] duration-200 ${
                                                     isDragging
                                                         ? 'opacity-45 scale-[0.98] border-dashed border-[color:var(--accent)]'
                                                         : isExpanded
-                                                            ? 'border-[color:var(--accent)]/60 shadow-md ring-1 ring-[color:var(--accent)]/15'
-                                                            : 'border-[color:var(--border)] shadow-[var(--shadow-2xs)] hover:border-[color:var(--border-strong)]'
+                                                            ? 'border-[color:var(--accent)]/60 shadow-[var(--glass-shadow-hover)] ring-1 ring-[color:var(--accent)]/15'
+                                                            : 'hover:-translate-y-[2px] hover:shadow-[var(--glass-shadow-hover)] hover:border-[color:var(--border-strong)]'
                                                 } ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                             >
                                                 {/* Floating Top-Right Open Deliverable Overlay on Hover */}
