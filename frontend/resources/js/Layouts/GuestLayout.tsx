@@ -22,11 +22,9 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
 }) => {
     if (aside) {
         return (
-            <div className="relative min-h-screen grid grid-cols-1 lg:grid-cols-[460px_1fr] bg-[color:var(--canvas)] font-sans selection:bg-[color:var(--accent)] selection:text-[#16130F] overflow-x-hidden">
-                <div className="itask-mesh-bg" aria-hidden="true" />
-
-                {/* Left: Frosted Glass Institutional Auth Panel */}
-                <div className="relative z-10 flex flex-col justify-between glass-strong !rounded-none lg:!rounded-r-[32px] text-[color:var(--text)] border-0 border-b lg:border-b-0 lg:border-r border-[color:var(--glass-border)] px-6 sm:px-10 py-7 lg:py-9">
+            <div className="relative min-h-screen grid grid-cols-1 lg:grid-cols-[460px_1fr] bg-[color:var(--canvas)] font-sans selection:bg-[color:var(--accent)] selection:text-white overflow-x-hidden">
+                {/* Left: Crisp Plain White Institutional Auth Panel */}
+                <div className="relative z-10 flex flex-col justify-between bg-[color:var(--surface)] text-[color:var(--text)] border-b lg:border-b-0 lg:border-r border-[color:var(--border)] px-6 sm:px-10 py-7 lg:py-9">
                     <header className="flex items-center justify-between gap-4">
                         <Link
                             href="/login"
@@ -97,12 +95,12 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                     )}
 
                     <div className="relative z-10 flex items-center justify-between gap-4">
-                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#16130F]/60 backdrop-blur-[16px] border border-white/20 text-[0.6875rem] font-mono font-medium text-slate-100 tracking-wide">
-                            <span className="w-2 h-2 rounded-full bg-[#FF5A36]" aria-hidden="true" />
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0F171E]/85 border border-white/15 text-[0.6875rem] font-mono font-medium text-slate-100 tracking-wide">
+                            <span className="w-2 h-2 rounded-full bg-[#C94A0C]" aria-hidden="true" />
                             <span>Hiraya Campus Hub · Institutional Portal</span>
                         </div>
 
-                        <div className="bg-[#16130F]/65 backdrop-blur-[16px] rounded-full border border-white/20 p-1">
+                        <div className="bg-[#0F171E]/85 rounded-full border border-white/15 p-1">
                             <ThemeToggle darkSurface={true} />
                         </div>
                     </div>
@@ -116,20 +114,7 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
     }
 
     return (
-        <div className="min-h-screen relative bg-[color:var(--canvas)] text-[color:var(--text)] flex flex-col justify-between py-6 px-4 sm:px-6 lg:px-10 font-sans selection:bg-[color:var(--accent)] selection:text-[#16130F] overflow-x-hidden">
-            <div className="itask-mesh-bg" aria-hidden="true" />
-            {/* Optional Architectural Background Layer */}
-            {backgroundImage && (
-                <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-                    <img
-                        src={backgroundImage}
-                        alt=""
-                        className="w-full h-full object-cover object-center opacity-20 dark:opacity-25"
-                    />
-                    <div className="absolute inset-0 bg-[color:var(--canvas)]/65 dark:bg-[#101014]/72" />
-                </div>
-            )}
-
+        <div className="min-h-screen relative bg-[color:var(--canvas)] text-[color:var(--text)] flex flex-col justify-between py-6 px-4 sm:px-6 lg:px-10 font-sans selection:bg-[color:var(--accent)] selection:text-white overflow-x-hidden">
             {/* Top Bar */}
             <header className="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between gap-4">
                 <Link
@@ -177,7 +162,7 @@ export const GuestLayout: React.FC<GuestLayoutProps> = ({
                         </div>
                     )}
 
-                    <div className="glass-strong text-[color:var(--text)] py-7 px-6 sm:px-8">
+                    <div className="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)] text-[color:var(--text)] py-7 px-6 sm:px-8">
                         {children}
                     </div>
                 </div>

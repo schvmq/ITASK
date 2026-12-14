@@ -71,24 +71,24 @@ export default function Login() {
                         step: '01',
                         title: 'S.O. Extraction',
                         detail: 'Parse roles & committees with line-level source verification.',
-                        dotColor: 'bg-[#FF5A36]',
+                        dotColor: 'bg-[#C94A0C]',
                     },
                     {
                         step: '02',
                         title: 'Committee Flow',
                         detail: 'Track task milestones, comments, and member deliverables.',
-                        dotColor: 'bg-[#7B6CFF]',
+                        dotColor: 'bg-[#0F4C64]',
                     },
                     {
                         step: '03',
                         title: 'MOV Verification',
                         detail: 'Collect reviewable proof and completion readiness metrics.',
-                        dotColor: 'bg-[#10B981]',
+                        dotColor: 'bg-[#126B46]',
                     },
                 ].map((item) => (
                     <div
                         key={item.step}
-                        className="p-4 rounded-[20px] bg-[#16130F]/55 backdrop-blur-[16px] border border-white/20 space-y-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.22)]"
+                        className="p-4 rounded-[14px] bg-[#0F171E]/88 border border-white/15 space-y-1.5"
                     >
                         <div className="flex items-center justify-between gap-2">
                             <span className="font-mono text-[0.6875rem] font-semibold text-slate-300">

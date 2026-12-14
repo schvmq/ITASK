@@ -847,226 +847,127 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }, [refreshSidebarLists]);
 
     const mobileNavItems = getNavigationForRole(userRole, isAdmin);
+    const formattedTodayLabel = React.useMemo(() => {
+        const now = new Date();
+        const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
+        const day = now.getDate();
+        const month = now.toLocaleDateString('en-US', { month: 'short' });
+        return `${weekday}, ${day} ${month}`;
+    }, []);
 
     return (
-        <div className="relative min-h-screen flex bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
-            {/* Full-bleed soft mesh gradient backdrop behind all glass panels */}
-            <div className="itask-mesh-bg" aria-hidden="true" />
-
+        <div className="min-h-screen flex flex-col bg-[color:var(--canvas)] text-[color:var(--text)] antialiased">
             <a
                 href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-full focus:bg-[color:var(--accent)] focus:text-[color:var(--primary-btn-text)] focus:font-semibold focus:text-sm"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:min-h-[44px] focus:inline-flex focus:items-center focus:rounded-full focus:bg-[color:var(--accent)] focus:text-white focus:font-semibold focus:text-sm"
             >
                 Skip to main content
             </a>
 
-            {/* ══ Desktop / Tablet Frosted Glass Sidebar (Floating rail, hidden on < 768px) ════════ */}
-            <aside
-                aria-label="Primary sidebar"
-                className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-3 left-3 z-30 glass overflow-hidden transition-[width] duration-200 ease-out ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'
-                    }`}
-            >
-                <SidebarContent
-                    currentPage={currentPath}
-                    projectsCount={activeProjectsCount}
-                    tasksCount={tasksCount}
-                    tasksNeedingAction={tasksNeedingAction}
-                    unreadMessagesCount={unreadMessagesCount}
-                    unreadNotificationsCount={unreadNotificationsCount}
-                    pendingReviewsCount={pendingReviewsCount}
-                    userRole={userRole}
-                    isAdmin={isAdmin}
-                    isCollapsed={effectiveCollapsed}
-                    pinnedEvents={sidebarPinnedEvents}
-                    onTogglePinEvent={(ev) =>
-                        togglePinnedEvent(
-                            { id: ev.id, title: ev.title, endDate: ev.endDate ?? undefined },
-                            currentUserId
-                        )
-                    }
-                    onOpenEventPopup={(projectId) => router.visit(`/projects/${projectId}`)}
-                    onToggleCollapse={toggleCollapse}
-                />
-            </aside>
-
-            {/* ══ Main Shell Area (Offset for floating sidebar on >= 768px) ═════════ */}
-            <div
-                className={`relative z-10 flex flex-col min-w-0 w-full transition-[padding] duration-200 ease-out ${
-                    effectiveCollapsed ? 'md:pl-[5.75rem]' : 'md:pl-[17.5rem]'
-                }`}
-            >
-                {/* ── Sticky Floating Glass Top Bar ── */}
-                {!isWorkspaceFocus && (
-                    <header className="mx-3 sm:mx-6 mt-3 h-14 px-3 sm:px-5 glass !rounded-full flex items-center justify-between gap-2 shrink-0 sticky top-3 z-30">
-                    {/* Left: Mobile Brand Mark + Jump to event, task, or member (Ctrl K) */}
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+            {/* ══ Top Horizontal Pill Navigation Shell (Matches Editorial Mockups) ═════════ */}
+            <div className="flex flex-col min-w-0 w-full flex-1">
+                <header className="sticky top-0 z-30 w-full bg-[color:var(--canvas)]/95 backdrop-blur-[6px]">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                        {/* Left: ITASK Brand Mark */}
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
                             prefetch
-                            className="md:hidden flex items-center justify-center w-9 h-9 rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]"
+                            className="inline-flex items-center gap-2.5 min-h-[40px] rounded-[10px] shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
                             aria-label="ITASK Home"
                         >
-                            <CheckSquare className="w-4 h-4 stroke-[2px]" />
+                            <span className="w-8 h-8 rounded-[8px] bg-[color:var(--accent)] text-white flex items-center justify-center shrink-0 shadow-[var(--shadow-xs)]">
+                                <CheckSquare className="w-4 h-4 stroke-[2.3]" />
+                            </span>
+                            <span className="font-heading font-bold text-[1.0625rem] tracking-[-0.025em] text-[color:var(--text)] leading-none">
+                                ITASK
+                            </span>
                         </Link>
 
-                        <button
-                            type="button"
-                            onClick={() => setIsCommandPaletteOpen(true)}
-                            className="glass-subtle !rounded-full inline-flex items-center justify-center sm:justify-between gap-2 px-3 sm:px-4 py-1.5 min-h-[40px] w-[44px] sm:w-[290px] max-w-full hover:border-[color:var(--border-strong)] text-[0.8125rem] text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 overflow-hidden"
-                            aria-label="Jump to event, task, or member (Ctrl+K)"
+                        {/* Center: Floating White Pill Nav with Solid Dark Active Spring Pill */}
+                        <nav
+                            aria-label="Main Navigation"
+                            className="hidden md:inline-flex items-center gap-0.5 p-1 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-xs)]"
                         >
-                            <span className="inline-flex items-center gap-2 min-w-0">
-                                <Search className="w-3.5 h-3.5 shrink-0 text-[color:var(--muted)]" />
-                                <span className="hidden sm:inline truncate">Jump to event, task, or member</span>
-                            </span>
-                            <kbd
-                                aria-hidden="true"
-                                className="hidden md:inline-flex items-center px-2 py-0.5 text-[0.625rem] font-mono font-medium bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-full text-[color:var(--muted)] shrink-0"
-                            >
-                                Ctrl K
-                            </kbd>
-                        </button>
-                    </div>
+                            {mobileNavItems.map((item) => {
+                                const isActive = isNavItemActive(item, currentPath);
+                                const inboxUnreadCount = unreadMessagesCount || 0;
+                                const badgeCount =
+                                    item.countKey === 'inbox'
+                                        ? inboxUnreadCount
+                                        : item.countKey === 'reviews'
+                                          ? pendingReviewsCount
+                                          : 0;
 
-                    {/* Right: Gooey loader (when slow) + Notification Bell beside Profile Circle */}
-                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                        {isSlowNavigation && (
-                            <span
-                                role="status"
-                                aria-live="polite"
-                                className="glass-subtle !rounded-full inline-flex items-center gap-2 px-3 py-1 text-[0.71875rem] font-mono font-medium text-[color:var(--muted)]"
-                            >
-                                <LoaderGooeyBlobs size={6} color="#FF5A36" />
-                                <span className="hidden lg:inline">Loading...</span>
-                            </span>
-                        )}
-
-                        {user && !isAdmin && <NotificationDropdown />}
-
-                        {user && (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <button
-                                        type="button"
-                                        data-testid="topbar-account-menu"
-                                        title={user.name}
-                                        aria-label={`Account menu for ${user.name}`}
-                                        className="glass-subtle !rounded-full inline-flex items-center justify-center p-1 hover:bg-[color:var(--glass-bg-strong)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
-                                    >
-                                        {user.avatar_url && !avatarLoadError ? (
-                                            <img
-                                                src={user.avatar_url}
-                                                alt={user.name}
-                                                onError={() => setAvatarLoadError(true)}
-                                                className="w-8 h-8 rounded-full object-cover shrink-0"
-                                            />
-                                        ) : (
-                                            <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] text-xs font-bold flex items-center justify-center shrink-0">
-                                                {getInitials(user.name) || 'U'}
-                                            </div>
-                                        )}
-                                    </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                    side="bottom"
-                                    align="end"
-                                    sideOffset={8}
-                                    className="w-60 p-1.5 text-[color:var(--text)] focus:outline-none"
-                                >
-                                    <DropdownMenuLabel className="font-normal px-2.5 py-1.5">
-                                        <p className="text-[0.8125rem] font-semibold truncate">{user.name}</p>
-                                        <p className="text-[0.6875rem] text-[color:var(--muted)] truncate">{user.email}</p>
-                                    </DropdownMenuLabel>
-                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                    {!isAdmin && (
-                                        <DropdownMenuItem
-                                            onClick={() => router.visit('/profile')}
-                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
-                                        >
-                                            <UserCheck className="w-3.5 h-3.5 mr-2" />
-                                            Profile
-                                        </DropdownMenuItem>
-                                    )}
-                                    <DropdownMenuItem
-                                        onClick={() => router.visit('/profile/settings')}
-                                        className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
-                                    >
-                                        <Settings className="w-3.5 h-3.5 mr-2" />
-                                        Settings
-                                    </DropdownMenuItem>
-                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[0.8125rem] text-[color:var(--text)]">
-                                        <span className="font-medium">Appearance</span>
-                                        <ThemeToggle variant="segmented" />
-                                    </div>
-                                    <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                    <DropdownMenuItem
-                                        onClick={handleLogout}
-                                        className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
-                                    >
-                                        <LogOut className="w-3.5 h-3.5 mr-2" />
-                                        Sign out
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        )}
-                    </div>
-                    </header>
-                )}
-
-                {/* ── Optional Breadcrumbs Bar on Deep Pages (Keeps Notification Bell + Profile Circle accessible in workspace focus) ── */}
-                {((breadcrumbs && breadcrumbs.length > 0) || isWorkspaceFocus) && (
-                    <nav
-                        aria-label="Breadcrumb"
-                        className="mx-3 sm:mx-6 mt-3 px-4 sm:px-5 py-2 glass !rounded-full flex items-center justify-between gap-3 sticky top-3 z-30"
-                    >
-                        {breadcrumbs && breadcrumbs.length > 0 ? (
-                            <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--text)]/75 min-w-0">
-                                <li>
+                                return (
                                     <Link
-                                        href={isAdmin ? '/admin/dashboard' : '/dashboard'}
-                                        className="hover:text-[color:var(--text)] rounded-[4px] transition-colors"
+                                        key={`top-${item.name}`}
+                                        href={item.href}
+                                        prefetch
+                                        aria-current={isActive ? 'page' : undefined}
+                                        className={`relative px-4 py-1.5 min-h-[34px] rounded-full text-[0.8125rem] leading-none inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap select-none cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${
+                                            isActive
+                                                ? 'text-white dark:text-[#0F171E] font-semibold'
+                                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
+                                        }`}
                                     >
-                                        Home
+                                        {isActive && (
+                                            <motion.span
+                                                layoutId="topnav-active-pill"
+                                                transition={SPRING_UI}
+                                                aria-hidden="true"
+                                                className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
+                                            />
+                                        )}
+                                        <span className="relative z-10">{item.name}</span>
+                                        {badgeCount > 0 && (
+                                            <span
+                                                className={`relative z-10 px-1.5 py-0.5 rounded-full font-mono text-[0.625rem] font-bold leading-none tabular-nums ${
+                                                    isActive
+                                                        ? 'bg-[color:var(--accent)] text-white'
+                                                        : 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)]'
+                                                }`}
+                                            >
+                                                {badgeCount > 99 ? '99+' : badgeCount}
+                                            </span>
+                                        )}
                                     </Link>
-                                </li>
-                                {breadcrumbs.map((crumb, idx) => {
-                                    const isLast = idx === breadcrumbs.length - 1;
-                                    const truncatedLabel =
-                                        crumb.label.length > 30
-                                            ? `${crumb.label.slice(0, 30).trimEnd()}...`
-                                            : crumb.label;
-                                    return (
-                                        <li key={`${crumb.label}-${idx}`} className="flex items-center gap-1.5 min-w-0">
-                                            <span aria-hidden="true" className="text-[color:var(--text)]/55">/</span>
-                                            {crumb.href ? (
-                                                <Link
-                                                    href={crumb.href}
-                                                    title={crumb.label}
-                                                    aria-current={isLast ? 'page' : undefined}
-                                                    className="hover:text-[color:var(--text)] rounded-[4px] transition-colors whitespace-nowrap"
-                                                >
-                                                    {truncatedLabel}
-                                                </Link>
-                                            ) : (
-                                                <span
-                                                    title={crumb.label}
-                                                    aria-current={isLast ? 'page' : undefined}
-                                                    className="text-[color:var(--text)] font-medium whitespace-nowrap"
-                                                >
-                                                    {truncatedLabel}
-                                                </span>
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ol>
-                        ) : (
-                            <div />
-                        )}
+                                );
+                            })}
+                        </nav>
 
-                        {isWorkspaceFocus && user && (
-                            <div className="flex items-center gap-2 shrink-0">
-                                {!isAdmin && <NotificationDropdown />}
+                        {/* Right: Slow indicator + Quick Search + Date Pill + Notification Bell + Profile Avatar */}
+                        <div className="flex items-center gap-2 shrink-0">
+                            {isSlowNavigation && (
+                                <span
+                                    role="status"
+                                    aria-live="polite"
+                                    className="inline-flex items-center gap-2 px-3 h-9 rounded-full bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] text-[0.71875rem] font-mono font-medium text-[color:var(--muted)]"
+                                >
+                                    <LoaderGooeyBlobs size={6} color="#C94A0C" />
+                                    <span className="hidden xl:inline">Loading...</span>
+                                </span>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => setIsCommandPaletteOpen(true)}
+                                title="Jump to event, task, or member (Ctrl+K)"
+                                aria-label="Jump to event, task, or member (Ctrl+K)"
+                                className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                            >
+                                <Search className="w-4 h-4 stroke-[2px]" />
+                            </button>
+
+                            <span
+                                className="hidden lg:inline-flex items-center px-3.5 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] font-mono text-xs font-medium text-[color:var(--text)] select-none"
+                                aria-label={`Today is ${formattedTodayLabel}`}
+                            >
+                                {formattedTodayLabel}
+                            </span>
+
+                            {user && !isAdmin && <NotificationDropdown />}
+
+                            {user && (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <button
@@ -1074,17 +975,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                             data-testid="topbar-account-menu"
                                             title={user.name}
                                             aria-label={`Account menu for ${user.name}`}
-                                            className="inline-flex items-center justify-center p-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
+                                            className="inline-flex items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 cursor-pointer transition-transform active:scale-95"
                                         >
                                             {user.avatar_url && !avatarLoadError ? (
                                                 <img
                                                     src={user.avatar_url}
                                                     alt={user.name}
                                                     onError={() => setAvatarLoadError(true)}
-                                                    className="w-8 h-8 rounded-full object-cover shrink-0"
+                                                    className="w-9 h-9 rounded-full object-cover border border-[color:var(--border)] shrink-0"
                                                 />
                                             ) : (
-                                                <div className="w-8 h-8 rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] text-xs font-bold flex items-center justify-center shrink-0">
+                                                <div className="w-9 h-9 rounded-full bg-[color:var(--accent)] text-white text-xs font-bold flex items-center justify-center shadow-[var(--shadow-xs)] shrink-0">
                                                     {getInitials(user.name) || 'U'}
                                                 </div>
                                             )}
@@ -1104,7 +1005,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         {!isAdmin && (
                                             <DropdownMenuItem
                                                 onClick={() => router.visit('/profile')}
-                                                className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
+                                                className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[8px]"
                                             >
                                                 <UserCheck className="w-3.5 h-3.5 mr-2" />
                                                 Profile
@@ -1112,7 +1013,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         )}
                                         <DropdownMenuItem
                                             onClick={() => router.visit('/profile/settings')}
-                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[6px]"
+                                            className="min-h-[38px] text-[0.8125rem] cursor-pointer rounded-[8px]"
                                         >
                                             <Settings className="w-3.5 h-3.5 mr-2" />
                                             Settings
@@ -1124,15 +1025,64 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                         <DropdownMenuSeparator className="bg-[color:var(--border)]" />
                                         <DropdownMenuItem
                                             onClick={handleLogout}
-                                            className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[6px]"
+                                            className="min-h-[38px] text-[0.8125rem] font-medium text-[color:var(--status-danger-text)] cursor-pointer rounded-[8px]"
                                         >
                                             <LogOut className="w-3.5 h-3.5 mr-2" />
                                             Sign out
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
-                            </div>
-                        )}
+                            )}
+                        </div>
+                    </div>
+                </header>
+
+                {/* ── Clean Inline Breadcrumbs Bar on Deep Pages ── */}
+                {breadcrumbs && breadcrumbs.length > 0 && (
+                    <nav
+                        aria-label="Breadcrumb"
+                        className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-1 pb-1"
+                    >
+                        <ol className="flex items-center gap-1.5 flex-wrap text-[0.8125rem] text-[color:var(--muted)] min-w-0">
+                            <li>
+                                <Link
+                                    href={isAdmin ? '/admin/dashboard' : '/dashboard'}
+                                    className="hover:text-[color:var(--text)] rounded-[4px] transition-colors"
+                                >
+                                    Home
+                                </Link>
+                            </li>
+                            {breadcrumbs.map((crumb, idx) => {
+                                const isLast = idx === breadcrumbs.length - 1;
+                                const truncatedLabel =
+                                    crumb.label.length > 36
+                                        ? `${crumb.label.slice(0, 36).trimEnd()}...`
+                                        : crumb.label;
+                                return (
+                                    <li key={`${crumb.label}-${idx}`} className="flex items-center gap-1.5 min-w-0">
+                                        <span aria-hidden="true" className="text-[color:var(--border-strong)]">/</span>
+                                        {crumb.href ? (
+                                            <Link
+                                                href={crumb.href}
+                                                title={crumb.label}
+                                                aria-current={isLast ? 'page' : undefined}
+                                                className="hover:text-[color:var(--text)] rounded-[4px] transition-colors whitespace-nowrap"
+                                            >
+                                                {truncatedLabel}
+                                            </Link>
+                                        ) : (
+                                            <span
+                                                title={crumb.label}
+                                                aria-current={isLast ? 'page' : undefined}
+                                                className="text-[color:var(--text)] font-medium whitespace-nowrap"
+                                            >
+                                                {truncatedLabel}
+                                            </span>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ol>
                     </nav>
                 )}
 
@@ -1159,10 +1109,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <main
                     id="main-content"
                     tabIndex={-1}
-                    className={`flex-1 w-full ${
+                    className={`flex-1 w-full max-w-7xl mx-auto ${
                         pageKey === 'inbox'
-                            ? 'p-2 sm:p-3 pb-20 md:pb-3 max-w-none'
-                            : `p-4 sm:p-6 pb-24 md:pb-6 ${isWorkspaceFocus ? '' : 'max-w-7xl mx-auto'}`
+                            ? 'px-4 sm:px-6 pt-2 pb-20 md:pb-6'
+                            : 'px-4 sm:px-6 pt-3 pb-24 md:pb-10'
                     }`}
                 >
                     {/* Global Flash Alerts with Spring Motion */}
@@ -1212,10 +1162,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 </main>
             </div>
 
-            {/* ══ Mobile Floating Glass Bottom Navigation (< 768px) ══════════════ */}
+            {/* ══ Mobile Floating White Pill Dock (< 768px) ══════════════ */}
             <nav
                 aria-label="Mobile Navigation"
-                className="md:hidden fixed bottom-2.5 inset-x-3 z-30 h-16 glass-strong !rounded-full flex items-stretch justify-around px-1.5 py-1.5"
+                className="md:hidden fixed bottom-2.5 inset-x-3 z-30 h-16 bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-popover)] rounded-full flex items-stretch justify-around px-1.5 py-1.5"
             >
                 {mobileNavItems.map((item) => {
                     const Icon = item.icon;
@@ -1237,7 +1187,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             prefetch
                             aria-current={isActive ? 'page' : undefined}
                             className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-full transition-colors ${isActive
-                                ? 'text-white dark:text-[#16130F] font-semibold'
+                                ? 'text-white dark:text-[#0F171E] font-semibold'
                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                                 }`}
                         >
@@ -1246,13 +1196,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     layoutId="mobile-active-nav-pill"
                                     transition={SPRING_UI}
                                     aria-hidden="true"
-                                    className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                    className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
                                 />
                             )}
                             <div className="relative z-10">
-                                <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[#FF5A36]' : ''}`} />
+                                <Icon className={`w-5 h-5 stroke-[2px] ${isActive ? 'text-[color:var(--accent)]' : ''}`} />
                                 {badge > 0 && (
-                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-[color:var(--primary-btn-text)] text-[0.5625rem] font-mono font-bold">
+                                    <span className="absolute -top-1 -right-2 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-[color:var(--accent)] text-white text-[0.5625rem] font-mono font-bold">
                                         {badge > 99 ? '99+' : badge}
                                     </span>
                                 )}
