@@ -7,7 +7,7 @@ import { GanttTimeline } from '@/Components/GanttTimeline';
 import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { EmptyState } from '@/Components/EmptyState';
 import { Card } from '@/Components/Card';
-import { FADE_EASE, SPRING_UI } from '@/animations';
+import { FADE_EASE, SPRING_UI, staggerContainer, surfaceRiseVariant } from '@/animations';
 import { type ProjectTimelineData } from '@/types';
 
 export interface TimelineProjectSummary {
@@ -174,7 +174,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                 </div>
 
                 <div
-                    className="glass-subtle !rounded-full inline-flex items-center p-1 shrink-0 self-start sm:self-auto"
+                    className="inline-flex items-center gap-5 border-b border-[color:var(--border)] shrink-0 self-start sm:self-auto"
                     role="tablist"
                     aria-label="Schedule view switcher"
                 >
@@ -183,42 +183,42 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                         role="tab"
                         aria-selected={mode === 'calendar'}
                         onClick={() => setMode('calendar')}
-                        className={`relative px-4 min-h-[34px] rounded-full text-[0.8125rem] font-medium transition-colors cursor-pointer ${
+                        className={`relative pb-2.5 text-[0.875rem] transition-colors cursor-pointer ${
                             mode === 'calendar'
-                                ? 'text-white dark:text-[#16130F] font-semibold'
-                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                ? 'text-[color:var(--text)] font-semibold'
+                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                         }`}
                     >
+                        <span>Calendar</span>
                         {mode === 'calendar' && (
                             <motion.span
-                                layoutId="schedule-mode-pill"
+                                layoutId="schedule-mode-underline"
                                 transition={SPRING_UI}
                                 aria-hidden="true"
-                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
                             />
                         )}
-                        <span className="relative z-10">Calendar</span>
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={mode === 'timeline'}
                         onClick={() => setMode('timeline')}
-                        className={`relative px-4 min-h-[34px] rounded-full text-[0.8125rem] font-medium transition-colors cursor-pointer ${
+                        className={`relative pb-2.5 text-[0.875rem] transition-colors cursor-pointer ${
                             mode === 'timeline'
-                                ? 'text-white dark:text-[#16130F] font-semibold'
-                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                ? 'text-[color:var(--text)] font-semibold'
+                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                         }`}
                     >
+                        <span>Timeline</span>
                         {mode === 'timeline' && (
                             <motion.span
-                                layoutId="schedule-mode-pill"
+                                layoutId="schedule-mode-underline"
                                 transition={SPRING_UI}
                                 aria-hidden="true"
-                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[color:var(--accent)] pointer-events-none"
                             />
                         )}
-                        <span className="relative z-10">Timeline</span>
                     </button>
                 </div>
             </div>
@@ -235,7 +235,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                             transition={FADE_EASE}
                         >
                             <Card className="p-10 flex flex-col items-center justify-center gap-3.5 text-[0.8125rem] text-[color:var(--muted)]">
-                                <LoaderGooeyBlobs size={14} color="#FF5A36" />
+                                <LoaderGooeyBlobs size={14} color="#C94A0C" />
                                 <span className="font-mono text-xs">Loading calendar deadlines...</span>
                             </Card>
                         </motion.div>
@@ -259,7 +259,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                         transition={FADE_EASE}
                     >
                         <Card className="p-10 flex flex-col items-center justify-center gap-3.5 text-[0.8125rem] text-[color:var(--muted)]">
-                            <LoaderGooeyBlobs size={14} color="#FF5A36" />
+                            <LoaderGooeyBlobs size={14} color="#C94A0C" />
                             <span className="font-mono text-xs">Loading Gantt schedule...</span>
                         </Card>
                     </motion.div>
