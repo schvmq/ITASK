@@ -144,7 +144,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                   <div
                       ref={popoverRef}
                       style={{ top: coords.top, left: coords.left }}
-                      className="glass-strong fixed z-50 w-64 !rounded-[20px] p-2.5 space-y-2"
+                      className="fixed z-50 w-64 rounded-[14px] border border-[color:var(--border)] bg-[color:var(--popover)] shadow-[var(--shadow-popover)] p-2.5 space-y-2 animate-fade-in"
                   >
                       <div className="flex items-center justify-between px-1.5 pt-0.5">
                           <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -170,7 +170,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                                   onChange={(e) => setSearchQuery(e.target.value)}
                                   placeholder="Search..."
                                   autoFocus
-                                  className="itask-borderless-input w-full pl-8 pr-2.5 py-1.5 text-xs bg-[color:var(--input)] border border-[color:var(--glass-border)] rounded-[12px] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:border-[color:var(--primary)]"
+                                  className="itask-borderless-input w-full pl-8 pr-2.5 py-1.5 text-xs bg-[color:var(--soft-surface)] border border-[color:var(--border)] rounded-[10px] text-[color:var(--text)] placeholder:text-[color:var(--muted)] focus:border-[color:var(--primary)]"
                               />
                           </div>
                       )}
@@ -262,8 +262,8 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                 aria-expanded={open}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     activeCount > 0 || open
-                        ? 'bg-[color:var(--primary)]/14 text-[color:var(--accent-text)] border-[color:var(--primary)]/40'
-                        : 'glass-subtle !rounded-full text-[color:var(--muted)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--text)]'
+                        ? 'bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)] border-[color:var(--status-primary-border)]'
+                        : 'bg-[color:var(--surface)] border-[color:var(--border)] shadow-[var(--shadow-2xs)] text-[color:var(--muted)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--text)]'
                 }`}
             >
                 <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />

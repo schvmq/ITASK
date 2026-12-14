@@ -50,7 +50,7 @@ export function Tabs<T extends string = string>({
         <div
             ref={listRef}
             role="tablist"
-            className={`glass-subtle !rounded-full inline-flex items-center gap-1 p-1 overflow-x-auto ${className}`}
+            className={`bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[var(--shadow-2xs)] rounded-full inline-flex items-center gap-1 p-1 overflow-x-auto ${className}`}
         >
             {tabs.map((tab, idx) => {
                 const isActive = tab.id === activeTab;
@@ -78,7 +78,7 @@ export function Tabs<T extends string = string>({
                                 layoutId={activeIndicatorId}
                                 transition={SPRING_UI}
                                 aria-hidden="true"
-                                className="absolute inset-0 rounded-full bg-[#16130F] dark:bg-[#F5F3EF] pointer-events-none"
+                                className="absolute inset-0 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] pointer-events-none"
                             />
                         )}
                         {Icon && <Icon className="relative z-10 w-4 h-4 shrink-0" />}

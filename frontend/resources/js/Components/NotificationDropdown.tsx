@@ -156,7 +156,7 @@ export function NotificationDropdown() {
                 <button
                     type="button"
                     data-testid="topbar-notifications-button"
-                    className="glass-subtle !rounded-full relative inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-2 text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--glass-bg-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                    className="relative inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
                     title="Notifications & deadline reminders"
                 >
@@ -174,7 +174,7 @@ export function NotificationDropdown() {
 
             <DropdownMenuContent
                 align="end"
-                className="glass-strong w-80 sm:w-96 p-0 !rounded-[24px] text-[color:var(--text)] overflow-hidden"
+                className="w-80 sm:w-96 p-0 rounded-[16px] border border-[color:var(--border)] bg-[color:var(--popover)] shadow-[var(--shadow-popover)] text-[color:var(--text)] overflow-hidden"
             >
                 {/* ── Header ── */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]">

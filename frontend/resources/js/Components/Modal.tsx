@@ -68,7 +68,7 @@ export const Modal: React.FC<ModalProps> = ({
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        className="fixed inset-0 backdrop-blur-[10px]"
+                        className="fixed inset-0 backdrop-blur-[3px]"
                         style={{ backgroundColor: 'var(--overlay-scrim)' }}
                         onClick={onClose}
                         aria-hidden="true"
@@ -85,11 +85,11 @@ export const Modal: React.FC<ModalProps> = ({
                             initial="hidden"
                             animate="visible"
                             exit="exit"
-                            className={`glass-strong relative w-full ${maxWidthStyles[maxWidth]} max-h-[90vh] flex flex-col transform overflow-hidden text-[color:var(--text)] text-left my-4`}
+                            className={`bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--shadow-modal)] relative w-full ${maxWidthStyles[maxWidth]} max-h-[90vh] flex flex-col transform overflow-hidden text-[color:var(--text)] text-left my-4`}
                         >
                             {/* Header */}
                             {(title || description) && (
-                                <div className="px-5 sm:px-6 py-4 border-b border-[color:var(--border)] bg-[color:var(--glass-bg-subtle)] flex items-start justify-between gap-3">
+                                <div className="px-5 sm:px-6 py-4 border-b border-[color:var(--border)] bg-[color:var(--card-surface)] flex items-start justify-between gap-3">
                                     <div className="flex items-start gap-3 min-w-0">
                                         {icon && (
                                             <div className="w-9 h-9 rounded-[12px] bg-[color:var(--primary)]/14 border border-[color:var(--primary)]/28 text-[color:var(--accent-text)] flex items-center justify-center shrink-0 mt-0.5">
@@ -127,7 +127,7 @@ export const Modal: React.FC<ModalProps> = ({
 
                             {/* Footer */}
                             {footer && (
-                                <div className="px-5 sm:px-6 py-3.5 bg-[color:var(--glass-bg-subtle)] border-t border-[color:var(--border)] flex items-center justify-end gap-2.5 rounded-b-[24px]">
+                                <div className="px-5 sm:px-6 py-3.5 bg-[color:var(--card-surface)] border-t border-[color:var(--border)] flex items-center justify-end gap-2.5 rounded-b-[20px]">
                                     {footer}
                                 </div>
                             )}

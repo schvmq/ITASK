@@ -843,7 +843,7 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                             transition={{ duration: 0.2, ease: 'easeOut' }}
                                             className="inline-flex items-center gap-1.5"
                                         >
-                                            <LoaderGooeyBlobs size={6} color="#FF5A36" />
+                                            <LoaderGooeyBlobs size={6} color="#C94A0C" />
                                             <span className="sr-only">Uploading</span>
                                         </motion.span>
                                     ) : (

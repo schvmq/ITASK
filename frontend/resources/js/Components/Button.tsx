@@ -15,21 +15,21 @@ export interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'>
 
 const variantStyles: Record<ButtonVariant, string> = {
     primary:
-        'bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-[color:var(--primary-btn-text)] font-semibold border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.42),0_10px_24px_rgba(255,90,54,0.22)]',
+        'bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-[color:var(--primary-btn-text)] font-semibold border border-transparent shadow-[var(--shadow-xs)]',
     secondary:
-        'glass-subtle !rounded-full hover:bg-[color:var(--glass-bg-strong)] text-[color:var(--text)] font-medium',
+        'bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--border-strong)] font-medium shadow-[var(--shadow-2xs)]',
     outline:
-        'bg-transparent hover:bg-[color:var(--glass-bg-subtle)] text-[color:var(--text)] border border-[color:var(--border-strong)] font-medium',
+        'bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--border-strong)] font-medium',
     danger:
-        'bg-[color:var(--status-danger)] hover:opacity-90 text-white font-semibold border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
+        'bg-[color:var(--status-danger)] hover:opacity-90 text-white font-semibold border border-transparent shadow-[var(--shadow-xs)]',
     ghost:
         'bg-transparent hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-transparent font-medium',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-    sm: 'text-xs px-4 py-2 min-h-[40px] rounded-full gap-1.5',
-    md: 'text-sm px-5 py-2.5 min-h-[44px] rounded-full gap-2',
-    lg: 'text-[0.9375rem] px-6 py-3 min-h-[48px] rounded-full gap-2.5',
+    sm: 'text-xs px-3.5 py-2 min-h-[38px] rounded-[10px] gap-1.5',
+    md: 'text-sm px-4 py-2 min-h-[42px] rounded-[10px] gap-2',
+    lg: 'text-[0.9375rem] px-5 py-2.5 min-h-[46px] rounded-[12px] gap-2.5',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -52,11 +52,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         const isDisabled = disabled || isLoading;
         const defaultTap = !isDisabled ? { scale: 0.97 } : undefined;
         const loaderColor =
-            variant === 'primary'
-                ? '#16130F'
-                : variant === 'danger'
-                  ? '#FFFFFF'
-                  : '#FF5A36';
+            variant === 'primary' || variant === 'danger' ? '#FFFFFF' : '#C94A0C';
 
         return (
             <motion.button
@@ -79,7 +75,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
                             transition={{ duration: 0.2, ease: 'easeOut' }}
                             className="inline-flex items-center justify-center"
                         >
-                            <LoaderGooeyBlobs size={8} color={loaderColor} />
+                            <LoaderGooeyBlobs size={7} color={loaderColor} />
                             <span className="sr-only">Loading</span>
                         </motion.span>
                     ) : (
@@ -89,7 +85,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.2, ease: 'easeOut' }}
-                            className="inline-flex items-center justify-center gap-2"
+                            className="inline-flex items-center justify-center gap-1.5"
                         >
                             {leftIcon && (
                                 <span className="inline-flex shrink-0 items-center justify-center">

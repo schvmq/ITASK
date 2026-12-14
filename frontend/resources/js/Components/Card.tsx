@@ -32,10 +32,10 @@ export const Card: React.FC<CardProps> = ({
 }) => {
     return (
         <div
-            className={`glass text-[color:var(--text)] transition-[transform,box-shadow,border-color] duration-200 ${
+            className={`bg-[color:var(--surface)] rounded-[20px] border text-[color:var(--text)] shadow-[var(--glass-shadow)] transition-[transform,box-shadow,border-color] duration-200 ${
                 isAttention
-                    ? 'border-[color:color-mix(in_srgb,var(--accent)_42%,var(--glass-border))]'
-                    : ''
+                    ? 'border-[color:color-mix(in_srgb,var(--accent)_40%,var(--border))]'
+                    : 'border-[color:var(--border)]'
             } ${
                 interactive
                     ? 'hover:-translate-y-[2px] hover:shadow-[var(--glass-shadow-hover)]'
@@ -63,7 +63,7 @@ export const Card: React.FC<CardProps> = ({
             <div className={paddingStyles[padding]}>{children}</div>
 
             {footer && (
-                <div className="px-4 sm:px-6 py-3.5 bg-[color:var(--glass-bg-subtle)] border-t border-[color:var(--border)] rounded-b-[24px] flex items-center justify-between text-[0.8125rem]">
+                <div className="px-4 sm:px-6 py-3.5 bg-[color:var(--card-surface)] border-t border-[color:var(--border)] rounded-b-[20px] flex items-center justify-between text-[0.8125rem]">
                     {footer}
                 </div>
             )}
