@@ -1,6 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from '@inertiajs/react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+    AnimatePresence,
+    motion,
+    useMotionTemplate,
+    useMotionValue,
+    useReducedMotion,
+    useSpring,
+    useTransform,
+} from 'motion/react';
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { NumberCounter } from '@/Components/NumberCounter';
 import { SPRING_UI } from '@/animations';
@@ -33,6 +41,7 @@ export function OrbitalDeliverablesStage({
 }: OrbitalDeliverablesStageProps) {
     const prefersReducedMotion = useReducedMotion();
     const [isHovered, setIsHovered] = useState(false);
+    const [isCirclePointerActive, setIsCirclePointerActive] = useState(false);
     const [isPinnedOpen, setIsPinnedOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const closeTimerRef = useRef<number | null>(null);
@@ -53,6 +62,50 @@ export function OrbitalDeliverablesStage({
             closeTimerRef.current = null;
         }
     }, []);
+
+    // GPU-driven cursor-follow gradient coordinates (0..100%) on the orbital circle
+    const pointerX = useMotionValue(50);
+    const pointerY = useMotionValue(50);
+    const smoothPointerX = useSpring(pointerX, { stiffness: 260, damping: 26, mass: 0.4 });
+    const smoothPointerY = useSpring(pointerY, { stiffness: 260, damping: 26, mass: 0.4 });
+    const coreParallaxX = useTransform(smoothPointerX, [0, 100], [-3.5, 3.5]);
+    const coreParallaxY = useTransform(smoothPointerY, [0, 100], [-3.5, 3.5]);
+
+    const coreCursorGradient = useMotionTemplate`radial-gradient(circle 96px at ${smoothPointerX}% ${smoothPointerY}%, rgba(255, 224, 194, 0.54) 0%, rgba(255, 134, 68, 0.3) 42%, rgba(201, 74, 12, 0) 76%)`;
+    const ringCursorHalo = useMotionTemplate`radial-gradient(circle 104px at ${smoothPointerX}% ${smoothPointerY}%, rgba(201, 74, 12, 0.24) 0%, rgba(255, 122, 61, 0.1) 46%, rgba(201, 74, 12, 0) 76%)`;
+
+    const handleCirclePointerMove = useCallback(
+        (e: React.MouseEvent<HTMLDivElement>) => {
+            if (prefersReducedMotion) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const pctX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+            const pctY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+            pointerX.set(pctX);
+            pointerY.set(pctY);
+        },
+        [prefersReducedMotion, pointerX, pointerY]
+    );
+
+    const handleCircleEnter = useCallback(
+        (e: React.MouseEvent<HTMLDivElement>) => {
+            setIsCirclePointerActive(true);
+            handleCirclePointerMove(e);
+            clearCloseTimer();
+            setIsHovered(true);
+        },
+        [clearCloseTimer, handleCirclePointerMove]
+    );
+
+    const handleCircleLeave = useCallback(() => {
+        setIsCirclePointerActive(false);
+        pointerX.set(50);
+        pointerY.set(50);
+        clearCloseTimer();
+        closeTimerRef.current = window.setTimeout(() => {
+            setIsHovered(false);
+        }, 260);
+    }, [clearCloseTimer, pointerX, pointerY]);
 
     const handleTriggerEnter = useCallback(() => {
         clearCloseTimer();
@@ -209,8 +262,9 @@ export function OrbitalDeliverablesStage({
 
                     {/* Precise Circular Hover Zone (Strictly the Orbital Core + Dashed Ring) */}
                     <div
-                        onMouseEnter={handleTriggerEnter}
-                        onMouseLeave={handleTriggerLeave}
+                        onMouseEnter={handleCircleEnter}
+                        onMouseMove={handleCirclePointerMove}
+                        onMouseLeave={handleCircleLeave}
                         className="relative z-20 w-[11.5rem] h-[11.5rem] rounded-full flex items-center justify-center"
                     >
                         <Link
@@ -219,6 +273,17 @@ export function OrbitalDeliverablesStage({
                             className="relative w-full h-full rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
                             aria-label={`${dueTodayCount} due today — open schedule`}
                         >
+                            {/* Cursor-Follow Outer Halo (clipped cleanly inside the dashed orbital ring) */}
+                            {!prefersReducedMotion && (
+                                <motion.span
+                                    aria-hidden="true"
+                                    style={{ background: ringCursorHalo }}
+                                    animate={{ opacity: isCirclePointerActive ? 1 : 0 }}
+                                    transition={{ duration: 0.25, ease: 'easeOut' }}
+                                    className="pointer-events-none absolute inset-0 rounded-full"
+                                />
+                            )}
+
                             {/* Spin-to-Settle Outer Dashed Ring */}
                             <motion.span
                                 aria-hidden="true"
@@ -238,7 +303,7 @@ export function OrbitalDeliverablesStage({
                                 className="absolute inset-0 rounded-full border-[1.5px] border-dashed border-[color:var(--accent)]/60 pointer-events-none"
                             />
 
-                            {/* Warm Ember Core (Resized to fit center space cleanly) */}
+                            {/* Warm Ember Core with Interactive Cursor-Follow Specular Gradient */}
                             <motion.span
                                 initial={
                                     prefersReducedMotion
@@ -249,16 +314,31 @@ export function OrbitalDeliverablesStage({
                                     scale: isExpanded ? 0.9 : 1,
                                     opacity: 1,
                                 }}
+                                style={
+                                    prefersReducedMotion
+                                        ? undefined
+                                        : { x: coreParallaxX, y: coreParallaxY }
+                                }
                                 transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                                 whileHover={prefersReducedMotion ? undefined : { scale: isExpanded ? 0.94 : 1.04 }}
                                 whileTap={{ scale: 0.95 }}
-                                className="relative w-[8.5rem] h-[8.5rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_16px_34px_rgba(201,74,12,0.3)] px-3 text-center"
+                                className="relative w-[8.5rem] h-[8.5rem] rounded-full overflow-hidden bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_16px_34px_rgba(201,74,12,0.3),inset_0_1px_1px_rgba(255,255,255,0.28)] px-3 text-center"
                             >
+                                {/* Cursor-follow luminous ember sheen inside the orb */}
+                                {!prefersReducedMotion && (
+                                    <motion.span
+                                        aria-hidden="true"
+                                        style={{ background: coreCursorGradient }}
+                                        animate={{ opacity: isCirclePointerActive ? 1 : 0.38 }}
+                                        transition={{ duration: 0.25, ease: 'easeOut' }}
+                                        className="pointer-events-none absolute inset-0 rounded-full"
+                                    />
+                                )}
                                 <NumberCounter
                                     value={dueTodayCount}
-                                    className="text-[2.25rem] font-bold leading-none text-white"
+                                    className="relative z-10 text-[2.25rem] font-bold leading-none text-white"
                                 />
-                                <span className="text-[0.8125rem] font-medium text-white/95 mt-1.5 leading-tight">
+                                <span className="relative z-10 text-[0.8125rem] font-medium text-white/95 mt-1.5 leading-tight">
                                     due today
                                 </span>
                             </motion.span>
