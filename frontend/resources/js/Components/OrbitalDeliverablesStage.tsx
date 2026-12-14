@@ -47,6 +47,8 @@ export function OrbitalDeliverablesStage({
     const activeIndexRef = useRef(0);
     const lastWheelTimeRef = useRef(0);
     const targetScrollTopRef = useRef(0);
+    const virtualScrollTopRef = useRef(0);
+    const scrollVelocityRef = useRef(0);
     const isAnimatingScrollRef = useRef(false);
     const isSnapSettlingRef = useRef(false);
     const glideRafRef = useRef<number | null>(null);
@@ -139,6 +141,7 @@ export function OrbitalDeliverablesStage({
         }
         isAnimatingScrollRef.current = false;
         isSnapSettlingRef.current = false;
+        scrollVelocityRef.current = 0;
     }, []);
 
     const clearSnapTimer = useCallback(() => {
@@ -190,17 +193,20 @@ export function OrbitalDeliverablesStage({
         [items.length]
     );
 
-    const measureScroll = useCallback(() => {
-        const el = scrollContainerRef.current;
-        if (!el) return;
-        const scrollTop = el.scrollTop;
-        const clientHeight = el.clientHeight || 352;
-        const closestIdx = getNearestCardIndex(scrollTop);
+    const measureScroll = useCallback(
+        (overrideScrollTop?: number) => {
+            const el = scrollContainerRef.current;
+            if (!el) return;
+            const scrollTop = overrideScrollTop ?? el.scrollTop;
+            const clientHeight = el.clientHeight || 352;
+            const closestIdx = getNearestCardIndex(scrollTop);
 
-        activeIndexRef.current = closestIdx;
-        setActiveIndex(closestIdx);
-        setScrollState({ scrollTop, clientHeight });
-    }, [getNearestCardIndex]);
+            activeIndexRef.current = closestIdx;
+            setActiveIndex(closestIdx);
+            setScrollState({ scrollTop, clientHeight });
+        },
+        [getNearestCardIndex]
+    );
 
     const startSmoothGlide = useCallback(
         (isSnap = false) => {
@@ -209,14 +215,16 @@ export function OrbitalDeliverablesStage({
 
             if (prefersReducedMotion) {
                 stopGlide();
+                virtualScrollTopRef.current = targetScrollTopRef.current;
                 container.scrollTop = targetScrollTopRef.current;
-                measureScroll();
+                measureScroll(targetScrollTopRef.current);
                 return;
             }
 
             isSnapSettlingRef.current = isSnap;
             if (isAnimatingScrollRef.current) return;
 
+            virtualScrollTopRef.current = container.scrollTop;
             isAnimatingScrollRef.current = true;
             glideLastFrameRef.current = performance.now();
 
@@ -227,25 +235,53 @@ export function OrbitalDeliverablesStage({
                     return;
                 }
 
-                const dt = Math.min(0.05, Math.max(0.001, (now - glideLastFrameRef.current) / 1000));
+                const frameDt = Math.min(0.05, Math.max(0.001, (now - glideLastFrameRef.current) / 1000));
                 glideLastFrameRef.current = now;
 
-                const current = el.scrollTop;
+                const maxNative = Math.max(0, el.scrollHeight - el.clientHeight);
                 const target = targetScrollTopRef.current;
-                const diff = target - current;
 
-                if (Math.abs(diff) < 0.45) {
+                // Damped harmonic spring physics:
+                // - Fast glide: lively, responsive follow (zeta ~ 0.80)
+                // - Snap settle: subtle elastic recoil (~9% overshoot, zeta ~ 0.60) that settles dead-center
+                const tension = isSnapSettlingRef.current ? 240 : 260;
+                const friction = isSnapSettlingRef.current ? 18.5 : 26;
+
+                // Sub-step integration for rock-solid spring stability across 60Hz–144Hz monitors
+                const subSteps = frameDt > 0.018 ? 2 : 1;
+                const dt = frameDt / subSteps;
+
+                let pos = virtualScrollTopRef.current;
+                let vel = scrollVelocityRef.current;
+
+                for (let s = 0; s < subSteps; s++) {
+                    const disp = target - pos;
+                    const acc = tension * disp - friction * vel;
+                    vel += acc * dt;
+                    pos += vel * dt;
+
+                    if (pos < 0) {
+                        pos = 0;
+                        if (vel < 0) vel = -vel * 0.2;
+                    } else if (pos > maxNative) {
+                        pos = maxNative;
+                        if (vel > 0) vel = -vel * 0.2;
+                    }
+                }
+
+                virtualScrollTopRef.current = pos;
+                scrollVelocityRef.current = vel;
+
+                if (Math.abs(target - pos) < 0.35 && Math.abs(vel) < 3) {
+                    virtualScrollTopRef.current = target;
                     el.scrollTop = target;
-                    measureScroll();
+                    measureScroll(target);
                     stopGlide();
                     return;
                 }
 
-                // Responsive glide during active scrolling, softer settle when snapping to center
-                const stiffness = isSnapSettlingRef.current ? 11 : 15;
-                const factor = 1 - Math.exp(-stiffness * dt);
-                el.scrollTop = current + diff * factor;
-                measureScroll();
+                el.scrollTop = pos;
+                measureScroll(pos);
 
                 glideRafRef.current = window.requestAnimationFrame(step);
             };
@@ -282,11 +318,12 @@ export function OrbitalDeliverablesStage({
         const container = scrollContainerRef.current;
         if (container) {
             targetScrollTopRef.current = container.scrollTop;
+            virtualScrollTopRef.current = container.scrollTop;
         }
         if (rafRef.current !== null) {
             window.cancelAnimationFrame(rafRef.current);
         }
-        rafRef.current = window.requestAnimationFrame(measureScroll);
+        rafRef.current = window.requestAnimationFrame(() => measureScroll());
         scheduleSettleSnap(165);
     }, [measureScroll, scheduleSettleSnap]);
 
@@ -343,6 +380,10 @@ export function OrbitalDeliverablesStage({
                     const currentIdx = getNearestCardIndex(targetScrollTopRef.current);
                     const nextIdx = Math.max(0, Math.min(items.length - 1, currentIdx + direction));
                     targetScrollTopRef.current = getCardScrollTop(nextIdx);
+                    if (nextIdx === currentIdx) {
+                        // Gentle boundary recoil nudge when already at top/bottom card
+                        scrollVelocityRef.current = direction * 150;
+                    }
                     clearSnapTimer();
                     startSmoothGlide(true);
                     return;
@@ -392,6 +433,7 @@ export function OrbitalDeliverablesStage({
                 const firstTop = getCardScrollTop(0);
                 container.scrollTop = firstTop;
                 targetScrollTopRef.current = firstTop;
+                virtualScrollTopRef.current = firstTop;
             }
             measureScroll();
         });
@@ -399,7 +441,7 @@ export function OrbitalDeliverablesStage({
         if (!el || typeof ResizeObserver === 'undefined') {
             return () => window.cancelAnimationFrame(id);
         }
-        const ro = new ResizeObserver(measureScroll);
+        const ro = new ResizeObserver(() => measureScroll());
         ro.observe(el);
         return () => {
             window.cancelAnimationFrame(id);
@@ -663,7 +705,7 @@ export function OrbitalDeliverablesStage({
                             <div
                                 ref={scrollContainerRef}
                                 onScroll={handleScroll}
-                                className="itask-orbit-scroll overscroll-contain relative h-[22rem] overflow-y-auto overflow-x-visible px-2 py-[7.5rem]"
+                                className="itask-orbit-scroll overscroll-contain relative h-[22rem] overflow-y-auto overflow-x-visible px-2 py-[10rem]"
                             >
                                 <div className="flex flex-col items-stretch">
                                     {items.map((item, idx) => {
@@ -671,7 +713,7 @@ export function OrbitalDeliverablesStage({
                                         const stepPx = 76;
                                         const cardCenter = el
                                             ? el.offsetTop + el.offsetHeight / 2
-                                            : 120 + idx * stepPx + stepPx / 2;
+                                            : 160 + idx * stepPx + stepPx / 2;
                                         const viewCenter =
                                             scrollState.scrollTop + scrollState.clientHeight / 2;
                                         const rawDist = (cardCenter - viewCenter) / stepPx;
