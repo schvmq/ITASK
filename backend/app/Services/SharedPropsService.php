@@ -145,12 +145,15 @@ class SharedPropsService
                 continue;
             }
 
+            // Keep request-time Inertia hydration strictly in-app so slow SMTP servers
+            // cannot stall page loads and exceed PHP's max_execution_time.
             SafeNotifier::send($user, new TaskDeadlineApproachingNotification(
                 $task,
                 $activity,
                 $activity->committee,
                 $activity->project,
-                $daysRemaining
+                $daysRemaining,
+                includeMail: false
             ));
 
             $sentCount++;
