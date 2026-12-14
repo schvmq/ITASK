@@ -2082,20 +2082,36 @@ export default function ChatIndex({
                     transformOrigin:
                         arrivedFromBubble || isClosingInbox ? 'bottom right' : 'center top',
                 }}
-                className="relative messaging-root messaging-shell h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]"
+                className="relative flex flex-col overflow-hidden h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]"
             >
-                {/* Mobile Exit Button (when viewing conversation sidebar) */}
-                {!showMobileThread && (
+                {/* Top-Level Inbox Window Bar — Unmistakable Top-Right Exit Button */}
+                <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 border-b border-[color:var(--border)] bg-[color:var(--surface)]">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full bg-[color:var(--accent)] shrink-0" aria-hidden="true" />
+                        <span className="font-heading text-sm font-bold tracking-[-0.015em] text-[color:var(--text)]">
+                            Inbox
+                        </span>
+                        {totalUnreadCount > 0 && (
+                            <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-[color:var(--accent)] text-white font-mono text-[0.625rem] font-bold leading-none tabular-nums">
+                                {totalUnreadCount > 99 ? '99+' : totalUnreadCount} unread
+                            </span>
+                        )}
+                    </div>
+
                     <button
                         type="button"
                         onClick={handleCloseInbox}
-                        aria-label="Close Inbox"
-                        title="Close Inbox"
-                        className="md:hidden absolute top-3 right-3 z-30 w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--border-strong)] flex items-center justify-center shadow-[var(--shadow-2xs)] cursor-pointer transition-colors"
+                        aria-label="Exit Inbox"
+                        title="Exit Inbox"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[color:var(--border-strong)] bg-[color:var(--soft-surface)] text-xs font-semibold text-[color:var(--text)] hover:bg-[#0F171E] hover:text-white hover:border-[#0F171E] dark:hover:bg-[#F3F4F6] dark:hover:text-[#0F171E] dark:hover:border-[#F3F4F6] transition-colors cursor-pointer shrink-0"
                     >
-                        <X className="w-4 h-4 stroke-[2.2]" />
+                        <span>Exit</span>
+                        <X className="w-3.5 h-3.5 stroke-[2.4]" />
                     </button>
-                )}
+                </div>
+
+                {/* 3-Pane Messaging Workspace */}
+                <div className="flex-1 min-h-0 messaging-root messaging-shell">
 
                 {/* ─────────────────────────────────────────────────────────────
                    PANE 1: CONVERSATION SIDEBAR (Three-Tier FR13 Navigation)
@@ -2325,18 +2341,6 @@ export default function ChatIndex({
                                             title={isPinned ? 'Unpin chat' : 'Pin chat'}
                                         >
                                             <Pin className="w-3.5 h-3.5" />
-                                        </button>
-
-                                        <span className="h-5 w-px bg-[color:var(--border)] mx-0.5 hidden sm:inline-block" aria-hidden="true" />
-
-                                        <button
-                                            type="button"
-                                            onClick={handleCloseInbox}
-                                            aria-label="Close Inbox"
-                                            title="Close Inbox"
-                                            className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer shrink-0"
-                                        >
-                                            <X className="w-4 h-4 stroke-[2.2]" />
                                         </button>
                                     </div>
                                 </div>
@@ -3050,15 +3054,6 @@ export default function ChatIndex({
                         ) : (
                             /* Empty Selection State */
                             <div className="relative h-full flex flex-col items-center justify-center p-8 text-center space-y-3 text-[color:var(--muted)]">
-                                <button
-                                    type="button"
-                                    onClick={handleCloseInbox}
-                                    aria-label="Close Inbox"
-                                    title="Close Inbox"
-                                    className="absolute top-3 right-4 inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer"
-                                >
-                                    <X className="w-4 h-4 stroke-[2.2]" />
-                                </button>
                                 <div className="w-14 h-14 rounded-2xl bg-[color:var(--status-primary-bg)] text-[color:var(--primary)] flex items-center justify-center shadow-xs">
                                     <MessageSquare className="w-7 h-7" />
                                 </div>
@@ -3107,6 +3102,7 @@ export default function ChatIndex({
                             getCleanRole={getCleanRole}
                         />
                     )}
+                </div>
             </motion.div>
 
             {/* ══ Modals & Overlays ════════════════════════════════════════════ */}
