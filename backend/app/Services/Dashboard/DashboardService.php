@@ -482,6 +482,8 @@ class DashboardService
             ->unique()
             ->values();
 
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+
         return Activity::query()
             ->where('status', '!=', Activity::STATUS_COMPLETED)
             ->whereNotNull('due_date')
@@ -496,9 +498,10 @@ class DashboardService
                     $q->orWhereIn('committee_id', $committeeLeadIds);
                 }
             })
-            ->with(['project:id,title', 'committee:id,name'])
+            ->with(['project', 'committee'])
             ->orderBy('due_date')
             ->get()
+            ->filter(fn (Activity $activity) => $authService->canViewActivity($user, $activity))
             ->map(function (Activity $activity) use ($today) {
                 $dueDate = Carbon::parse($activity->due_date)->startOfDay();
                 $daysUntilDue = (int) $today->diffInDays($dueDate, false);

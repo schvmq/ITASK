@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MessageSquare, ArrowUpRight, Hash, Users, User } from 'lucide-react';
 import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { SPRING_UI } from '@/animations';
+
+export const INBOX_BUBBLE_MORPH_STORAGE_KEY = 'itask:inbox-bubble-morph-ts';
 
 interface BubbleChatItem {
     id: number;
@@ -148,7 +150,15 @@ export function FloatingInboxBubble({
     const [loading, setLoading] = useState(false);
     const [chats, setChats] = useState<BubbleChatItem[]>([]);
     const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+    const [morphTarget, setMorphTarget] = useState<{
+        href: string;
+        label: string;
+        originRect: { top: number; left: number; width: number; height: number };
+    } | null>(null);
+
+    const bubbleBtnRef = useRef<HTMLButtonElement | null>(null);
     const closeTimerRef = useRef<number | null>(null);
+    const navTimerRef = useRef<number | null>(null);
 
     // Hide on Inbox / Chat pages so it never overlaps the composer
     const isOnInboxPage =
@@ -156,6 +166,13 @@ export function FloatingInboxBubble({
         currentPath.startsWith('/messages/') ||
         currentPath === '/chat' ||
         currentPath.startsWith('/chat/');
+
+    // Reset morph overlay if route changes cleanly
+    useEffect(() => {
+        if (isOnInboxPage && morphTarget) {
+            setMorphTarget(null);
+        }
+    }, [isOnInboxPage, morphTarget]);
 
     const fetchChats = useCallback(async () => {
         const uid = String(userId ?? 'anon');
@@ -198,10 +215,11 @@ export function FloatingInboxBubble({
     }, []);
 
     const handleEnter = useCallback(() => {
+        if (morphTarget) return;
         clearCloseTimer();
         setIsOpen(true);
         fetchChats();
-    }, [clearCloseTimer, fetchChats]);
+    }, [clearCloseTimer, fetchChats, morphTarget]);
 
     const handleLeave = useCallback(() => {
         clearCloseTimer();
@@ -211,224 +229,372 @@ export function FloatingInboxBubble({
     }, [clearCloseTimer]);
 
     useEffect(() => {
-        return () => clearCloseTimer();
+        return () => {
+            clearCloseTimer();
+            if (navTimerRef.current !== null) {
+                window.clearTimeout(navTimerRef.current);
+            }
+        };
     }, [clearCloseTimer]);
+
+    const triggerBubbleMorphToInbox = useCallback(
+        (href: string, label = 'Inbox') => {
+            clearCloseTimer();
+            setIsOpen(false);
+
+            if (prefersReducedMotion || typeof window === 'undefined') {
+                router.visit(href);
+                return;
+            }
+
+            try {
+                window.sessionStorage.setItem(
+                    INBOX_BUBBLE_MORPH_STORAGE_KEY,
+                    String(Date.now())
+                );
+            } catch {
+                // Ignore storage quota errors
+            }
+
+            const rect = bubbleBtnRef.current?.getBoundingClientRect();
+            const originRect = rect
+                ? {
+                      top: rect.top,
+                      left: rect.left,
+                      width: rect.width,
+                      height: rect.height,
+                  }
+                : {
+                      top: window.innerHeight - 80,
+                      left: window.innerWidth - 80,
+                      width: 56,
+                      height: 56,
+                  };
+
+            setMorphTarget({ href, label, originRect });
+
+            // Begin Inertia navigation mid-morph so Inbox mounts seamlessly as the bubble finishes expanding
+            navTimerRef.current = window.setTimeout(() => {
+                router.visit(href, {
+                    onFinish: () => {
+                        setMorphTarget(null);
+                    },
+                    onError: () => {
+                        setMorphTarget(null);
+                    },
+                });
+            }, 190);
+        },
+        [clearCloseTimer, prefersReducedMotion]
+    );
 
     if (isOnInboxPage) return null;
 
+    const targetInsetX =
+        typeof window !== 'undefined' && window.innerWidth >= 1280
+            ? 40
+            : typeof window !== 'undefined' && window.innerWidth >= 640
+              ? 24
+              : 16;
+    const targetTop = 72;
+    const targetBottom = 24;
+    const targetWidth =
+        typeof window !== 'undefined'
+            ? Math.min(1664 - targetInsetX * 2, window.innerWidth - targetInsetX * 2)
+            : 1200;
+    const targetLeft =
+        typeof window !== 'undefined'
+            ? Math.max(targetInsetX, (window.innerWidth - targetWidth) / 2)
+            : targetInsetX;
+    const targetHeight =
+        typeof window !== 'undefined'
+            ? Math.max(520, window.innerHeight - targetTop - targetBottom)
+            : 640;
+
     return (
-        <div
-            onMouseEnter={handleEnter}
-            onMouseLeave={handleLeave}
-            className="fixed bottom-[5.25rem] md:bottom-6 right-4 md:right-6 z-40 flex flex-col items-end"
-        >
-            {/* ── Hover-Expanded Existing Chats Preview Card ── */}
+        <>
+            {/* ── Full-Viewport Bubble-to-Inbox Dashboard Morph Layer ── */}
             <AnimatePresence>
-                {isOpen && (
+                {morphTarget && (
                     <motion.div
-                        key="floating-inbox-popover"
-                        initial={
-                            prefersReducedMotion
-                                ? { opacity: 0 }
-                                : { opacity: 0, y: 12, scale: 0.94 }
-                        }
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={
-                            prefersReducedMotion
-                                ? { opacity: 0 }
-                                : { opacity: 0, y: 10, scale: 0.94 }
-                        }
-                        transition={SPRING_UI}
-                        style={{ transformOrigin: 'bottom right' }}
-                        role="dialog"
-                        aria-label="Recent inbox conversations"
-                        className="mb-3 w-[min(22rem,calc(100vw-2rem))] rounded-[20px] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[0_24px_60px_-14px_rgba(15,23,30,0.22)] dark:shadow-[0_24px_60px_-14px_rgba(0,0,0,0.68)] overflow-hidden"
+                        key="inbox-bubble-morph-backdrop"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                        className="fixed inset-0 z-[60] bg-[#0F171E]/18 backdrop-blur-[2px] pointer-events-auto"
+                        aria-busy="true"
+                        aria-label="Opening Inbox"
                     >
-                        {/* Header */}
-                        <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--surface)]">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <span className="w-2 h-2 rounded-full bg-[color:var(--accent)] shrink-0" />
-                                <span className="font-heading text-sm font-bold text-[color:var(--text)] tracking-[-0.02em]">
-                                    Inbox
-                                </span>
-                                {unreadCount > 0 && (
-                                    <span className="px-2 py-0.5 rounded-full bg-[color:var(--accent)] text-white font-mono text-[0.625rem] font-bold tabular-nums">
-                                        {unreadCount > 99 ? '99+' : unreadCount} unread
-                                    </span>
-                                )}
-                            </div>
-                            <Link
-                                href="/messages"
-                                prefetch
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--accent-text)] hover:underline shrink-0"
+                        <motion.div
+                            initial={{
+                                top: morphTarget.originRect.top,
+                                left: morphTarget.originRect.left,
+                                width: morphTarget.originRect.width,
+                                height: morphTarget.originRect.height,
+                                borderRadius: 9999,
+                                backgroundColor: '#0F171E',
+                            }}
+                            animate={{
+                                top: targetTop,
+                                left: targetLeft,
+                                width: targetWidth,
+                                height: targetHeight,
+                                borderRadius: 20,
+                                backgroundColor: 'var(--surface)',
+                            }}
+                            transition={{
+                                duration: 0.42,
+                                ease: [0.22, 1, 0.36, 1],
+                            }}
+                            className="fixed border border-[color:var(--border)] shadow-[0_28px_80px_-16px_rgba(15,23,30,0.28)] overflow-hidden flex flex-col items-center justify-center"
+                        >
+                            <motion.div
+                                initial={{ opacity: 0, scale: 0.88 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                transition={{ delay: 0.14, duration: 0.24, ease: 'easeOut' }}
+                                className="flex flex-col items-center justify-center gap-3 text-center px-6"
                             >
-                                <span>Open all</span>
-                                <ArrowUpRight className="w-3.5 h-3.5" />
-                            </Link>
-                        </div>
-
-                        {/* Conversation List */}
-                        <div className="max-h-[19rem] overflow-y-auto divide-y divide-[color:var(--border)]">
-                            {loading && !hasLoadedOnce ? (
-                                <div className="py-8 px-4 flex flex-col items-center justify-center gap-2.5">
-                                    <LoaderGooeyBlobs size={8} color="var(--accent)" />
-                                    <span className="text-xs text-[color:var(--muted)]">
-                                        Loading conversations...
-                                    </span>
+                                <div className="w-12 h-12 rounded-2xl bg-[color:var(--accent-soft)] border border-[color:var(--accent)]/25 flex items-center justify-center text-[color:var(--accent)]">
+                                    <MessageSquare className="w-6 h-6 stroke-[2px]" />
                                 </div>
-                            ) : chats.length === 0 ? (
-                                <div className="py-7 px-4 text-center space-y-1">
-                                    <p className="text-xs font-semibold text-[color:var(--text)]">
-                                        No conversations yet
+                                <div>
+                                    <p className="font-heading text-base font-bold text-[color:var(--text)] tracking-[-0.02em]">
+                                        {morphTarget.label}
                                     </p>
-                                    <p className="text-[0.71875rem] text-[color:var(--muted)]">
-                                        Join or create an event to start messaging your team.
+                                    <p className="text-xs text-[color:var(--muted)] mt-0.5">
+                                        Opening conversations...
                                     </p>
                                 </div>
-                            ) : (
-                                chats.slice(0, 6).map((chat, idx) => {
-                                    const href =
-                                        chat.project_id > 0
-                                            ? `/messages/${chat.project_id}?conversation=${chat.id}`
-                                            : `/messages?conversation=${chat.id}`;
-                                    const KindIcon =
-                                        chat.type === 'committee'
-                                            ? Hash
-                                            : chat.type === 'direct'
-                                              ? User
-                                              : Users;
-
-                                    return (
-                                        <motion.button
-                                            key={chat.id}
-                                            type="button"
-                                            initial={
-                                                prefersReducedMotion
-                                                    ? false
-                                                    : { opacity: 0, x: 8 }
-                                            }
-                                            animate={{ opacity: 1, x: 0 }}
-                                            transition={{
-                                                duration: 0.2,
-                                                delay: Math.min(idx * 0.035, 0.18),
-                                            }}
-                                            onClick={() => {
-                                                setIsOpen(false);
-                                                router.visit(href);
-                                            }}
-                                            className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-[color:var(--soft-surface)]/80 transition-colors cursor-pointer group"
-                                        >
-                                            <span
-                                                className={`w-9 h-9 rounded-full flex items-center justify-center font-mono text-[0.6875rem] font-bold shrink-0 ${
-                                                    chat.unread_count > 0
-                                                        ? 'bg-[#C94A0C] text-white'
-                                                        : 'bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E]'
-                                                }`}
-                                            >
-                                                {getInitials(chat.title)}
-                                            </span>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
-                                                        {chat.title}
-                                                    </p>
-                                                    {chat.updated_at && (
-                                                        <span className="font-mono text-[0.625rem] text-[color:var(--muted)] shrink-0 tabular-nums">
-                                                            {formatRelativeTime(chat.updated_at)}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-1 mt-0.5 text-[0.6875rem] text-[color:var(--muted)]">
-                                                    <KindIcon className="w-3 h-3 shrink-0 opacity-75" />
-                                                    <span className="truncate">{chat.subtitle}</span>
-                                                </div>
-                                                <div className="flex items-center justify-between gap-2 mt-1">
-                                                    <p
-                                                        className={`text-xs truncate ${
-                                                            chat.unread_count > 0
-                                                                ? 'font-semibold text-[color:var(--text)]'
-                                                                : 'text-[color:var(--muted)]'
-                                                        }`}
-                                                    >
-                                                        {chat.preview}
-                                                    </p>
-                                                    {chat.unread_count > 0 && (
-                                                        <span className="px-1.5 py-0.5 min-w-[1.25rem] text-center rounded-full bg-[color:var(--accent)] text-white font-mono text-[0.625rem] font-bold leading-none shrink-0 tabular-nums">
-                                                            {chat.unread_count > 99
-                                                                ? '99+'
-                                                                : chat.unread_count}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </motion.button>
-                                    );
-                                })
-                            )}
-                        </div>
-
-                        {/* Footer */}
-                        <div className="px-4 py-2.5 border-t border-[color:var(--border)] bg-[color:var(--card-surface)] flex items-center justify-between">
-                            <span className="font-mono text-[0.65625rem] text-[color:var(--muted)]">
-                                {chats.length > 0
-                                    ? `${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`
-                                    : 'Event messaging'}
-                            </span>
-                            <Link
-                                href="/messages"
-                                prefetch
-                                className="text-xs font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors"
-                            >
-                                Go to Inbox →
-                            </Link>
-                        </div>
+                                <LoaderGooeyBlobs size={8} color="var(--accent)" />
+                            </motion.div>
+                        </motion.div>
                     </motion.div>
                 )}
             </AnimatePresence>
 
-            {/* ── Clickable Floating Bubble Button ── */}
-            <motion.button
-                type="button"
-                onClick={() => router.visit('/messages')}
-                onFocus={handleEnter}
-                whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -2 }}
-                whileTap={{ scale: 0.94 }}
-                transition={SPRING_UI}
-                aria-label={
-                    unreadCount > 0
-                        ? `Open Inbox (${unreadCount} unread messages)`
-                        : 'Open Inbox'
-                }
-                title="Inbox — Hover for chats, click to open"
-                className="relative w-14 h-14 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E] shadow-[0_14px_34px_rgba(15,23,30,0.28)] border border-[color:var(--border-strong)]/40 flex items-center justify-center cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4 group"
+            <div
+                onMouseEnter={handleEnter}
+                onMouseLeave={handleLeave}
+                className="fixed bottom-[5.25rem] md:bottom-6 right-4 md:right-6 z-40 flex flex-col items-end"
             >
-                {/* Animated concentric hover/unread accent ring */}
-                {(isOpen || unreadCount > 0) && (
-                    <span
-                        aria-hidden="true"
-                        className="itask-bubble-ring pointer-events-none absolute -inset-1.5 rounded-full border-2 border-[color:var(--accent)]/60"
-                    />
-                )}
+                {/* ── Hover-Expanded Existing Chats Preview Card ── */}
+                <AnimatePresence>
+                    {isOpen && !morphTarget && (
+                        <motion.div
+                            key="floating-inbox-popover"
+                            initial={
+                                prefersReducedMotion
+                                    ? { opacity: 0 }
+                                    : { opacity: 0, y: 12, scale: 0.94 }
+                            }
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={
+                                prefersReducedMotion
+                                    ? { opacity: 0 }
+                                    : { opacity: 0, y: 10, scale: 0.94 }
+                            }
+                            transition={SPRING_UI}
+                            style={{ transformOrigin: 'bottom right' }}
+                            role="dialog"
+                            aria-label="Recent inbox conversations"
+                            className="mb-3 w-[min(22rem,calc(100vw-2rem))] rounded-[20px] bg-[color:var(--surface)] border border-[color:var(--border)] shadow-[0_24px_60px_-14px_rgba(15,23,30,0.22)] dark:shadow-[0_24px_60px_-14px_rgba(0,0,0,0.68)] overflow-hidden"
+                        >
+                            {/* Header */}
+                            <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between gap-2 bg-[color:var(--surface)]">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="w-2 h-2 rounded-full bg-[color:var(--accent)] shrink-0" />
+                                    <span className="font-heading text-sm font-bold text-[color:var(--text)] tracking-[-0.02em]">
+                                        Inbox
+                                    </span>
+                                    {unreadCount > 0 && (
+                                        <span className="px-2 py-0.5 rounded-full bg-[color:var(--accent)] text-white font-mono text-[0.625rem] font-bold tabular-nums">
+                                            {unreadCount > 99 ? '99+' : unreadCount} unread
+                                        </span>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => triggerBubbleMorphToInbox('/messages', 'Inbox')}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--accent-text)] hover:underline shrink-0 cursor-pointer"
+                                >
+                                    <span>Open all</span>
+                                    <ArrowUpRight className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
 
-                <motion.span
+                            {/* Conversation List */}
+                            <div className="max-h-[19rem] overflow-y-auto divide-y divide-[color:var(--border)]">
+                                {loading && !hasLoadedOnce ? (
+                                    <div className="py-8 px-4 flex flex-col items-center justify-center gap-2.5">
+                                        <LoaderGooeyBlobs size={8} color="var(--accent)" />
+                                        <span className="text-xs text-[color:var(--muted)]">
+                                            Loading conversations...
+                                        </span>
+                                    </div>
+                                ) : chats.length === 0 ? (
+                                    <div className="py-7 px-4 text-center space-y-1">
+                                        <p className="text-xs font-semibold text-[color:var(--text)]">
+                                            No conversations yet
+                                        </p>
+                                        <p className="text-[0.71875rem] text-[color:var(--muted)]">
+                                            Join or create an event to start messaging your team.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    chats.slice(0, 6).map((chat, idx) => {
+                                        const href =
+                                            chat.project_id > 0
+                                                ? `/messages/${chat.project_id}?conversation=${chat.id}`
+                                                : `/messages?conversation=${chat.id}`;
+                                        const KindIcon =
+                                            chat.type === 'committee'
+                                                ? Hash
+                                                : chat.type === 'direct'
+                                                  ? User
+                                                  : Users;
+
+                                        return (
+                                            <motion.button
+                                                key={chat.id}
+                                                type="button"
+                                                initial={
+                                                    prefersReducedMotion
+                                                        ? false
+                                                        : { opacity: 0, x: 8 }
+                                                }
+                                                animate={{ opacity: 1, x: 0 }}
+                                                transition={{
+                                                    duration: 0.2,
+                                                    delay: Math.min(idx * 0.035, 0.18),
+                                                }}
+                                                onClick={() =>
+                                                    triggerBubbleMorphToInbox(href, chat.title)
+                                                }
+                                                className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-[color:var(--soft-surface)]/80 transition-colors cursor-pointer group"
+                                            >
+                                                <span
+                                                    className={`w-9 h-9 rounded-full flex items-center justify-center font-mono text-[0.6875rem] font-bold shrink-0 ${
+                                                        chat.unread_count > 0
+                                                            ? 'bg-[#C94A0C] text-white'
+                                                            : 'bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E]'
+                                                    }`}
+                                                >
+                                                    {getInitials(chat.title)}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] truncate transition-colors">
+                                                            {chat.title}
+                                                        </p>
+                                                        {chat.updated_at && (
+                                                            <span className="font-mono text-[0.625rem] text-[color:var(--muted)] shrink-0 tabular-nums">
+                                                                {formatRelativeTime(chat.updated_at)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-1 mt-0.5 text-[0.6875rem] text-[color:var(--muted)]">
+                                                        <KindIcon className="w-3 h-3 shrink-0 opacity-75" />
+                                                        <span className="truncate">{chat.subtitle}</span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-2 mt-1">
+                                                        <p
+                                                            className={`text-xs truncate ${
+                                                                chat.unread_count > 0
+                                                                    ? 'font-semibold text-[color:var(--text)]'
+                                                                    : 'text-[color:var(--muted)]'
+                                                            }`}
+                                                        >
+                                                            {chat.preview}
+                                                        </p>
+                                                        {chat.unread_count > 0 && (
+                                                            <span className="px-1.5 py-0.5 min-w-[1.25rem] text-center rounded-full bg-[color:var(--accent)] text-white font-mono text-[0.625rem] font-bold leading-none shrink-0 tabular-nums">
+                                                                {chat.unread_count > 99
+                                                                    ? '99+'
+                                                                    : chat.unread_count}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </motion.button>
+                                        );
+                                    })
+                                )}
+                            </div>
+
+                            {/* Footer */}
+                            <div className="px-4 py-2.5 border-t border-[color:var(--border)] bg-[color:var(--card-surface)] flex items-center justify-between">
+                                <span className="font-mono text-[0.65625rem] text-[color:var(--muted)]">
+                                    {chats.length > 0
+                                        ? `${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`
+                                        : 'Event messaging'}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => triggerBubbleMorphToInbox('/messages', 'Inbox')}
+                                    className="text-xs font-semibold text-[color:var(--text)] hover:text-[color:var(--accent)] transition-colors cursor-pointer"
+                                >
+                                    Go to Inbox →
+                                </button>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* ── Clickable Floating Bubble Button ── */}
+                <motion.button
+                    ref={bubbleBtnRef}
+                    type="button"
+                    onClick={() => triggerBubbleMorphToInbox('/messages', 'Inbox')}
+                    onFocus={handleEnter}
                     animate={
-                        isOpen && !prefersReducedMotion
-                            ? { rotate: [0, -10, 8, 0], scale: 1.06 }
-                            : { rotate: 0, scale: 1 }
+                        morphTarget
+                            ? { scale: 0.75, opacity: 0 }
+                            : { scale: 1, opacity: 1 }
                     }
-                    transition={{ duration: 0.45, ease: 'easeInOut' }}
-                    className="relative z-10 flex items-center justify-center"
+                    whileHover={
+                        prefersReducedMotion || morphTarget
+                            ? undefined
+                            : { scale: 1.08, y: -2 }
+                    }
+                    whileTap={{ scale: 0.92 }}
+                    transition={SPRING_UI}
+                    aria-label={
+                        unreadCount > 0
+                            ? `Open Inbox (${unreadCount} unread messages)`
+                            : 'Open Inbox'
+                    }
+                    title="Inbox — Hover for chats, click to open"
+                    className="relative w-14 h-14 rounded-full bg-[#0F171E] dark:bg-[#F3F4F6] text-white dark:text-[#0F171E] shadow-[0_14px_34px_rgba(15,23,30,0.28)] border border-[color:var(--border-strong)]/40 flex items-center justify-center cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4 group"
                 >
-                    <MessageSquare className="w-6 h-6 stroke-[2px] text-[color:var(--accent)]" />
-                </motion.span>
+                    {/* Animated concentric hover/unread accent ring */}
+                    {(isOpen || unreadCount > 0) && !morphTarget && (
+                        <span
+                            aria-hidden="true"
+                            className="itask-bubble-ring pointer-events-none absolute -inset-1.5 rounded-full border-2 border-[color:var(--accent)]/60"
+                        />
+                    )}
 
-                {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 z-20 px-1.5 min-w-[1.35rem] h-[1.35rem] rounded-full bg-[#C94A0C] text-white font-mono text-[0.65625rem] font-bold flex items-center justify-center shadow-[var(--shadow-xs)] border-2 border-[color:var(--canvas)] tabular-nums">
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                )}
-            </motion.button>
-        </div>
+                    <motion.span
+                        animate={
+                            isOpen && !prefersReducedMotion
+                                ? { rotate: [0, -10, 8, 0], scale: 1.06 }
+                                : { rotate: 0, scale: 1 }
+                        }
+                        transition={{ duration: 0.45, ease: 'easeInOut' }}
+                        className="relative z-10 flex items-center justify-center"
+                    >
+                        <MessageSquare className="w-6 h-6 stroke-[2px] text-[color:var(--accent)]" />
+                    </motion.span>
+
+                    {unreadCount > 0 && !morphTarget && (
+                        <span className="absolute -top-1 -right-1 z-20 px-1.5 min-w-[1.35rem] h-[1.35rem] rounded-full bg-[#C94A0C] text-white font-mono text-[0.65625rem] font-bold flex items-center justify-center shadow-[var(--shadow-xs)] border-2 border-[color:var(--canvas)] tabular-nums">
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
+                    )}
+                </motion.button>
+            </div>
+        </>
     );
 }
 

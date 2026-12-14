@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import { Head, router, usePage, Link } from '@inertiajs/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { INBOX_BUBBLE_MORPH_STORAGE_KEY } from '@/Components/FloatingInboxBubble';
+import { SPRING_UI } from '@/animations';
 import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { useEcho, useConnectionStatus, echo } from '@laravel/echo-react';
 import {
@@ -2000,6 +2003,20 @@ export default function ChatIndex({
         return null;
     }, [messages, currentUserIdNum]);
 
+    const prefersReducedMotion = useReducedMotion();
+    const arrivedFromBubble = useMemo(() => {
+        if (typeof window === 'undefined') return false;
+        try {
+            const raw = window.sessionStorage.getItem(INBOX_BUBBLE_MORPH_STORAGE_KEY);
+            if (!raw) return false;
+            window.sessionStorage.removeItem(INBOX_BUBBLE_MORPH_STORAGE_KEY);
+            const ageMs = Date.now() - Number(raw);
+            return Number.isFinite(ageMs) && ageMs >= 0 && ageMs < 3500;
+        } catch {
+            return false;
+        }
+    }, []);
+
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="inbox">
             <Head title={activeChat ? `${activeChat.title} — Messages` : 'Messages'} />
@@ -2013,8 +2030,24 @@ export default function ChatIndex({
                 className="hidden"
             />
 
-            {/* ══ Crisp White 3-Pane Messaging Card (Matches Mockup 1) ════ */}
-            <div className="messaging-root messaging-shell h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]">
+            {/* ══ Crisp White 3-Pane Messaging Card (Smooth Morph Settle from Floating Inbox Bubble) ════ */}
+            <motion.div
+                initial={
+                    prefersReducedMotion
+                        ? false
+                        : arrivedFromBubble
+                          ? { opacity: 0, scale: 0.9, y: 28, borderRadius: 32 }
+                          : { opacity: 0, y: 10 }
+                }
+                animate={{ opacity: 1, scale: 1, y: 0, borderRadius: 20 }}
+                transition={
+                    arrivedFromBubble
+                        ? { ...SPRING_UI, opacity: { duration: 0.24, ease: 'easeOut' } }
+                        : { duration: 0.24, ease: 'easeOut' }
+                }
+                style={{ transformOrigin: arrivedFromBubble ? 'bottom right' : 'center top' }}
+                className="messaging-root messaging-shell h-[calc(100vh-5.75rem)] min-h-[560px] bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[20px] shadow-[var(--glass-shadow)]"
+            >
 
                 {/* ─────────────────────────────────────────────────────────────
                    PANE 1: CONVERSATION SIDEBAR (Three-Tier FR13 Navigation)
@@ -3005,7 +3038,7 @@ export default function ChatIndex({
                             getCleanRole={getCleanRole}
                         />
                     )}
-                </div>
+            </motion.div>
 
             {/* ══ Modals & Overlays ════════════════════════════════════════════ */}
 

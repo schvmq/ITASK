@@ -34,6 +34,7 @@ export function OrbitalDeliverablesStage({
     const prefersReducedMotion = useReducedMotion();
     const [isHovered, setIsHovered] = useState(false);
     const [isPinnedOpen, setIsPinnedOpen] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(0);
     const closeTimerRef = useRef<number | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -41,8 +42,7 @@ export function OrbitalDeliverablesStage({
 
     const [scrollState, setScrollState] = useState({
         scrollTop: 0,
-        clientHeight: 340,
-        scrollHeight: 340,
+        clientHeight: 352,
     });
 
     const isExpanded = isHovered || isPinnedOpen;
@@ -54,16 +54,16 @@ export function OrbitalDeliverablesStage({
         }
     }, []);
 
-    const handleMouseEnter = useCallback(() => {
+    const handleTriggerEnter = useCallback(() => {
         clearCloseTimer();
         setIsHovered(true);
     }, [clearCloseTimer]);
 
-    const handleMouseLeave = useCallback(() => {
+    const handleTriggerLeave = useCallback(() => {
         clearCloseTimer();
         closeTimerRef.current = window.setTimeout(() => {
             setIsHovered(false);
-        }, 210);
+        }, 260);
     }, [clearCloseTimer]);
 
     useEffect(() => {
@@ -78,11 +78,25 @@ export function OrbitalDeliverablesStage({
     const measureScroll = useCallback(() => {
         const el = scrollContainerRef.current;
         if (!el) return;
-        setScrollState({
-            scrollTop: el.scrollTop,
-            clientHeight: el.clientHeight || 340,
-            scrollHeight: el.scrollHeight || 340,
+        const scrollTop = el.scrollTop;
+        const clientHeight = el.clientHeight || 352;
+        const viewCenter = scrollTop + clientHeight / 2;
+
+        // Find the card closest to vertical center
+        let closestIdx = 0;
+        let closestDist = Infinity;
+        itemRefs.current.forEach((node, idx) => {
+            if (!node) return;
+            const center = node.offsetTop + node.offsetHeight / 2;
+            const d = Math.abs(center - viewCenter);
+            if (d < closestDist) {
+                closestDist = d;
+                closestIdx = idx;
+            }
         });
+
+        setActiveIndex(closestIdx);
+        setScrollState({ scrollTop, clientHeight });
     }, []);
 
     const handleScroll = useCallback(() => {
@@ -92,9 +106,36 @@ export function OrbitalDeliverablesStage({
         rafRef.current = window.requestAnimationFrame(measureScroll);
     }, [measureScroll]);
 
+    const scrollToIndex = useCallback(
+        (targetIndex: number) => {
+            const clamped = Math.max(0, Math.min(items.length - 1, targetIndex));
+            const container = scrollContainerRef.current;
+            const node = itemRefs.current[clamped];
+            if (!container || !node) return;
+            const targetTop =
+                node.offsetTop + node.offsetHeight / 2 - container.clientHeight / 2;
+            container.scrollTo({
+                top: Math.max(0, targetTop),
+                behavior: prefersReducedMotion ? 'auto' : 'smooth',
+            });
+            setActiveIndex(clamped);
+        },
+        [items.length, prefersReducedMotion]
+    );
+
     useEffect(() => {
         if (!isExpanded) return;
-        const id = window.requestAnimationFrame(measureScroll);
+        const id = window.requestAnimationFrame(() => {
+            // Center first card cleanly when expanding
+            if (scrollContainerRef.current && itemRefs.current[0]) {
+                const container = scrollContainerRef.current;
+                const first = itemRefs.current[0];
+                const targetTop =
+                    first.offsetTop + first.offsetHeight / 2 - container.clientHeight / 2;
+                container.scrollTop = Math.max(0, targetTop);
+            }
+            measureScroll();
+        });
         const el = scrollContainerRef.current;
         if (!el || typeof ResizeObserver === 'undefined') {
             return () => window.cancelAnimationFrame(id);
@@ -107,34 +148,17 @@ export function OrbitalDeliverablesStage({
         };
     }, [isExpanded, items.length, measureScroll]);
 
-    const scrollByStep = useCallback((direction: 'up' | 'down') => {
-        const el = scrollContainerRef.current;
-        if (!el) return;
-        el.scrollBy({
-            top: direction === 'down' ? 160 : -160,
-            behavior: prefersReducedMotion ? 'auto' : 'smooth',
-        });
-    }, [prefersReducedMotion]);
-
-    const canScrollUp = scrollState.scrollTop > 8;
-    const canScrollDown =
-        scrollState.scrollHeight - (scrollState.scrollTop + scrollState.clientHeight) > 8;
-
     return (
-        <div
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-            className="relative w-full min-h-[25rem] sm:min-h-[27rem] flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-2 px-1 sm:px-2 py-4 select-none"
-        >
+        <div className="relative w-full min-h-[26rem] sm:min-h-[28.5rem] flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-3 px-1 sm:px-2 py-3 select-none">
             {/* ── Center (Idle) / Left-Shifted (Expanded) Orbital Focal Circle ── */}
             <motion.div
                 layout={!prefersReducedMotion}
                 transition={SPRING_UI}
                 className={`relative flex flex-col items-center justify-center shrink-0 ${
-                    isExpanded ? 'sm:w-[15rem]' : 'w-full sm:w-[22rem]'
+                    isExpanded ? 'sm:w-[17rem]' : 'w-full sm:w-[24rem]'
                 }`}
             >
-                <div className="relative flex items-center justify-center w-[15.5rem] h-[15.5rem] sm:w-[18.5rem] sm:h-[18.5rem]">
+                <div className="relative flex items-center justify-center w-[19.5rem] h-[19.5rem] sm:w-[23rem] sm:h-[23rem]">
                     {/* Animated Concentric Orbital SVG with Spin-to-Settle Entrance */}
                     <motion.div
                         aria-hidden="true"
@@ -145,7 +169,7 @@ export function OrbitalDeliverablesStage({
                         }
                         animate={{
                             opacity: 1,
-                            scale: isExpanded ? 0.88 : 1,
+                            scale: isExpanded ? 0.82 : 1,
                             rotate: 0,
                         }}
                         transition={{
@@ -155,44 +179,44 @@ export function OrbitalDeliverablesStage({
                         }}
                         className="pointer-events-none absolute inset-0 flex items-center justify-center"
                     >
-                        <svg
-                            viewBox="0 0 360 360"
-                            className="w-full h-full"
-                            fill="none"
-                        >
+                        <svg viewBox="0 0 400 400" className="w-full h-full" fill="none">
                             <g className="itask-orbit-cw">
                                 <circle
-                                    cx="180"
-                                    cy="180"
-                                    r="156"
+                                    cx="200"
+                                    cy="200"
+                                    r="176"
                                     stroke="var(--border-strong)"
-                                    strokeOpacity={isExpanded ? 0.65 : 0.48}
-                                    strokeWidth="1.15"
+                                    strokeOpacity={isExpanded ? 0.65 : 0.5}
+                                    strokeWidth="1.2"
                                     strokeDasharray="4 6"
                                 />
-                                <circle cx="180" cy="24" r="3.5" fill="var(--accent)" />
-                                <circle cx="180" cy="336" r="2.5" fill="var(--border-strong)" />
+                                <circle cx="200" cy="24" r="4" fill="var(--accent)" />
+                                <circle cx="200" cy="376" r="3" fill="var(--border-strong)" />
                             </g>
                             <g className="itask-orbit-ccw">
                                 <circle
-                                    cx="180"
-                                    cy="180"
-                                    r="112"
+                                    cx="200"
+                                    cy="200"
+                                    r="128"
                                     stroke="var(--border-strong)"
-                                    strokeOpacity={isExpanded ? 0.55 : 0.38}
-                                    strokeWidth="1"
+                                    strokeOpacity={isExpanded ? 0.55 : 0.4}
+                                    strokeWidth="1.1"
                                 />
-                                <circle cx="292" cy="180" r="3" fill="var(--accent-2)" />
+                                <circle cx="328" cy="200" r="3.5" fill="var(--accent-2)" />
                             </g>
                         </svg>
                     </motion.div>
 
-                    {/* Focal Warm Ember Circle */}
-                    <div className="relative z-20 flex items-center justify-center">
+                    {/* Precise Circular Hover Zone (Strictly the Orbital Core + Dashed Ring) */}
+                    <div
+                        onMouseEnter={handleTriggerEnter}
+                        onMouseLeave={handleTriggerLeave}
+                        className="relative z-20 w-[11.5rem] h-[11.5rem] rounded-full flex items-center justify-center"
+                    >
                         <Link
                             href="/calendar"
                             prefetch
-                            className="relative w-[9.25rem] h-[9.25rem] rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
+                            className="relative w-full h-full rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
                             aria-label={`${dueTodayCount} due today — open schedule`}
                         >
                             {/* Spin-to-Settle Outer Dashed Ring */}
@@ -205,16 +229,16 @@ export function OrbitalDeliverablesStage({
                                 }
                                 animate={{
                                     rotate: isExpanded ? 32 : 0,
-                                    scale: isExpanded ? 0.96 : 1,
+                                    scale: isExpanded ? 0.92 : 1,
                                 }}
                                 transition={{
                                     duration: 0.85,
                                     ease: [0.16, 1, 0.3, 1],
                                 }}
-                                className="absolute inset-0 rounded-full border border-dashed border-[color:var(--accent)]/60 pointer-events-none"
+                                className="absolute inset-0 rounded-full border-[1.5px] border-dashed border-[color:var(--accent)]/60 pointer-events-none"
                             />
 
-                            {/* Warm Ember Core */}
+                            {/* Warm Ember Core (Resized to fit center space cleanly) */}
                             <motion.span
                                 initial={
                                     prefersReducedMotion
@@ -222,19 +246,19 @@ export function OrbitalDeliverablesStage({
                                         : { scale: 0.8, opacity: 0 }
                                 }
                                 animate={{
-                                    scale: isExpanded ? 0.95 : 1,
+                                    scale: isExpanded ? 0.9 : 1,
                                     opacity: 1,
                                 }}
                                 transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-                                whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
-                                whileTap={{ scale: 0.96 }}
-                                className="relative w-[6.85rem] h-[6.85rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_14px_30px_rgba(201,74,12,0.28)] px-2 text-center"
+                                whileHover={prefersReducedMotion ? undefined : { scale: isExpanded ? 0.94 : 1.04 }}
+                                whileTap={{ scale: 0.95 }}
+                                className="relative w-[8.5rem] h-[8.5rem] rounded-full bg-[#C94A0C] text-white flex flex-col items-center justify-center shadow-[0_16px_34px_rgba(201,74,12,0.3)] px-3 text-center"
                             >
                                 <NumberCounter
                                     value={dueTodayCount}
-                                    className="text-[1.875rem] font-bold leading-none text-white"
+                                    className="text-[2.25rem] font-bold leading-none text-white"
                                 />
-                                <span className="text-[0.6875rem] font-medium text-white/95 mt-1 leading-tight">
+                                <span className="text-[0.8125rem] font-medium text-white/95 mt-1.5 leading-tight">
                                     due today
                                 </span>
                             </motion.span>
@@ -242,12 +266,14 @@ export function OrbitalDeliverablesStage({
                     </div>
                 </div>
 
-                {/* Subtle Interactive Status / Touch Toggle Pill Under the Orbit */}
+                {/* Compact Deliverable Counter & Click/Tap Pin Pill Under the Circle */}
                 <button
                     type="button"
+                    onMouseEnter={handleTriggerEnter}
+                    onMouseLeave={handleTriggerLeave}
                     onClick={() => setIsPinnedOpen((prev) => !prev)}
                     aria-expanded={isExpanded}
-                    className="relative z-20 -mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] hover:border-[color:var(--accent)]/60 text-[0.71875rem] font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
+                    className="relative z-20 -mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] hover:border-[color:var(--accent)]/60 text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] transition-colors cursor-pointer"
                 >
                     <span
                         className={`w-1.5 h-1.5 rounded-full ${
@@ -256,44 +282,46 @@ export function OrbitalDeliverablesStage({
                                 : 'bg-[color:var(--status-success)]'
                         }`}
                     />
-                    <span className="font-mono text-[0.6875rem] tabular-nums text-[color:var(--text)] font-semibold">
+                    <span className="font-mono text-xs tabular-nums text-[color:var(--text)] font-semibold">
                         {items.length}
                     </span>
                     <span>
-                        {items.length === 1 ? 'deliverable' : 'deliverables'}
+                        {items.length === 1 ? 'item' : 'items'}
                     </span>
                     <span className="hidden sm:inline text-[color:var(--muted)]">
-                        · {isExpanded ? (isPinnedOpen ? 'pinned' : 'viewing') : 'hover'}
+                        · {isExpanded ? (isPinnedOpen ? 'pinned' : 'viewing') : 'hover circle'}
                     </span>
                 </button>
             </motion.div>
 
-            {/* ── Hover-Revealed Curved Scrollable Project Deliverables Rail ── */}
+            {/* ── Hover-Revealed Curved Snap-Center Deliverables Carousel ── */}
             <AnimatePresence mode="popLayout">
                 {isExpanded && (
                     <motion.div
                         key="orbital-deliverables-rail"
                         layout={!prefersReducedMotion}
+                        onMouseEnter={handleTriggerEnter}
+                        onMouseLeave={handleTriggerLeave}
                         initial={
                             prefersReducedMotion
                                 ? { opacity: 0 }
-                                : { opacity: 0, x: -28, scale: 0.95 }
+                                : { opacity: 0, x: -30, scale: 0.94 }
                         }
                         animate={{ opacity: 1, x: 0, scale: 1 }}
                         exit={
                             prefersReducedMotion
                                 ? { opacity: 0 }
-                                : { opacity: 0, x: -24, scale: 0.95 }
+                                : { opacity: 0, x: -26, scale: 0.94 }
                         }
                         transition={SPRING_UI}
-                        className="relative z-20 w-full sm:flex-1 min-w-0 max-w-[23.5rem] flex flex-col"
+                        className="relative z-20 w-full sm:flex-1 min-w-0 max-w-[24.5rem] flex flex-col"
                     >
-                        {/* Curved Orbital Connector Arc (Desktop Only) */}
+                        {/* Curved Orbital Connector Guide Arc */}
                         <svg
                             aria-hidden="true"
                             viewBox="0 0 36 340"
                             fill="none"
-                            className="hidden sm:block pointer-events-none absolute -left-5 top-8 bottom-4 w-9 h-[calc(100%-3rem)]"
+                            className="hidden sm:block pointer-events-none absolute -left-4 top-8 bottom-3 w-9 h-[calc(100%-2.75rem)]"
                             preserveAspectRatio="none"
                         >
                             <path
@@ -305,34 +333,36 @@ export function OrbitalDeliverablesStage({
                             />
                         </svg>
 
-                        {/* Rail Header */}
-                        <div className="flex items-center justify-between gap-2 px-2 pb-2">
+                        {/* Rail Header with Position Counter & Snap Arrows */}
+                        <div className="flex items-center justify-between gap-2 px-2 pb-1.5">
                             <div className="flex items-center gap-2 min-w-0">
                                 <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)] truncate">
-                                    PROJECT DELIVERABLES
+                                    YOUR DELIVERABLES
                                 </span>
-                                <span className="px-1.5 py-0.5 rounded-full bg-[color:var(--accent-soft)] text-[color:var(--accent-text)] font-mono text-[0.625rem] font-bold tabular-nums">
-                                    {items.length}
-                                </span>
+                                {items.length > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full bg-[color:var(--accent-soft)] text-[color:var(--accent-text)] font-mono text-[0.625rem] font-bold tabular-nums">
+                                        {Math.min(activeIndex + 1, items.length)} / {items.length}
+                                    </span>
+                                )}
                             </div>
 
-                            {items.length > 4 && (
+                            {items.length > 1 && (
                                 <div className="flex items-center gap-1 shrink-0">
                                     <button
                                         type="button"
-                                        onClick={() => scrollByStep('up')}
-                                        disabled={!canScrollUp}
-                                        aria-label="Scroll deliverables up"
-                                        className="w-6 h-6 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] disabled:opacity-35 transition-colors cursor-pointer"
+                                        onClick={() => scrollToIndex(activeIndex - 1)}
+                                        disabled={activeIndex <= 0}
+                                        aria-label="Previous deliverable"
+                                        className="w-6 h-6 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--accent)]/50 disabled:opacity-35 transition-colors cursor-pointer"
                                     >
                                         <ChevronUp className="w-3.5 h-3.5" />
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => scrollByStep('down')}
-                                        disabled={!canScrollDown}
-                                        aria-label="Scroll deliverables down"
-                                        className="w-6 h-6 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] disabled:opacity-35 transition-colors cursor-pointer"
+                                        onClick={() => scrollToIndex(activeIndex + 1)}
+                                        disabled={activeIndex >= items.length - 1}
+                                        aria-label="Next deliverable"
+                                        className="w-6 h-6 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] flex items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--accent)]/50 disabled:opacity-35 transition-colors cursor-pointer"
                                     >
                                         <ChevronDown className="w-3.5 h-3.5" />
                                     </button>
@@ -346,116 +376,163 @@ export function OrbitalDeliverablesStage({
                                     You are all caught up
                                 </p>
                                 <p className="text-xs text-[color:var(--muted)] mt-1">
-                                    No open project deliverables or tasks right now.
+                                    No open deliverables or events scheduled right now.
                                 </p>
                             </div>
                         ) : (
                             <div
                                 ref={scrollContainerRef}
                                 onScroll={handleScroll}
-                                className="itask-orbit-scroll relative max-h-[22.5rem] overflow-y-auto overflow-x-visible py-2.5 pr-6 pl-1 space-y-2.5"
+                                className="itask-orbit-scroll relative h-[22rem] overflow-y-auto overflow-x-visible snap-y snap-mandatory px-2 py-[7.5rem]"
                             >
-                                {items.map((item, idx) => {
-                                    // Calculate geometric curvature following the right circumference of the orbital circle
-                                    const el = itemRefs.current[idx];
-                                    const estimatedCenter = idx * 78 + 38;
-                                    const cardCenter = el
-                                        ? el.offsetTop + el.offsetHeight / 2
-                                        : estimatedCenter;
-                                    const viewCenter =
-                                        scrollState.scrollTop + scrollState.clientHeight / 2;
-                                    const halfSpan = Math.max(1, scrollState.clientHeight * 0.54);
-                                    const distNorm = Math.max(
-                                        -1.15,
-                                        Math.min(1.15, (cardCenter - viewCenter) / halfSpan)
-                                    );
-                                    const arcFactor = Math.cos(
-                                        Math.min(1, Math.abs(distNorm)) * (Math.PI / 2)
-                                    );
-                                    // Cards near the vertical equator bow outward (+22px), curving inward at top & bottom
-                                    const arcX = prefersReducedMotion
-                                        ? 0
-                                        : Math.round(arcFactor * 22);
-                                    const cardScale = prefersReducedMotion
-                                        ? 1
-                                        : 0.96 + arcFactor * 0.04;
-                                    const cardOpacity = prefersReducedMotion
-                                        ? 1
-                                        : 0.76 + arcFactor * 0.24;
+                                <div className="flex flex-col items-stretch">
+                                    {items.map((item, idx) => {
+                                        const el = itemRefs.current[idx];
+                                        const stepPx = 76;
+                                        const cardCenter = el
+                                            ? el.offsetTop + el.offsetHeight / 2
+                                            : 120 + idx * stepPx + stepPx / 2;
+                                        const viewCenter =
+                                            scrollState.scrollTop + scrollState.clientHeight / 2;
+                                        const rawDist = (cardCenter - viewCenter) / stepPx;
+                                        const absDist = Math.abs(rawDist);
+                                        const isFocused = absDist < 0.45;
 
-                                    const dotColor = item.isOverdue
-                                        ? 'bg-[#B42318]'
-                                        : item.isToday
-                                          ? 'bg-[#C94A0C]'
-                                          : item.kind === 'event'
-                                            ? 'bg-[#0F4C64]'
-                                            : 'bg-[#0F171E] dark:bg-[#F3F4F6]';
+                                        // Curved orbital path: active center bows outward (+24px), background cards curve inward behind it
+                                        const arcFactor = Math.cos(
+                                            Math.min(1, absDist / 1.9) * (Math.PI / 2)
+                                        );
+                                        const arcX = prefersReducedMotion
+                                            ? 0
+                                            : Math.round(arcFactor * 26 - 4);
 
-                                    return (
-                                        <motion.button
-                                            key={item.id}
-                                            ref={(node) => {
-                                                itemRefs.current[idx] = node;
-                                            }}
-                                            type="button"
-                                            onClick={item.onClick}
-                                            title={`${item.title} — ${item.projectTitle}`}
-                                            initial={
-                                                prefersReducedMotion
-                                                    ? { opacity: 1 }
-                                                    : { opacity: 0, x: -16, scale: 0.94 }
-                                            }
-                                            animate={{
-                                                opacity: cardOpacity,
-                                                x: arcX,
-                                                scale: cardScale,
-                                            }}
-                                            whileHover={
-                                                prefersReducedMotion
-                                                    ? undefined
-                                                    : { x: arcX + 6, scale: 1.02 }
-                                            }
-                                            whileTap={{ scale: 0.985 }}
-                                            transition={{
-                                                opacity: { duration: 0.18, ease: 'easeOut' },
-                                                x: { type: 'spring', stiffness: 320, damping: 28 },
-                                                scale: { type: 'spring', stiffness: 320, damping: 28 },
-                                            }}
-                                            style={{ transformOrigin: 'left center' }}
-                                            className="w-full text-left bg-[color:var(--surface)] border border-[color:var(--border)] hover:border-[color:var(--accent)] rounded-[14px] shadow-[var(--glass-shadow)] hover:shadow-[var(--glass-shadow-hover)] transition-[border-color,box-shadow] px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer group"
-                                        >
-                                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                                <span
-                                                    className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotColor}`}
-                                                    aria-hidden="true"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] leading-snug truncate transition-colors">
-                                                        {truncateText(item.title, 34)}
-                                                    </p>
-                                                    <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                                                        <span className="text-[0.6875rem] text-[color:var(--muted)] truncate">
-                                                            {truncateText(item.projectTitle, 20)}
-                                                        </span>
-                                                        <span className="text-[color:var(--border-strong)]">·</span>
-                                                        <span
-                                                            className={`font-mono text-[0.65625rem] font-medium shrink-0 ${
-                                                                item.isOverdue
-                                                                    ? 'text-[#B42318] dark:text-[#FCA5A5]'
-                                                                    : item.isToday
-                                                                      ? 'text-[color:var(--accent-text)]'
-                                                                      : 'text-[color:var(--muted)]'
+                                        // Center card is noticeably larger (1.06), non-focused cards step down smoothly (0.90 -> 0.80)
+                                        const cardScale = prefersReducedMotion
+                                            ? 1
+                                            : Math.max(0.78, 1.06 - Math.min(absDist, 2.2) * 0.14);
+
+                                        // Non-focused cards fade gracefully while staying clearly visible behind the active center card
+                                        const cardOpacity = prefersReducedMotion
+                                            ? isFocused
+                                                ? 1
+                                                : 0.55
+                                            : Math.max(0.26, 1 - Math.min(absDist, 2.2) * 0.38);
+
+                                        // Layer active card on top of adjacent faded cards
+                                        const zIndex = isFocused
+                                            ? 30
+                                            : absDist < 1.35
+                                              ? 20
+                                              : 10;
+
+                                        const dotColor = item.isOverdue
+                                            ? 'bg-[#B42318]'
+                                            : item.isToday
+                                              ? 'bg-[#C94A0C]'
+                                              : item.kind === 'event'
+                                                ? 'bg-[#0F4C64]'
+                                                : 'bg-[#0F171E] dark:bg-[#F3F4F6]';
+
+                                        return (
+                                            <motion.button
+                                                key={item.id}
+                                                ref={(node) => {
+                                                    itemRefs.current[idx] = node;
+                                                }}
+                                                type="button"
+                                                onClick={() => {
+                                                    if (!isFocused && items.length > 1) {
+                                                        scrollToIndex(idx);
+                                                    } else {
+                                                        item.onClick();
+                                                    }
+                                                }}
+                                                title={
+                                                    isFocused
+                                                        ? `Open ${item.title} — ${item.projectTitle}`
+                                                        : `Focus ${item.title}`
+                                                }
+                                                initial={
+                                                    prefersReducedMotion
+                                                        ? { opacity: cardOpacity }
+                                                        : { opacity: 0, x: -18, scale: 0.88 }
+                                                }
+                                                animate={{
+                                                    opacity: cardOpacity,
+                                                    x: arcX,
+                                                    scale: cardScale,
+                                                }}
+                                                whileHover={
+                                                    prefersReducedMotion
+                                                        ? undefined
+                                                        : {
+                                                              opacity: isFocused ? 1 : Math.min(0.88, cardOpacity + 0.25),
+                                                              x: arcX + (isFocused ? 4 : 6),
+                                                          }
+                                                }
+                                                whileTap={{ scale: cardScale * 0.97 }}
+                                                transition={{
+                                                    opacity: { duration: 0.16, ease: 'easeOut' },
+                                                    x: { type: 'spring', stiffness: 320, damping: 28 },
+                                                    scale: { type: 'spring', stiffness: 320, damping: 28 },
+                                                }}
+                                                style={{
+                                                    zIndex,
+                                                    transformOrigin: 'left center',
+                                                }}
+                                                className={`relative snap-center -my-1 w-[calc(100%-1.5rem)] text-left rounded-[16px] px-4 py-3 flex items-center justify-between gap-2.5 cursor-pointer transition-[border-color,box-shadow,background-color] ${
+                                                    isFocused
+                                                        ? 'bg-[color:var(--surface)] border-[1.5px] border-[color:var(--accent)] shadow-[0_14px_32px_rgba(15,23,30,0.12)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.55)]'
+                                                        : 'bg-[color:var(--surface)]/95 border border-[color:var(--border)] shadow-[var(--shadow-2xs)]'
+                                                }`}
+                                            >
+                                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                                    <span
+                                                        className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotColor}`}
+                                                        aria-hidden="true"
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p
+                                                            className={`leading-snug truncate transition-colors ${
+                                                                isFocused
+                                                                    ? 'text-[0.875rem] font-bold text-[color:var(--text)]'
+                                                                    : 'text-[0.8125rem] font-semibold text-[color:var(--text)]'
                                                             }`}
                                                         >
-                                                            {item.meta}
-                                                        </span>
+                                                            {truncateText(item.title, 34)}
+                                                        </p>
+                                                        <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                                                            <span className="text-[0.6875rem] text-[color:var(--muted)] truncate">
+                                                                {truncateText(item.projectTitle, 20)}
+                                                            </span>
+                                                            <span className="text-[color:var(--border-strong)]">·</span>
+                                                            <span
+                                                                className={`font-mono text-[0.65625rem] font-medium shrink-0 ${
+                                                                    item.isOverdue
+                                                                        ? 'text-[#B42318] dark:text-[#FCA5A5]'
+                                                                        : item.isToday
+                                                                          ? 'text-[color:var(--accent-text)]'
+                                                                          : 'text-[color:var(--muted)]'
+                                                                }`}
+                                                            >
+                                                                {item.meta}
+                                                            </span>
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </div>
-                                            <ChevronRight className="w-4 h-4 text-[color:var(--muted)] group-hover:text-[color:var(--accent)] group-hover:translate-x-0.5 transition-all shrink-0" />
-                                        </motion.button>
-                                    );
-                                })}
+
+                                                {isFocused ? (
+                                                    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[color:var(--accent-soft)] text-[color:var(--accent-text)] font-mono text-[0.625rem] font-semibold shrink-0">
+                                                        <span>Open</span>
+                                                        <ChevronRight className="w-3 h-3" />
+                                                    </span>
+                                                ) : (
+                                                    <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0 opacity-60" />
+                                                )}
+                                            </motion.button>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         )}
                     </motion.div>

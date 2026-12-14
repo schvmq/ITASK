@@ -73,7 +73,51 @@ Route::post('/email/verification-notification', function (Request $request) {
 
 // Authenticated Application / Dashboard Route
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('/dashboard', [\App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard', function (
+        Request $request,
+        \App\Services\Dashboard\DashboardService $dashboardService,
+        \App\Services\SharedPropsService $sharedPropsService,
+        \App\Services\Authorization\AuthorizationService $authService
+    ) {
+        $user = $request->user();
+        $data = $dashboardService->getDashboardData($user);
+
+        // Strictly verify view authorization for every surfaced deliverable and event
+        if (! empty($data['upcomingDeliverables'])) {
+            $delivIds = collect($data['upcomingDeliverables'])->pluck('id')->filter()->all();
+            $activitiesById = \App\Models\Activity::with(['project', 'committee'])
+                ->whereIn('id', $delivIds)
+                ->get()
+                ->keyBy('id');
+
+            $data['upcomingDeliverables'] = array_values(array_filter(
+                $data['upcomingDeliverables'],
+                function (array $item) use ($activitiesById, $authService, $user) {
+                    $act = $activitiesById->get((int) ($item['id'] ?? 0));
+                    return $act !== null && $authService->canViewActivity($user, $act);
+                }
+            ));
+        }
+
+        if (! empty($data['projects'])) {
+            $projIds = collect($data['projects'])->pluck('id')->filter()->all();
+            $projectsById = \App\Models\Project::whereIn('id', $projIds)->get()->keyBy('id');
+
+            $data['projects'] = array_values(array_filter(
+                $data['projects'],
+                function (array $item) use ($projectsById, $authService, $user) {
+                    $proj = $projectsById->get((int) ($item['id'] ?? 0));
+                    return $proj !== null && $authService->canViewProject($user, $proj);
+                }
+            ));
+        }
+
+        return Inertia::render('Welcome', [
+            ...$data,
+            'recentNotifications' => $sharedPropsService->recentNotifications($user),
+            'unreadNotificationsCount' => $sharedPropsService->unreadNotificationCount($user),
+        ]);
+    })->name('dashboard');
 
     // Post-Verification Skill Onboarding
     Route::get('/onboarding/skills', [\App\Http\Controllers\UserSkillProfileController::class, 'showOnboarding'])->name('onboarding.skills');
