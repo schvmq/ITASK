@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useInView, useReducedMotion } from 'motion/react';
 
 interface NumberCounterProps {
     value: number;
@@ -9,50 +10,53 @@ interface NumberCounterProps {
 
 export function NumberCounter({
     value,
-    durationMs = 600,
+    durationMs = 420,
     className = '',
     suffix = '',
 }: NumberCounterProps) {
-    const [displayValue, setDisplayValue] = useState(0);
+    const ref = useRef<HTMLSpanElement>(null);
+    const isInView = useInView(ref, { once: true, amount: 'some' });
+    const prefersReducedMotion = useReducedMotion();
+    const hasAnimatedRef = useRef(false);
+    const [displayValue, setDisplayValue] = useState(prefersReducedMotion ? value : 0);
 
     useEffect(() => {
-        // If reduced motion is preferred, jump directly to target value
-        const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-        if (mediaQuery.matches) {
+        if (prefersReducedMotion) {
+            hasAnimatedRef.current = true;
+            setDisplayValue(value);
+            return;
+        }
+        if (!isInView) return;
+
+        // Count up once on first view; subsequent updates snap cleanly without replaying from 0
+        if (hasAnimatedRef.current) {
             setDisplayValue(value);
             return;
         }
 
+        hasAnimatedRef.current = true;
         let startTimestamp: number | null = null;
-        let animationFrameId: number;
-
-        const startValue = 0;
-        const targetValue = value;
+        let animationFrameId = 0;
 
         const step = (timestamp: number) => {
             if (!startTimestamp) startTimestamp = timestamp;
             const progress = Math.min((timestamp - startTimestamp) / durationMs, 1);
-            // Ease out cubic: 1 - Math.pow(1 - progress, 3)
             const easeOutCubic = 1 - Math.pow(1 - progress, 3);
-            const current = Math.floor(startValue + (targetValue - startValue) * easeOutCubic);
-            setDisplayValue(current);
+            setDisplayValue(Math.round(value * easeOutCubic));
 
             if (progress < 1) {
                 animationFrameId = window.requestAnimationFrame(step);
             } else {
-                setDisplayValue(targetValue);
+                setDisplayValue(value);
             }
         };
 
         animationFrameId = window.requestAnimationFrame(step);
-
-        return () => {
-            window.cancelAnimationFrame(animationFrameId);
-        };
-    }, [value, durationMs]);
+        return () => window.cancelAnimationFrame(animationFrameId);
+    }, [isInView, value, durationMs, prefersReducedMotion]);
 
     return (
-        <span className={className}>
+        <span ref={ref} className={`tabular-nums font-mono ${className}`}>
             {displayValue}
             {suffix}
         </span>

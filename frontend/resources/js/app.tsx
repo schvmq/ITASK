@@ -2,6 +2,7 @@ import '../css/app.css';
 
 import { createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { TooltipProvider } from '@/Components/ui/tooltip';
 import { ErrorBoundary } from '@/Components/ErrorBoundary';
@@ -104,12 +105,14 @@ createInertiaApp({
     setup({ el, App, props }) {
         if (el) {
             createRoot(el).render(
-                <ErrorBoundary>
-                    <TooltipProvider>
-                        <App {...props} />
-                        <GlobalLoadingOverlay />
-                    </TooltipProvider>
-                </ErrorBoundary>,
+                <MotionConfig reducedMotion="user">
+                    <ErrorBoundary>
+                        <TooltipProvider>
+                            <App {...props} />
+                            <GlobalLoadingOverlay />
+                        </TooltipProvider>
+                    </ErrorBoundary>
+                </MotionConfig>,
             );
         }
     },

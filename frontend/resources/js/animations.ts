@@ -1,57 +1,107 @@
-import type { Variants } from 'motion/react';
+import type { Transition, Variants } from 'motion/react';
 
-// Container variant for staggered child reveals
+export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+
+export const SPRING_UI: Transition = {
+    type: 'spring',
+    stiffness: 260,
+    damping: 26,
+};
+
+export const FADE_EASE: Transition = {
+    duration: 0.25,
+    ease: 'easeOut',
+};
+
+export const DURATION = {
+    fast: 0.18,
+    overlay: 0.25,
+    enter: 0.32,
+    progress: 0.35,
+} as const;
+
+// Orchestrated single entrance per page (60-80ms stagger)
 export const staggerContainer: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.04,
-      delayChildren: 0.02,
+    hidden: { opacity: 0 },
+    visible: {
+        opacity: 1,
+        transition: {
+            staggerChildren: 0.07,
+            delayChildren: 0.02,
+        },
     },
-  },
 };
 
-// Card entrance variant (gentle upward glide into view)
-export const cardVariant: Variants = {
-  hidden: { opacity: 0, y: 8 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      type: 'spring',
-      damping: 24,
-      stiffness: 300,
-      mass: 0.6,
+// Surface entrance: fade + rise 12px (transform + opacity only)
+export const surfaceRiseVariant: Variants = {
+    hidden: { opacity: 0, y: 12 },
+    visible: {
+        opacity: 1,
+        y: 0,
+        transition: {
+            duration: DURATION.enter,
+            ease: 'easeOut',
+        },
     },
-  },
 };
 
-// Row item variant for lists and checklists
+// Alias preserved for existing callers
+export const cardVariant: Variants = surfaceRiseVariant;
+
 export const rowVariant: Variants = {
-  hidden: { opacity: 0, y: 4 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      type: 'spring',
-      damping: 25,
-      stiffness: 320,
+    hidden: { opacity: 0, y: 8 },
+    visible: {
+        opacity: 1,
+        y: 0,
+        transition: {
+            duration: DURATION.overlay,
+            ease: 'easeOut',
+        },
     },
-  },
-  exit: {
-    opacity: 0,
-    y: -4,
-    transition: { duration: 0.12 },
-  },
+    exit: {
+        opacity: 0,
+        y: -4,
+        transition: {
+            duration: DURATION.fast,
+            ease: 'easeOut',
+        },
+    },
 };
 
-// Micro-interaction popup for badges and numbers
 export const badgePopVariant: Variants = {
-  hidden: { scale: 0.9, opacity: 0 },
-  visible: {
-    scale: 1,
-    opacity: 1,
-    transition: { type: 'spring', damping: 20, stiffness: 350 },
-  },
+    hidden: { scale: 0.96, opacity: 0 },
+    visible: {
+        scale: 1,
+        opacity: 1,
+        transition: {
+            duration: DURATION.fast,
+            ease: 'easeOut',
+        },
+    },
+};
+
+export const modalOverlayVariant: Variants = {
+    hidden: { opacity: 0 },
+    visible: {
+        opacity: 1,
+        transition: { duration: 0.2, ease: 'easeOut' },
+    },
+    exit: {
+        opacity: 0,
+        transition: { duration: 0.18, ease: 'easeOut' },
+    },
+};
+
+export const modalPanelVariant: Variants = {
+    hidden: { opacity: 0, scale: 0.96 },
+    visible: {
+        opacity: 1,
+        scale: 1,
+        transition: { duration: 0.24, ease: 'easeOut' },
+    },
+    exit: {
+        opacity: 0,
+        scale: 0.96,
+        transition: { duration: 0.18, ease: 'easeOut' },
+    },
 };
