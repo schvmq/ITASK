@@ -132,83 +132,7 @@ class CommitteeController extends Controller
 
         // Retrieve eligible verified users not yet in this committee (event participants first, then outside-event users)
         $availableMembers = $canManage
-            ? (function () use ($project, $committee, $eventCoChairUserIds, $user) {
-                $candidateData = $this->eligibleCommitteeMemberCandidates($project, $committee);
-                $candidates = $candidateData['users'];
-                $eventParticipantIds = $candidateData['eventParticipantIds'];
-                $leaderUserIds = $candidateData['leaderUserIds'];
-
-                $candidateUserIds = $candidates->pluck('id')->unique()->values();
-                $canSeeOtherCommitteeNames = $user && app(\App\Services\Authorization\AuthorizationService::class)->isProjectLeader($user, $project);
-
-                $otherCommitteeAssignments = ProjectRoleAssignment::where('project_id', $project->id)
-                    ->whereIn('user_id', $candidateUserIds)
-                    ->whereNotNull('committee_id')
-                    ->where('committee_id', '!=', $committee->id)
-                    ->when($canSeeOtherCommitteeNames, fn ($q) => $q->with('committee:id,name'))
-                    ->get(['user_id', 'committee_id'])
-                    ->groupBy('user_id');
-
-                return $candidates
-                    ->sort(function ($a, $b) use ($eventParticipantIds, $leaderUserIds) {
-                        $aKey = [
-                            in_array((int) $a->id, $eventParticipantIds, true) ? 0 : 1,
-                            in_array((int) $a->id, $leaderUserIds, true) ? 1 : 0,
-                            strtolower((string) $a->name),
-                        ];
-                        $bKey = [
-                            in_array((int) $b->id, $eventParticipantIds, true) ? 0 : 1,
-                            in_array((int) $b->id, $leaderUserIds, true) ? 1 : 0,
-                            strtolower((string) $b->name),
-                        ];
-
-                        return $aKey <=> $bKey;
-                    })
-                    ->values()
-                    ->map(function ($candidate) use ($otherCommitteeAssignments, $eventCoChairUserIds, $leaderUserIds, $eventParticipantIds, $canSeeOtherCommitteeNames) {
-                        $otherRows = $otherCommitteeAssignments->get($candidate->id) ?? collect();
-                        $otherCount = $otherRows->count();
-                        $isEventParticipant = in_array((int) $candidate->id, $eventParticipantIds, true);
-
-                        $context = null;
-                        if ($otherCount > 0) {
-                            if ($canSeeOtherCommitteeNames && $otherCount === 1) {
-                                $committeeName = $otherRows->first()?->committee?->name;
-                                $context = $committeeName ? "Already assigned to {$committeeName}" : 'Assigned in 1 other committee';
-                            } elseif ($canSeeOtherCommitteeNames) {
-                                $context = "Currently assigned to {$otherCount} other committees";
-                            } else {
-                                $context = "Assigned in {$otherCount} other committee" . ($otherCount === 1 ? '' : 's');
-                            }
-                        }
-
-                        $isEventChairperson = in_array((int) $candidate->id, $leaderUserIds, true);
-                        $isEventCoChair = in_array((int) $candidate->id, array_map('intval', $eventCoChairUserIds), true);
-                        if ($isEventChairperson) {
-                            $context = $context ? "Event Chairperson • {$context}" : 'Event Chairperson';
-                        } elseif ($isEventCoChair) {
-                            $context = $context ? "Event Co-Chair • {$context}" : 'Event Co-Chair';
-                        }
-
-                        return [
-                            'id'                     => $candidate->id,
-                            'name'                   => $candidate->name,
-                            'email'                  => $candidate->email,
-                            'context'                => $context,
-                            'is_event_chairperson'   => $isEventChairperson,
-                            'is_event_co_chair'      => $isEventCoChair,
-                            'is_event_participant'   => $isEventParticipant,
-                            'other_committees_count' => $otherCount,
-                            'has_resume'             => (bool) $candidate->resume,
-                            'resume'                 => $candidate->resume ? [
-                                'original_name'      => $candidate->resume->original_name,
-                                'skills'             => $candidate->resume->extracted_skills ?? [],
-                                'certifications'     => $candidate->resume->certifications ?? [],
-                                'eligibility_status' => $candidate->resume->eligibility_status,
-                            ] : null,
-                        ];
-                    })->values()->all();
-            })()
+            ? $this->buildAvailableMembersPayload($project, $committee, $user, $eventCoChairUserIds)
             : [];
 
         // Available participants in this project for changing Committee Chair
@@ -770,10 +694,14 @@ class CommitteeController extends Controller
         Gate::authorize('manageMembers', $committee);
 
         $validated = $request->validate([
+            'skill_ids' => ['nullable', 'array'],
+            'skill_ids.*' => ['integer', 'exists:skills,id'],
             'required_skill_ids' => ['nullable', 'array'],
             'required_skill_ids.*' => ['integer', 'exists:skills,id'],
             'use_ollama' => ['nullable', 'boolean'],
         ]);
+
+        $explicitSkillIds = $validated['skill_ids'] ?? $validated['required_skill_ids'] ?? null;
 
         $candidateData = $this->eligibleCommitteeMemberCandidates($project, $committee);
         $candidates = $candidateData['users'];
@@ -783,7 +711,7 @@ class CommitteeController extends Controller
             $committee,
             $candidates,
             (bool) ($validated['use_ollama'] ?? false),
-            $validated['required_skill_ids'] ?? null
+            $explicitSkillIds
         );
 
         $mapParticipant = function ($rec) use ($allEventUserIds) {
@@ -825,8 +753,108 @@ class CommitteeController extends Controller
             'required_skills' => $deliberation['required_skills'],
             'recommendations' => $sortedRecommendations,
             'excluded_candidates' => $deliberation['excluded_candidates']->map($mapParticipant)->values(),
+            'available_members' => $this->buildAvailableMembersPayload($project, $committee, Auth::user(), null, $candidateData),
             'llm_provenance' => $deliberation['llm_provenance'],
         ]);
+    }
+
+    /**
+     * Format all verified non-admin candidate users not yet in the target committee,
+     * keeping event participants first and outside-event institutional users below.
+     *
+     * @param  array<int, int>|null  $eventCoChairUserIds
+     * @param  array{users: \Illuminate\Support\Collection<int, User>, eventParticipantIds: array<int, int>, leaderUserIds: array<int, int>}|null  $candidateData
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildAvailableMembersPayload(
+        Project $project,
+        Committee $committee,
+        ?User $user,
+        ?array $eventCoChairUserIds = null,
+        ?array $candidateData = null
+    ): array {
+        $eventCoChairUserIds ??= \App\Models\CoChairDesignation::eventLevel()
+            ->where('project_id', $project->id)
+            ->pluck('user_id')
+            ->all();
+
+        $candidateData ??= $this->eligibleCommitteeMemberCandidates($project, $committee);
+        $candidates = $candidateData['users'];
+        $eventParticipantIds = $candidateData['eventParticipantIds'];
+        $leaderUserIds = $candidateData['leaderUserIds'];
+
+        $candidateUserIds = $candidates->pluck('id')->unique()->values();
+        $canSeeOtherCommitteeNames = $user && app(\App\Services\Authorization\AuthorizationService::class)->isProjectLeader($user, $project);
+
+        $otherCommitteeAssignments = ProjectRoleAssignment::where('project_id', $project->id)
+            ->whereIn('user_id', $candidateUserIds)
+            ->whereNotNull('committee_id')
+            ->where('committee_id', '!=', $committee->id)
+            ->when($canSeeOtherCommitteeNames, fn ($q) => $q->with('committee:id,name'))
+            ->get(['user_id', 'committee_id'])
+            ->groupBy('user_id');
+
+        return $candidates
+            ->sort(function ($a, $b) use ($eventParticipantIds, $leaderUserIds) {
+                $aKey = [
+                    in_array((int) $a->id, $eventParticipantIds, true) ? 0 : 1,
+                    in_array((int) $a->id, $leaderUserIds, true) ? 1 : 0,
+                    strtolower((string) $a->name),
+                ];
+                $bKey = [
+                    in_array((int) $b->id, $eventParticipantIds, true) ? 0 : 1,
+                    in_array((int) $b->id, $leaderUserIds, true) ? 1 : 0,
+                    strtolower((string) $b->name),
+                ];
+
+                return $aKey <=> $bKey;
+            })
+            ->values()
+            ->map(function ($candidate) use ($otherCommitteeAssignments, $eventCoChairUserIds, $leaderUserIds, $eventParticipantIds, $canSeeOtherCommitteeNames) {
+                $otherRows = $otherCommitteeAssignments->get($candidate->id) ?? collect();
+                $otherCount = $otherRows->count();
+                $isEventParticipant = in_array((int) $candidate->id, $eventParticipantIds, true);
+
+                $context = null;
+                if ($otherCount > 0) {
+                    if ($canSeeOtherCommitteeNames && $otherCount === 1) {
+                        $committeeName = $otherRows->first()?->committee?->name;
+                        $context = $committeeName ? "Already assigned to {$committeeName}" : 'Assigned in 1 other committee';
+                    } elseif ($canSeeOtherCommitteeNames) {
+                        $context = "Currently assigned to {$otherCount} other committees";
+                    } else {
+                        $context = "Assigned in {$otherCount} other committee" . ($otherCount === 1 ? '' : 's');
+                    }
+                }
+
+                $isEventChairperson = in_array((int) $candidate->id, $leaderUserIds, true);
+                $isEventCoChair = in_array((int) $candidate->id, array_map('intval', $eventCoChairUserIds), true);
+                if ($isEventChairperson) {
+                    $context = $context ? "Event Chairperson • {$context}" : 'Event Chairperson';
+                } elseif ($isEventCoChair) {
+                    $context = $context ? "Event Co-Chair • {$context}" : 'Event Co-Chair';
+                }
+
+                return [
+                    'id'                     => $candidate->id,
+                    'name'                   => $candidate->name,
+                    'email'                  => $candidate->email,
+                    'context'                => $context,
+                    'is_event_chairperson'   => $isEventChairperson,
+                    'is_event_co_chair'      => $isEventCoChair,
+                    'is_event_participant'   => $isEventParticipant,
+                    'other_committees_count' => $otherCount,
+                    'has_resume'             => (bool) $candidate->resume,
+                    'resume'                 => $candidate->resume ? [
+                        'original_name'      => $candidate->resume->original_name,
+                        'skills'             => $candidate->resume->extracted_skills ?? [],
+                        'certifications'     => $candidate->resume->certifications ?? [],
+                        'eligibility_status' => $candidate->resume->eligibility_status,
+                    ] : null,
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**

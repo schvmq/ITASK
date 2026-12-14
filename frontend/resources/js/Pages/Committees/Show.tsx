@@ -504,6 +504,9 @@ export default function CommitteeShow({
 
     // AI Screening & Recommendation state
     const [recommendations, setRecommendations] = useState<MemberRecommendation[] | null>(null);
+    const [excludedCandidates, setExcludedCandidates] = useState<MemberRecommendation[] | null>(null);
+    const [syncedAvailableMembers, setSyncedAvailableMembers] = useState<MemberItem[] | null>(null);
+    const [memberSkillIds, setMemberSkillIds] = useState<number[]>([]);
     const [useOllamaForMembers, setUseOllamaForMembers] = useState(false);
     const [memberLlmProvenance, setMemberLlmProvenance] = useState<MemberLlmProvenance | null>(null);
     const [memberNeedsClarification, setMemberNeedsClarification] = useState(false);
@@ -519,13 +522,25 @@ export default function CommitteeShow({
     const [resumeUploadError, setResumeUploadError] = useState<string | null>(null);
     const [resumeUploadSuccess, setResumeUploadSuccess] = useState<string | null>(null);
 
-    const handleFetchRecommendations = async () => {
+    const handleFetchRecommendations = async (overrideSkillIds?: number[] | null) => {
         setIsRecommending(true);
         setRecommendationError(null);
+        const idsToSend = overrideSkillIds !== undefined ? overrideSkillIds : null;
+        const payload: {
+            use_ollama: boolean;
+            skill_ids?: number[];
+            required_skill_ids?: number[];
+        } = {
+            use_ollama: useOllamaForMembers,
+        };
+        if (idsToSend && idsToSend.length > 0) {
+            payload.skill_ids = idsToSend;
+            payload.required_skill_ids = idsToSend;
+        }
         try {
             const res = await axios.post(
                 `/projects/${project.id}/committees/${committee.id}/recommend-members`,
-                { use_ollama: useOllamaForMembers },
+                payload,
                 { headers: { Accept: 'application/json' } }
             );
             const data = res.data;
@@ -533,9 +548,27 @@ export default function CommitteeShow({
                 const rawRecs: MemberRecommendation[] = Array.isArray(data.recommendations)
                     ? data.recommendations
                     : [];
+                const rawExcluded: MemberRecommendation[] = Array.isArray(data.excluded_candidates)
+                    ? data.excluded_candidates
+                    : [];
+                if (Array.isArray(data.available_members)) {
+                    setSyncedAvailableMembers(data.available_members);
+                }
                 setRecommendations(
                     rawRecs.filter((r) => (r.suitability_score ?? 0) >= 60 && !r.exclusion_reason)
                 );
+                setExcludedCandidates([
+                    ...rawRecs.filter((r) => !((r.suitability_score ?? 0) >= 60 && !r.exclusion_reason)),
+                    ...rawExcluded,
+                ]);
+                if (!idsToSend || idsToSend.length === 0) {
+                    const inferredIds = Array.isArray(data.required_skills)
+                        ? data.required_skills
+                              .map((s: { skill_id?: number; id?: number }) => Number(s.skill_id ?? s.id ?? 0))
+                              .filter((id: number) => id > 0)
+                        : [];
+                    setMemberSkillIds(inferredIds);
+                }
                 setMemberLlmProvenance(data.llm_provenance ?? null);
                 setMemberNeedsClarification(Boolean(data.needs_clarification));
                 setMemberClarificationMessage(data.clarification_message ?? null);
@@ -550,12 +583,13 @@ export default function CommitteeShow({
         }
     };
 
-    const handleSelectTopMatch = () => {
-        if (!recommendations || recommendations.length === 0) return;
-        const top = recommendations[0];
-        if (!assignData.user_ids.includes(top.user_id)) {
-            setAssignData('user_ids', [...assignData.user_ids, top.user_id]);
-        }
+    const handleClearMatching = () => {
+        setRecommendations(null);
+        setExcludedCandidates(null);
+        setMemberLlmProvenance(null);
+        setMemberNeedsClarification(false);
+        setMemberClarificationMessage(null);
+        setRecommendationError(null);
     };
 
     const handleOpenUploadResume = (member: MemberItem, e?: React.MouseEvent) => {
@@ -667,15 +701,16 @@ export default function CommitteeShow({
         const currentMemberIds = new Set(committee.members.map((cm) => cm.id));
         const seenIds = new Set<number>();
         const merged: MemberItem[] = [];
+        const basePool = syncedAvailableMembers ?? availableMembers;
 
-        availableMembers.forEach((m) => {
+        basePool.forEach((m) => {
             if (!currentMemberIds.has(m.id) && !seenIds.has(m.id)) {
                 seenIds.add(m.id);
                 merged.push(m);
             }
         });
 
-        (recommendations ?? []).forEach((r) => {
+        [...(recommendations ?? []), ...(excludedCandidates ?? [])].forEach((r) => {
             if (!currentMemberIds.has(r.user_id) && !seenIds.has(r.user_id)) {
                 seenIds.add(r.user_id);
                 merged.push({
@@ -689,21 +724,29 @@ export default function CommitteeShow({
         });
 
         return merged;
-    }, [availableMembers, committee.members, recommendations]);
+    }, [syncedAvailableMembers, availableMembers, committee.members, recommendations, excludedCandidates]);
 
     const filteredEligibleMembers = React.useMemo(() => {
-        if (!memberSearchQuery.trim()) return eligibleMembers;
-        const q = memberSearchQuery.toLowerCase();
+        const q = memberSearchQuery.trim().toLowerCase();
+        if (!q) return eligibleMembers;
         return eligibleMembers.filter(
             (m) => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)
         );
     }, [eligibleMembers, memberSearchQuery]);
 
-    // Ensure best fit candidate always shows up first when recommendations are present
+    // Ensure best fit candidate always shows up first when recommendations are present;
+    // otherwise keep event participants first followed by outside-event system users alphabetically.
     const sortedEligibleMembers = React.useMemo(() => {
         const base = [...filteredEligibleMembers];
         if (!recommendations || recommendations.length === 0) {
-            return base;
+            return base.sort((a, b) => {
+                const inEventA = a.is_event_participant !== false ? 0 : 1;
+                const inEventB = b.is_event_participant !== false ? 0 : 1;
+                if (inEventA !== inEventB) {
+                    return inEventA - inEventB;
+                }
+                return a.name.localeCompare(b.name);
+            });
         }
 
         const recMap = new Map<number, MemberRecommendation>();
@@ -783,9 +826,16 @@ export default function CommitteeShow({
         resetAssign();
         clearAssignErrors();
         setMemberSearchQuery('');
+        setMemberSkillIds([]);
+        setRecommendations(null);
+        setExcludedCandidates(null);
+        setSyncedAvailableMembers(null);
+        setMemberLlmProvenance(null);
+        setMemberNeedsClarification(false);
+        setMemberClarificationMessage(null);
+        setRecommendationError(null);
         setIsAssignModalOpen(true);
         router.reload({ only: ['availableMembers', 'committee'] });
-        handleFetchRecommendations();
     };
 
     const toggleMemberSelection = (id: number) => {
@@ -800,15 +850,6 @@ export default function CommitteeShow({
             ...prev,
             user_ids: next,
             user_id: next.length > 0 ? String(next[0]) : '',
-        }));
-    };
-
-    const handleSelectAll = (filtered: MemberItem[]) => {
-        const ids = filtered.map((m) => m.id);
-        setAssignData((prev) => ({
-            ...prev,
-            user_ids: ids,
-            user_id: ids.length > 0 ? String(ids[0]) : '',
         }));
     };
 
@@ -3088,13 +3129,7 @@ export default function CommitteeShow({
                                                 )}
                                             </h4>
                                             <p className="text-[0.6875rem] text-[color:var(--muted)]">
-                                                Ranks candidates against <strong>{committee.name}</strong> competencies using verified 18-skill ratings.{' '}
-                                                <Link
-                                                    href="/profile?tab=skills"
-                                                    className="text-[color:var(--primary)] underline hover:no-underline font-medium"
-                                                >
-                                                    Update skills &amp; CV &rarr;
-                                                </Link>
+                                                Ranks candidates against <strong>{committee.name}</strong> competencies using verified 18-skill ratings.
                                             </p>
                                         </div>
                                     </div>
@@ -3109,9 +3144,19 @@ export default function CommitteeShow({
                                             />
                                             <span>Use Ollama AI</span>
                                         </label>
+                                        {(recommendations !== null || excludedCandidates !== null || memberLlmProvenance !== null || memberNeedsClarification) && !isRecommending && (
+                                            <button
+                                                type="button"
+                                                onClick={handleClearMatching}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-medium rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                                <span>Clear matching</span>
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
-                                            onClick={handleFetchRecommendations}
+                                            onClick={() => handleFetchRecommendations(memberSkillIds)}
                                             disabled={isRecommending}
                                             className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold rounded-lg bg-[color:var(--primary)] text-white hover:opacity-90 disabled:opacity-50 transition-colors cursor-pointer"
                                         >
@@ -3120,6 +3165,18 @@ export default function CommitteeShow({
                                         </button>
                                     </div>
                                 </div>
+
+                                {skillCatalog.length > 0 && (
+                                    <SkillRequirementPicker
+                                        key={`committee-skill-picker-${committee.id}-${isAssignModalOpen ? 'open' : 'closed'}`}
+                                        skillCatalog={skillCatalog}
+                                        selectedIds={memberSkillIds}
+                                        onChange={setMemberSkillIds}
+                                        disabled={isRecommending}
+                                        label="Relevant Committee Competencies"
+                                        helperText="Pre-populated from committee deliverables when available. Check, uncheck, or add skills and click Rank by Suitability to evaluate against your chosen competencies."
+                                    />
+                                )}
 
                                 {recommendationError && (
                                     <p className="text-[0.6875rem] text-[color:var(--status-danger-text)]">
@@ -3137,21 +3194,6 @@ export default function CommitteeShow({
                                     <p className="text-[0.6875rem] text-[color:var(--muted)] pt-1 border-t border-[color:var(--border)]">
                                         No qualified personnel matched the committee competencies. Manual selection remains available below.
                                     </p>
-                                )}
-
-                                {recommendations && recommendations.length > 0 && (
-                                    <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between text-[0.6875rem]">
-                                        <span className="text-[color:var(--text)] truncate">
-                                            Top qualifying match: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{recommendations[0].name}</strong> ({recommendations[0].suitability_score}% Match)
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={handleSelectTopMatch}
-                                            className="text-xs font-bold text-[color:var(--primary)] hover:underline cursor-pointer shrink-0 ml-2"
-                                        >
-                                            + Select Top Match
-                                        </button>
-                                    </div>
                                 )}
                             </div>
 
@@ -3175,43 +3217,51 @@ export default function CommitteeShow({
                                         </button>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-2 text-xs">
-                                    <button
-                                        type="button"
-                                        onClick={() => handleSelectAll(sortedEligibleMembers)}
-                                        className="text-[color:var(--color-brand-action-orange)] hover:underline font-semibold cursor-pointer"
-                                    >
-                                        Select All ({sortedEligibleMembers.length})
-                                    </button>
-                                    {assignData.user_ids.length > 0 && (
-                                        <>
-                                            <span className="text-slate-300 dark:text-slate-600">|</span>
-                                            <button
-                                                type="button"
-                                                onClick={handleDeselectAll}
-                                                className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:underline cursor-pointer"
-                                            >
-                                                Deselect All
-                                            </button>
-                                        </>
-                                    )}
-                                </div>
+                                {assignData.user_ids.length > 0 && (
+                                    <div className="flex items-center gap-2 text-xs shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={handleDeselectAll}
+                                            className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:underline cursor-pointer"
+                                        >
+                                            Deselect All
+                                        </button>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Member List */}
                             <div className="max-h-80 overflow-y-auto divide-y divide-[color:var(--border)] border border-[color:var(--border)] rounded-xl">
                                 {sortedEligibleMembers.map((member) => {
+                                    const hasMatchingActive =
+                                        recommendations !== null ||
+                                        excludedCandidates !== null ||
+                                        memberLlmProvenance !== null ||
+                                        memberNeedsClarification;
                                     const isSelected = assignData.user_ids.includes(member.id);
-                                    const rec = recommendations?.find(
-                                        (r) =>
-                                            r.user_id === member.id &&
-                                            (r.suitability_score ?? 0) >= 60 &&
-                                            !r.exclusion_reason
-                                    );
-                                    const skills = rec?.extracted_skills || member.resume?.skills || [];
-                                    const score = rec?.suitability_score ?? undefined;
-                                    const status = rec?.eligibility_status || member.resume?.eligibility_status;
-                                    const isOutsideEvent = member.is_event_participant === false || rec?.is_event_participant === false;
+                                    const rec = hasMatchingActive
+                                        ? recommendations?.find(
+                                              (r) =>
+                                                  r.user_id === member.id &&
+                                                  (r.suitability_score ?? 0) >= 60 &&
+                                                  !r.exclusion_reason
+                                          )
+                                        : undefined;
+                                    const excl =
+                                        hasMatchingActive && !rec
+                                            ? excludedCandidates?.find((r) => r.user_id === member.id)
+                                            : undefined;
+                                    const skills = hasMatchingActive
+                                        ? rec?.extracted_skills || excl?.extracted_skills || member.resume?.skills || []
+                                        : [];
+                                    const score = hasMatchingActive ? (rec?.suitability_score ?? undefined) : undefined;
+                                    const status = hasMatchingActive
+                                        ? rec?.eligibility_status || member.resume?.eligibility_status
+                                        : undefined;
+                                    const isOutsideEvent =
+                                        member.is_event_participant === false ||
+                                        rec?.is_event_participant === false ||
+                                        excl?.is_event_participant === false;
                                     const shortContext = formatShortContext(member.context);
 
                                     return (

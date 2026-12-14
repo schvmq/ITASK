@@ -51,7 +51,7 @@ export function SkillRequirementPicker({
             className="rounded-lg border overflow-hidden"
             style={{
                 borderColor: 'var(--border, #e2e8f0)',
-                backgroundColor: 'var(--surface-muted, #f8fafc)',
+                backgroundColor: 'var(--soft-surface, #f8fafc)',
             }}
         >
             <button

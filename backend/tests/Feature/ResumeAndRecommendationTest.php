@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\CoChairDesignation;
 use App\Models\Committee;
 use App\Models\MemberResume;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Skill;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\UserSkillRating;
 use App\Services\AI\OllamaResumeScreeningService;
@@ -518,5 +520,173 @@ class ResumeAndRecommendationTest extends TestCase
         $this->assertTrue($service->isAvailable());
 
         Http::assertSentCount(1);
+    }
+
+    public function test_committee_competency_inference_ignores_child_task_titles(): void
+    {
+        $logisticsCommittee = Committee::create([
+            'project_id' => $this->project->id,
+            'name' => 'Logistics & Venue Setup',
+            'description' => 'Manages venue setup and seating arrangement.',
+        ]);
+
+        $deliverable = Activity::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $logisticsCommittee->id,
+            'created_by' => $this->leader->id,
+            'title' => 'Hall Seating & Stage Logistics',
+            'description' => 'Arrange chairs and equipment arrangement for the auditorium.',
+            'status' => Activity::STATUS_TO_DO,
+        ]);
+
+        Task::create([
+            'activity_id' => $deliverable->id,
+            'title' => 'Event photography, video recording, and emcee program hosting coordination',
+            'status' => Task::STATUS_TO_DO,
+        ]);
+
+        $logisticsSkill = Skill::where('code', 'logistics_arrangement')->firstOrFail();
+        $photoSkill = Skill::where('code', 'event_photography')->firstOrFail();
+
+        $logisticsMember = User::factory()->create(['name' => 'Logistics Expert', 'email_verified_at' => now()]);
+        $photoMember = User::factory()->create(['name' => 'Photo Expert', 'email_verified_at' => now()]);
+
+        UserSkillRating::create(['user_id' => $logisticsMember->id, 'skill_id' => $logisticsSkill->id, 'rating' => 4]);
+        UserSkillRating::create(['user_id' => $photoMember->id, 'skill_id' => $photoSkill->id, 'rating' => 4]);
+
+        $service = new OllamaResumeScreeningService();
+        $result = $service->deliberateCandidatesForCommittee(
+            $logisticsCommittee,
+            collect([
+                $logisticsMember->fresh(['resume', 'skillRatings.skill']),
+                $photoMember->fresh(['resume', 'skillRatings.skill']),
+            ]),
+            false
+        );
+
+        $requiredCodes = collect($result['required_skills'])->pluck('code')->all();
+
+        $this->assertContains('logistics_arrangement', $requiredCodes);
+        $this->assertNotContains('event_photography', $requiredCodes);
+        $this->assertNotContains('video_recording', $requiredCodes);
+        $this->assertNotContains('program_hosting', $requiredCodes);
+        $this->assertSame([$logisticsMember->id], collect($result['recommendations'])->pluck('user_id')->all());
+    }
+
+    public function test_recommend_members_endpoint_evaluates_strictly_against_explicit_skill_ids(): void
+    {
+        $committee = Committee::create([
+            'project_id' => $this->project->id,
+            'name' => 'Logistics Committee',
+            'description' => 'Handles venue setup and equipment arrangement.',
+        ]);
+
+        $logisticsSkill = Skill::where('code', 'logistics_arrangement')->firstOrFail();
+        $photoSkill = Skill::where('code', 'event_photography')->firstOrFail();
+
+        $photoCandidate = User::factory()->create(['name' => 'Photo Candidate', 'email_verified_at' => now()]);
+        $logisticsCandidate = User::factory()->create(['name' => 'Logistics Candidate', 'email_verified_at' => now()]);
+
+        UserSkillRating::create(['user_id' => $photoCandidate->id, 'skill_id' => $photoSkill->id, 'rating' => 4]);
+        UserSkillRating::create(['user_id' => $logisticsCandidate->id, 'skill_id' => $logisticsSkill->id, 'rating' => 4]);
+
+        $response = $this->actingAs($this->leader)->postJson(
+            "/projects/{$this->project->id}/committees/{$committee->id}/recommend-members",
+            [
+                'skill_ids' => [$photoSkill->id],
+                'use_ollama' => false,
+            ]
+        );
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('needs_clarification', false)
+            ->assertJsonPath('llm_provenance.skill_inference_source', 'explicit_request')
+            ->assertJsonCount(1, 'required_skills')
+            ->assertJsonPath('required_skills.0.code', 'event_photography');
+
+        $recommendedIds = collect($response->json('recommendations'))->pluck('user_id')->all();
+        $this->assertContains($photoCandidate->id, $recommendedIds);
+        $this->assertNotContains($logisticsCandidate->id, $recommendedIds);
+    }
+
+    public function test_unrelated_committee_with_no_matching_keywords_returns_needs_clarification(): void
+    {
+        $outsideUser = User::factory()->create(['name' => 'Outside Event Unmatched User', 'email_verified_at' => now()]);
+
+        $committee = Committee::create([
+            'project_id' => $this->project->id,
+            'name' => 'Special Alpha Taskforce',
+            'description' => null,
+        ]);
+
+        $response = $this->actingAs($this->leader)->postJson(
+            "/projects/{$this->project->id}/committees/{$committee->id}/recommend-members",
+            ['use_ollama' => false]
+        );
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('needs_clarification', true)
+            ->assertJsonCount(0, 'required_skills')
+            ->assertJsonCount(0, 'recommendations');
+
+        $availableIds = collect($response->json('available_members'))->pluck('id')->all();
+        $this->assertContains($outsideUser->id, $availableIds);
+    }
+
+    public function test_committee_chair_sees_all_system_users_and_can_assign_below_threshold_member(): void
+    {
+        $chair = User::factory()->create(['name' => 'Committee Chair User', 'email_verified_at' => now()]);
+        ProjectRoleAssignment::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'user_id' => $chair->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_STAFF,
+        ]);
+
+        $videoSkill = Skill::where('code', 'video_editing')->firstOrFail();
+        $techSkill = Skill::where('code', 'event_technical_support')->firstOrFail();
+
+        $belowThresholdUser = User::factory()->create(['name' => 'Below Threshold System User', 'email_verified_at' => now()]);
+        UserSkillRating::create(['user_id' => $belowThresholdUser->id, 'skill_id' => $videoSkill->id, 'rating' => 1]);
+        UserSkillRating::create(['user_id' => $belowThresholdUser->id, 'skill_id' => $techSkill->id, 'rating' => 1]);
+
+        $unratedUser = User::factory()->create(['name' => 'Unrated System User', 'email_verified_at' => now()]);
+
+        $showResponse = $this->actingAs($chair)->get("/projects/{$this->project->id}/committees/{$this->committee->id}");
+        $showResponse->assertStatus(200);
+        $showResponse->assertInertia(function (Assert $page) use ($belowThresholdUser, $unratedUser) {
+            $avail = collect($page->toArray()['props']['availableMembers'] ?? []);
+            $availIds = $avail->pluck('id')->all();
+            $this->assertContains($belowThresholdUser->id, $availIds);
+            $this->assertContains($unratedUser->id, $availIds);
+
+            $outsideBelow = $avail->firstWhere('id', $belowThresholdUser->id);
+            $outsideUnrated = $avail->firstWhere('id', $unratedUser->id);
+            $this->assertFalse((bool) ($outsideBelow['is_event_participant'] ?? true));
+            $this->assertFalse((bool) ($outsideUnrated['is_event_participant'] ?? true));
+            $this->assertSame('Below Threshold System User', $outsideBelow['name'] ?? null);
+        });
+
+        $recResponse = $this->actingAs($chair)->postJson(
+            "/projects/{$this->project->id}/committees/{$this->committee->id}/recommend-members",
+            ['use_ollama' => false]
+        );
+        $recResponse->assertStatus(200);
+        $excludedIds = collect($recResponse->json('excluded_candidates'))->pluck('user_id')->all();
+        $this->assertContains($belowThresholdUser->id, $excludedIds);
+
+        $assignResponse = $this->actingAs($chair)->post(
+            "/projects/{$this->project->id}/committees/{$this->committee->id}/members",
+            ['user_ids' => [$belowThresholdUser->id]]
+        );
+        $assignResponse->assertRedirect();
+
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'user_id' => $belowThresholdUser->id,
+        ]);
     }
 }

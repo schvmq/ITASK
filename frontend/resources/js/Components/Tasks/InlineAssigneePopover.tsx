@@ -148,14 +148,19 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
             });
         }
 
-        return [...list]
-            .filter((member) => recommendationByUserId.has(member.id))
-            .sort((a, b) => {
-                const scoreA = recommendationByUserId.get(a.id)?.score ?? -1;
-                const scoreB = recommendationByUserId.get(b.id)?.score ?? -1;
-                if (scoreA !== scoreB) return scoreB - scoreA;
-                return a.name.localeCompare(b.name);
-            });
+        // Keep all committee members selectable even if below the 60% recommendation threshold;
+        // surface qualifying matches first, followed by selected and remaining members.
+        return [...list].sort((a, b) => {
+            const recA = recommendationByUserId.get(a.id);
+            const recB = recommendationByUserId.get(b.id);
+            const scoreA = recA?.score ?? -1;
+            const scoreB = recB?.score ?? -1;
+            if (scoreA !== scoreB) return scoreB - scoreA;
+            const aSelected = activeIds.includes(a.id) ? 0 : 1;
+            const bSelected = activeIds.includes(b.id) ? 0 : 1;
+            if (aSelected !== bSelected) return aSelected - bSelected;
+            return a.name.localeCompare(b.name);
+        });
     }, [members, searchQuery, hasAnalyzed, recommendationByUserId, activeIds]);
 
     const isDirty = Boolean(onCommit && !haveSameIds(draftIds, selectedIds));
@@ -408,7 +413,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                             onClick={() => setHasAnalyzed(false)}
                                             className="ml-auto text-[0.625rem] font-medium text-[color:var(--primary)] hover:underline cursor-pointer"
                                         >
-                                            Show all
+                                            Clear ranking
                                         </button>
                                     </div>
                                 )}
@@ -437,19 +442,8 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                 <p>
                                     {members.length === 0
                                         ? 'No eligible members in this committee yet.'
-                                        : hasAnalyzed
-                                            ? 'No qualified personnel matched the task competencies.'
-                                            : 'No members match your search.'}
+                                        : 'No members match your search.'}
                                 </p>
-                                {hasAnalyzed && members.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setHasAnalyzed(false)}
-                                        className="text-[0.6875rem] font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
-                                    >
-                                        Show all committee members
-                                    </button>
-                                )}
                             </div>
                         ) : (
                             filteredMembers.map((member) => {
