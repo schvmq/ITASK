@@ -532,10 +532,10 @@ export default function Welcome({
     const prefersReducedMotion = useReducedMotion();
 
     const cornerFloatSpecs = [
-        { posClass: 'sm:justify-self-start sm:self-start', fromX: 28, fromY: 22, duration: 4.4, delay: 0 },
-        { posClass: 'sm:justify-self-end sm:self-start', fromX: -28, fromY: 22, duration: 5.0, delay: 0.45 },
-        { posClass: 'sm:justify-self-start sm:self-end', fromX: 28, fromY: -22, duration: 4.7, delay: 0.9 },
-        { posClass: 'sm:justify-self-end sm:self-end', fromX: -28, fromY: -22, duration: 5.3, delay: 0.25 },
+        { posClass: 'sm:col-start-1 sm:row-start-1 sm:justify-self-start sm:self-start', fromX: 28, fromY: 22, duration: 4.4, delay: 0 },
+        { posClass: 'sm:col-start-2 sm:row-start-1 sm:justify-self-end sm:self-start', fromX: -28, fromY: 22, duration: 5.0, delay: 0.45 },
+        { posClass: 'sm:col-start-1 sm:row-start-2 sm:justify-self-start sm:self-end', fromX: 28, fromY: -22, duration: 4.7, delay: 0.9 },
+        { posClass: 'sm:col-start-2 sm:row-start-2 sm:justify-self-end sm:self-end', fromX: -28, fromY: -22, duration: 5.3, delay: 0.25 },
     ] as const;
 
     const progressArcRadius = 22;
@@ -744,7 +744,7 @@ export default function Welcome({
 
                 {/* ══ Main 3-Column Editorial Bento (Activates 3-col at xl so 4-corner orbital stage always has room) ══ */}
                 {!isAdmin && (
-                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(14rem,16rem)_minmax(0,1fr)_minmax(15.5rem,17.5rem)] gap-5 items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(14rem,16rem)_minmax(0,1fr)_minmax(15.5rem,17.5rem)] gap-5 items-stretch">
                         {/* ── LEFT COLUMN: Greeting, Progress, Stat Tiles, Your Events ── */}
                         <motion.div variants={surfaceRiseVariant} className="space-y-4">
                             <div className="pt-1">
@@ -920,10 +920,10 @@ export default function Welcome({
                         {/* ── CENTER COLUMN: True-Center Spin-to-Settle Focal Circle + 4 Uniform Corner Floating Cards ── */}
                         <motion.div
                             variants={surfaceRiseVariant}
-                            className="relative flex flex-col items-center justify-center py-4 xl:py-6 px-1 sm:px-2 space-y-6 min-w-0"
+                            className="relative flex flex-col items-center justify-center self-stretch py-6 xl:py-0 px-1 sm:px-2 space-y-6 min-w-0 min-h-[26rem]"
                         >
-                            {/* Symmetric 4-Corner Orbital Stage */}
-                            <div className="relative w-full max-w-[35rem] min-h-[21rem] sm:min-h-[23rem] flex flex-col items-center justify-center">
+                            {/* Symmetric 4-Corner Orbital Stage (Exact 50%/50% Center Circle) */}
+                            <div className="relative w-full max-w-[35rem] sm:h-[26rem] flex flex-col items-center justify-center">
                                 {/* Animated Concentric Orbital SVG with Spin-to-Settle Entrance */}
                                 <motion.div
                                     aria-hidden="true"
@@ -1029,7 +1029,7 @@ export default function Welcome({
                                         </p>
                                     </motion.div>
                                 ) : (
-                                    <div className="relative z-10 w-full grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-2 gap-3 sm:gap-x-[9.5rem] sm:gap-y-[8.5rem] items-center">
+                                    <div className="relative z-10 w-full sm:h-full grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-2 gap-3 sm:gap-x-[9.5rem] sm:gap-y-0 p-1">
                                         {centerOrbitItems.slice(0, 4).map((item, idx) => {
                                             const spec = cornerFloatSpecs[idx % cornerFloatSpecs.length];
                                             return (
