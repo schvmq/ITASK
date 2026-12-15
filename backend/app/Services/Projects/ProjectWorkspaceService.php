@@ -681,7 +681,7 @@ class ProjectWorkspaceService
                 ? $act->tasks
                 : $act->tasks->filter(fn ($t) => $this->authService->isUserAssignedToTask($user, $t) || $this->authService->canViewTask($user, $t));
 
-            if ($act->due_date && ($hasCommitteeWide || $visibleTasks->isNotEmpty())) {
+            if ($act->due_date && $act->status !== Activity::STATUS_COMPLETED && ($hasCommitteeWide || $visibleTasks->isNotEmpty())) {
                 $events->push([
                     'id'             => "activity-due-{$act->id}",
                     'type'           => 'activity_due',
@@ -702,7 +702,7 @@ class ProjectWorkspaceService
             }
 
             foreach ($visibleTasks as $task) {
-                if (! $task->due_date) {
+                if (! $task->due_date || $task->status === Task::STATUS_COMPLETED) {
                     continue;
                 }
                 $events->push([
