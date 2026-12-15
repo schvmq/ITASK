@@ -23,6 +23,7 @@ class TabCache
     public const MY_TASKS = 'my_tasks';
     public const EVENTS = 'events';
     public const PROJECT_DETAIL = 'project_detail';
+    public const PROJECT_API = 'project_api';
     public const COMMITTEE_DETAIL = 'committee_detail';
     public const TIMELINE = 'timeline';
     public const CALENDAR = 'calendar';
@@ -121,6 +122,7 @@ class TabCache
                 self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}");
             }
             self::forgetUser(self::PROJECT_DETAIL, $uid, "project:{$project->id}");
+            self::forgetUser(self::PROJECT_API, $uid, "project:{$project->id}");
             SharedPropsService::forgetWorkCountsCache($uid);
         }
 

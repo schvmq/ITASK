@@ -349,4 +349,74 @@ class ProjectWorkflowE2ETest extends TestCase
         ]);
         $uploadOversized->assertSessionHasErrors(['approval_document']);
     }
+
+    /**
+     * Test 4: Ensure /api/projects/{project} and /projects/{project} do not collide in TabCache.
+     */
+    public function test_api_project_show_does_not_corrupt_inertia_project_show_cache(): void
+    {
+        $chair = $this->createVerifiedUser(['name' => 'Chair User']);
+        $member = $this->createVerifiedUser(['name' => 'Member User']);
+
+        $project = Project::create([
+            'title' => 'Cache Isolation Event',
+            'description' => 'Verifies API popup cache never poisons Inertia workspace cache.',
+            'status' => 'In Progress',
+            'deadline' => now()->addDays(14),
+            'created_by' => $chair->id,
+        ]);
+
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'user_id' => $chair->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
+        ]);
+
+        $committee = \App\Models\Committee::create([
+            'project_id' => $project->id,
+            'name' => 'Sponsorship Committee',
+        ]);
+
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'user_id' => $member->id,
+            'role' => ProjectRoleAssignment::ROLE_COMMITTEE_CHAIR,
+        ]);
+
+        // 1. Open EventPopupModal (/api/projects/{id}) first, then open Full Workspace (/projects/{id})
+        $this->actingAs($member)
+            ->getJson("/api/projects/{$project->id}")
+            ->assertOk()
+            ->assertJsonPath('project.id', (string) $project->id)
+            ->assertJsonPath('project.title', 'Cache Isolation Event');
+
+        $this->actingAs($member)
+            ->get("/projects/{$project->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Projects/Show')
+                ->where('project.id', (string) $project->id)
+                ->has('project.committees', 1)
+                ->has('project.documents')
+                ->has('project.sharedFiles')
+            );
+
+        // 2. Also verify reverse order (Inertia cached first, API called afterwards)
+        $this->actingAs($chair)
+            ->get("/projects/{$project->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Projects/Show')
+                ->where('project.id', (string) $project->id)
+                ->has('project.committees', 1)
+                ->has('project.documents')
+            );
+
+        $this->actingAs($chair)
+            ->getJson("/api/projects/{$project->id}")
+            ->assertOk()
+            ->assertJsonPath('project.id', (string) $project->id)
+            ->assertJsonPath('can.update', true);
+    }
 }

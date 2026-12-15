@@ -125,7 +125,8 @@ export default function ProjectShow({
     const isStaff = normalizedRole === 'committee chair' || normalizedRole.includes('staff');
     const canCreateCommittee = Boolean(initialProject.can?.createCommittee || isLeader);
     const canViewMembers = Boolean(initialProject.can?.viewMembers || isLeader || initialProject.is_event_co_chair);
-    const allCommittees = initialProject.committees || [];
+    const allCommittees = Array.isArray(initialProject.committees) ? initialProject.committees : [];
+    const safeCalendarEvents = Array.isArray(calendarEvents) ? calendarEvents : [];
 
     const scopedCommittees = useMemo(() => {
         const list = canViewMembers ? allCommittees : allCommittees.filter((c) => c.can?.view !== false);
@@ -155,10 +156,10 @@ export default function ProjectShow({
             ? 'committees'
             : activeTab;
 
-    const allDeliverables = initialProject.activities || [];
-    const allDocuments = initialProject.documents || [];
-    const sharedFiles = initialProject.sharedFiles || [];
-    const allMemberOverview = initialProject.memberOverview || [];
+    const allDeliverables = Array.isArray(initialProject.activities) ? initialProject.activities : [];
+    const allDocuments = Array.isArray(initialProject.documents) ? initialProject.documents : [];
+    const sharedFiles = Array.isArray(initialProject.sharedFiles) ? initialProject.sharedFiles : [];
+    const allMemberOverview = Array.isArray(initialProject.memberOverview) ? initialProject.memberOverview : [];
     const timelineData = propTimeline || initialProject.timeline || null;
 
     const pageProps = usePage().props as any;
@@ -227,7 +228,7 @@ export default function ProjectShow({
         { key: 'committees', label: 'Committees', count: scopedCommittees.length },
         ...(canViewMembers ? [{ key: 'members' as TabKey, label: 'Members', count: allMemberOverview.length }] : []),
         ...(canViewGantt ? [{ key: 'gantt' as TabKey, label: 'Gantt' }] : []),
-        { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
+        { key: 'calendar', label: 'Calendar', count: safeCalendarEvents.length > 0 ? safeCalendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: allDocuments.length + sharedFiles.length },
         { key: 'chat', label: 'Chat' },
     ];
@@ -353,7 +354,7 @@ export default function ProjectShow({
                     {effectiveTab === 'calendar' && (
                         <Suspense fallback={TAB_FALLBACK}>
                             <WorkspaceCalendarPanel
-                                events={calendarEvents}
+                                events={safeCalendarEvents}
                                 emptyTitle="No event deadlines scheduled for this day."
                             />
                         </Suspense>

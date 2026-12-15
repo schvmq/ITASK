@@ -232,13 +232,14 @@ class ApiProjectController extends Controller
      */
     public function show(Request $request, Project $project): JsonResponse
     {
+        $project->loadMissing(['roleAssignments', 'coChairDesignations']);
         Gate::authorize('view', $project);
 
         $viewer = $request->user();
         $userId = $viewer->id;
 
         $payload = TabCache::rememberUser(
-            TabCache::PROJECT_DETAIL,
+            TabCache::PROJECT_API,
             $userId,
             TabCache::DEFAULT_TTL_SECONDS,
             function () use ($viewer, $userId, $project) {
@@ -249,9 +250,19 @@ class ApiProjectController extends Controller
                         'coChairDesignations.user:id,name,email',
                         'committees.roleAssignments.user:id,name,email',
                         'committees.coChairDesignations.user:id,name,email',
-                        'approvalDocuments.uploader:id,name',
+                        'committees.activities:id,committee_id,status',
+                        'committees.activities.tasks:id,activity_id,status',
                     ])
                     ->findOrFail($project->id);
+
+                // Tie inverse relations in memory so AuthorizationService and ProjectProgressService fire 0 N+1 queries.
+                foreach ($projectModel->committees as $comm) {
+                    $comm->setRelation('project', $projectModel);
+                }
+                $projectModel->setRelation(
+                    'activities',
+                    $projectModel->committees->flatMap(fn ($c) => $c->activities)->values()
+                );
 
                 $userAssignment = $projectModel->roleAssignments->firstWhere('user_id', $userId);
                 $isLeader = $this->authService->isProjectLeader($viewer, $projectModel);

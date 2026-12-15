@@ -108,7 +108,7 @@ class CachingAndEventCreationTest extends TestCase
             'role' => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
         ]);
 
-        // Cold read primes PROJECT_DETAIL cache
+        // Cold read primes PROJECT_API cache (isolated from Inertia PROJECT_DETAIL)
         DB::enableQueryLog();
         DB::flushQueryLog();
         $first = $this->actingAs($leader)->getJson("/api/projects/{$project->id}")
@@ -117,7 +117,8 @@ class CachingAndEventCreationTest extends TestCase
         $coldQueryCount = count(DB::getQueryLog());
 
         $this->assertCount(0, $first['project']['committees']);
-        $this->assertTrue(Cache::has(TabCache::userKey(TabCache::PROJECT_DETAIL, $leader->id, "project:{$project->id}")));
+        $this->assertTrue(Cache::has(TabCache::userKey(TabCache::PROJECT_API, $leader->id, "project:{$project->id}")));
+        $this->assertFalse(Cache::has(TabCache::userKey(TabCache::PROJECT_DETAIL, $leader->id, "project:{$project->id}")));
 
         // Second read uses cache (strictly fewer DB queries than cold read and zero eager-load queries)
         DB::flushQueryLog();

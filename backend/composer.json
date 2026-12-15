@@ -46,6 +46,10 @@
             "Composer\\Config::disableProcessTimeout",
             "npx concurrently -c \"#93c5fd,#c4b5fd,#86efac,#fdba74\" \"php artisan serve\" \"php artisan queue:listen --tries=1 --timeout=0\" \"php artisan reverb:start\" \"npm run dev\" --names=server,queue,reverb,vite --kill-others"
         ],
+        "dev:fast": [
+            "Composer\\Config::disableProcessTimeout",
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#86efac\" \"powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fast-server.ps1\" \"php artisan queue:work --tries=1 --timeout=60\" \"php artisan reverb:start --host=127.0.0.1 --port=8081\" --names=nginx-php,queue,reverb --kill-others"
+        ],
         "test": [
             "@php artisan config:clear --ansi",
             "@php artisan test"

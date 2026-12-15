@@ -130,14 +130,18 @@ export default function CommitteeShow({
         message: string;
     } | null>(null);
 
+    const safeTasks = Array.isArray(tasks) ? tasks : [];
+    const safeCalendarEvents = Array.isArray(calendarEvents) ? calendarEvents : [];
+    const safeCommitteeFiles = Array.isArray(committeeFiles) ? committeeFiles : [];
+
     const remindableTasks = useMemo(
         () =>
-            tasks.filter(
+            safeTasks.filter(
                 (t) =>
                     (t.status === 'To Do' || t.status === 'In Progress') &&
                     getTaskReminderRecipients(t, currentUserId).length > 0
             ),
-        [tasks, currentUserId]
+        [safeTasks, currentUserId]
     );
     const incompleteRemindableCount = remindableTasks.length;
 
@@ -198,11 +202,11 @@ export default function CommitteeShow({
 
     const hasDeliverables = (committee.activities || []).length > 0;
     const committeeTabs: { key: CommitteeTabKey; label: string; count?: number }[] = [
-        { key: 'tasks', label: 'Tasks', count: tasks.length },
+        { key: 'tasks', label: 'Tasks', count: safeTasks.length },
         { key: 'deliverables', label: 'Deliverables', count: (committee.activities || []).length },
         ...(isPlainMember ? [] : [{ key: 'gantt' as CommitteeTabKey, label: 'Gantt' }]),
-        { key: 'calendar', label: 'Calendar', count: calendarEvents.length > 0 ? calendarEvents.length : undefined },
-        { key: 'files', label: 'Files', count: committeeFiles.length },
+        { key: 'calendar', label: 'Calendar', count: safeCalendarEvents.length > 0 ? safeCalendarEvents.length : undefined },
+        { key: 'files', label: 'Files', count: safeCommitteeFiles.length },
         { key: 'chat', label: 'Chat' },
         { key: 'members', label: 'Members', count: committee.members.length },
     ];
@@ -278,7 +282,7 @@ export default function CommitteeShow({
                         <TasksTab
                             projectId={project.id}
                             committee={committee}
-                            tasks={tasks}
+                            tasks={safeTasks}
                             eligibleAssignees={eligibleAssignees}
                             skillCatalog={skillCatalog}
                             duplicateConflict={duplicateConflict}
@@ -310,7 +314,7 @@ export default function CommitteeShow({
                     {activeTab === 'calendar' && (
                         <Suspense fallback={TAB_FALLBACK}>
                             <WorkspaceCalendarPanel
-                                events={calendarEvents}
+                                events={safeCalendarEvents}
                                 showProjectDeadlineFilter={false}
                                 emptyTitle="No committee deadlines scheduled for this day."
                             />
@@ -319,7 +323,7 @@ export default function CommitteeShow({
 
                     {activeTab === 'files' && (
                         <Suspense fallback={TAB_FALLBACK}>
-                            <FilesTab committeeFiles={committeeFiles} />
+                            <FilesTab committeeFiles={safeCommitteeFiles} />
                         </Suspense>
                     )}
 
