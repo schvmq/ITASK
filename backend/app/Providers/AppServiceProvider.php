@@ -7,6 +7,8 @@ use App\Models\ChecklistItem;
 use App\Models\CoChairDesignation;
 use App\Models\Committee;
 use App\Models\Project;
+use App\Models\ProjectApprovalDocument;
+use App\Models\ProjectLeaderTransfer;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
 use App\Models\TaskEvidence;
@@ -72,5 +74,9 @@ class AppServiceProvider extends ServiceProvider
         ChecklistItem::deleted(fn (ChecklistItem $item) => TabCache::forgetForTask($item->task));
         TaskEvidence::saved(fn (TaskEvidence $evidence) => TabCache::forgetForTask($evidence->task));
         TaskEvidence::deleted(fn (TaskEvidence $evidence) => TabCache::forgetForTask($evidence->task));
+        ProjectApprovalDocument::saved(fn (ProjectApprovalDocument $document) => TabCache::forgetForProject($document->project));
+        ProjectApprovalDocument::deleted(fn (ProjectApprovalDocument $document) => TabCache::forgetForProject($document->project));
+        ProjectLeaderTransfer::saved(fn (ProjectLeaderTransfer $transfer) => TabCache::forgetForProject($transfer->project, [$transfer->initiated_by, $transfer->recipient_id]));
+        ProjectLeaderTransfer::deleted(fn (ProjectLeaderTransfer $transfer) => TabCache::forgetForProject($transfer->project, [$transfer->initiated_by, $transfer->recipient_id]));
     }
 }

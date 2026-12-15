@@ -318,6 +318,7 @@ class TaskController extends Controller
 
         if ($hasAssignmentChange) {
             $task->assignees()->sync($newAssigneeIds);
+            TabCache::forgetForTask($task);
         }
 
         if ($request->has('required_skill_ids') && $canManageConfig) {

@@ -62,6 +62,76 @@ class ProjectTimelineService
         );
     }
 
+    /**
+     * Build timeline data scoped strictly to a single committee (avoids loading the full project tree).
+     *
+     * @throws AuthorizationException
+     */
+    public function getCommitteeTimelineData(Project $project, Committee $committee, User $user): array
+    {
+        if (! Gate::forUser($user)->allows('view', $committee)) {
+            throw new AuthorizationException('You are not authorized to access timeline data for this committee.');
+        }
+
+        return TabCache::rememberUser(
+            TabCache::TIMELINE,
+            $user->id,
+            self::CACHE_TTL_SECONDS,
+            fn () => $this->computeCommitteeTimelineData($project, $committee, $user),
+            "project:{$project->id}:committee:{$committee->id}"
+        );
+    }
+
+    protected function computeCommitteeTimelineData(Project $project, Committee $committee, User $user): array
+    {
+        $project->loadMissing(['roleAssignments', 'coChairDesignations']);
+        $committee->setRelation('project', $project);
+        $committee->loadMissing([
+            'roleAssignments',
+            'coChairDesignations',
+            'staffAssignment',
+            'activities.tasks.assignee:id,name,email',
+            'activities.tasks.assignees:id,name,email',
+            'activities.tasks.checklistItems',
+            'activities.tasks.evidences.uploader:id,name',
+        ]);
+
+        foreach ($committee->activities as $act) {
+            $act->setRelation('committee', $committee);
+            $act->setRelation('project', $project);
+            foreach ($act->tasks as $task) {
+                $task->setRelation('activity', $act);
+                foreach ($task->evidences as $ev) {
+                    $ev->setRelation('task', $task);
+                }
+            }
+        }
+
+        $committeeData = $this->buildCommitteeTimeline($committee, $project, $user);
+
+        return [
+            'id' => (string) $project->id,
+            'name' => $project->title,
+            'title' => $project->title,
+            'description' => $project->description ?? '',
+            'status' => $project->status,
+            'start_date' => $project->start_date?->format('M d, Y'),
+            'start_date_raw' => $project->start_date?->format('Y-m-d'),
+            'end_date' => $project->end_date?->format('M d, Y'),
+            'end_date_raw' => $project->end_date?->format('Y-m-d'),
+            'duration_days' => $this->calculateDuration($project->start_date, $project->end_date),
+            'progress' => $committeeData['progress'] ?? 0,
+            'total_committees' => 1,
+            'total_activities' => $committeeData['total_activities'] ?? 0,
+            'completed_activities' => $committeeData['completed_activities'] ?? 0,
+            'total_tasks' => $committeeData['total_tasks'] ?? 0,
+            'completed_tasks' => $committeeData['completed_tasks'] ?? 0,
+            'committees' => [$committeeData],
+            'parent_id' => null,
+            'type' => 'project',
+        ];
+    }
+
     public static function forgetTimelineCache(int|string $projectId, int|string $userId): void
     {
         TabCache::forgetUser(TabCache::TIMELINE, $userId);
@@ -155,6 +225,21 @@ class ProjectTimelineService
             'committees.activities.tasks.checklistItems',
             'committees.activities.tasks.evidences.uploader:id,name',
         ]);
+
+        // Tie parent/child back-references in memory to eliminate N+1 lazy loads in AuthorizationService
+        foreach ($project->committees as $comm) {
+            $comm->setRelation('project', $project);
+            foreach ($comm->activities as $act) {
+                $act->setRelation('committee', $comm);
+                $act->setRelation('project', $project);
+                foreach ($act->tasks as $t) {
+                    $t->setRelation('activity', $act);
+                    foreach ($t->evidences as $ev) {
+                        $ev->setRelation('task', $t);
+                    }
+                }
+            }
+        }
 
         $userId = $user->id;
         $authService = app(\App\Services\Authorization\AuthorizationService::class);

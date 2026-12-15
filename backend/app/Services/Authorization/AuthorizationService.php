@@ -26,6 +26,54 @@ class AuthorizationService
     ];
 
     /**
+     * Request-scoped memo for role lookups that fall back to the database
+     * (i.e. when the relevant relation was not eager-loaded on the model).
+     * Shared statically across all AuthorizationService instances in the same HTTP request.
+     *
+     * @var array<string, bool>
+     */
+    private static array $roleMemo = [];
+
+    private static ?string $roleMemoToken = null;
+
+    /** Bumped whenever a role/designation row changes so memoized answers never go stale. */
+    private static int $roleEpoch = 0;
+
+    private static bool $listening = false;
+
+    public function __construct()
+    {
+        if (! self::$listening) {
+            self::$listening = true;
+            $bump = static function (): void {
+                self::$roleEpoch++;
+            };
+            foreach ([\App\Models\ProjectRoleAssignment::class, CoChairDesignation::class, Project::class] as $model) {
+                $model::saved($bump);
+                $model::deleted($bump);
+            }
+        }
+    }
+
+    /**
+     * Memoize a boolean role lookup for the lifetime of the current HTTP request.
+     */
+    private function remember(string $key, \Closure $resolver): bool
+    {
+        $token = spl_object_id(request()) . ':' . self::$roleEpoch;
+        if (self::$roleMemoToken !== $token) {
+            self::$roleMemo = [];
+            self::$roleMemoToken = $token;
+        }
+
+        if (! array_key_exists($key, self::$roleMemo)) {
+            self::$roleMemo[$key] = (bool) $resolver();
+        }
+
+        return self::$roleMemo[$key];
+    }
+
+    /**
      * Check if a user has system administrator privileges.
      */
     public function isAdmin(?User $user): bool
@@ -54,15 +102,15 @@ class AuthorizationService
             return (int) $project->created_by === (int) $user->id;
         }
 
-        $hasExplicitLeader = $project->roleAssignments()
+        $hasExplicitLeader = $this->remember("p-has-leader:{$project->id}", fn () => $project->roleAssignments()
             ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
-            ->exists();
+            ->exists());
 
         if ($hasExplicitLeader) {
-            return $project->roleAssignments()
+            return $this->remember("p-leader:{$project->id}:{$user->id}", fn () => $project->roleAssignments()
                 ->where('user_id', $user->id)
                 ->whereIn('role', [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'])
-                ->exists();
+                ->exists());
         }
 
         return (int) $project->created_by === (int) $user->id;
@@ -84,10 +132,10 @@ class AuthorizationService
                 ->isNotEmpty();
         }
 
-        return $committee->roleAssignments()
+        return $this->remember("c-chair:{$committee->id}:{$user->id}", fn () => $committee->roleAssignments()
             ->where('user_id', $user->id)
             ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -106,10 +154,10 @@ class AuthorizationService
                 ->isNotEmpty();
         }
 
-        return $committee->roleAssignments()
+        return $this->remember("c-member:{$committee->id}:{$user->id}", fn () => $committee->roleAssignments()
             ->where('user_id', $user->id)
             ->whereIn('role', self::MEMBER_ROLES)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -134,10 +182,10 @@ class AuthorizationService
                 ->isNotEmpty();
         }
 
-        return $project->coChairDesignations()
+        return $this->remember("p-cochair:{$project->id}:{$user->id}", fn () => $project->coChairDesignations()
             ->where('user_id', $user->id)
             ->whereNull('committee_id')
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -155,9 +203,9 @@ class AuthorizationService
                 ->isNotEmpty();
         }
 
-        return $committee->coChairDesignations()
+        return $this->remember("c-cochair:{$committee->id}:{$user->id}", fn () => $committee->coChairDesignations()
             ->where('user_id', $user->id)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -217,9 +265,9 @@ class AuthorizationService
             return $project->roleAssignments->where('user_id', $user->id)->isNotEmpty();
         }
 
-        return $project->roleAssignments()
+        return $this->remember("p-any-role:{$project->id}:{$user->id}", fn () => $project->roleAssignments()
             ->where('user_id', $user->id)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -275,9 +323,9 @@ class AuthorizationService
             return $committee->roleAssignments->where('user_id', $user->id)->isNotEmpty();
         }
 
-        return $committee->roleAssignments()
+        return $this->remember("c-any-role:{$committee->id}:{$user->id}", fn () => $committee->roleAssignments()
             ->where('user_id', $user->id)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -341,10 +389,10 @@ class AuthorizationService
                 ->isNotEmpty();
         }
 
-        return $committee->roleAssignments()
+        return $this->remember("c-member:{$committee->id}:{$userId}", fn () => $committee->roleAssignments()
             ->where('user_id', $userId)
             ->whereIn('role', self::MEMBER_ROLES)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -526,11 +574,11 @@ class AuthorizationService
                 && $this->isStaffInCommittee($user, $committee);
         }
 
-        return $project->roleAssignments()
+        return $this->remember("p-any-chair:{$project->id}:{$user->id}", fn () => $project->roleAssignments()
             ->where('user_id', $user->id)
             ->whereNotNull('committee_id')
             ->whereIn('role', self::COMMITTEE_CHAIR_ROLES)
-            ->exists();
+            ->exists());
     }
 
     /**
@@ -888,9 +936,9 @@ class AuthorizationService
             return $committee->roleAssignments->where('user_id', $user->id)->isNotEmpty();
         }
 
-        return $committee->roleAssignments()
+        return $this->remember("c-any-role:{$committee->id}:{$user->id}", fn () => $committee->roleAssignments()
             ->where('user_id', $user->id)
-            ->exists();
+            ->exists());
     }
 
     /**
