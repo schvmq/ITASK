@@ -128,6 +128,7 @@ class CalendarEventService
                 ->with(['project:id,title', 'committee:id,name', 'tasks:id,activity_id,assigned_to', 'tasks.assignees:id'])
                 ->whereHas('project')
                 ->whereNotNull('due_date')
+                ->where('status', '!=', Activity::STATUS_COMPLETED)
                 ->where(function ($q) use ($leaderProjectIds, $allAccessibleCommitteeIds) {
                     if ($leaderProjectIds->isNotEmpty()) {
                         $q->whereIn('project_id', $leaderProjectIds);
@@ -192,6 +193,7 @@ class CalendarEventService
             ])
             ->whereHas('activity.project')
             ->whereNotNull('due_date')
+            ->where('status', '!=', Task::STATUS_COMPLETED)
             ->where(function ($q) use ($leaderProjectIds, $allAccessibleCommitteeIds, $userId) {
                 $q->where('assigned_to', $userId)
                     ->orWhereHas('assignees', fn ($uq) => $uq->where('user_id', $userId));
