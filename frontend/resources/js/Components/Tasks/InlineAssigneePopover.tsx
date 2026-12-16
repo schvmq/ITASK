@@ -43,7 +43,7 @@ export interface InlineAssigneePopoverProps {
     disabled?: boolean;
     isSaving?: boolean;
     placeholder?: string;
-    triggerVariant?: 'compact' | 'field';
+    triggerVariant?: 'compact' | 'field' | 'minimal';
     skillContext?: SkillMatchContext;
     align?: 'start' | 'center' | 'end';
     className?: string;
@@ -272,6 +272,8 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
     const triggerClasses =
         triggerVariant === 'field'
             ? `w-full flex items-center justify-between gap-2 px-3 py-2 min-h-[40px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--border-strong)] text-left text-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`
+            : triggerVariant === 'minimal'
+            ? `inline-flex items-center gap-1.5 px-2 py-1 min-h-[28px] rounded-md hover:bg-[color:var(--soft-surface)] text-xs font-normal text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`
             : `inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`;
 
     return (
@@ -287,7 +289,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                     {selectedMembers.length === 0 ? (
                         <span className="inline-flex items-center gap-1.5 text-[color:var(--muted)] min-w-0">
                             <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{placeholder}</span>
+                            {placeholder && <span className="truncate">{placeholder}</span>}
                         </span>
                     ) : (
                         <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -306,7 +308,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                                     </span>
                                 )}
                             </span>
-                            <span className="truncate font-medium text-[color:var(--text)] max-w-[150px]">
+                            <span className={`truncate ${triggerVariant === 'minimal' ? 'font-normal' : 'font-medium'} text-[color:var(--text)] max-w-[140px]`}>
                                 {selectedMembers.length === 1
                                     ? selectedMembers[0].name
                                     : `${selectedMembers[0].name.split(' ')[0]} +${selectedMembers.length - 1}`}

@@ -16,6 +16,24 @@ export function sortByStatusPriority<T extends { status: string }>(items: T[]): 
     return [...items].sort((a, b) => getStatusSortRank(a.status) - getStatusSortRank(b.status));
 }
 
+export const TASK_ACTIVE_FIRST_ORDER: Record<string, number> = {
+    'In Progress': 0,
+    'Under Review': 1,
+    Returned: 2,
+    'Returned for Revision': 2,
+    'To Do': 3,
+    Completed: 99,
+};
+
+export function getTaskActiveFirstRank(status?: string): number {
+    if (!status) return 50;
+    return TASK_ACTIVE_FIRST_ORDER[status] ?? 50;
+}
+
+export function sortTasksActiveFirst<T extends { status: string }>(items: T[]): T[] {
+    return [...items].sort((a, b) => getTaskActiveFirstRank(a.status) - getTaskActiveFirstRank(b.status));
+}
+
 export function toggleMultiFilter(current: string[], value: string): string[] {
     if (value === 'all') return [];
     return current.includes(value)

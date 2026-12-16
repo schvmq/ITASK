@@ -8,6 +8,7 @@ import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
 import { Pagination } from '@/Components/Pagination';
 import { calculateProgressPercentage } from '@/lib/progress';
+import { getTaskActiveFirstRank } from '@/lib/filters';
 import { clearEventPopupCache } from '@/lib/popupCache';
 import { MyTask, MyTasksIndexProps } from '@/Components/MyTasks/types';
 import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
@@ -482,6 +483,16 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             }
 
             return true;
+        }).sort((a, b) => {
+            const aDone = isTaskCompleted(a.id, a.status) ? 1 : 0;
+            const bDone = isTaskCompleted(b.id, b.status) ? 1 : 0;
+            if (aDone !== bDone) return aDone - bDone;
+
+            const projCmp = a.project.title.localeCompare(b.project.title);
+            if (projCmp !== 0) return projCmp;
+
+            return getTaskActiveFirstRank(isTaskCompleted(a.id, a.status) ? 'Completed' : a.status) -
+                getTaskActiveFirstRank(isTaskCompleted(b.id, b.status) ? 'Completed' : b.status);
         });
     }, [effectiveTasks, scopeMode, projectFilter, statusFilter, dueMode, parsedDueDays, searchTerm, isTaskCompleted]);
 
