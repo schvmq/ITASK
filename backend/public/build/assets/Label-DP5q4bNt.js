@@ -1,1 +1,0 @@
-import{j as e}from"./app-Cp-iFjbw.js";const a=({required:t=!1,children:s,className:r="",...l})=>e.jsxs("label",{className:`block text-[0.8125rem] font-medium text-[color:var(--text)] select-none mb-1 ${r}`,...l,children:[s,t&&e.jsx("span",{className:"text-[color:var(--primary)] ml-1 font-semibold",children:"*"})]});export{a as L};

@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Chat;
 use App\Models\CoChairDesignation;
 use App\Models\Committee;
+use App\Models\Message;
 use App\Models\Project;
 use App\Models\ProjectRoleAssignment;
 use App\Models\Task;
@@ -788,6 +789,8 @@ class CommitteeWorkspaceService
                 'id' => null,
                 'name' => "{$committee->name} Chat",
                 'url' => null,
+                'total_messages' => 0,
+                'members_count' => 0,
                 'recent_messages' => [],
             ];
         }
@@ -798,26 +801,42 @@ class CommitteeWorkspaceService
             ->first()
             ?? $this->chatProvisioning->getOrCreateCommitteeChat($project, $committee);
 
-        $recentMessages = $committeeChatModel->messages()
-            ->with('sender:id,name')
+        $recentQuery = $committeeChatModel->messages()
+            ->where('type', '!=', Message::TYPE_SYSTEM)
+            ->whereNotNull('sender_id');
+
+        $totalMessages = (clone $recentQuery)->count();
+
+        $recentMessages = $recentQuery
+            ->with(['sender:id,name', 'task:id,title'])
             ->latest('id')
-            ->take(5)
-            ->get()
-            ->reverse()
+            ->take(3)
+            ->get(['id', 'sender_id', 'type', 'task_id', 'body', 'attachment_name', 'created_at'])
             ->map(fn ($m) => [
                 'id' => (string) $m->id,
-                'body' => $m->body,
+                'body' => $m->body ?? '',
                 'type' => $m->type,
-                'sender_name' => $m->sender?->name ?? 'System',
+                'sender_name' => $m->sender?->name ?? 'Team Member',
+                'attachment_name' => $m->attachment_name,
+                'task_title' => $m->task?->title,
                 'created_at_human' => $m->created_at?->diffForHumans(),
             ])
             ->values()->all();
+
+        $membersCount = $committee->roleAssignments
+            ->pluck('user_id')
+            ->merge($committee->coChairDesignations->pluck('user_id'))
+            ->filter()
+            ->unique()
+            ->count();
 
         return [
             'can_access' => true,
             'id' => $committeeChatModel->id,
             'name' => $committeeChatModel->name ?: "{$committee->name} Chat",
             'url' => "/chat/{$project->id}?conversation={$committeeChatModel->id}",
+            'total_messages' => $totalMessages,
+            'members_count' => $membersCount,
             'recent_messages' => $recentMessages,
         ];
     }

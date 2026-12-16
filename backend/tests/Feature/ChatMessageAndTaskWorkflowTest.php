@@ -556,4 +556,55 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
                 ->where('totalUnreadCount', 0);
         });
     }
+
+    /**
+     * 11. Committee Chat tab overview shows only the 3 most recent non-system, non-deleted messages.
+     */
+    public function test_committee_chat_tab_shows_only_most_recent_messages_overview(): void
+    {
+        $committeeChat = Chat::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'type' => Chat::TYPE_COMMITTEE,
+            'name' => 'Development Committee Chat',
+        ]);
+
+        $committeeChat->messages()->create([
+            'sender_id' => null,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Group chat created.',
+        ]);
+
+        for ($i = 1; $i <= 6; $i++) {
+            $committeeChat->messages()->create([
+                'sender_id' => $this->member1->id,
+                'type' => Message::TYPE_TEXT,
+                'body' => "Msg {$i}",
+            ]);
+        }
+
+        $deletedMsg = $committeeChat->messages()->create([
+            'sender_id' => $this->member2->id,
+            'type' => Message::TYPE_TEXT,
+            'body' => 'Deleted Msg',
+        ]);
+        $deletedMsg->delete();
+
+        $this->actingAs($this->member1)
+            ->get(route('projects.committees.show', [
+                'project' => $this->project->id,
+                'committee' => $this->committee->id,
+                'tab' => 'chat',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Committees/Show')
+                ->where('committeeChat.can_access', true)
+                ->where('committeeChat.total_messages', 6)
+                ->has('committeeChat.recent_messages', 3)
+                ->where('committeeChat.recent_messages.0.body', 'Msg 6')
+                ->where('committeeChat.recent_messages.1.body', 'Msg 5')
+                ->where('committeeChat.recent_messages.2.body', 'Msg 4')
+            );
+    }
 }

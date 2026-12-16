@@ -180,11 +180,15 @@ export interface CommitteeChatInfo {
     id: number | null;
     name: string;
     url: string | null;
+    total_messages?: number;
+    members_count?: number;
     recent_messages: Array<{
         id: string;
         body: string;
         type: string;
         sender_name: string;
+        attachment_name?: string | null;
+        task_title?: string | null;
         created_at_human?: string | null;
     }>;
 }
