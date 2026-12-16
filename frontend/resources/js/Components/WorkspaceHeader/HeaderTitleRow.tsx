@@ -1,4 +1,5 @@
 import React from 'react';
+import { WORKSPACE_HEADER_TOKENS } from './tokens';
 import type { WorkspaceHeaderBadge } from './types';
 
 interface HeaderTitleRowProps {
@@ -15,20 +16,19 @@ export const HeaderTitleRow = React.memo(function HeaderTitleRow({
     overflowMenu,
 }: HeaderTitleRowProps) {
     return (
-        <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                <h1
-                    title={title}
-                    className="text-lg sm:text-[1.25rem] font-bold tracking-tight text-[color:var(--text)] leading-tight truncate"
-                >
+        <div className={WORKSPACE_HEADER_TOKENS.titleRow}>
+            <div className={WORKSPACE_HEADER_TOKENS.titleGroup}>
+                <h1 title={title} className={WORKSPACE_HEADER_TOKENS.titleText}>
                     {title}
                 </h1>
                 {badge && (
                     <span
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border shrink-0 ${badge.pillClassName}`}
+                        className={`${WORKSPACE_HEADER_TOKENS.statusPill} ${badge.pillClassName}`}
                     >
                         {badge.dotClassName && (
-                            <span className={`w-1.5 h-1.5 rounded-full ${badge.dotClassName}`} />
+                            <span
+                                className={`${WORKSPACE_HEADER_TOKENS.statusDot} ${badge.dotClassName}`}
+                            />
                         )}
                         <span>{badge.label}</span>
                     </span>

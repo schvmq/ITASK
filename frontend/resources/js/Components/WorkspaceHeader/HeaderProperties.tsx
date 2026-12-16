@@ -1,5 +1,6 @@
 import React from 'react';
 import { HeaderProperty } from './HeaderProperty';
+import { WORKSPACE_HEADER_TOKENS } from './tokens';
 import type { WorkspaceHeaderPropertyItem } from './types';
 
 interface HeaderPropertiesProps {
@@ -15,10 +16,15 @@ export const HeaderProperties = React.memo(function HeaderProperties({
         return null;
     }
 
+    const gridClass =
+        properties.length === 3 || properties.length >= 5
+            ? WORKSPACE_HEADER_TOKENS.propertiesGridThreeCol
+            : WORKSPACE_HEADER_TOKENS.propertiesGridTwoCol;
+
     return (
-        <div className="space-y-1">
+        <div className={WORKSPACE_HEADER_TOKENS.propertiesBlock}>
             {properties.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0.5 max-w-5xl">
+                <div className={gridClass}>
                     {properties.map((item) => (
                         <HeaderProperty key={item.key} item={item} />
                     ))}
@@ -26,10 +32,7 @@ export const HeaderProperties = React.memo(function HeaderProperties({
             )}
 
             {description && (
-                <p
-                    title={description}
-                    className="text-xs font-normal text-[color:var(--muted)] truncate max-w-5xl leading-snug"
-                >
+                <p title={description} className={WORKSPACE_HEADER_TOKENS.description}>
                     {description}
                 </p>
             )}

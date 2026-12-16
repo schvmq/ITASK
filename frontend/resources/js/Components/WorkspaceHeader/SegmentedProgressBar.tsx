@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
+import { WORKSPACE_HEADER_TOKENS } from './tokens';
 import type { StatusSegmentCounts } from './types';
 
 const StatusBreakdownTooltip = lazy(() => import('./StatusBreakdownTooltip'));
@@ -28,7 +29,7 @@ export const SegmentedProgressBar = React.memo(function SegmentedProgressBar({
 
     return (
         <div
-            className="relative group/prog"
+            className={WORKSPACE_HEADER_TOKENS.progressBlock}
             tabIndex={segments ? 0 : undefined}
             aria-label={`${label}: ${safePct}%`}
             title={!showTooltip ? nativeSummary : undefined}
@@ -37,36 +38,17 @@ export const SegmentedProgressBar = React.memo(function SegmentedProgressBar({
             onFocus={() => segments && setShowTooltip(true)}
             onBlur={() => setShowTooltip(false)}
         >
-            <div className="flex items-center justify-between gap-3 text-xs leading-tight">
-                <span className="font-medium text-[color:var(--muted)] shrink-0">
+            <div className={WORKSPACE_HEADER_TOKENS.progressHeaderRow}>
+                <span className={WORKSPACE_HEADER_TOKENS.progressLabel}>
                     {label}
                 </span>
-
-                <div className="flex items-center gap-3 shrink-0">
-                    {segments && segments.total > 0 && (
-                        <div className="hidden sm:inline-flex items-center gap-2.5 text-[0.6875rem] text-[color:var(--muted)]">
-                            <span className="inline-flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                                <span>Completed</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                                <span>Under Review</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
-                                <span>In Progress</span>
-                            </span>
-                        </div>
-                    )}
-                    <span className="font-semibold text-[color:var(--text)] tabular-nums">
-                        {safePct}%
-                    </span>
-                </div>
+                <span className={WORKSPACE_HEADER_TOKENS.progressPercentage}>
+                    {safePct}%
+                </span>
             </div>
 
             <div
-                className="mt-1 w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex"
+                className={WORKSPACE_HEADER_TOKENS.progressTrack}
                 role="progressbar"
                 aria-valuenow={safePct}
                 aria-valuemin={0}
@@ -91,6 +73,23 @@ export const SegmentedProgressBar = React.memo(function SegmentedProgressBar({
                     />
                 )}
             </div>
+
+            {segments && segments.total > 0 && (
+                <div className={WORKSPACE_HEADER_TOKENS.progressLegend}>
+                    <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
+                        <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-emerald-500`} />
+                        <span>Completed</span>
+                    </span>
+                    <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
+                        <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-amber-500`} />
+                        <span>Under Review</span>
+                    </span>
+                    <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
+                        <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-blue-500`} />
+                        <span>In Progress</span>
+                    </span>
+                </div>
+            )}
 
             {showTooltip && segments && (
                 <Suspense fallback={null}>

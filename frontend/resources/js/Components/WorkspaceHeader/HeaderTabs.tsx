@@ -1,4 +1,5 @@
 import React from 'react';
+import { WORKSPACE_HEADER_TOKENS } from './tokens';
 import type { WorkspaceHeaderTabItem } from './types';
 
 interface HeaderTabsProps {
@@ -13,10 +14,10 @@ export const HeaderTabs = React.memo(function HeaderTabs({
     onSelectTab,
 }: HeaderTabsProps) {
     return (
-        <div className="border-t border-[color:var(--border)]/70 mt-0.5">
+        <div className={WORKSPACE_HEADER_TOKENS.tabsWrapper}>
             <nav
                 aria-label="Workspace tabs"
-                className="flex items-center gap-1 overflow-x-auto"
+                className={WORKSPACE_HEADER_TOKENS.tabsNav}
             >
                 {tabs.map((tab) => {
                     const isActive = activeTab === tab.key;
@@ -25,19 +26,19 @@ export const HeaderTabs = React.memo(function HeaderTabs({
                             key={tab.key}
                             type="button"
                             onClick={() => onSelectTab(tab.key)}
-                            className={`py-1 px-2.5 text-xs sm:text-[0.8125rem] border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                            className={`${WORKSPACE_HEADER_TOKENS.tabButtonBase} ${
                                 isActive
-                                    ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
-                                    : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
+                                    ? WORKSPACE_HEADER_TOKENS.tabButtonActive
+                                    : WORKSPACE_HEADER_TOKENS.tabButtonInactive
                             }`}
                         >
                             <span>{tab.label}</span>
                             {tab.count !== undefined && (
                                 <span
-                                    className={`text-[0.6875rem] font-semibold px-1.5 py-0 rounded-full border tabular-nums ${
+                                    className={`${WORKSPACE_HEADER_TOKENS.tabBadgeBase} ${
                                         isActive
-                                            ? 'bg-orange-50 dark:bg-orange-950/40 text-[color:var(--primary)] border-orange-200 dark:border-orange-800/50'
-                                            : 'bg-[color:var(--soft-surface)] text-[color:var(--muted)] border-[color:var(--border)]'
+                                            ? WORKSPACE_HEADER_TOKENS.tabBadgeActive
+                                            : WORKSPACE_HEADER_TOKENS.tabBadgeInactive
                                     }`}
                                 >
                                     {tab.count}
