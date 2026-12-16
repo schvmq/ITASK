@@ -1,29 +1,14 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/Components/ui/dropdown-menu';
-import {
-    Archive,
-    ArrowRightLeft,
-    Check,
-    Clock,
-    Copy,
-    Edit3,
-    KeyRound,
-    MoreHorizontal,
-    Trash2,
-    Upload,
-    Users,
-} from 'lucide-react';
-import { getProgressBarGradient } from '@/lib/progress';
+import { DropdownMenu, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
+import { ArrowRightLeft, Clock, FolderKanban, MoreHorizontal, Upload, User, Users } from 'lucide-react';
+import { WorkspaceHeader } from '@/Components/WorkspaceHeader/WorkspaceHeader';
+import { useStatusCounts } from '@/Components/WorkspaceHeader/useStatusCounts';
+import type { WorkspaceHeaderBadge, WorkspaceHeaderPropertyItem } from '@/Components/WorkspaceHeader/types';
 import type { ProjectData, TabKey } from './types';
+
+const ProjectHeaderMenu = lazy(() => import('./ProjectHeaderMenu'));
 
 interface ProjectHeaderProps {
     project: ProjectData;
@@ -46,11 +31,35 @@ interface ProjectHeaderProps {
     onOpenDeleteModal: () => void;
 }
 
+function getEventStatusBadge(status: string): WorkspaceHeaderBadge {
+    if (status === 'Completed') {
+        return {
+            label: status,
+            pillClassName:
+                'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50',
+            dotClassName: 'bg-emerald-500',
+        };
+    }
+    if (status === 'Archived') {
+        return {
+            label: status,
+            pillClassName:
+                'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+            dotClassName: 'bg-slate-400',
+        };
+    }
+    return {
+        label: status || 'Active',
+        pillClassName:
+            'bg-blue-50 dark:bg-blue-950/35 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/50',
+        dotClassName: 'bg-blue-500',
+    };
+}
+
 /**
- * Sticky edge-to-edge Event Workspace header with leadership transfer banners,
- * metadata summary, overflow actions, overall progress bar, and navigation tabs.
+ * Compact borderless Event Workspace header backed by the shared WorkspaceHeader shell.
  */
-export default function ProjectHeader({
+const ProjectHeader = React.memo(function ProjectHeader({
     project,
     scopedCommitteesCount,
     participantsCount,
@@ -70,44 +79,76 @@ export default function ProjectHeader({
     onOpenArchiveModal,
     onOpenDeleteModal,
 }: ProjectHeaderProps) {
-    const [copiedJoinCode, setCopiedJoinCode] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
 
+    const statusSegments = useStatusCounts(project.activities, 'deliverables');
     const progVal = Math.round(project.progress ?? 0);
-    const isComplete = project.status === 'Completed' || progVal >= 100;
-    const pStyles = getProgressBarGradient(progVal, isComplete);
+    const badge = useMemo(() => getEventStatusBadge(project.status), [project.status]);
 
-    return (
-        <div className="bg-[color:var(--card)] border-b border-[color:var(--border)] shadow-[0_1px_3px_0_rgb(0,0,0,0.02)]">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-3">
-                {project.pendingTransfer && project.pendingTransfer.can_accept_or_decline && (
-                    <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                        <div className="flex items-start gap-3.5">
-                            <div className="p-2.5 rounded-lg bg-blue-600 text-white shrink-0 mt-0.5 shadow">
-                                <ArrowRightLeft className="w-5 h-5" />
+    const coChairNames = useMemo(
+        () => (project.eventCoChairs || []).map((cc) => cc.name).filter(Boolean).join(', '),
+        [project.eventCoChairs]
+    );
+
+    const properties = useMemo<WorkspaceHeaderPropertyItem[]>(
+        () => [
+            {
+                key: 'chairperson',
+                icon: User,
+                label: 'Chairperson',
+                value: project.leader?.name || 'Unassigned',
+            },
+            {
+                key: 'co-chairs',
+                icon: Users,
+                label: 'Co-Chair(s)',
+                value: coChairNames || 'None assigned',
+                title: coChairNames || 'None assigned',
+            },
+            {
+                key: 'committees',
+                icon: FolderKanban,
+                label: 'Committees',
+                value: scopedCommitteesCount,
+            },
+            {
+                key: 'deadline',
+                icon: Clock,
+                label: 'Deadline',
+                value: project.end_date || 'No deadline',
+            },
+        ],
+        [project.leader?.name, coChairNames, scopedCommitteesCount, project.end_date]
+    );
+
+    const topBanners = useMemo(() => {
+        if (!project.pendingTransfer) return null;
+        return (
+            <>
+                {project.pendingTransfer.can_accept_or_decline && (
+                    <div className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                            <div className="p-2 rounded-lg bg-blue-600 text-white shrink-0">
+                                <ArrowRightLeft className="w-4 h-4" />
                             </div>
-                            <div>
+                            <div className="text-xs">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[0.9375rem] font-bold text-blue-950 dark:text-blue-100">
+                                    <span className="font-bold text-blue-950 dark:text-blue-100">
                                         Event Chairperson Leadership Invitation
                                     </span>
                                     <Badge variant="accent">Action Required</Badge>
                                 </div>
-                                <p className="text-sm text-blue-900/80 dark:text-blue-200 mt-1">
-                                    <strong>{project.pendingTransfer.initiator_name}</strong> has invited you to take over as the{' '}
-                                    <strong>Chairperson</strong> for this event.
+                                <p className="text-blue-900/80 dark:text-blue-200 mt-0.5">
+                                    <strong>{project.pendingTransfer.initiator_name}</strong> invited you to take over as{' '}
+                                    <strong>Chairperson</strong>.
                                 </p>
-                                {project.pendingTransfer.reason && (
-                                    <p className="text-[0.8125rem] text-blue-800/80 dark:text-blue-300 italic mt-1.5 bg-blue-500/10 px-2.5 py-1 rounded">
-                                        Note: &ldquo;{project.pendingTransfer.reason}&rdquo;
-                                    </p>
-                                )}
                             </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                             <Button
                                 size="sm"
                                 variant="primary"
-                                className="bg-blue-600 hover:bg-blue-700 text-white text-sm"
+                                className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
                                 disabled={isTransferResponding}
                                 onClick={onAcceptTransfer}
                             >
@@ -116,7 +157,7 @@ export default function ProjectHeader({
                             <Button
                                 size="sm"
                                 variant="secondary"
-                                className="text-sm"
+                                className="text-xs"
                                 disabled={isTransferResponding}
                                 onClick={onDeclineTransfer}
                             >
@@ -126,20 +167,19 @@ export default function ProjectHeader({
                     </div>
                 )}
 
-                {project.pendingTransfer && project.pendingTransfer.can_cancel && (
-                    <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 text-sm text-amber-900 dark:text-amber-200">
-                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                {project.pendingTransfer.can_cancel && (
+                    <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                             <span>
-                                Pending Leadership Transfer invitation to{' '}
-                                <strong>{project.pendingTransfer.recipient_name}</strong> ({project.pendingTransfer.recipient_email}).
-                                Awaiting acceptance.
+                                Pending transfer to <strong>{project.pendingTransfer.recipient_name}</strong> (
+                                {project.pendingTransfer.recipient_email}).
                             </span>
                         </div>
                         <Button
                             size="sm"
                             variant="secondary"
-                            className="text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-xs h-8 shrink-0"
+                            className="text-amber-800 dark:text-amber-300 text-xs shrink-0"
                             disabled={isTransferResponding}
                             onClick={onCancelTransfer}
                         >
@@ -147,187 +187,74 @@ export default function ProjectHeader({
                         </Button>
                     </div>
                 )}
+            </>
+        );
+    }, [project.pendingTransfer, isTransferResponding, onAcceptTransfer, onDeclineTransfer, onCancelTransfer]);
 
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                        <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-[color:var(--text)] leading-tight">
-                            {project.title}
-                        </h1>
+    const primaryAction =
+        !canCreateCommittee && project.can?.uploadDocument ? (
+            <Button variant="primary" size="sm" onClick={onTriggerAttachFile} className="cursor-pointer">
+                <Upload className="w-3.5 h-3.5 mr-1" />
+                <span>Attach file</span>
+            </Button>
+        ) : null;
 
-                        {project.description && (
-                            <p className="text-[0.9375rem] text-[color:var(--muted)] leading-relaxed max-w-3xl">
-                                {project.description}
-                            </p>
-                        )}
+    const showMenu =
+        isLeader ||
+        canCreateCommittee ||
+        project.can?.uploadDocument ||
+        project.can?.designateCoChair ||
+        Boolean(project.join_code);
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400 pt-0.5">
-                            <div>
-                                <span>Chairperson: </span>
-                                <span className="font-semibold text-[color:var(--text)]">
-                                    {project.leader?.name || 'Unassigned'}
-                                </span>
-                            </div>
+    const overflowMenu = showMenu ? (
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label="More event options"
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                >
+                    <MoreHorizontal className="w-4 h-4" />
+                </button>
+            </DropdownMenuTrigger>
+            {menuOpen && (
+                <Suspense fallback={null}>
+                    <ProjectHeaderMenu
+                        project={project}
+                        participantsCount={participantsCount}
+                        isLeader={isLeader}
+                        canCreateCommittee={canCreateCommittee}
+                        onTriggerAttachFile={onTriggerAttachFile}
+                        onOpenMembersModal={onOpenMembersModal}
+                        onOpenTransferModal={onOpenTransferModal}
+                        onOpenEditModal={onOpenEditModal}
+                        onOpenArchiveModal={onOpenArchiveModal}
+                        onOpenDeleteModal={onOpenDeleteModal}
+                    />
+                </Suspense>
+            )}
+        </DropdownMenu>
+    ) : null;
 
-                            {project.eventCoChairs && project.eventCoChairs.length > 0 && (
-                                <>
-                                    <span className="text-slate-300 dark:text-slate-600">•</span>
-                                    <div>
-                                        <span>Co-Chair(s): </span>
-                                        <span className="font-semibold text-[color:var(--text)]">
-                                            {project.eventCoChairs.map((cc) => cc.name).join(', ')}
-                                        </span>
-                                    </div>
-                                </>
-                            )}
-
-                            <span className="text-slate-300 dark:text-slate-600">•</span>
-                            <div>
-                                <span>Committees: </span>
-                                <span className="font-semibold text-[color:var(--text)]">{scopedCommitteesCount}</span>
-                            </div>
-
-                            {project.end_date && (
-                                <>
-                                    <span className="text-slate-300 dark:text-slate-600">•</span>
-                                    <div className="inline-flex items-center gap-1.5">
-                                        <Clock className="w-4 h-4 shrink-0" />
-                                        <span>Deadline: </span>
-                                        <span className="font-semibold text-[color:var(--text)]">{project.end_date}</span>
-                                    </div>
-                                </>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 self-start">
-                        {!canCreateCommittee && project.can?.uploadDocument && (
-                            <Button variant="primary" size="md" onClick={onTriggerAttachFile} className="cursor-pointer">
-                                <Upload className="w-4 h-4 mr-1.5" />
-                                <span>Attach file</span>
-                            </Button>
-                        )}
-
-                        {(isLeader ||
-                            canCreateCommittee ||
-                            project.can?.uploadDocument ||
-                            project.can?.designateCoChair ||
-                            Boolean(project.join_code)) && (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="md" className="px-2.5 cursor-pointer" aria-label="More event options">
-                                        <MoreHorizontal className="w-4 h-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-56 bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] shadow-lg">
-                                    {project.join_code && (
-                                        <>
-                                            <DropdownMenuItem
-                                                onClick={(e) => {
-                                                    e.preventDefault();
-                                                    navigator.clipboard?.writeText(project.join_code!);
-                                                    setCopiedJoinCode(true);
-                                                    setTimeout(() => setCopiedJoinCode(false), 1800);
-                                                }}
-                                                className="text-sm cursor-pointer flex items-center justify-between gap-2"
-                                            >
-                                                <span className="inline-flex items-center gap-2 min-w-0">
-                                                    <KeyRound className="w-3.5 h-3.5 text-[color:var(--primary)] shrink-0" />
-                                                    <span className="font-mono font-semibold truncate">{project.join_code}</span>
-                                                </span>
-                                                {copiedJoinCode ? (
-                                                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                                ) : (
-                                                    <Copy className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                                )}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                        </>
-                                    )}
-                                    {canCreateCommittee && project.can?.uploadDocument && (
-                                        <DropdownMenuItem onClick={onTriggerAttachFile} className="text-sm cursor-pointer">
-                                            <Upload className="w-3.5 h-3.5 mr-2" />
-                                            Attach file
-                                        </DropdownMenuItem>
-                                    )}
-                                    <DropdownMenuItem onClick={onOpenMembersModal} className="text-sm cursor-pointer">
-                                        <Users className="w-3.5 h-3.5 mr-2" />
-                                        Event Members ({participantsCount})
-                                    </DropdownMenuItem>
-                                    {isLeader && (
-                                        <>
-                                            <DropdownMenuSeparator className="bg-[color:var(--border)]" />
-                                            <DropdownMenuItem onClick={onOpenTransferModal} className="text-sm text-blue-600 dark:text-blue-400 cursor-pointer">
-                                                <ArrowRightLeft className="w-3.5 h-3.5 mr-2" />
-                                                Transfer Chairperson
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem onClick={onOpenEditModal} className="text-sm cursor-pointer">
-                                                <Edit3 className="w-3.5 h-3.5 mr-2" />
-                                                Edit event
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem onClick={onOpenArchiveModal} className="text-sm text-rose-600 dark:text-rose-400 cursor-pointer">
-                                                <Archive className="w-3.5 h-3.5 mr-2" />
-                                                Archive event
-                                            </DropdownMenuItem>
-                                            {project.can?.delete && (
-                                                <DropdownMenuItem onClick={onOpenDeleteModal} className="text-sm text-rose-600 dark:text-rose-400 cursor-pointer">
-                                                    <Trash2 className="w-3.5 h-3.5 mr-2" />
-                                                    Delete event
-                                                </DropdownMenuItem>
-                                            )}
-                                        </>
-                                    )}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        )}
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3 pt-0.5">
-                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-                        Overall Deliverable Progress
-                    </span>
-                    <div className="flex-1 max-w-md h-2 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden p-[0.5px]">
-                        <motion.div
-                            className={`h-full rounded-full transition-all ${pStyles.barGradient} ${pStyles.shadow}`}
-                            initial={{ width: 0 }}
-                            animate={{ width: `${progVal > 0 ? Math.max(2, progVal) : 0}%` }}
-                            transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-                            role="progressbar"
-                            aria-valuenow={progVal}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                        />
-                    </div>
-                    <span className={`px-2.5 py-0.5 rounded-full font-bold text-xs border tabular-nums shadow-2xs shrink-0 ${pStyles.badgeBg} ${pStyles.badgeText} ${pStyles.badgeBorder}`}>
-                        {isComplete ? 'Complete' : `${progVal}%`}
-                    </span>
-                </div>
-
-                <div className="flex items-center space-x-2 overflow-x-auto pt-1">
-                    {tabs.map((tab) => {
-                        const isActive = effectiveTab === tab.key;
-                        return (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                onClick={() => onSelectTab(tab.key)}
-                                className={`pb-3 px-3 text-[0.9375rem] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                                    isActive
-                                        ? 'border-[color:var(--primary)] text-[color:var(--primary)] font-semibold'
-                                        : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                                }`}
-                            >
-                                <span>{tab.label}</span>
-                                {tab.count !== undefined && (
-                                    <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] tabular-nums">
-                                        {tab.count}
-                                    </span>
-                                )}
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
+    return (
+        <WorkspaceHeader
+            title={project.title}
+            badge={badge}
+            primaryAction={primaryAction}
+            overflowMenu={overflowMenu}
+            topBanners={topBanners}
+            properties={properties}
+            description={project.description}
+            progress={{
+                label: 'Overall Deliverable Progress',
+                percentage: progVal,
+                segments: statusSegments,
+            }}
+            tabs={tabs}
+            activeTab={effectiveTab}
+            onSelectTab={(key) => onSelectTab(key as TabKey)}
+        />
     );
-}
+});
+
+export default ProjectHeader;

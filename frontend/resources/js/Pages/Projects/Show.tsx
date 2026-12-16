@@ -34,18 +34,7 @@ const GanttTimeline = lazy(() =>
 const WorkspaceCalendarPanel = lazy(() =>
     import('@/Components/WorkspaceCalendarPanel').then((m) => ({ default: m.WorkspaceCalendarPanel }))
 );
-
-const EditProjectModal = lazy(() =>
-    import('./workspace/modals/EditProjectModal').then((m) => ({ default: m.EditProjectModal }))
-);
-const ArchiveProjectModal = lazy(() =>
-    import('./workspace/modals/EditProjectModal').then((m) => ({ default: m.ArchiveProjectModal }))
-);
-const DeleteEventModal = lazy(() =>
-    import('@/Components/DeleteEventModal').then((m) => ({ default: m.DeleteEventModal }))
-);
-const TransferChairModal = lazy(() => import('./workspace/modals/TransferChairModal'));
-const ManageMembersModal = lazy(() => import('./workspace/modals/ManageMembersModal'));
+const ProjectModals = lazy(() => import('./workspace/modals/ProjectModals'));
 
 const TAB_FALLBACK = (
     <div className="py-10 text-center text-sm text-[color:var(--muted)]">Loading section...</div>
@@ -272,7 +261,7 @@ export default function ProjectShow({
                     onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
                 />
 
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6">
+                <div className="w-full px-4 sm:px-6 py-5 pb-12 space-y-5">
                     {effectiveTab === 'overview' && canViewMembers && (
                         <OverviewTab
                             projectId={initialProject.id}
@@ -368,55 +357,26 @@ export default function ProjectShow({
                 </div>
             </div>
 
-            {isEditModalOpen && (
+            {(isEditModalOpen ||
+                isArchiveModalOpen ||
+                isDeleteModalOpen ||
+                isTransferModalOpen ||
+                isMembersModalOpen) && (
                 <Suspense fallback={null}>
-                    <EditProjectModal
-                        isOpen={isEditModalOpen}
-                        onClose={() => setIsEditModalOpen(false)}
-                        project={initialProject}
-                    />
-                </Suspense>
-            )}
-
-            {isArchiveModalOpen && (
-                <Suspense fallback={null}>
-                    <ArchiveProjectModal
-                        isOpen={isArchiveModalOpen}
-                        onClose={() => setIsArchiveModalOpen(false)}
-                        project={initialProject}
-                    />
-                </Suspense>
-            )}
-
-            {isDeleteModalOpen && (
-                <Suspense fallback={null}>
-                    <DeleteEventModal
-                        isOpen={isDeleteModalOpen}
-                        onClose={() => setIsDeleteModalOpen(false)}
-                        event={initialProject}
-                    />
-                </Suspense>
-            )}
-
-            {isTransferModalOpen && (
-                <Suspense fallback={null}>
-                    <TransferChairModal
-                        isOpen={isTransferModalOpen}
-                        onClose={() => setIsTransferModalOpen(false)}
-                        projectId={initialProject.id}
-                        transferCandidates={initialProject.transferCandidates || []}
-                    />
-                </Suspense>
-            )}
-
-            {isMembersModalOpen && (
-                <Suspense fallback={null}>
-                    <ManageMembersModal
-                        isOpen={isMembersModalOpen}
-                        onClose={() => setIsMembersModalOpen(false)}
+                    <ProjectModals
                         project={initialProject}
                         isLeader={isLeader}
                         allEventParticipants={allEventParticipants}
+                        isEditModalOpen={isEditModalOpen}
+                        onCloseEditModal={() => setIsEditModalOpen(false)}
+                        isArchiveModalOpen={isArchiveModalOpen}
+                        onCloseArchiveModal={() => setIsArchiveModalOpen(false)}
+                        isDeleteModalOpen={isDeleteModalOpen}
+                        onCloseDeleteModal={() => setIsDeleteModalOpen(false)}
+                        isTransferModalOpen={isTransferModalOpen}
+                        onCloseTransferModal={() => setIsTransferModalOpen(false)}
+                        isMembersModalOpen={isMembersModalOpen}
+                        onCloseMembersModal={() => setIsMembersModalOpen(false)}
                     />
                 </Suspense>
             )}

@@ -765,6 +765,7 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             'withdrawReview' => false,
             'review' => false,
             'resubmit' => true,
+            'sendReminder' => false,
         ], $myTaskReturned['can']);
 
         $dashboardPage = $this->actingAs($this->memberA)->get('/dashboard')->assertOk();

@@ -32,26 +32,7 @@ const GanttTimeline = lazy(() =>
 const WorkspaceCalendarPanel = lazy(() =>
     import('@/Components/WorkspaceCalendarPanel').then((m) => ({ default: m.WorkspaceCalendarPanel }))
 );
-
-const AssignMembersModal = lazy(() => import('./workspace/modals/AssignMembersModal'));
-const CoChairModal = lazy(() => import('./workspace/modals/CoChairModal'));
-const RemindTasksModal = lazy(() => import('./workspace/modals/RemindTasksModal'));
-const CommitteeTaskModal = lazy(() => import('./workspace/modals/CommitteeTaskModal'));
-const EditCommitteeModal = lazy(() =>
-    import('./workspace/modals/EditAndDeleteCommitteeModals').then((m) => ({ default: m.EditCommitteeModal }))
-);
-const DeleteCommitteeModal = lazy(() =>
-    import('./workspace/modals/EditAndDeleteCommitteeModals').then((m) => ({ default: m.DeleteCommitteeModal }))
-);
-const StaffAssignmentModal = lazy(() =>
-    import('./workspace/modals/StaffAndRemoveModals').then((m) => ({ default: m.StaffAssignmentModal }))
-);
-const UnassignStaffModal = lazy(() =>
-    import('./workspace/modals/StaffAndRemoveModals').then((m) => ({ default: m.UnassignStaffModal }))
-);
-const RemoveMemberModal = lazy(() =>
-    import('./workspace/modals/StaffAndRemoveModals').then((m) => ({ default: m.RemoveMemberModal }))
-);
+const CommitteeModals = lazy(() => import('./workspace/modals/CommitteeModals'));
 
 const TAB_FALLBACK = (
     <div className="py-10 text-center text-sm text-[color:var(--muted)]">Loading view...</div>
@@ -252,7 +233,7 @@ export default function CommitteeShow({
                     onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
                 />
 
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-10 space-y-4">
+                <div className="w-full px-4 sm:px-6 py-4 pb-10 space-y-4">
                     {bulkReminderFeedback && (
                         <div
                             className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
@@ -355,119 +336,53 @@ export default function CommitteeShow({
                 </div>
             </div>
 
-            {isAssignModalOpen && (
+            {(isAssignModalOpen ||
+                memberToRemove !== null ||
+                isStaffModalOpen ||
+                isUnassignStaffModalOpen ||
+                isEditModalOpen ||
+                isDeleteModalOpen ||
+                isCoChairModalOpen ||
+                isRemindModalOpen ||
+                viewingTask !== null) && (
                 <Suspense fallback={null}>
-                    <AssignMembersModal
-                        isOpen={isAssignModalOpen}
-                        onClose={() => setIsAssignModalOpen(false)}
-                        projectId={project.id}
+                    <CommitteeModals
+                        project={project}
                         committee={committee}
-                        availableMembers={availableMembers}
-                        skillCatalog={skillCatalog}
-                    />
-                </Suspense>
-            )}
-
-            {memberToRemove && (
-                <Suspense fallback={null}>
-                    <RemoveMemberModal
-                        member={memberToRemove}
-                        onClose={() => setMemberToRemove(null)}
-                        projectId={project.id}
-                        committee={committee}
-                    />
-                </Suspense>
-            )}
-
-            {isStaffModalOpen && (
-                <Suspense fallback={null}>
-                    <StaffAssignmentModal
-                        isOpen={isStaffModalOpen}
-                        onClose={() => setIsStaffModalOpen(false)}
-                        onOpenUnassign={() => setIsUnassignStaffModalOpen(true)}
-                        projectId={project.id}
-                        committee={committee}
-                        availableStaff={availableStaff}
-                    />
-                </Suspense>
-            )}
-
-            {isUnassignStaffModalOpen && (
-                <Suspense fallback={null}>
-                    <UnassignStaffModal
-                        isOpen={isUnassignStaffModalOpen}
-                        onClose={() => setIsUnassignStaffModalOpen(false)}
-                        projectId={project.id}
-                        committee={committee}
-                    />
-                </Suspense>
-            )}
-
-            {isEditModalOpen && (
-                <Suspense fallback={null}>
-                    <EditCommitteeModal
-                        isOpen={isEditModalOpen}
-                        onClose={() => setIsEditModalOpen(false)}
-                        projectId={project.id}
-                        committee={committee}
-                        availableStaff={availableStaff}
-                    />
-                </Suspense>
-            )}
-
-            {isDeleteModalOpen && (
-                <Suspense fallback={null}>
-                    <DeleteCommitteeModal
-                        isOpen={isDeleteModalOpen}
-                        onClose={() => setIsDeleteModalOpen(false)}
-                        projectId={project.id}
-                        projectTitle={project.title}
-                        committee={committee}
-                    />
-                </Suspense>
-            )}
-
-            {isCoChairModalOpen && (
-                <Suspense fallback={null}>
-                    <CoChairModal
-                        isOpen={isCoChairModalOpen}
-                        onClose={() => setIsCoChairModalOpen(false)}
-                        committee={committee}
-                        coChairProcessing={coChairProcessing}
-                        coChairError={coChairError}
-                        onDesignate={handleDesignateCoChair}
-                        onRemove={handleRemoveCoChair}
-                    />
-                </Suspense>
-            )}
-
-            {isRemindModalOpen && (
-                <Suspense fallback={null}>
-                    <RemindTasksModal
-                        isOpen={isRemindModalOpen}
-                        onClose={() => setIsRemindModalOpen(false)}
-                        projectId={project.id}
-                        committeeId={committee.id}
-                        currentUserId={currentUserId}
-                        remindableTasks={remindableTasks}
-                        bulkRemindProcessing={bulkRemindProcessing}
-                        setBulkRemindProcessing={setBulkRemindProcessing}
-                        onSuccessFeedback={setBulkReminderFeedback}
-                    />
-                </Suspense>
-            )}
-
-            {viewingTask && (
-                <Suspense fallback={null}>
-                    <CommitteeTaskModal
-                        projectId={project.id}
-                        committeeId={committee.id}
-                        committeeName={committee.name}
-                        task={viewingTask}
                         tasks={tasks}
                         eligibleAssignees={eligibleAssignees}
-                        onClose={() => setViewingTask(null)}
-                        onAssigneesChange={handleInlineAssignTask}
+                        availableMembers={availableMembers}
+                        availableStaff={availableStaff}
+                        skillCatalog={skillCatalog}
+                        currentUserId={currentUserId}
+                        remindableTasks={remindableTasks}
+                        isAssignModalOpen={isAssignModalOpen}
+                        onCloseAssignModal={() => setIsAssignModalOpen(false)}
+                        memberToRemove={memberToRemove}
+                        onCloseRemoveMember={() => setMemberToRemove(null)}
+                        isStaffModalOpen={isStaffModalOpen}
+                        onCloseStaffModal={() => setIsStaffModalOpen(false)}
+                        onOpenUnassignStaffModal={() => setIsUnassignStaffModalOpen(true)}
+                        isUnassignStaffModalOpen={isUnassignStaffModalOpen}
+                        onCloseUnassignStaffModal={() => setIsUnassignStaffModalOpen(false)}
+                        isEditModalOpen={isEditModalOpen}
+                        onCloseEditModal={() => setIsEditModalOpen(false)}
+                        isDeleteModalOpen={isDeleteModalOpen}
+                        onCloseDeleteModal={() => setIsDeleteModalOpen(false)}
+                        isCoChairModalOpen={isCoChairModalOpen}
+                        onCloseCoChairModal={() => setIsCoChairModalOpen(false)}
+                        coChairProcessing={coChairProcessing}
+                        coChairError={coChairError}
+                        onDesignateCoChair={handleDesignateCoChair}
+                        onRemoveCoChair={handleRemoveCoChair}
+                        isRemindModalOpen={isRemindModalOpen}
+                        onCloseRemindModal={() => setIsRemindModalOpen(false)}
+                        bulkRemindProcessing={bulkRemindProcessing}
+                        setBulkRemindProcessing={setBulkRemindProcessing}
+                        onRemindFeedback={setBulkReminderFeedback}
+                        viewingTask={viewingTask}
+                        onCloseTaskModal={() => setViewingTask(null)}
+                        onInlineAssignTask={handleInlineAssignTask}
                     />
                 </Suspense>
             )}
