@@ -343,15 +343,23 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                 ) : deliverablesViewMode === 'list' ? (
                     <Card padding="none" className="overflow-hidden">
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
+                            <table className="table-fixed w-full min-w-[760px] text-left border-collapse">
+                                <colgroup>
+                                    <col />
+                                    <col className="w-[185px]" />
+                                    <col className="w-[110px]" />
+                                    <col className="w-[145px]" />
+                                    <col className="w-[80px]" />
+                                    <col className="w-[88px]" />
+                                </colgroup>
                                 <thead>
                                     <tr className="border-b border-[color:var(--border)] text-[0.6875rem] font-normal text-[color:var(--muted)]">
                                         <th className="py-2 pl-4 pr-3 font-normal">Name</th>
-                                        <th className="py-2 px-3 font-normal w-[170px]">Assignees</th>
-                                        <th className="py-2 px-3 font-normal w-[110px]">Due date</th>
-                                        <th className="py-2 px-3 font-normal w-[150px]">Progress</th>
-                                        <th className="py-2 px-3 font-normal w-[85px]">Tasks</th>
-                                        <th className="py-2 pl-2 pr-4 font-normal w-[80px] text-right" />
+                                        <th className="py-2 px-3 font-normal">Assignees</th>
+                                        <th className="py-2 px-3 font-normal">Due date</th>
+                                        <th className="py-2 px-3 font-normal">Progress</th>
+                                        <th className="py-2 px-3 font-normal">Tasks</th>
+                                        <th className="py-2 pl-2 pr-4 font-normal text-right" />
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -412,7 +420,7 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                                                 className="group border-b border-[color:var(--border)] last:border-b-0 hover:bg-[color:var(--soft-surface)]/45 transition-colors"
                                                             >
                                                                 {/* Name column (ONLY Deliverable Name is bold) */}
-                                                                <td className="py-2.5 pl-4 pr-3 min-w-[260px]">
+                                                                <td className="py-2.5 pl-4 pr-3">
                                                                     <div className="flex items-center gap-2 min-w-0">
                                                                         <span
                                                                             className={`w-2.5 h-2.5 rounded-full shrink-0 ${getActivityStatusDot(
@@ -458,7 +466,7 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                                                                         </span>
                                                                                     )}
                                                                                 </span>
-                                                                                <span className="truncate max-w-[130px] font-normal">
+                                                                                <span className="truncate max-w-[125px] font-normal">
                                                                                     {assigneeList.length === 1
                                                                                         ? assigneeList[0].name
                                                                                         : `${assigneeList[0].name.split(' ')[0]} +${assigneeList.length - 1}`}
@@ -482,7 +490,7 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                                                             ariaLabel={`Due date for ${act.title}`}
                                                                         />
                                                                     ) : (
-                                                                        <span className="px-2 py-1 text-xs font-normal text-[color:var(--muted)]">—</span>
+                                                                        <span className="py-1 text-xs font-normal text-[color:var(--muted)]">—</span>
                                                                     )}
                                                                 </td>
 

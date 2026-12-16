@@ -217,7 +217,14 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
 
                             {!isProjectCollapsed && (
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
+                                    <table className="table-fixed w-full min-w-[740px] text-left border-collapse">
+                                        <colgroup>
+                                            <col />
+                                            <col className="w-[185px]" />
+                                            <col className="w-[120px]" />
+                                            <col className="w-[110px]" />
+                                            <col className="w-[125px]" />
+                                        </colgroup>
                                         <thead>
                                             <tr className="border-b border-[color:var(--border)] text-[0.6875rem] font-normal text-[color:var(--muted)]">
                                                 <th className="py-2 pl-5 pr-3 font-normal">Name</th>
@@ -423,6 +430,7 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                                         value={task.priority}
                                                                         disabled={!canEditConfig}
                                                                         isSaving={savingTaskKey === `${task.id}:priority`}
+                                                                        className={isExpanded ? '' : '-mr-2'}
                                                                         onSelectPriority={(priority: TaskPriorityLevel) =>
                                                                             patchTaskField(task, 'priority', { priority })
                                                                         }

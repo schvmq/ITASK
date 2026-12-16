@@ -102,7 +102,7 @@ export const InlineDatePopover: React.FC<InlineDatePopoverProps> = ({
                     onClick={(e) => e.stopPropagation()}
                     aria-label={ariaLabel}
                     title={formatted ? `Due ${displayValue || formatted}` : 'Set due date'}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-normal transition-colors ${
+                    className={`inline-flex items-center gap-1.5 -ml-2 rounded-md px-2 py-1 text-xs font-normal transition-colors ${
                         disabled
                             ? 'cursor-default'
                             : 'cursor-pointer hover:bg-[color:var(--soft-surface)]'

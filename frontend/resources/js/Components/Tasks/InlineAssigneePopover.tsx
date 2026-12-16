@@ -274,7 +274,7 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
         triggerVariant === 'field'
             ? `w-full flex items-center justify-between gap-2 px-3 py-2 min-h-[40px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--border-strong)] text-left text-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`
             : triggerVariant === 'minimal'
-            ? `inline-flex items-center gap-1.5 px-2 py-1 min-h-[28px] rounded-md hover:bg-[color:var(--soft-surface)] text-xs font-normal text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`
+            ? `inline-flex items-center gap-1.5 -ml-2 px-2 py-1 min-h-[28px] rounded-md hover:bg-[color:var(--soft-surface)] text-xs font-normal text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`
             : `inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] hover:bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--text)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${className}`;
 
     return (

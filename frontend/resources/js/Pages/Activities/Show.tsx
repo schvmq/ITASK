@@ -1789,14 +1789,21 @@ export default function ActivityShow({
                                     {filteredTasks.length > 0 ? (
                                         <Card padding="none" className="overflow-hidden">
                                             <div className="overflow-x-auto">
-                                                <table className="w-full text-left border-collapse">
+                                                <table className="table-fixed w-full min-w-[740px] text-left border-collapse">
+                                                    <colgroup>
+                                                        <col />
+                                                        <col className="w-[185px]" />
+                                                        <col className="w-[110px]" />
+                                                        <col className="w-[110px]" />
+                                                        <col className="w-[88px]" />
+                                                    </colgroup>
                                                     <thead>
                                                         <tr className="border-b border-[color:var(--border)] text-[0.6875rem] font-normal text-[color:var(--muted)]">
                                                             <th className="py-2 pl-4 pr-3 font-normal">Name</th>
-                                                            <th className="py-2 px-3 font-normal w-[170px]">Assignee</th>
-                                                            <th className="py-2 px-3 font-normal w-[120px]">Due date</th>
-                                                            <th className="py-2 px-3 font-normal w-[110px]">Priority</th>
-                                                            <th className="py-2 pl-2 pr-4 font-normal w-[80px] text-right" />
+                                                            <th className="py-2 px-3 font-normal">Assignee</th>
+                                                            <th className="py-2 px-3 font-normal">Due date</th>
+                                                            <th className="py-2 px-3 font-normal">Priority</th>
+                                                            <th className="py-2 pl-2 pr-4 font-normal text-right" />
                                                         </tr>
                                                     </thead>
                                                     <tbody>

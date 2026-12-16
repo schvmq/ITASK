@@ -100,7 +100,7 @@ export default function TaskListRow<TTask extends TaskListRowTask = CommitteeTas
     return (
         <tr className="group border-b border-[color:var(--border)] last:border-b-0 hover:bg-[color:var(--soft-surface)]/45 transition-colors">
             {/* Name column (ONLY Task Name is bold) */}
-            <td className="py-2.5 pl-4 pr-3 min-w-[260px]">
+            <td className="py-2.5 pl-4 pr-3">
                 <div className="flex items-center gap-2 min-w-0">
                     <span
                         className={`w-2.5 h-2.5 rounded-full shrink-0 ${getActivityStatusDot(task.status)}`}
@@ -237,7 +237,7 @@ export default function TaskListRow<TTask extends TaskListRowTask = CommitteeTas
                                     </span>
                                 )}
                             </span>
-                            <span className="truncate max-w-[130px] font-normal">
+                            <span className="truncate max-w-[125px] font-normal">
                                 {assignedUsers.length === 1
                                     ? assignedUsers[0].name
                                     : `${assignedUsers[0].name.split(' ')[0]} +${assignedUsers.length - 1}`}

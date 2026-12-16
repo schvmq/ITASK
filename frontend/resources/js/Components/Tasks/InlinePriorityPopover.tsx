@@ -36,6 +36,7 @@ interface InlinePriorityPopoverProps {
     isSaving?: boolean;
     onSelectPriority: (next: TaskPriorityLevel) => void | Promise<void>;
     ariaLabel?: string;
+    className?: string;
 }
 
 export const InlinePriorityPopover: React.FC<InlinePriorityPopoverProps> = ({
@@ -44,6 +45,7 @@ export const InlinePriorityPopover: React.FC<InlinePriorityPopoverProps> = ({
     isSaving = false,
     onSelectPriority,
     ariaLabel = 'Edit priority',
+    className = '-ml-2',
 }) => {
     const [open, setOpen] = useState(false);
 
@@ -60,7 +62,7 @@ export const InlinePriorityPopover: React.FC<InlinePriorityPopoverProps> = ({
                     onClick={(e) => e.stopPropagation()}
                     aria-label={ariaLabel}
                     title={normalized ? `Priority: ${normalized.label}` : 'Set priority'}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-normal transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-normal transition-colors ${className} ${
                         disabled
                             ? 'cursor-default'
                             : 'cursor-pointer hover:bg-[color:var(--soft-surface)]'
