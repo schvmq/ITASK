@@ -116,3 +116,32 @@ export function sortByProgressOrder<T>(
         return getFallbackLabel ? getFallbackLabel(a).localeCompare(getFallbackLabel(b)) : 0;
     });
 }
+
+export const CLICKUP_STATUS_BADGE_STYLES: Record<string, string> = {
+    'In Progress': 'bg-blue-600 text-white',
+    'Under Review': 'bg-amber-500 text-white',
+    Returned: 'bg-rose-600 text-white',
+    'Returned for Revision': 'bg-rose-600 text-white',
+    'To Do': 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200',
+    Completed: 'bg-emerald-600 text-white',
+};
+
+export function groupItemsByActiveStatus<T extends { status: string }>(
+    items: T[]
+): Array<{ status: string; items: T[] }> {
+    const groups: Array<{ status: string; items: T[] }> = [];
+    const map = new Map<string, { status: string; items: T[] }>();
+
+    items.forEach((item) => {
+        const key = item.status || 'To Do';
+        let group = map.get(key);
+        if (!group) {
+            group = { status: key, items: [] };
+            map.set(key, group);
+            groups.push(group);
+        }
+        group.items.push(item);
+    });
+
+    return groups.sort((a, b) => getTaskActiveFirstRank(a.status) - getTaskActiveFirstRank(b.status));
+}

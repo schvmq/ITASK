@@ -7,23 +7,46 @@ import { InlineDatePopover } from '@/Components/Tasks/InlineDatePopover';
 import { InlinePriorityPopover, type TaskPriorityLevel } from '@/Components/Tasks/InlinePriorityPopover';
 import { getAvatarColor, getInitials, getActivityStatusDot, type CommitteeTaskItem } from './types';
 
-interface TaskListRowProps {
+export interface TaskListRowTask {
+    id: string;
+    title: string;
+    description: string | null;
+    status: string;
+    priority?: string;
+    requires_review?: boolean;
+    due_date: string | null;
+    due_date_raw: string | null;
+    is_overdue?: boolean;
+    assignee: { id: number; name: string; email: string } | null;
+    assignees?: Array<{ id: number; name: string; email: string }>;
+    activity: { id: string; title: string };
+    checklist_total: number;
+    checklist_completed: number;
+    evidences: Array<{ id: string }>;
+    can: {
+        editDetails?: boolean;
+        assistAssignment?: boolean;
+        review?: boolean;
+    };
+}
+
+interface TaskListRowProps<TTask extends TaskListRowTask = CommitteeTaskItem> {
     projectId: string;
     committeeId: string;
-    task: CommitteeTaskItem;
+    task: TTask;
     eligibleAssignees: Array<{ id: number; name: string; email: string; is_co_chair?: boolean }>;
     updatingAssigneeTaskId: string | null;
     savingTaskKey: string | null;
-    onInlineAssignTask: (task: Pick<CommitteeTaskItem, 'id' | 'activity'>, nextIds: number[]) => Promise<void>;
+    onInlineAssignTask: (task: TTask, nextIds: number[]) => Promise<void>;
     onInlinePatchTask: (
-        task: CommitteeTaskItem,
+        task: TTask,
         field: 'title' | 'due_date' | 'priority',
         payload: Record<string, string | null>
     ) => Promise<void>;
-    onOpenTaskModal: (task: CommitteeTaskItem) => void;
+    onOpenTaskModal: (task: TTask) => void;
 }
 
-export default function TaskListRow({
+export default function TaskListRow<TTask extends TaskListRowTask = CommitteeTaskItem>({
     projectId,
     committeeId,
     task,
@@ -33,7 +56,7 @@ export default function TaskListRow({
     onInlineAssignTask,
     onInlinePatchTask,
     onOpenTaskModal,
-}: TaskListRowProps) {
+}: TaskListRowProps<TTask>) {
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [titleDraft, setTitleDraft] = useState(task.title);
     const titleInputRef = useRef<HTMLInputElement | null>(null);

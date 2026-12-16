@@ -1,21 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
+import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { InputError } from '@/Components/InputError';
 import { Pagination } from '@/Components/Pagination';
-import { Calendar, FileText, LayoutGrid, LayoutList, ListTodo, Plus, X } from 'lucide-react';
+import { AssigneeHoverTooltip } from '@/Components/Tasks/AssigneeHoverTooltip';
+import { InlineDatePopover } from '@/Components/Tasks/InlineDatePopover';
+import { Calendar, ChevronDown, ChevronRight, FileText, LayoutGrid, LayoutList, ListTodo, Plus, X } from 'lucide-react';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     buildProgressFilterOptions,
+    CLICKUP_STATUS_BADGE_STYLES,
+    groupItemsByActiveStatus,
     matchesMultiProgress,
     PROGRESS_SORT_OPTIONS,
     resolveEffectiveProgressSort,
     sortByProgressOrder,
-    sortByStatusPriority,
+    sortTasksActiveFirst,
     type ProgressSortOrder,
 } from '@/lib/filters';
-import { getActivityStatusBadge, getActivityStatusDot, type CommitteeData } from './types';
+import {
+    getActivityStatusBadge,
+    getActivityStatusDot,
+    getAvatarColor,
+    getInitials,
+    type CommitteeData,
+} from './types';
 
 interface DeliverablesTabProps {
     projectId: string;
@@ -33,8 +44,9 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
     const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<string[]>([]);
     const [deliverableProgressSort, setDeliverableProgressSort] = useState<ProgressSortOrder>('all');
     const [deliverablesPage, setDeliverablesPage] = useState(1);
-    const [deliverablesPageSize, setDeliverablesPageSize] = useState(5);
+    const [deliverablesPageSize, setDeliverablesPageSize] = useState(10);
     const [isInlineAddingActivity, setIsInlineAddingActivity] = useState(false);
+    const [collapsedStatuses, setCollapsedStatuses] = useState<Record<string, boolean>>({});
 
     const {
         data: activityData,
@@ -78,8 +90,10 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
         if (order) {
             return sortByProgressOrder(list, (a) => a.progress, order, (a) => a.title);
         }
-        return sortByStatusPriority(list);
+        return sortTasksActiveFirst(list);
     }, [committee?.activities, deliverableStatusFilter, deliverableProgressFilter, deliverableProgressSort]);
+
+    const effectiveProgressOrder = resolveEffectiveProgressSort(deliverableProgressSort, deliverableProgressFilter);
 
     const totalFilteredDeliverables = filteredDeliverables.length;
     const totalDeliverablesPages = Math.max(1, Math.ceil(totalFilteredDeliverables / deliverablesPageSize));
@@ -88,6 +102,26 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
         const start = (safeDeliverablesPage - 1) * deliverablesPageSize;
         return filteredDeliverables.slice(start, start + deliverablesPageSize);
     }, [filteredDeliverables, safeDeliverablesPage, deliverablesPageSize]);
+
+    const groupedDeliverables = useMemo(() => {
+        const groups = groupItemsByActiveStatus(paginatedDeliverables);
+        if (effectiveProgressOrder === 'desc') {
+            return [...groups].sort((a, b) => {
+                const maxA = Math.max(...a.items.map((i) => Math.round(i.progress ?? 0)));
+                const maxB = Math.max(...b.items.map((i) => Math.round(i.progress ?? 0)));
+                return maxB - maxA;
+            });
+        }
+        return groups;
+    }, [paginatedDeliverables, effectiveProgressOrder]);
+
+    const todayYmd = useMemo(() => {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }, []);
 
     const handleOpenInlineCreateActivity = () => {
         resetActivityForm();
@@ -164,7 +198,7 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                         onMultiChange: setDeliverableStatusFilter,
                                         options: [
                                             { value: 'all', label: 'All Status', count: (committee.activities || []).length },
-                                            ...(['Completed', 'Under Review', 'In Progress', 'To Do'] as const).map((st) => ({
+                                            ...(['In Progress', 'Under Review', 'Returned', 'To Do', 'Completed'] as const).map((st) => ({
                                                 value: st,
                                                 label: st,
                                                 count: (committee.activities || []).filter((a) => a.status === st).length,
@@ -307,65 +341,203 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                         </button>
                     </Card>
                 ) : deliverablesViewMode === 'list' ? (
-                    <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
-                        {paginatedDeliverables.map((act) => {
-                            const assignedName =
-                                act.assignee_names && act.assignee_names.length > 0
-                                    ? act.assignee_names.join(', ')
-                                    : 'Unassigned';
-                            const actVal = Math.round(act.progress ?? 0);
-                            const isDone = act.status === 'Completed' || actVal >= 100;
-                            const actStyles = getProgressBarGradient(actVal, isDone);
+                    <Card padding="none" className="overflow-hidden">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                                <thead>
+                                    <tr className="border-b border-[color:var(--border)] text-[0.6875rem] font-normal text-[color:var(--muted)]">
+                                        <th className="py-2 pl-4 pr-3 font-normal">Name</th>
+                                        <th className="py-2 px-3 font-normal w-[170px]">Assignees</th>
+                                        <th className="py-2 px-3 font-normal w-[110px]">Due date</th>
+                                        <th className="py-2 px-3 font-normal w-[150px]">Progress</th>
+                                        <th className="py-2 px-3 font-normal w-[85px]">Tasks</th>
+                                        <th className="py-2 pl-2 pr-4 font-normal w-[80px] text-right" />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {groupedDeliverables.map((sg) => {
+                                        const isStatusCollapsed = Boolean(collapsedStatuses[sg.status]);
+                                        const pillClass =
+                                            CLICKUP_STATUS_BADGE_STYLES[sg.status] ??
+                                            'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200';
 
-                            return (
-                                <Link
-                                    key={act.id}
-                                    href={`/projects/${projectId}/committees/${committee.id}/activities/${act.id}`}
-                                    className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/50 transition-colors"
-                                >
-                                    <div className="min-w-0 flex-1 space-y-0.5">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            <span className="text-sm font-semibold text-[color:var(--text)] group-hover:text-[color:var(--primary)] truncate transition-colors">
-                                                {act.title}
-                                            </span>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                            <span>{assignedName}</span>
-                                            <span>·</span>
-                                            <span>{act.completed_tasks_count}/{act.tasks_count} tasks</span>
-                                            <span>·</span>
-                                            <span>{act.due_date ? `Due ${act.due_date}` : 'No deadline'}</span>
-                                        </div>
-                                    </div>
+                                        return (
+                                            <React.Fragment key={sg.status}>
+                                                <tr className="border-b border-[color:var(--border)]/70 bg-[color:var(--soft-surface)]/20">
+                                                    <td colSpan={6} className="py-1.5 pl-4 pr-3">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setCollapsedStatuses((prev) => ({
+                                                                    ...prev,
+                                                                    [sg.status]: !prev[sg.status],
+                                                                }))
+                                                            }
+                                                            className="inline-flex items-center gap-2 cursor-pointer"
+                                                        >
+                                                            {isStatusCollapsed ? (
+                                                                <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)]" />
+                                                            ) : (
+                                                                <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)]" />
+                                                            )}
+                                                            <span
+                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[0.625rem] font-medium uppercase tracking-wide ${pillClass}`}
+                                                            >
+                                                                {sg.status}
+                                                            </span>
+                                                            <span className="text-xs font-normal text-[color:var(--muted)] tabular-nums">
+                                                                {sg.items.length}
+                                                            </span>
+                                                        </button>
+                                                    </td>
+                                                </tr>
 
-                                    <div className="flex items-center gap-3 shrink-0">
-                                        <div className="hidden sm:flex items-center gap-2 w-28">
-                                            <div className="flex-1 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full ${actStyles.barGradient}`}
-                                                    style={{ width: `${actVal > 0 ? Math.max(3, actVal) : 0}%` }}
-                                                />
-                                            </div>
-                                            <span className="text-xs font-bold tabular-nums text-[color:var(--text)] w-8 text-right">
-                                                {actVal}%
-                                            </span>
-                                        </div>
-                                        {act.status && act.status !== 'To Do' && (
-                                            <span
-                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border shrink-0 ${getActivityStatusBadge(
-                                                    act.status
-                                                )}`}
-                                            >
-                                                <span className={`w-1.5 h-1.5 rounded-full ${getActivityStatusDot(act.status)}`} />
-                                                <span>{act.status}</span>
-                                            </span>
-                                        )}
-                                    </div>
-                                </Link>
-                            );
-                        })}
+                                                {!isStatusCollapsed &&
+                                                    sg.items.map((act) => {
+                                                        const deliverableHref = `/projects/${projectId}/committees/${committee.id}/activities/${act.id}`;
+                                                        const assigneeList = (act.assignee_names || []).map((name, idx) => ({
+                                                            id: idx + 1,
+                                                            name,
+                                                        }));
+                                                        const actVal = Math.round(act.progress ?? 0);
+                                                        const isDone = act.status === 'Completed' || actVal >= 100;
+                                                        const isOverdue = Boolean(
+                                                            act.due_date_raw && !isDone && act.due_date_raw < todayYmd
+                                                        );
+                                                        const actStyles = getProgressBarGradient(actVal, isDone, act.status);
+
+                                                        return (
+                                                            <tr
+                                                                key={act.id}
+                                                                className="group border-b border-[color:var(--border)] last:border-b-0 hover:bg-[color:var(--soft-surface)]/45 transition-colors"
+                                                            >
+                                                                {/* Name column (ONLY Deliverable Name is bold) */}
+                                                                <td className="py-2.5 pl-4 pr-3 min-w-[260px]">
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <span
+                                                                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${getActivityStatusDot(
+                                                                                act.status
+                                                                            )}`}
+                                                                            title={act.status}
+                                                                        />
+                                                                        <Link
+                                                                            href={deliverableHref}
+                                                                            className={`text-[0.8125rem] font-semibold truncate transition-colors ${
+                                                                                act.status === 'Completed'
+                                                                                    ? 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                                                                                    : 'text-[color:var(--text)] hover:text-[color:var(--primary)]'
+                                                                            }`}
+                                                                        >
+                                                                            {act.title}
+                                                                        </Link>
+                                                                    </div>
+                                                                </td>
+
+                                                                {/* Assignees column (normal weight + hover tooltip) */}
+                                                                <td className="py-2 px-3 whitespace-nowrap">
+                                                                    {assigneeList.length > 0 ? (
+                                                                        <AssigneeHoverTooltip assignees={assigneeList}>
+                                                                            <div
+                                                                                title={assigneeList.map((u) => u.name).join(', ')}
+                                                                                className="inline-flex items-center gap-1.5 text-xs font-normal text-[color:var(--text)] cursor-default"
+                                                                            >
+                                                                                <span className="flex items-center -space-x-1 shrink-0">
+                                                                                    {assigneeList.slice(0, 3).map((u) => (
+                                                                                        <span
+                                                                                            key={u.id}
+                                                                                            className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-semibold ring-2 ring-[color:var(--card)] ${getAvatarColor(
+                                                                                                u.name
+                                                                                            )}`}
+                                                                                        >
+                                                                                            {getInitials(u.name)}
+                                                                                        </span>
+                                                                                    ))}
+                                                                                    {assigneeList.length > 3 && (
+                                                                                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-semibold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] ring-2 ring-[color:var(--card)]">
+                                                                                            +{assigneeList.length - 3}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </span>
+                                                                                <span className="truncate max-w-[130px] font-normal">
+                                                                                    {assigneeList.length === 1
+                                                                                        ? assigneeList[0].name
+                                                                                        : `${assigneeList[0].name.split(' ')[0]} +${assigneeList.length - 1}`}
+                                                                                </span>
+                                                                            </div>
+                                                                        </AssigneeHoverTooltip>
+                                                                    ) : (
+                                                                        <span className="text-xs font-normal text-[color:var(--muted)]">—</span>
+                                                                    )}
+                                                                </td>
+
+                                                                {/* Due date column (normal weight, compact date) */}
+                                                                <td className="py-2 px-3 whitespace-nowrap">
+                                                                    {act.due_date_raw || act.due_date ? (
+                                                                        <InlineDatePopover
+                                                                            value={act.due_date_raw}
+                                                                            displayValue={act.due_date}
+                                                                            isOverdue={isOverdue}
+                                                                            disabled
+                                                                            onSelectDate={() => {}}
+                                                                            ariaLabel={`Due date for ${act.title}`}
+                                                                        />
+                                                                    ) : (
+                                                                        <span className="px-2 py-1 text-xs font-normal text-[color:var(--muted)]">—</span>
+                                                                    )}
+                                                                </td>
+
+                                                                {/* Progress column (normal weight) */}
+                                                                <td className="py-2 px-3 whitespace-nowrap">
+                                                                    <div className="flex items-center gap-2 w-28">
+                                                                        <div className="flex-1 h-1.5 rounded-full bg-[color:var(--soft-surface)] border border-[color:var(--border)] overflow-hidden">
+                                                                            <div
+                                                                                className={`h-full rounded-full ${actStyles.barGradient}`}
+                                                                                style={{
+                                                                                    width: `${actVal > 0 ? Math.max(3, actVal) : 0}%`,
+                                                                                }}
+                                                                            />
+                                                                        </div>
+                                                                        <span className="text-xs font-normal tabular-nums text-[color:var(--muted)] w-8 text-right">
+                                                                            {actVal}%
+                                                                        </span>
+                                                                    </div>
+                                                                </td>
+
+                                                                {/* Tasks count column (normal weight) */}
+                                                                <td className="py-2 px-3 whitespace-nowrap">
+                                                                    <span className="text-xs font-normal tabular-nums text-[color:var(--muted)]">
+                                                                        {act.completed_tasks_count}/{act.tasks_count}
+                                                                    </span>
+                                                                </td>
+
+                                                                {/* Action column */}
+                                                                <td className="py-2 pl-2 pr-4 whitespace-nowrap text-right">
+                                                                    {committee.can?.update && act.status === 'Under Review' ? (
+                                                                        <Link href={deliverableHref}>
+                                                                            <Button type="button" variant="primary" size="sm" className="cursor-pointer">
+                                                                                Review
+                                                                            </Button>
+                                                                        </Link>
+                                                                    ) : (
+                                                                        <Link
+                                                                            href={deliverableHref}
+                                                                            className="inline-block px-2.5 py-1 rounded-md text-xs font-normal text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors"
+                                                                        >
+                                                                            Open
+                                                                        </Link>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                            </React.Fragment>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
                         {totalFilteredDeliverables > 0 && (
-                            <div className="px-4 py-2 bg-[color:var(--soft-surface)]/25">
+                            <div className="px-4 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/25">
                                 <Pagination
                                     compact
                                     currentPage={safeDeliverablesPage}
@@ -377,7 +549,7 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                         setDeliverablesPageSize(newSize);
                                         setDeliverablesPage(1);
                                     }}
-                                    pageSizeOptions={[5, 10, 25]}
+                                    pageSizeOptions={[5, 10, 25, 50]}
                                 />
                             </div>
                         )}
@@ -406,10 +578,10 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                         >
                                             <div className="space-y-2">
                                                 <div className="flex items-start justify-between gap-2">
-                                                    <h3 className="text-sm font-bold text-[color:var(--text)] group-hover:text-[color:var(--primary)] line-clamp-2 leading-snug transition-colors">
+                                                    <h3 className="text-sm font-semibold text-[color:var(--text)] group-hover:text-[color:var(--primary)] line-clamp-2 leading-snug transition-colors">
                                                         {act.title}
                                                     </h3>
-                                                    <span className="text-xs font-bold text-[color:var(--text)] tabular-nums shrink-0">
+                                                    <span className="text-xs font-normal text-[color:var(--muted)] tabular-nums shrink-0">
                                                         {actVal}%
                                                     </span>
                                                 </div>

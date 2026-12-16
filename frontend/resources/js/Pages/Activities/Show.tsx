@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import axios from 'axios';
-import { motion, AnimatePresence } from 'motion/react';
-import { staggerContainer, rowVariant } from '@/animations';
 import { AppLayout } from '@/Layouts/AppLayout';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
@@ -17,8 +15,13 @@ import { Button } from '@/Components/Button';
 import { TaskDetailsModal, type TaskDetailsData } from '@/Components/Tasks/TaskDetailsModal';
 import { InlineAssigneePopover } from '@/Components/Tasks/InlineAssigneePopover';
 import { SkillRequirementPicker, type SkillCategoryOption } from '@/Components/Skills/SkillRequirementPicker';
+import TaskListRow, { type TaskListRowTask } from '@/Pages/Committees/workspace/TaskListRow';
 import { getProgressBarGradient } from '@/lib/progress';
-import { sortByStatusPriority } from '@/lib/filters';
+import {
+    CLICKUP_STATUS_BADGE_STYLES,
+    groupItemsByActiveStatus,
+    sortTasksActiveFirst,
+} from '@/lib/filters';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -32,6 +35,8 @@ import {
     Check,
     CheckCircle2,
     CheckSquare,
+    ChevronDown,
+    ChevronRight,
     CircleDot,
     Clock,
     Download,
@@ -107,6 +112,7 @@ export interface TaskItem {
     can: {
         update: boolean;
         editDetails?: boolean;
+        assistAssignment?: boolean;
         delete: boolean;
         updateStatus?: boolean;
         manageChecklist?: boolean;
@@ -199,6 +205,8 @@ export default function ActivityShow({
     const [isReviewReturnModalOpen, setIsReviewReturnModalOpen] = useState(false);
     const [actionProcessing, setActionProcessing] = useState(false);
     const [statusUpdatingTaskId, setStatusUpdatingTaskId] = useState<string | null>(null);
+    const [savingTaskKey, setSavingTaskKey] = useState<string | null>(null);
+    const [collapsedTaskStatuses, setCollapsedTaskStatuses] = useState<Record<string, boolean>>({});
 
     // Task Review Modals state
     const [submittingTask, setSubmittingTask] = useState<TaskItem | null>(null);
@@ -502,6 +510,28 @@ export default function ActivityShow({
                     preserveScroll: true,
                     onFinish: () => {
                         setStatusUpdatingTaskId(null);
+                        resolve();
+                    },
+                }
+            );
+        });
+    };
+
+    const handleInlinePatchTask = (
+        task: TaskItem,
+        field: 'title' | 'due_date' | 'priority',
+        payload: Record<string, string | null>
+    ): Promise<void> => {
+        const busyKey = `${task.id}:${field}`;
+        setSavingTaskKey(busyKey);
+        return new Promise((resolve) => {
+            router.patch(
+                `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${task.id}`,
+                payload,
+                {
+                    preserveScroll: true,
+                    onFinish: () => {
+                        setSavingTaskKey((prev) => (prev === busyKey ? null : prev));
                         resolve();
                     },
                 }
@@ -1058,10 +1088,8 @@ export default function ActivityShow({
     const [taskStatusFilter, setTaskStatusFilter] = useState<string[]>([]);
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<string[]>([]);
 
-    const tasksAwaitingReview = tasksList.filter((t) => t.status === 'Under Review');
-
     const taskFilterStatusOptions = useMemo(() => {
-        const statuses: TaskStatus[] = ['Completed', 'Under Review', 'In Progress', 'Returned', 'To Do'];
+        const statuses: TaskStatus[] = ['In Progress', 'Under Review', 'Returned', 'To Do', 'Completed'];
         return [
             { key: 'all', label: 'All Status', count: tasksList.length },
             ...statuses.map((st) => ({
@@ -1112,11 +1140,11 @@ export default function ActivityShow({
             }
             return true;
         });
-        return sortByStatusPriority(list);
+        return sortTasksActiveFirst(list);
     }, [tasksList, taskStatusFilter, taskAssigneeFilter, taskSearchQuery]);
 
     const [tasksPage, setTasksPage] = useState(1);
-    const [tasksPageSize, setTasksPageSize] = useState(5);
+    const [tasksPageSize, setTasksPageSize] = useState(10);
 
     useEffect(() => {
         setTasksPage(1);
@@ -1129,6 +1157,19 @@ export default function ActivityShow({
         const start = (safeTasksPage - 1) * tasksPageSize;
         return filteredTasks.slice(start, start + tasksPageSize);
     }, [filteredTasks, safeTasksPage, tasksPageSize]);
+
+    const groupedTasks = useMemo(
+        () => groupItemsByActiveStatus(paginatedTasks),
+        [paginatedTasks]
+    );
+
+    const todayYmd = useMemo(() => {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }, []);
 
     const hasMyTasks = tasksList.some((t) => t.is_assigned_to_me);
     const hasReviewRequiredTasks = tasksList.some((t) => Boolean(t.requires_review));
@@ -1469,104 +1510,6 @@ export default function ActivityShow({
                         </div>
                     )}
 
-                    {/* ── Committee Chair Review Queue ── */}
-                    {tasksAwaitingReview.length > 0 && (
-                        <div className="p-4 rounded-[12px] border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 space-y-3">
-                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                    <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                                    <h4 className="text-xs font-bold text-amber-950 dark:text-amber-200 uppercase tracking-wider">
-                                        Committee Chair Review Queue ({tasksAwaitingReview.length} awaiting review)
-                                    </h4>
-                                </div>
-                                <span className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                                    {activity.can.review ? 'Review submitted tasks below' : 'Awaiting Committee Chair review'}
-                                </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                {tasksAwaitingReview.map((revTask) => {
-                                    const count = revTask.checklist_items ? revTask.checklist_items.length : 0;
-                                    const done = revTask.checklist_items ? revTask.checklist_items.filter((i) => i.is_completed).length : 0;
-
-                                    return (
-                                        <div
-                                            key={revTask.id}
-                                            className="p-3 bg-[color:var(--card)] rounded-[10px] border border-amber-200 dark:border-amber-900/40 flex flex-col justify-between space-y-2.5"
-                                        >
-                                            <div className="space-y-1">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setViewingTask(revTask)}
-                                                        className="text-xs font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors text-left line-clamp-1 cursor-pointer"
-                                                    >
-                                                        {revTask.title}
-                                                    </button>
-                                                    <Badge variant="soft">Review Required</Badge>
-                                                </div>
-                                                <div className="flex items-center gap-2 text-xs text-[color:var(--muted)] flex-wrap">
-                                                    <span>{revTask.assignee ? revTask.assignee.name : 'Unassigned'}</span>
-                                                    {revTask.due_date && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>Due {revTask.due_date}</span>
-                                                        </>
-                                                    )}
-                                                    <span>•</span>
-                                                    <span>Checklist {done}/{count}</span>
-                                                    {revTask.evidences && revTask.evidences.length > 0 && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span className="font-medium text-[color:var(--text)]">
-                                                                {revTask.evidences.length} MOV{revTask.evidences.length === 1 ? '' : 's'}
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <div className="pt-2 border-t border-[color:var(--border)] flex items-center justify-between gap-2 flex-wrap">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setViewingTask(revTask)}
-                                                    className="text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                                >
-                                                    Open Details
-                                                </button>
-
-                                                {revTask.can.review && (
-                                                    <div className="flex items-center gap-1.5">
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
-                                                            size="sm"
-                                                            className="text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                                                            onClick={() => handleOpenReturnTask(revTask)}
-                                                            disabled={taskActionProcessing}
-                                                        >
-                                                            Return
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            variant="primary"
-                                                            size="sm"
-                                                            className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                                                            onClick={() => handleOpenApproveTask(revTask)}
-                                                            disabled={taskActionProcessing}
-                                                        >
-                                                            Approve
-                                                        </Button>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
-
                     {/* ── Clean Search + Filter Toolbar (consistent with Committee Workspace) ── */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-[200px]">
@@ -1830,305 +1773,159 @@ export default function ActivityShow({
                         );
 
                         if (tasksList.length > 0) {
+                            const mappedAssignees = eligibleAssignees.map((a) => ({
+                                id: a.id,
+                                name: a.name,
+                                email: a.email,
+                                is_co_chair: a.role.toLowerCase().includes('co-chair'),
+                            }));
+
                             return (
-                                <Card padding="none" className="divide-y divide-[color:var(--border)] overflow-hidden">
+                                <div className="space-y-3">
                                     {activity.can.createTask && (
-                                        <div className="p-3 bg-[color:var(--card)]">
-                                            {isInlineAddingTask ? inlineAddTaskForm : addTaskButton}
-                                        </div>
+                                        <div>{isInlineAddingTask ? inlineAddTaskForm : addTaskButton}</div>
                                     )}
+
                                     {filteredTasks.length > 0 ? (
-                                        <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="divide-y divide-[color:var(--border)]">
-                                    <AnimatePresence mode="popLayout">
-                                        {paginatedTasks.map((task) => {
-                                            const checklistCount = task.checklist_items ? task.checklist_items.length : 0;
-                                            const checklistCompleted = task.checklist_items
-                                                ? task.checklist_items.filter((i) => i.is_completed).length
-                                                : 0;
-                                            const canInlineStatusDropdown =
-                                                task.can.updateStatus &&
-                                                getAvailableStatusOptions(task).length > 1 &&
-                                                task.status !== 'Under Review' &&
-                                                !(task.requires_review && task.status === 'Completed');
+                                        <Card padding="none" className="overflow-hidden">
+                                            <div className="overflow-x-auto">
+                                                <table className="w-full text-left border-collapse">
+                                                    <thead>
+                                                        <tr className="border-b border-[color:var(--border)] text-[0.6875rem] font-normal text-[color:var(--muted)]">
+                                                            <th className="py-2 pl-4 pr-3 font-normal">Name</th>
+                                                            <th className="py-2 px-3 font-normal w-[170px]">Assignee</th>
+                                                            <th className="py-2 px-3 font-normal w-[120px]">Due date</th>
+                                                            <th className="py-2 px-3 font-normal w-[110px]">Priority</th>
+                                                            <th className="py-2 pl-2 pr-4 font-normal w-[80px] text-right" />
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {groupedTasks.map((sg) => {
+                                                            const isStatusCollapsed = Boolean(collapsedTaskStatuses[sg.status]);
+                                                            const pillClass =
+                                                                CLICKUP_STATUS_BADGE_STYLES[sg.status] ??
+                                                                'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200';
 
-                                            return (
-                                                <motion.div
-                                                    key={task.id}
-                                                    variants={rowVariant}
-                                                    layout
-                                                    className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/60 transition-colors"
-                                                >
-                                                    <div className="min-w-0 space-y-1.5 flex-1">
-                                                        <div className="flex items-center gap-2 flex-wrap">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setViewingTask(task)}
-                                                                className="text-sm font-bold text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors text-left cursor-pointer"
-                                                            >
-                                                                {task.title}
-                                                            </button>
+                                                            return (
+                                                                <React.Fragment key={sg.status}>
+                                                                    <tr className="border-b border-[color:var(--border)]/70 bg-[color:var(--soft-surface)]/20">
+                                                                        <td colSpan={5} className="py-1.5 pl-4 pr-3">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    setCollapsedTaskStatuses((prev) => ({
+                                                                                        ...prev,
+                                                                                        [sg.status]: !prev[sg.status],
+                                                                                    }))
+                                                                                }
+                                                                                className="inline-flex items-center gap-2 cursor-pointer"
+                                                                            >
+                                                                                {isStatusCollapsed ? (
+                                                                                    <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)]" />
+                                                                                ) : (
+                                                                                    <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)]" />
+                                                                                )}
+                                                                                <span
+                                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[0.625rem] font-medium uppercase tracking-wide ${pillClass}`}
+                                                                                >
+                                                                                    {sg.status}
+                                                                                </span>
+                                                                                <span className="text-xs font-normal text-[color:var(--muted)] tabular-nums">
+                                                                                    {sg.items.length}
+                                                                                </span>
+                                                                            </button>
+                                                                        </td>
+                                                                    </tr>
 
-                                                            {canInlineStatusDropdown ? (
-                                                                <select
-                                                                    value={task.status}
-                                                                    onChange={(e) =>
-                                                                        handleTaskStatusChange(task, e.target.value as TaskStatus)
-                                                                    }
-                                                                    disabled={statusUpdatingTaskId === task.id}
-                                                                    className={`text-[0.6875rem] font-semibold px-2 py-0.5 rounded-full border cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 transition-colors ${getTaskStatusBadge(
-                                                                        task.status
-                                                                    )}`}
-                                                                    title="Click to update task status"
-                                                                >
-                                                                    {getAvailableStatusOptions(task).map((opt) => (
-                                                                        <option
-                                                                            key={opt}
-                                                                            value={opt}
-                                                                            className="bg-[color:var(--card)] text-[color:var(--text)]"
-                                                                        >
-                                                                            {opt}
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
-                                                            ) : task.status !== 'To Do' ? (
-                                                                <span
-                                                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold border ${getTaskStatusBadge(
-                                                                        task.status
-                                                                    )}`}
-                                                                >
-                                                                    <span className={`w-1.5 h-1.5 rounded-full ${getStatusDot(task.status)}`} />
-                                                                    <span>{task.status}</span>
-                                                                </span>
-                                                            ) : null}
+                                                                    {!isStatusCollapsed &&
+                                                                        sg.items.map((task) => {
+                                                                            const mappedRowTask: TaskListRowTask & { rawTask: TaskItem } = {
+                                                                                id: task.id,
+                                                                                title: task.title,
+                                                                                description: task.description,
+                                                                                status: task.status,
+                                                                                priority: task.priority ?? 'Medium',
+                                                                                requires_review: task.requires_review,
+                                                                                due_date: task.due_date,
+                                                                                due_date_raw: task.due_date_raw,
+                                                                                is_overdue: Boolean(
+                                                                                    task.due_date_raw &&
+                                                                                        task.status !== 'Completed' &&
+                                                                                        task.due_date_raw < todayYmd
+                                                                                ),
+                                                                                assignee: task.assignee,
+                                                                                assignees: task.assignees,
+                                                                                activity: { id: activity.id, title: activity.title },
+                                                                                checklist_total: task.checklist_items
+                                                                                    ? task.checklist_items.length
+                                                                                    : 0,
+                                                                                checklist_completed: task.checklist_items
+                                                                                    ? task.checklist_items.filter((i) => i.is_completed)
+                                                                                          .length
+                                                                                    : 0,
+                                                                                evidences: task.evidences ?? [],
+                                                                                can: {
+                                                                                    editDetails: task.can.editDetails,
+                                                                                    assistAssignment: task.can.assistAssignment,
+                                                                                    review: task.can.review,
+                                                                                },
+                                                                                rawTask: task,
+                                                                            };
 
-                                                            {task.requires_review && task.status !== 'Completed' && (
-                                                                <Badge variant="soft">Review Required</Badge>
-                                                            )}
-                                                        </div>
-
-                                                        {task.description && (
-                                                            <p className="text-xs text-[color:var(--muted)] line-clamp-2 leading-relaxed">
-                                                                {task.description}
-                                                            </p>
-                                                        )}
-
-                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[color:var(--muted)]">
-                                                            <span>
-                                                                {task.assignees && task.assignees.length > 1
-                                                                    ? 'Assignees: '
-                                                                    : 'Assignee: '}
-                                                                <strong className="font-medium text-[color:var(--text)]">
-                                                                    {task.assignees && task.assignees.length > 0
-                                                                        ? task.assignees.map((u) => u.name).join(', ')
-                                                                        : task.assignee
-                                                                            ? task.assignee.name
-                                                                            : 'Unassigned'}
-                                                                    {task.is_assigned_to_me ? ' (You)' : ''}
-                                                                </strong>
-                                                            </span>
-                                                            {task.due_date && (
-                                                                <>
-                                                                    <span>•</span>
-                                                                    <span>Due {task.due_date}</span>
-                                                                </>
-                                                            )}
-                                                            <span>•</span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setViewingTask(task)}
-                                                                className="hover:text-[color:var(--primary)] transition-colors cursor-pointer"
-                                                            >
-                                                                {checklistCompleted}/{checklistCount} checklist
-                                                            </button>
-                                                            {task.evidences && task.evidences.length > 0 && (
-                                                                <>
-                                                                    <span>•</span>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setViewingTask(task)}
-                                                                        className="font-medium text-[color:var(--text)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
-                                                                    >
-                                                                        {task.evidences.length} file{task.evidences.length === 1 ? '' : 's'}
-                                                                    </button>
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Concise Row Actions */}
-                                                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                                        {task.can.editDetails && task.status !== 'Completed' && (
-                                                            <InlineAssigneePopover
-                                                                members={eligibleAssignees.map((a) => ({
-                                                                    id: a.id,
-                                                                    name: a.name,
-                                                                    email: a.email,
-                                                                    is_co_chair: a.role.toLowerCase().includes('co-chair'),
-                                                                }))}
-                                                                selectedIds={
-                                                                    task.assignees && task.assignees.length > 0
-                                                                        ? task.assignees.map((u) => u.id)
-                                                                        : task.assignee
-                                                                            ? [task.assignee.id]
-                                                                            : []
-                                                                }
-                                                                isSaving={statusUpdatingTaskId === task.id}
-                                                                onCommit={(nextIds) =>
-                                                                    handleInlineTaskAssigneesChange(task, nextIds)
-                                                                }
-                                                                skillContext={{
-                                                                    projectId: project.id,
-                                                                    committeeId: committee.id,
-                                                                    activityId: activity.id,
-                                                                    taskId: task.id,
-                                                                    taskTitle: task.title,
-                                                                    taskDescription: task.description,
-                                                                    requiredSkillIds: task.required_skill_ids,
-                                                                }}
-                                                                placeholder="Assign"
-                                                                ariaLabel={`Assign members to ${task.title}`}
-                                                            />
-                                                        )}
-                                                        {task.requires_review &&
-                                                            task.status === 'Returned' &&
-                                                            (task.can.resubmit || task.is_assigned_to_me) && (
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    onClick={() => handleResubmitTask(task)}
-                                                                    disabled={taskActionProcessing}
-                                                                    className="text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                                                                >
-                                                                    Continue Work
-                                                                </Button>
-                                                            )}
-
-                                                        {task.status === 'Under Review' && !task.can.review && (
-                                                            <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-2 py-1 rounded-md">
-                                                                <Clock className="w-3 h-3 text-amber-500" />
-                                                                <span>Awaiting Review</span>
-                                                            </span>
-                                                        )}
-
-                                                        {!task.requires_review &&
-                                                            (task.status === 'To Do' || task.status === 'In Progress') &&
-                                                            (checklistCount === 0 || checklistCompleted === checklistCount) &&
-                                                            task.can.updateStatus &&
-                                                            task.is_assigned_to_me && (
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    onClick={() => handleTaskStatusChange(task, 'Completed')}
-                                                                    disabled={statusUpdatingTaskId === task.id}
-                                                                    className="text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer"
-                                                                >
-                                                                    Mark Completed
-                                                                </Button>
-                                                            )}
-
-                                                        {(task.status === 'To Do' || task.status === 'In Progress') &&
-                                                            task.requires_review &&
-                                                            (task.can.submitReview || task.is_assigned_to_me) && (
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="primary"
-                                                                    size="sm"
-                                                                    disabled={taskActionProcessing}
-                                                                    onClick={() => {
-                                                                        const hasIncompleteChecklist =
-                                                                            checklistCount > 0 && checklistCompleted < checklistCount;
-                                                                        const missingEvidence = (task.evidences?.length ?? 0) === 0;
-
-                                                                        if (hasIncompleteChecklist && missingEvidence) {
-                                                                            setTaskActionError(
-                                                                                'Complete all subtasks and attach at least 1 Evidence / MOV file before submitting for review.'
+                                                                            return (
+                                                                                <TaskListRow
+                                                                                    key={task.id}
+                                                                                    projectId={project.id}
+                                                                                    committeeId={committee.id}
+                                                                                    task={mappedRowTask}
+                                                                                    eligibleAssignees={mappedAssignees}
+                                                                                    updatingAssigneeTaskId={statusUpdatingTaskId}
+                                                                                    savingTaskKey={savingTaskKey}
+                                                                                    onInlineAssignTask={(rowTask, nextIds) =>
+                                                                                        handleInlineTaskAssigneesChange(
+                                                                                            rowTask.rawTask,
+                                                                                            nextIds
+                                                                                        )
+                                                                                    }
+                                                                                    onInlinePatchTask={(rowTask, field, payload) =>
+                                                                                        handleInlinePatchTask(
+                                                                                            rowTask.rawTask,
+                                                                                            field,
+                                                                                            payload
+                                                                                        )
+                                                                                    }
+                                                                                    onOpenTaskModal={(rowTask) =>
+                                                                                        setViewingTask(rowTask.rawTask)
+                                                                                    }
+                                                                                />
                                                                             );
-                                                                            setViewingTask(task);
-                                                                            return;
-                                                                        }
-                                                                        if (hasIncompleteChecklist) {
-                                                                            setTaskActionError(
-                                                                                'Complete all subtasks before submitting for review.'
-                                                                            );
-                                                                            setViewingTask(task);
-                                                                            return;
-                                                                        }
-                                                                        if (missingEvidence) {
-                                                                            setTaskActionError(
-                                                                                'Attach at least 1 Evidence / MOV file before submitting for review.'
-                                                                            );
-                                                                            setViewingTask(task);
-                                                                            return;
-                                                                        }
-                                                                        setTaskActionError(null);
-                                                                        handleOpenSubmitTaskReview(task);
-                                                                    }}
-                                                                    title={
-                                                                        checklistCount > 0 && checklistCompleted < checklistCount
-                                                                            ? 'Complete all checklist items before submitting for review'
-                                                                            : (task.evidences?.length ?? 0) === 0
-                                                                              ? 'Attach Evidence / MOV before submitting for review'
-                                                                              : 'Submit task for Committee Chair review'
-                                                                    }
-                                                                    className="cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                                                                >
-                                                                    <Send className="w-3.5 h-3.5 mr-1" />
-                                                                    <span>Submit for Review</span>
-                                                                </Button>
-                                                            )}
-
-                                                        {task.status === 'Under Review' && task.can.review ? (
-                                                            <Button
-                                                                type="button"
-                                                                variant="primary"
-                                                                size="sm"
-                                                                onClick={() => setViewingTask(task)}
-                                                                className="cursor-pointer"
-                                                            >
-                                                                Review
-                                                            </Button>
-                                                        ) : (
-                                                            <Button
-                                                                type="button"
-                                                                variant="secondary"
-                                                                size="sm"
-                                                                onClick={() => setViewingTask(task)}
-                                                                className="cursor-pointer"
-                                                            >
-                                                                Open
-                                                            </Button>
-                                                        )}
-
-                                                        {task.can.editDetails && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenEditTask(task)}
-                                                                className="p-1.5 text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] rounded-lg transition-colors cursor-pointer"
-                                                                title="Edit Task"
-                                                            >
-                                                                <Edit3 className="w-4 h-4" />
-                                                            </button>
-                                                        )}
-                                                        {task.can.delete && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setDeletingTask(task)}
-                                                                className="p-1.5 text-[color:var(--muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer"
-                                                                title="Delete Task"
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </motion.div>
-                                            );
-                                        })}
-                                    </AnimatePresence>
-                                </motion.div>
+                                                                        })}
+                                                                </React.Fragment>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            {totalFilteredTasks > 0 && (
+                                                <div className="px-4 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/25">
+                                                    <Pagination
+                                                        compact
+                                                        currentPage={safeTasksPage}
+                                                        totalPages={totalTasksPages}
+                                                        totalItems={totalFilteredTasks}
+                                                        pageSize={tasksPageSize}
+                                                        onPageChange={setTasksPage}
+                                                        onPageSizeChange={(newSize) => {
+                                                            setTasksPageSize(newSize);
+                                                            setTasksPage(1);
+                                                        }}
+                                                        pageSizeOptions={[5, 10, 25, 50]}
+                                                    />
+                                                </div>
+                                            )}
+                                        </Card>
                                     ) : (
-                                        <div className="p-8 text-center space-y-2">
+                                        <Card className="p-8 text-center space-y-2">
                                             <ListTodo className="w-8 h-8 text-[color:var(--muted)] mx-auto opacity-60" />
                                             <p className="text-sm font-semibold text-[color:var(--text)]">No matching tasks</p>
                                             <p className="text-xs text-[color:var(--muted)]">
@@ -2147,26 +1944,9 @@ export default function ActivityShow({
                                             >
                                                 Reset filters
                                             </Button>
-                                        </div>
+                                        </Card>
                                     )}
-                                    {totalFilteredTasks > 0 && (
-                                        <div className="px-4 py-2 bg-[color:var(--soft-surface)]/25">
-                                            <Pagination
-                                                compact
-                                                currentPage={safeTasksPage}
-                                                totalPages={totalTasksPages}
-                                                totalItems={totalFilteredTasks}
-                                                pageSize={tasksPageSize}
-                                                onPageChange={setTasksPage}
-                                                onPageSizeChange={(newSize) => {
-                                                    setTasksPageSize(newSize);
-                                                    setTasksPage(1);
-                                                }}
-                                                pageSizeOptions={[5, 10, 25]}
-                                            />
-                                        </div>
-                                    )}
-                                </Card>
+                                </div>
                             );
                         }
 
