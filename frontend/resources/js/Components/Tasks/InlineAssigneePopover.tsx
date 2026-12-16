@@ -17,6 +17,7 @@ import {
     RequiredSkillInfo,
     normalizeRecommendation,
 } from '@/Components/TaskAssigneeDeliberationPanel';
+import { AssigneeHoverTooltip } from '@/Components/Tasks/AssigneeHoverTooltip';
 
 export interface AssignableMember {
     id: number;
@@ -278,8 +279,9 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
 
     return (
         <PopoverPrimitive.Root open={open} onOpenChange={handleOpenChange}>
-            <PopoverPrimitive.Trigger asChild>
-                <button
+            <AssigneeHoverTooltip assignees={selectedMembers} disabled={open || selectedMembers.length === 0}>
+                <PopoverPrimitive.Trigger asChild>
+                    <button
                     type="button"
                     disabled={disabled || isSaving}
                     title={fullNamesTitle}
@@ -320,8 +322,9 @@ export const InlineAssigneePopover: React.FC<InlineAssigneePopoverProps> = ({
                     ) : triggerVariant === 'field' ? (
                         <ChevronDown className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                     ) : null}
-                </button>
-            </PopoverPrimitive.Trigger>
+                    </button>
+                </PopoverPrimitive.Trigger>
+            </AssigneeHoverTooltip>
 
             <PopoverPrimitive.Portal>
                 <PopoverPrimitive.Content

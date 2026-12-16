@@ -1,1 +1,0 @@
-import{j as r}from"./app-DyqlAX2o.js";import{C as e}from"./circle-alert-z5_DZBDT.js";const o=({message:t,className:s=""})=>t?r.jsxs("div",{className:`flex items-center gap-1.5 mt-1 text-xs text-[color:var(--primary)] font-medium ${s}`,children:[r.jsx(e,{className:"w-3.5 h-3.5 shrink-0 stroke-[2px]"}),r.jsx("span",{children:t})]}):null;export{o as I};

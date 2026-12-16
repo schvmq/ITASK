@@ -8,6 +8,7 @@ import { Checkbox } from '@/Components/Checkbox';
 import { Pagination } from '@/Components/Pagination';
 import { InlineDatePopover } from '@/Components/Tasks/InlineDatePopover';
 import { InlinePriorityPopover, type TaskPriorityLevel } from '@/Components/Tasks/InlinePriorityPopover';
+import { AssigneeHoverTooltip } from '@/Components/Tasks/AssigneeHoverTooltip';
 import { getTaskActiveFirstRank } from '@/lib/filters';
 import { MyTask } from './types';
 import { InlineTaskPanel } from './InlineTaskPanel';
@@ -346,22 +347,47 @@ export const MyTasksListView: React.FC<MyTasksListViewProps> = React.memo(
                                                                 </div>
                                                             </td>
 
-                                                            {/* ASSIGNEE (normal weight) */}
+                                                            {/* ASSIGNEE (normal weight, hover tooltip shows all assignees) */}
                                                             <td className="py-2.5 px-3 whitespace-nowrap">
-                                                                {task.assignee?.name ? (
-                                                                    <span className="inline-flex items-center gap-1.5 text-xs font-normal text-[color:var(--text)]">
-                                                                        <span className="w-5 h-5 rounded-full bg-[color:var(--accent)] text-white text-[0.59375rem] font-semibold flex items-center justify-center shrink-0">
-                                                                            {getInitials(task.assignee.name)}
-                                                                        </span>
-                                                                        <span className="truncate max-w-[130px]">
-                                                                            {task.assignee.name}
-                                                                        </span>
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="text-xs font-normal text-[color:var(--muted)]">
-                                                                        Unassigned
-                                                                    </span>
-                                                                )}
+                                                                {(() => {
+                                                                    const assignedUsers =
+                                                                        task.assignees && task.assignees.length > 0
+                                                                            ? task.assignees
+                                                                            : task.assignee
+                                                                            ? [task.assignee]
+                                                                            : [];
+                                                                    if (assignedUsers.length === 0) {
+                                                                        return (
+                                                                            <span className="text-xs font-normal text-[color:var(--muted)]">
+                                                                                Unassigned
+                                                                            </span>
+                                                                        );
+                                                                    }
+                                                                    return (
+                                                                        <AssigneeHoverTooltip assignees={assignedUsers}>
+                                                                            <span
+                                                                                title={assignedUsers.map((u) => u.name).join(', ')}
+                                                                                className="inline-flex items-center gap-1.5 text-xs font-normal text-[color:var(--text)] cursor-default"
+                                                                            >
+                                                                                <span className="flex items-center -space-x-1 shrink-0">
+                                                                                    {assignedUsers.slice(0, 3).map((u) => (
+                                                                                        <span
+                                                                                            key={u.id}
+                                                                                            className="w-5 h-5 rounded-full bg-[color:var(--accent)] text-white text-[0.59375rem] font-semibold ring-2 ring-[color:var(--surface)] flex items-center justify-center shrink-0"
+                                                                                        >
+                                                                                            {getInitials(u.name)}
+                                                                                        </span>
+                                                                                    ))}
+                                                                                </span>
+                                                                                <span className="truncate max-w-[130px]">
+                                                                                    {assignedUsers.length === 1
+                                                                                        ? assignedUsers[0].name
+                                                                                        : `${assignedUsers[0].name.split(' ')[0]} +${assignedUsers.length - 1}`}
+                                                                                </span>
+                                                                            </span>
+                                                                        </AssigneeHoverTooltip>
+                                                                    );
+                                                                })()}
                                                             </td>
 
                                                             {/* STATUS (normal weight) */}

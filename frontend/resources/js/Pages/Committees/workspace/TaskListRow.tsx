@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { GitBranch, Loader2, Paperclip, Pencil } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { InlineAssigneePopover } from '@/Components/Tasks/InlineAssigneePopover';
+import { AssigneeHoverTooltip } from '@/Components/Tasks/AssigneeHoverTooltip';
 import { InlineDatePopover } from '@/Components/Tasks/InlineDatePopover';
 import { InlinePriorityPopover, type TaskPriorityLevel } from '@/Components/Tasks/InlinePriorityPopover';
 import { getAvatarColor, getInitials, getActivityStatusDot, type CommitteeTaskItem } from './types';
@@ -191,25 +192,35 @@ export default function TaskListRow({
                         ariaLabel={`Assign members to ${task.title}`}
                     />
                 ) : assignedUsers.length > 0 ? (
-                    <div className="inline-flex items-center gap-1.5 text-xs font-normal text-[color:var(--text)]">
-                        <span className="flex items-center -space-x-1 shrink-0">
-                            {assignedUsers.slice(0, 2).map((u) => (
-                                <span
-                                    key={u.id}
-                                    className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-semibold ring-2 ring-[color:var(--card)] ${getAvatarColor(
-                                        u.name
-                                    )}`}
-                                >
-                                    {getInitials(u.name)}
-                                </span>
-                            ))}
-                        </span>
-                        <span className="truncate max-w-[130px] font-normal">
-                            {assignedUsers.length === 1
-                                ? assignedUsers[0].name
-                                : `${assignedUsers[0].name.split(' ')[0]} +${assignedUsers.length - 1}`}
-                        </span>
-                    </div>
+                    <AssigneeHoverTooltip assignees={assignedUsers}>
+                        <div
+                            title={assignedUsers.map((u) => u.name).join(', ')}
+                            className="inline-flex items-center gap-1.5 text-xs font-normal text-[color:var(--text)] cursor-default"
+                        >
+                            <span className="flex items-center -space-x-1 shrink-0">
+                                {assignedUsers.slice(0, 3).map((u) => (
+                                    <span
+                                        key={u.id}
+                                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-semibold ring-2 ring-[color:var(--card)] ${getAvatarColor(
+                                            u.name
+                                        )}`}
+                                    >
+                                        {getInitials(u.name)}
+                                    </span>
+                                ))}
+                                {assignedUsers.length > 3 && (
+                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[0.5625rem] font-semibold bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] ring-2 ring-[color:var(--card)]">
+                                        +{assignedUsers.length - 3}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="truncate max-w-[130px] font-normal">
+                                {assignedUsers.length === 1
+                                    ? assignedUsers[0].name
+                                    : `${assignedUsers[0].name.split(' ')[0]} +${assignedUsers.length - 1}`}
+                            </span>
+                        </div>
+                    </AssigneeHoverTooltip>
                 ) : (
                     <span className="text-xs font-normal text-[color:var(--muted)]">—</span>
                 )}
