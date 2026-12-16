@@ -485,7 +485,15 @@ class AuthorizationService
      */
     public function canSendActivityReminder(?User $user, Activity $activity): bool
     {
-        if (! $user || $this->isAdmin($user) || ! $activity->committee) {
+        if (! $user || $this->isAdmin($user)) {
+            return false;
+        }
+
+        if (! $activity->relationLoaded('committee')) {
+            $activity->load('committee');
+        }
+
+        if (! $activity->committee) {
             return false;
         }
 
@@ -501,6 +509,12 @@ class AuthorizationService
     {
         if (! $user || $this->isAdmin($user) || $task->status === Task::STATUS_COMPLETED) {
             return false;
+        }
+
+        if (! $task->relationLoaded('activity')) {
+            $task->load('activity.committee');
+        } elseif ($task->activity && ! $task->activity->relationLoaded('committee')) {
+            $task->activity->load('committee');
         }
 
         $committee = $task->activity?->committee;
@@ -780,6 +794,7 @@ class AuthorizationService
                 'withdrawReview' => false,
                 'review' => false,
                 'resubmit' => false,
+                'sendReminder' => false,
             ];
         }
 
@@ -821,6 +836,7 @@ class AuthorizationService
             'withdrawReview' => $canWithdrawReview,
             'review' => $canReview,
             'resubmit' => $canResubmit,
+            'sendReminder' => $this->canSendTaskReminder($user, $task),
         ];
     }
 

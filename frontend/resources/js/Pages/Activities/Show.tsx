@@ -121,6 +121,7 @@ export interface TaskItem {
         review?: boolean;
         resubmit?: boolean;
         uploadEvidence?: boolean;
+        sendReminder?: boolean;
     };
 }
 
@@ -215,7 +216,9 @@ export default function ActivityShow({
     const [returningTask, setReturningTask] = useState<TaskItem | null>(null);
     const [returningTaskFeedback, setReturningTaskFeedback] = useState('');
     const [taskActionProcessing, setTaskActionProcessing] = useState(false);
+    const [taskReminderProcessing, setTaskReminderProcessing] = useState(false);
     const [taskActionError, setTaskActionError] = useState<string | null>(null);
+    const [taskActionSuccess, setTaskActionSuccess] = useState<string | null>(null);
 
     // Checklist & confirmation state
     const [checklistProcessing, setChecklistProcessing] = useState(false);
@@ -400,6 +403,25 @@ export default function ActivityShow({
             }
         }
     }, [activity.can?.sendReminder]);
+
+    const handleSendTaskReminder = async (target: TaskItem) => {
+        if (taskReminderProcessing) return;
+        setTaskReminderProcessing(true);
+        setTaskActionError(null);
+        setTaskActionSuccess(null);
+        try {
+            const res = await axios.post(
+                `/projects/${project.id}/committees/${committee.id}/activities/${activity.id}/tasks/${target.id}/remind`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            setTaskActionSuccess(res.data?.message || 'Reminder sent to task assignees.');
+        } catch (err: any) {
+            setTaskActionError(err?.response?.data?.message || 'Unable to send task reminder.');
+        } finally {
+            setTaskReminderProcessing(false);
+        }
+    };
 
     const handleSendReminderSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -1901,9 +1923,11 @@ export default function ActivityShow({
                                                                                             payload
                                                                                         )
                                                                                     }
-                                                                                    onOpenTaskModal={(rowTask) =>
-                                                                                        setViewingTask(rowTask.rawTask)
-                                                                                    }
+                                                                                    onOpenTaskModal={(rowTask) => {
+                                                                                        setTaskActionError(null);
+                                                                                        setTaskActionSuccess(null);
+                                                                                        setViewingTask(rowTask.rawTask);
+                                                                                    }}
                                                                                 />
                                                                             );
                                                                         })}
@@ -1977,6 +2001,7 @@ export default function ActivityShow({
                         setViewingTask(null);
                         setChecklistError(null);
                         setTaskActionError(null);
+                        setTaskActionSuccess(null);
                     }}
                     task={viewingTask as unknown as TaskDetailsData | null}
                     contextLabel={`${activity.title} · ${committee.name}`}
@@ -2049,6 +2074,7 @@ export default function ActivityShow({
                     onResubmitTask={() => {
                         if (viewingTask) handleResubmitTask(viewingTask);
                     }}
+                    onSendReminder={() => (viewingTask ? handleSendTaskReminder(viewingTask) : Promise.resolve())}
                     onEditTask={() => {
                         if (viewingTask) {
                             handleOpenEditTask(viewingTask);
@@ -2063,12 +2089,14 @@ export default function ActivityShow({
                     }}
                     statusUpdating={viewingTask ? statusUpdatingTaskId === viewingTask.id : false}
                     actionProcessing={taskActionProcessing}
+                    reminderProcessing={taskReminderProcessing}
                     checklistProcessing={checklistProcessing}
                     checklistError={checklistError}
                     evidenceProcessing={evidenceProcessing}
                     evidenceError={evidenceError}
                     evidenceSuccess={evidenceSuccess}
                     errorMessage={taskActionError}
+                    successMessage={taskActionSuccess}
                 />
 
                 {/* ── Submit for Review Modal ── */}

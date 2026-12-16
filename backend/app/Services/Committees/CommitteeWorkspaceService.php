@@ -296,6 +296,9 @@ class CommitteeWorkspaceService
                     ] : null,
                     'assignee_names' => $assigneeNames,
                     'required_skill_ids' => $act->skillRequirements->pluck('skill_id')->map(fn ($id) => (int) $id)->values()->all(),
+                    'can' => [
+                        'sendReminder' => $user ? Gate::forUser($user)->allows('sendReminder', $act) : false,
+                    ],
                 ];
             })->values()->all(),
         ];

@@ -38,6 +38,7 @@ export default function CommitteeTaskModal({
     const [viewingTask, setViewingTask] = useState<CommitteeTaskItem | null>(task);
     const [statusUpdating, setStatusUpdating] = useState(false);
     const [actionProcessing, setActionProcessing] = useState(false);
+    const [reminderProcessing, setReminderProcessing] = useState(false);
     const [checklistError, setChecklistError] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -230,6 +231,25 @@ export default function CommitteeTaskModal({
         );
     };
 
+    const handleSendReminder = async (target: CommitteeTaskItem) => {
+        if (reminderProcessing) return;
+        setReminderProcessing(true);
+        setErrorMessage(null);
+        setSuccessMessage(null);
+        try {
+            const res = await axios.post(
+                `/projects/${projectId}/committees/${committeeId}/activities/${target.activity.id}/tasks/${target.id}/remind`,
+                {},
+                { headers: { Accept: 'application/json' } }
+            );
+            setSuccessMessage(res.data?.message || 'Reminder sent to task assignees.');
+        } catch (err: any) {
+            setErrorMessage(err?.response?.data?.message || 'Unable to send task reminder.');
+        } finally {
+            setReminderProcessing(false);
+        }
+    };
+
     return (
         <TaskDetailsModal
             isOpen={viewingTask !== null}
@@ -280,8 +300,10 @@ export default function CommitteeTaskModal({
                 runPostAction(viewingTask, 'resubmit', {}, 'Task resubmitted to In Progress.', 'Unable to resubmit task.');
                 return Promise.resolve();
             }}
+            onSendReminder={() => (viewingTask ? handleSendReminder(viewingTask) : Promise.resolve())}
             statusUpdating={statusUpdating}
             actionProcessing={actionProcessing}
+            reminderProcessing={reminderProcessing}
             checklistError={checklistError}
             errorMessage={errorMessage}
             successMessage={successMessage}

@@ -427,6 +427,21 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
         }
     };
 
+    const handleSendReminder = async () => {
+        if (!baseTaskUrl || isSaving) return;
+        setIsSaving(true);
+        setErrorMsg(null);
+        setSuccessMsg(null);
+        try {
+            const res = await axios.post(`${baseTaskUrl}/remind`, {}, { headers: { Accept: 'application/json' } });
+            setSuccessMsg(res.data?.message || 'Reminder sent to task assignees.');
+        } catch (err: any) {
+            setErrorMsg(err?.response?.data?.message || 'Unable to send task reminder.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     const handleReturnTask = async (_t: TaskDetailsData, feedback?: string) => {
         if (!baseTaskUrl || isSaving || !feedback?.trim()) return;
         setIsSaving(true);
@@ -557,8 +572,10 @@ export const TaskPopupModal: React.FC<TaskPopupModalProps> = ({
             onReturnTask={handleReturnTask}
             useInlineReturnBox
             onResubmitTask={handleResubmitTask}
+            onSendReminder={handleSendReminder}
             statusUpdating={isSaving}
             actionProcessing={isSaving}
+            reminderProcessing={isSaving}
             errorMessage={errorMsg}
             successMessage={successMsg}
         />

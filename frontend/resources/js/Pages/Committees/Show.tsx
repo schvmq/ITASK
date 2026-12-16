@@ -299,6 +299,7 @@ export default function CommitteeShow({
                                 projectId={project.id}
                                 committee={committee}
                                 openAddTrigger={openAddActivityTrigger}
+                                onReminderFeedback={setBulkReminderFeedback}
                             />
                         </Suspense>
                     )}

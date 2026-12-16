@@ -78,6 +78,9 @@ export interface CommitteeActivityItem {
         name: string;
     } | null;
     assignee_names?: string[];
+    can?: {
+        sendReminder?: boolean;
+    };
 }
 
 export interface CommitteeData {
@@ -172,6 +175,7 @@ export interface CommitteeTaskItem {
         withdrawReview?: boolean;
         review: boolean;
         resubmit: boolean;
+        sendReminder?: boolean;
     };
 }
 

@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
     AlertTriangle,
+    Bell,
     Calendar,
     Check,
     CheckCircle2,
@@ -105,6 +106,7 @@ export interface TaskDetailsData {
         withdrawReview?: boolean;
         review?: boolean;
         resubmit?: boolean;
+        sendReminder?: boolean;
     };
 }
 
@@ -137,8 +139,10 @@ export interface TaskDetailsModalProps {
     onResubmitTask?: (task: TaskDetailsData) => Promise<void> | void;
     onEditTask?: (task: TaskDetailsData) => void;
     onDeleteTask?: (task: TaskDetailsData) => void;
+    onSendReminder?: (task: TaskDetailsData) => Promise<void> | void;
     statusUpdating?: boolean;
     actionProcessing?: boolean;
+    reminderProcessing?: boolean;
     checklistProcessing?: boolean;
     checklistError?: string | null;
     evidenceProcessing?: boolean;
@@ -214,8 +218,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     onResubmitTask,
     onEditTask,
     onDeleteTask,
+    onSendReminder,
     statusUpdating = false,
     actionProcessing = false,
+    reminderProcessing = false,
     checklistProcessing = false,
     checklistError = null,
     evidenceProcessing = false,
@@ -1272,6 +1278,20 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap justify-end">
+                        {task.can?.sendReminder && task.status !== 'Completed' && onSendReminder && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={reminderProcessing || actionProcessing}
+                                isLoading={reminderProcessing}
+                                onClick={() => onSendReminder(task)}
+                                title="Send reminder notification to task assignees"
+                            >
+                                <Bell className="w-3.5 h-3.5 mr-1.5" />
+                                <span>Send Reminder</span>
+                            </Button>
+                        )}
                         {task.can?.update && task.can?.delete && onEditTask && (
                             <Button type="button" variant="outline" size="sm" onClick={() => onEditTask(task)}>
                                 <Edit3 className="w-3.5 h-3.5 mr-1" />

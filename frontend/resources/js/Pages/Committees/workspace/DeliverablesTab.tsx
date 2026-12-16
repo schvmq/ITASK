@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
+import axios from 'axios';
 import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { FilterPopover } from '@/Components/FilterPopover';
 import { InputError } from '@/Components/InputError';
+import { Label } from '@/Components/Label';
+import { Modal } from '@/Components/Modal';
 import { Pagination } from '@/Components/Pagination';
 import { AssigneeHoverTooltip } from '@/Components/Tasks/AssigneeHoverTooltip';
 import { InlineDatePopover } from '@/Components/Tasks/InlineDatePopover';
-import { Calendar, ChevronDown, ChevronRight, FileText, LayoutGrid, LayoutList, ListTodo, Plus, X } from 'lucide-react';
+import { Bell, Calendar, ChevronDown, ChevronRight, FileText, LayoutGrid, LayoutList, ListTodo, Plus, Send, X } from 'lucide-react';
 import { getProgressBarGradient } from '@/lib/progress';
 import {
     buildProgressFilterOptions,
@@ -25,6 +28,7 @@ import {
     getActivityStatusDot,
     getAvatarColor,
     getInitials,
+    type CommitteeActivityItem,
     type CommitteeData,
 } from './types';
 
@@ -32,13 +36,19 @@ interface DeliverablesTabProps {
     projectId: string;
     committee: CommitteeData;
     openAddTrigger?: number;
+    onReminderFeedback?: (feedback: { type: 'success' | 'info' | 'error'; message: string }) => void;
 }
 
 /**
  * Committee Deliverables tab with list/card view switch, multi-criteria filtering,
- * progress sort, inline deliverable creation, and pagination.
+ * progress sort, inline deliverable creation, per-deliverable reminders, and pagination.
  */
-export default function DeliverablesTab({ projectId, committee, openAddTrigger = 0 }: DeliverablesTabProps) {
+export default function DeliverablesTab({
+    projectId,
+    committee,
+    openAddTrigger = 0,
+    onReminderFeedback,
+}: DeliverablesTabProps) {
     const [deliverablesViewMode, setDeliverablesViewMode] = useState<'list' | 'cards'>('list');
     const [deliverableStatusFilter, setDeliverableStatusFilter] = useState<string[]>([]);
     const [deliverableProgressFilter, setDeliverableProgressFilter] = useState<string[]>([]);
@@ -47,6 +57,10 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
     const [deliverablesPageSize, setDeliverablesPageSize] = useState(10);
     const [isInlineAddingActivity, setIsInlineAddingActivity] = useState(false);
     const [collapsedStatuses, setCollapsedStatuses] = useState<Record<string, boolean>>({});
+    const [remindingActivity, setRemindingActivity] = useState<CommitteeActivityItem | null>(null);
+    const [reminderMessage, setReminderMessage] = useState('');
+    const [reminderSending, setReminderSending] = useState(false);
+    const [reminderModalError, setReminderModalError] = useState<string | null>(null);
 
     const {
         data: activityData,
@@ -350,7 +364,7 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                                     <col className="w-[110px]" />
                                     <col className="w-[145px]" />
                                     <col className="w-[80px]" />
-                                    <col className="w-[88px]" />
+                                    <col className="w-[116px]" />
                                 </colgroup>
                                 <thead>
                                     <tr className="border-b border-[color:var(--border)] text-[0.6875rem] font-normal text-[color:var(--muted)]">
@@ -520,20 +534,39 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
 
                                                                 {/* Action column */}
                                                                 <td className="py-2 pl-2 pr-4 whitespace-nowrap text-right">
-                                                                    {committee.can?.update && act.status === 'Under Review' ? (
-                                                                        <Link href={deliverableHref}>
-                                                                            <Button type="button" variant="primary" size="sm" className="cursor-pointer">
-                                                                                Review
-                                                                            </Button>
-                                                                        </Link>
-                                                                    ) : (
-                                                                        <Link
-                                                                            href={deliverableHref}
-                                                                            className="inline-block px-2.5 py-1 rounded-md text-xs font-normal text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors"
-                                                                        >
-                                                                            Open
-                                                                        </Link>
-                                                                    )}
+                                                                    <div className="inline-flex items-center justify-end gap-1">
+                                                                        {(act.can?.sendReminder ?? committee.can?.remindIncompleteTasks) &&
+                                                                            act.status !== 'Completed' &&
+                                                                            act.tasks_count > 0 && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setRemindingActivity(act);
+                                                                                        setReminderMessage('');
+                                                                                        setReminderModalError(null);
+                                                                                    }}
+                                                                                    title="Send reminder to deliverable assignees"
+                                                                                    aria-label={`Send reminder for ${act.title}`}
+                                                                                    className="p-1.5 rounded-md text-[color:var(--muted)] hover:text-[color:var(--primary)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer"
+                                                                                >
+                                                                                    <Bell className="w-3.5 h-3.5" />
+                                                                                </button>
+                                                                            )}
+                                                                        {committee.can?.update && act.status === 'Under Review' ? (
+                                                                            <Link href={deliverableHref}>
+                                                                                <Button type="button" variant="primary" size="sm" className="cursor-pointer">
+                                                                                    Review
+                                                                                </Button>
+                                                                            </Link>
+                                                                        ) : (
+                                                                            <Link
+                                                                                href={deliverableHref}
+                                                                                className="inline-block px-2.5 py-1 rounded-md text-xs font-normal text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors"
+                                                                            >
+                                                                                Open
+                                                                            </Link>
+                                                                        )}
+                                                                    </div>
                                                                 </td>
                                                             </tr>
                                                         );
@@ -656,6 +689,91 @@ export default function DeliverablesTab({ projectId, committee, openAddTrigger =
                     </p>
                 </div>
             ) : null}
+
+            <Modal
+                isOpen={remindingActivity !== null}
+                onClose={() => !reminderSending && setRemindingActivity(null)}
+                title="Send Deliverable Reminder"
+                maxWidth="md"
+            >
+                {remindingActivity && (
+                    <form
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (reminderSending) return;
+                            setReminderSending(true);
+                            setReminderModalError(null);
+                            try {
+                                const res = await axios.post(
+                                    `/projects/${projectId}/committees/${committee.id}/activities/${remindingActivity.id}/remind`,
+                                    { message: reminderMessage.trim() || undefined },
+                                    { headers: { Accept: 'application/json' } }
+                                );
+                                const count = Number(res.data?.recipients_count ?? 0);
+                                setRemindingActivity(null);
+                                setReminderMessage('');
+                                onReminderFeedback?.({
+                                    type: count > 0 ? 'success' : 'info',
+                                    message: res.data?.message || 'Deliverable reminder sent.',
+                                });
+                            } catch (err: any) {
+                                setReminderModalError(
+                                    err?.response?.data?.message || 'Unable to send deliverable reminder right now.'
+                                );
+                            } finally {
+                                setReminderSending(false);
+                            }
+                        }}
+                        className="space-y-4 pt-1"
+                    >
+                        <div className="p-3.5 bg-[color:var(--soft-surface)] rounded-xl border border-[color:var(--border)] space-y-1">
+                            <span className="text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider block">
+                                Deliverable
+                            </span>
+                            <p className="text-sm font-semibold text-[color:var(--text)]">
+                                {remindingActivity.title}
+                            </p>
+                            <p className="text-xs text-[color:var(--muted)]">
+                                Recipients:{' '}
+                                {remindingActivity.assignee_names && remindingActivity.assignee_names.length > 0
+                                    ? remindingActivity.assignee_names.join(', ')
+                                    : 'Assigned personnel on incomplete tasks'}
+                            </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="deliverable-reminder-message">Optional Message</Label>
+                            <textarea
+                                id="deliverable-reminder-message"
+                                rows={3}
+                                maxLength={2000}
+                                value={reminderMessage}
+                                onChange={(e) => setReminderMessage(e.target.value)}
+                                disabled={reminderSending}
+                                placeholder="Add a message for the assigned personnel (optional)"
+                                className="w-full px-3 py-2 text-xs bg-[color:var(--card)] border border-[color:var(--border)] text-[color:var(--text)] rounded-xl focus:outline-none focus:border-[color:var(--primary)] resize-y"
+                            />
+                            {reminderModalError && <InputError message={reminderModalError} />}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={reminderSending}
+                                onClick={() => setRemindingActivity(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="primary" size="sm" disabled={reminderSending} isLoading={reminderSending}>
+                                <Send className="w-3.5 h-3.5 mr-1.5" />
+                                <span>Send Reminder</span>
+                            </Button>
+                        </div>
+                    </form>
+                )}
+            </Modal>
         </div>
     );
 }
