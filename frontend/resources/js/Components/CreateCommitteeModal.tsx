@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import axios from 'axios';
 import { useForm, router, usePage } from '@inertiajs/react';
 import { Modal } from '@/Components/Modal';
 import { FormField } from '@/Components/FormField';
@@ -20,8 +21,26 @@ export function CreateCommitteeModal({
     projects = [],
 }: CreateCommitteeModalProps) {
     const pageProps = usePage().props as any;
-    const availableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
+    const sharedAvailableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
+    const [fetchedUsers, setFetchedUsers] = useState<Array<{ id: number; name: string; email: string }>>([]);
+    const availableUsers = sharedAvailableUsers.length > 0 ? sharedAvailableUsers : fetchedUsers;
     const authUser = pageProps?.auth?.user;
+
+    useEffect(() => {
+        if (!isOpen || sharedAvailableUsers.length > 0 || fetchedUsers.length > 0) return;
+        let cancelled = false;
+        axios
+            .get('/api/users/available')
+            .then((res) => {
+                if (!cancelled && Array.isArray(res.data?.users)) {
+                    setFetchedUsers(res.data.users);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, sharedAvailableUsers.length, fetchedUsers.length]);
 
     const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || (projects[0]?.id ?? ''));
 

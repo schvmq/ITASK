@@ -156,6 +156,21 @@ class ProjectTimelineService
             'committees.activities.tasks.evidences.uploader:id,name',
         ]);
 
+        // Hydrate parent back-relations in memory so policy/progress checks avoid N+1 queries
+        $allActivities = collect();
+        foreach ($project->committees as $committee) {
+            $committee->setRelation('project', $project);
+            foreach ($committee->activities as $activity) {
+                $activity->setRelation('project', $project);
+                $activity->setRelation('committee', $committee);
+                foreach ($activity->tasks as $task) {
+                    $task->setRelation('activity', $activity);
+                }
+                $allActivities->push($activity);
+            }
+        }
+        $project->setRelation('activities', $allActivities);
+
         $userId = $user->id;
         $authService = app(\App\Services\Authorization\AuthorizationService::class);
         $hasEventWideVisibility = $authService->isProjectLeader($user, $project) || $authService->isEventCoChair($user, $project);

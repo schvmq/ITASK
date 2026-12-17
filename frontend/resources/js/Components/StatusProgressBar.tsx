@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { getProgressBarStyles } from '@/lib/progress';
+import { DURATION, EASE_OUT } from '@/animations';
 
 export interface StatusProgressBarProps {
     progress: number;
@@ -75,7 +76,7 @@ export const StatusProgressBar: React.FC<StatusProgressBarProps> = ({
                         style={{ transformOrigin: 'left center' }}
                         initial={{ scaleX: 0 }}
                         animate={{ scaleX: ratio }}
-                        transition={{ type: 'spring', stiffness: 240, damping: 28, mass: 0.8 }}
+                        transition={{ duration: DURATION.progress, ease: EASE_OUT }}
                     />
                 ) : (
                     <div

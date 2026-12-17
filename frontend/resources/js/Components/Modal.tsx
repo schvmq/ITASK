@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
+import { modalOverlayVariant, modalPanelVariant } from '@/animations';
 
 export interface ModalProps {
     isOpen: boolean;
@@ -63,10 +64,10 @@ export const Modal: React.FC<ModalProps> = ({
                 <div className="fixed inset-0 z-50 overflow-y-auto">
                     {/* Backdrop */}
                     <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.16 }}
+                        variants={modalOverlayVariant}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
                         className="fixed inset-0 bg-[#0F171E]/60 backdrop-blur-[4px]"
                         onClick={onClose}
                         aria-hidden="true"
@@ -79,10 +80,10 @@ export const Modal: React.FC<ModalProps> = ({
                             role="dialog"
                             aria-modal="true"
                             aria-labelledby={title ? 'modal-title' : undefined}
-                            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-                            transition={{ type: 'spring', damping: 26, stiffness: 380 }}
+                            variants={modalPanelVariant}
+                            initial="hidden"
+                            animate="visible"
+                            exit="exit"
                             className={`relative w-full ${maxWidthStyles[maxWidth]} max-h-[90vh] flex flex-col transform overflow-hidden rounded-[16px] bg-[color:var(--card)] text-[color:var(--text)] text-left border border-[color:var(--border-strong)] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.72)] my-4`}
                         >
                             {/* Header */}

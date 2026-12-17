@@ -6,6 +6,7 @@ use App\Models\Skill;
 use App\Models\SkillCategory;
 use App\Models\User;
 use App\Models\UserSkillRating;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class SkillProfileService
@@ -388,7 +389,12 @@ class SkillProfileService
      */
     public function getSkillCatalog(): array
     {
-        return Skill::with('category:id,name')
+        $cached = Cache::get('skill_catalog_v1');
+        if (is_array($cached) && ! empty($cached)) {
+            return $cached;
+        }
+
+        $catalog = Skill::with('category:id,name')
             ->orderBy('display_order')
             ->get()
             ->map(fn (Skill $s) => [
@@ -400,6 +406,12 @@ class SkillProfileService
             ])
             ->values()
             ->all();
+
+        if (! empty($catalog)) {
+            Cache::put('skill_catalog_v1', $catalog, 3600);
+        }
+
+        return $catalog;
     }
 
     /**

@@ -45,10 +45,29 @@ export const GlobalLoadingOverlay: React.FC = () => {
                 className="fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-[4px] animate-fade-in"
                 style={{ backgroundColor: 'var(--overlay-scrim)' }}
             >
-                <div
-                    className="w-14 h-14 rounded-full border-[5px] border-[color:var(--border)] border-t-[color:var(--primary)] animate-spin itask-loading-spin"
+                <svg
+                    className="w-14 h-14 itask-throbber-spin"
+                    viewBox="0 0 48 48"
+                    fill="none"
                     aria-hidden="true"
-                />
+                >
+                    <circle
+                        cx="24"
+                        cy="24"
+                        r="20"
+                        stroke="var(--border-strong)"
+                        strokeWidth="4.5"
+                    />
+                    <circle
+                        cx="24"
+                        cy="24"
+                        r="20"
+                        stroke="var(--primary)"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        className="itask-throbber-arc"
+                    />
+                </svg>
                 <span className="sr-only">{spinner.label || 'Loading'}</span>
             </div>
         );
@@ -179,9 +198,17 @@ export const GlobalLoadingOverlay: React.FC = () => {
                                             : isDoneStep
                                               ? 'bg-[color:var(--primary)] border-2 border-[color:var(--primary)] text-[color:var(--primary-btn-text)] itask-step-pop'
                                               : isActiveStep
-                                                ? 'border-2 border-[color:var(--primary)] border-t-transparent animate-spin itask-loading-spin'
+                                                ? 'border-2 itask-throbber-spin'
                                                 : 'border-2 border-[color:var(--border-strong)] bg-transparent'
                                     }`}
+                                    style={
+                                        isActiveStep
+                                            ? {
+                                                  borderColor: 'var(--primary)',
+                                                  borderTopColor: 'transparent',
+                                              }
+                                            : undefined
+                                    }
                                 >
                                     {isFailedStep ? '✕' : isDoneStep ? '✓' : null}
                                 </span>

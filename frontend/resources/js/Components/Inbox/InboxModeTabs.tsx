@@ -44,7 +44,7 @@ export const InboxModeTabs: React.FC<InboxModeTabsProps> = ({
                 >
                     <Link
                         href="/messages"
-                        prefetch
+                        prefetch="click"
                         role="tab"
                         aria-selected={activeMode === 'messages'}
                         className={`px-3.5 min-h-[34px] inline-flex items-center rounded-[6px] text-[0.8125rem] font-medium transition-colors ${
@@ -58,7 +58,7 @@ export const InboxModeTabs: React.FC<InboxModeTabsProps> = ({
 
                     <Link
                         href="/notifications"
-                        prefetch
+                        prefetch="click"
                         role="tab"
                         aria-selected={activeMode === 'notifications'}
                         className={`px-3.5 min-h-[34px] inline-flex items-center rounded-[6px] text-[0.8125rem] font-medium transition-colors ${

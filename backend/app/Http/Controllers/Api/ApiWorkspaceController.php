@@ -130,6 +130,7 @@ class ApiWorkspaceController extends Controller
 
         // 3. My Committees
         $committees = Committee::query()
+            ->whereHas('project')
             ->where(function ($query) use ($userId) {
                 $query->whereHas('roleAssignments', function ($q) use ($userId) {
                     $q->where('user_id', $userId);
@@ -164,7 +165,7 @@ class ApiWorkspaceController extends Controller
                     'description' => $committee->description,
                     'role' => $committeeRole ?? ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
                     'project_id' => (string) $committee->project_id,
-                    'project_title' => $committee->project->title,
+                    'project_title' => $committee->project?->title ?? 'Unknown Event',
                     'activities_count' => $committee->activities->count(),
                     'tasks_count' => $committeeProgress['total_tasks'],
                     'completed_tasks_count' => $committeeProgress['completed_tasks'],
@@ -177,6 +178,8 @@ class ApiWorkspaceController extends Controller
         $today = now()->startOfDay();
         $assignedTasks = Task::query()
             ->where('assigned_to', $userId)
+            ->whereHas('activity.project')
+            ->whereHas('activity.committee')
             ->with([
                 'assignee:id,name',
                 'assignees:id,name',
@@ -240,7 +243,9 @@ class ApiWorkspaceController extends Controller
             $pendingTasks = Task::query()
                 ->where('status', Task::STATUS_UNDER_REVIEW)
                 ->whereHas('activity', function ($actQ) use ($staffCommitteeIds) {
-                    $actQ->whereIn('committee_id', $staffCommitteeIds);
+                    $actQ->whereIn('committee_id', $staffCommitteeIds)
+                        ->whereHas('project')
+                        ->whereHas('committee');
                 })
                 ->with([
                     'assignee:id,name',
@@ -279,6 +284,8 @@ class ApiWorkspaceController extends Controller
             $pendingActivities = Activity::query()
                 ->where('status', Activity::STATUS_UNDER_REVIEW)
                 ->whereIn('committee_id', $staffCommitteeIds)
+                ->whereHas('project')
+                ->whereHas('committee')
                 ->with(['creator', 'committee.project'])
                 ->get()
                 ->map(function (Activity $activity) {

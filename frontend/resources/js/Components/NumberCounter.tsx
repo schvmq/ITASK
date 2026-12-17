@@ -9,7 +9,7 @@ interface NumberCounterProps {
 
 export function NumberCounter({
     value,
-    durationMs = 600,
+    durationMs = 320,
     className = '',
     suffix = '',
 }: NumberCounterProps) {

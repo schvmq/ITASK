@@ -42,6 +42,7 @@ class ChatConversationListService
     public static function forgetForUser(int|string $userId): void
     {
         TabCache::forgetUser(TabCache::MESSAGES, $userId);
+        TabCache::forgetUser(TabCache::MESSAGES, $userId, 'legacy_sidebar');
     }
 
     /**

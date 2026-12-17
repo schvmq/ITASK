@@ -288,96 +288,18 @@ class ProjectController extends Controller
      */
     public function show(string $project, ?string $initialTab = null): Response
     {
-        $projectModel = is_numeric($project)
-            ? Project::with([
-                'creator',
-                'leaderAssignment.user',
-                'pendingLeaderTransfer.recipient',
-                'pendingLeaderTransfer.initiator',
-                'approvalDocuments.uploader',
-                'committees.roleAssignments.user',
-                'committees.coChairDesignations.user',
-                'committees.staffAssignment.user',
-                'committees.memberAssignments.user',
-                'roleAssignments.user',
-                'eventCoChairDesignations.user',
-                'activities.creator',
-                'activities.deliverableSkillRequirements',
-                'activities.tasks.assignee',
-                'activities.tasks.assignees',
-                'activities.tasks.skillRequirements',
-                'activities.tasks.checklistItems',
-                'activities.tasks.evidences.uploader',
-            ])->findOrFail($project)
-            : null;
-
-        // Enforce project-scoped view authorization for database projects
-        if ($projectModel) {
-            Gate::authorize('view', $projectModel);
-
-            // Tie parent-child relationships in memory to prevent N+1 backwards queries
-            $committeesById = $projectModel->committees->keyBy('id');
-            foreach ($projectModel->committees as $comm) {
-                $comm->setRelation('project', $projectModel);
-                $commActs = $projectModel->activities->where('committee_id', $comm->id)->values();
-                $comm->setRelation('activities', $commActs);
-            }
-
-            foreach ($projectModel->activities as $act) {
-                $comm = $committeesById->get($act->committee_id);
-                if ($comm) {
-                    $act->setRelation('committee', $comm);
-                }
-                $act->setRelation('project', $projectModel);
-
-                foreach ($act->tasks as $task) {
-                    $task->setRelation('activity', $act);
-                }
-            }
-        }
-
         $user = Auth::user();
-        $userAssignment = ($user && $projectModel)
-            ? $projectModel->roleAssignments
-                ->where('user_id', $user->id)
-                ->first()
-            : null;
+        $projectModel = null;
 
-        $eventCoChairUserIds = $projectModel ? $projectModel->eventCoChairDesignations->pluck('user_id')->all() : [];
-        $isEventCoChair = ($user && in_array($user->id, $eventCoChairUserIds, true));
-        $isLeader = ($user && $projectModel && $this->authService->isProjectLeader($user, $projectModel));
-        $hasEventWideVisibility = $isLeader || $isEventCoChair;
+        if (is_numeric($project)) {
+            $projectModel = Project::with([
+                'roleAssignments' => fn ($q) => $user ? $q->where('user_id', $user->id) : $q,
+                'eventCoChairDesignations' => fn ($q) => $user ? $q->where('user_id', $user->id) : $q,
+            ])->findOrFail($project);
 
-        $userRole = $isLeader
-            ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
-            : ($isEventCoChair
-                ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
-                : ($userAssignment
-                    ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
-                    : null));
-
-        $userCommittee = ($userAssignment && $userAssignment->committee_id)
-            ? [
-                'id' => (string) $userAssignment->committee_id,
-                'name' => $projectModel->committees->firstWhere('id', $userAssignment->committee_id)?->name ?? '',
-            ]
-            : null;
-
-        // Committee IDs where user is Committee Chair or Committee Co-Chair
-        $managedCommitteeIds = ($user && $projectModel)
-            ? $projectModel->committees->filter(function ($c) use ($user) {
-                return $this->authService->isStaffInCommittee($user, $c) || $this->authService->isCommitteeCoChair($user, $c);
-            })->pluck('id')->all()
-            : [];
-
-        // Committee IDs where user is Member
-        $memberCommitteeIds = ($user && $projectModel)
-            ? $projectModel->committees->filter(function ($c) use ($user) {
-                return $this->authService->isMemberInCommittee($user, $c);
-            })->pluck('id')->all()
-            : [];
-
-        $projectProgress = $projectModel ? $this->progressService->calculateProjectProgress($projectModel) : null;
+            // Always enforce fresh project-scoped view authorization before reading cache
+            Gate::authorize('view', $projectModel);
+        }
 
         $currentTab = $initialTab ?? request('tab');
         if ($currentTab === 'tasks' || $currentTab === 'deliverables') {
@@ -400,27 +322,120 @@ class ProjectController extends Controller
                     if ($ev['id'] === "project-end-{$projectModel->id}") {
                         return true;
                     }
+
                     return (string) ($ev['project']['id'] ?? '') === (string) $projectModel->id;
                 })
                 ->values()
                 ->all()
             : [];
 
-        $eventCoChairs = $projectModel ? $projectModel->eventCoChairDesignations->map(fn ($d) => [
+        $projectData = ($projectModel && $user)
+            ? TabCache::rememberUser(
+                TabCache::PROJECT_DETAIL,
+                $user->id,
+                TabCache::DEFAULT_TTL_SECONDS,
+                fn () => $this->buildProjectShowData($projectModel, $user),
+                "project:{$projectModel->id}"
+            )
+            : null;
+
+        return Inertia::render('Projects/Show', [
+            'projectId' => $project,
+            'project' => $projectData,
+            'timeline' => $timelineData,
+            'calendarEvents' => $calendarEvents,
+            'initialTab' => $currentTab,
+            'allSkills' => app(\App\Services\Skills\SkillProfileService::class)->getSkillCatalog(),
+        ]);
+    }
+
+    /**
+     * Build the full project workspace detail payload for caching in TabCache::PROJECT_DETAIL.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildProjectShowData(Project $projectModel, User $user): array
+    {
+        $projectModel->load([
+            'creator',
+            'leaderAssignment.user',
+            'pendingLeaderTransfer.recipient',
+            'pendingLeaderTransfer.initiator',
+            'approvalDocuments.uploader',
+            'committees.roleAssignments.user',
+            'committees.coChairDesignations.user',
+            'committees.staffAssignment.user',
+            'committees.memberAssignments.user',
+            'roleAssignments.user',
+            'eventCoChairDesignations.user',
+            'activities.creator',
+            'activities.deliverableSkillRequirements',
+            'activities.tasks.assignee',
+            'activities.tasks.assignees',
+            'activities.tasks.skillRequirements',
+            'activities.tasks.checklistItems',
+            'activities.tasks.evidences.uploader',
+        ]);
+
+        // Tie parent-child relationships in memory to prevent N+1 backwards queries
+        $committeesById = $projectModel->committees->keyBy('id');
+        foreach ($projectModel->committees as $comm) {
+            $comm->setRelation('project', $projectModel);
+            $commActs = $projectModel->activities->where('committee_id', $comm->id)->values();
+            $comm->setRelation('activities', $commActs);
+        }
+
+        foreach ($projectModel->activities as $act) {
+            $comm = $committeesById->get($act->committee_id);
+            if ($comm) {
+                $act->setRelation('committee', $comm);
+            }
+            $act->setRelation('project', $projectModel);
+
+            foreach ($act->tasks as $task) {
+                $task->setRelation('activity', $act);
+            }
+        }
+
+        $userAssignment = $projectModel->roleAssignments
+            ->where('user_id', $user->id)
+            ->first();
+
+        $eventCoChairUserIds = $projectModel->eventCoChairDesignations->pluck('user_id')->all();
+        $isEventCoChair = in_array($user->id, $eventCoChairUserIds, true);
+        $isLeader = $this->authService->isProjectLeader($user, $projectModel);
+        $hasEventWideVisibility = $isLeader || $isEventCoChair;
+
+        $userRole = $isLeader
+            ? \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON
+            : ($isEventCoChair
+                ? \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR
+                : ($userAssignment
+                    ? (\App\Services\Authorization\RoleRegistry::normalizeRole($userAssignment->role) ?? $userAssignment->role)
+                    : null));
+
+        $userCommittee = ($userAssignment && $userAssignment->committee_id)
+            ? [
+                'id' => (string) $userAssignment->committee_id,
+                'name' => $projectModel->committees->firstWhere('id', $userAssignment->committee_id)?->name ?? '',
+            ]
+            : null;
+
+        $projectProgress = $this->progressService->calculateProjectProgress($projectModel);
+
+        $eventCoChairs = $projectModel->eventCoChairDesignations->map(fn ($d) => [
             'id' => $d->user->id,
             'name' => $d->user->name,
             'email' => $d->user->email,
             'designated_at' => $d->created_at?->format('M d, Y'),
-        ])->values()->all() : [];
+        ])->values()->all();
 
-        $viewableCommitteeIds = $projectModel
-            ? $projectModel->committees
-                ->filter(fn ($c) => $user && $this->authService->canViewCommittee($user, $c))
-                ->pluck('id')
-                ->all()
-            : [];
+        $viewableCommitteeIds = $projectModel->committees
+            ->filter(fn ($c) => $this->authService->canViewCommittee($user, $c))
+            ->pluck('id')
+            ->all();
 
-        $projectData = $projectModel ? [
+        return [
             'id' => (string) $projectModel->id,
             'title' => $projectModel->title,
             'so_number' => $projectModel->so_number,
@@ -749,16 +764,7 @@ class ProjectController extends Controller
                         'email' => $u->email,
                     ])->values()->all()
                 : [],
-        ] : null;
-
-        return Inertia::render('Projects/Show', [
-            'projectId' => $project,
-            'project' => $projectData,
-            'timeline' => $timelineData,
-            'calendarEvents' => $calendarEvents,
-            'initialTab' => $currentTab,
-            'allSkills' => app(\App\Services\Skills\SkillProfileService::class)->getSkillCatalog(),
-        ]);
+        ];
     }
 
     /**

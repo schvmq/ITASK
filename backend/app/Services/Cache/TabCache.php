@@ -109,10 +109,13 @@ class TabCache
                 self::EVENTS,
                 self::CALENDAR,
                 self::TIMELINE,
+                self::MESSAGES,
             ]);
+            self::forgetUser(self::MESSAGES, $uid, 'legacy_sidebar');
             self::forgetUser(self::TIMELINE, $uid, "project:{$project->id}");
             self::forgetUser(self::PROJECT_DETAIL, $uid, "project:{$project->id}");
             SharedPropsService::forgetWorkCountsCache($uid);
+            SharedPropsService::forgetRolesCache($uid);
         }
 
         \App\Services\ProjectProgressService::clearProjectProgressCache($project->id);

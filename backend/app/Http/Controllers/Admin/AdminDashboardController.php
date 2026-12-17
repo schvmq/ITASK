@@ -28,13 +28,53 @@ class AdminDashboardController extends Controller
     ) {}
 
     /**
+     * Invalidate all cached Admin Dashboard filter payloads in O(1) via version bump.
+     */
+    public static function forgetDashboardCache(): void
+    {
+        $current = (int) Cache::get('admin_dashboard_cache_v', 1);
+        Cache::forever('admin_dashboard_cache_v', $current + 1);
+    }
+
+    /**
      * Display the Admin Dashboard with user management, projects oversight, audit trail, and system settings.
      */
     public function index(Request $request): Response
     {
-        $search = $request->query('search', '');
-        $roleFilter = $request->query('role', 'all');
-        $activeTab = $request->query('tab', 'all');
+        $search = (string) $request->query('search', '');
+        $roleFilter = (string) $request->query('role', 'all');
+        $activeTab = (string) $request->query('tab', 'all');
+
+        $version = (int) Cache::get('admin_dashboard_cache_v', 1);
+        $cacheKey = 'admin_dashboard_v' . $version . '_' . md5($search . '|' . $roleFilter . '|' . $activeTab);
+
+        $cached = Cache::remember($cacheKey, 300, function () use ($search, $roleFilter, $activeTab) {
+            return $this->buildAdminDashboardPayload($search, $roleFilter, $activeTab);
+        });
+
+        return Inertia::render('Admin/Dashboard', [
+            'users' => $cached['users'],
+            'stats' => $cached['stats'],
+            'projects' => $cached['projects'],
+            'oversightProjects' => $cached['oversightProjects'],
+            'auditLogs' => $cached['auditLogs'],
+            'systemSettings' => $cached['systemSettings'],
+            'availableRoles' => ProjectRoleAssignment::ROLES,
+            'activeTab' => $activeTab,
+            'filters' => [
+                'search' => $search,
+                'role' => $roleFilter,
+            ],
+        ]);
+    }
+
+    /**
+     * Build the Admin Dashboard payload for caching.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildAdminDashboardPayload(string $search, string $roleFilter, string $activeTab): array
+    {
 
         // 1. Users Query & Formatting
         $usersQuery = User::query()
@@ -200,20 +240,14 @@ class AdminDashboardController extends Controller
             'last_system_audit' => now()->format('M d, Y · h:i A'),
         ];
 
-        return Inertia::render('Admin/Dashboard', [
-            'users' => $users,
+        return [
+            'users' => $users->values()->all(),
             'stats' => $stats,
             'projects' => $projectsOptions,
-            'oversightProjects' => $oversightProjects,
+            'oversightProjects' => $oversightProjects->values()->all(),
             'auditLogs' => $auditLogs,
             'systemSettings' => $systemSettings,
-            'availableRoles' => ProjectRoleAssignment::ROLES,
-            'activeTab' => $activeTab,
-            'filters' => [
-                'search' => $search,
-                'role' => $roleFilter,
-            ],
-        ]);
+        ];
     }
 
     /**
@@ -224,6 +258,8 @@ class AdminDashboardController extends Controller
         $user->forceFill([
             'email_verified_at' => now(),
         ])->save();
+
+        self::forgetDashboardCache();
 
         return back()->with('success', "Account for \"{$user->name}\" ({$user->email}) was successfully verified and approved.");
     }
@@ -244,6 +280,8 @@ class AdminDashboardController extends Controller
             $user->projectRoleAssignments()->delete();
             $user->delete();
         });
+
+        self::forgetDashboardCache();
 
         return back()->with('success', "Registration for \"{$userName}\" ({$userEmail}) has been denied and account removed.");
     }
@@ -307,6 +345,8 @@ class AdminDashboardController extends Controller
             }
         });
 
+        self::forgetDashboardCache();
+
         return back()->with('success', "Roles for {$user->name} have been updated successfully.");
     }
 
@@ -321,6 +361,7 @@ class AdminDashboardController extends Controller
 
         $newStatus = ! $user->isAdmin();
         $user->update(['is_admin' => $newStatus]);
+        self::forgetDashboardCache();
 
         $statusLabel = $newStatus ? 'granted' : 'revoked';
         return back()->with('success', "Administrator status {$statusLabel} for {$user->name}.");
@@ -340,6 +381,7 @@ class AdminDashboardController extends Controller
         DB::transaction(function () use ($user) {
             $user->delete();
         });
+        self::forgetDashboardCache();
 
         return back()->with('success', "User account for '{$userName}' was permanently removed.");
     }
@@ -355,6 +397,7 @@ class AdminDashboardController extends Controller
 
         $project->update(['status' => $newStatus]);
         ProjectProgressService::clearProjectProgressCache($project->id);
+        self::forgetDashboardCache();
 
         $action = $newStatus === Project::STATUS_ARCHIVED ? 'archived' : 'restored';
         return back()->with('success', "Project \"{$project->title}\" has been {$action} by administrator.");
@@ -370,6 +413,7 @@ class AdminDashboardController extends Controller
         ]);
 
         Cache::put('itask_system_announcement', $validated['announcement'] ?? '', now()->addDays(30));
+        self::forgetDashboardCache();
 
         return back()->with('success', 'Institutional settings updated successfully.');
     }

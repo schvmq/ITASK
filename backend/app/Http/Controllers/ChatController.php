@@ -60,160 +60,192 @@ class ChatController extends Controller
             Cache::put("user_online_{$user->id}", true, now()->addMinutes(2));
         }
 
-        // Lazy-loaded sidebar data closure (evaluated only when sidebar props are requested)
+        // Lazy-loaded sidebar data closure (cached in TabCache::MESSAGES to avoid per-visit N+1)
         $sidebarData = null;
         $getSidebarData = function () use (&$sidebarData, $user) {
             if ($sidebarData !== null) {
                 return $sidebarData;
             }
 
-            // 1. Fetch active projects where user is explicitly authorized for the Event Leadership Chat
-            $projects = Project::query()
-                ->whereNull('deleted_at')
-                ->where(function ($q) use ($user) {
-                    $q->where('created_by', $user->id)
-                        ->orWhereHas('roleAssignments', fn($rq) => $rq->where('user_id', $user->id))
-                        ->orWhereHas('coChairDesignations', fn($cq) => $cq->where('user_id', $user->id)->whereNull('committee_id'));
-                })
-                ->with([
-                    'chat.latestMessage.sender:id,name,email',
-                    'chat.latestMessage.task',
-                    'roleAssignments.user:id,name,email',
-                    'coChairDesignations:id,project_id,user_id,committee_id',
-                    'creator:id,name,email',
-                ])
-                ->get()
-                ->filter(fn (Project $p) => $this->authService->canAccessEventChat($user, $p))
-                ->values();
+            $sidebarData = \App\Services\Cache\TabCache::rememberUser(
+                \App\Services\Cache\TabCache::MESSAGES,
+                $user->id,
+                \App\Services\Cache\TabCache::DEFAULT_TTL_SECONDS,
+                function () use ($user) {
+                    // 1. Fetch active projects where user is explicitly authorized for the Event Leadership Chat
+                    $projects = Project::query()
+                        ->whereNull('deleted_at')
+                        ->where(function ($q) use ($user) {
+                            $q->where('created_by', $user->id)
+                                ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
+                                ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id)->whereNull('committee_id'));
+                        })
+                        ->with([
+                            'chat.latestMessage.sender:id,name,email',
+                            'chat.latestMessage.task',
+                            'roleAssignments.user:id,name,email',
+                            'coChairDesignations:id,project_id,user_id,committee_id',
+                            'creator:id,name,email',
+                        ])
+                        ->get()
+                        ->filter(fn (Project $p) => $this->authService->canAccessEventChat($user, $p))
+                        ->values();
 
-            // 2. Map and ensure each project has exactly one group chat (idempotent)
-            $chatItems = $projects->map(function (Project $project) use ($user) {
-                $chat = $project->chat;
+                    // Ensure each eligible project has a group chat (idempotent)
+                    $chatIds = collect();
+                    foreach ($projects as $project) {
+                        $chat = $project->chat;
+                        if (! $chat) {
+                            $chat = Chat::create([
+                                'project_id' => $project->id,
+                                'archived_at' => $project->status === Project::STATUS_ARCHIVED ? now() : null,
+                            ]);
 
-                if (!$chat) {
-                    $chat = Chat::create([
-                        'project_id' => $project->id,
-                        'archived_at' => $project->status === Project::STATUS_ARCHIVED ? now() : null,
-                    ]);
+                            $chat->messages()->create([
+                                'sender_id' => null,
+                                'type' => Message::TYPE_SYSTEM,
+                                'body' => 'Group chat created. Everyone in this event can message here.',
+                            ]);
 
-                    $chat->messages()->create([
-                        'sender_id' => null,
-                        'type' => Message::TYPE_SYSTEM,
-                        'body' => 'Group chat created. Everyone in this event can message here.',
-                    ]);
-
-                    $chat->load('latestMessage');
-                }
-
-                // Read state for this user in this chat
-                $readState = ChatReadState::where('chat_id', $chat->id)
-                    ->where('user_id', $user->id)
-                    ->first();
-
-                $lastReadMsgId = $readState?->last_read_message_id;
-                $lastReadAt = $readState?->read_at;
-
-                // Unread count: only messages from other users or system messages after last read
-                $unreadCount = $chat->messages()
-                    ->where(function ($mq) use ($user) {
-                        $mq->where('sender_id', '!=', $user->id)
-                            ->orWhereNull('sender_id');
-                    })
-                    ->when($lastReadMsgId, function ($query, $lastReadMsgId) {
-                        return $query->where('id', '>', $lastReadMsgId);
-                    }, function ($query) use ($lastReadAt) {
-                        return $query->when($lastReadAt, fn($q) => $q->where('created_at', '>', $lastReadAt));
-                    })
-                    ->count();
-
-                // Preferences: is_pinned, is_muted
-                $pref = ChatUserPreference::where('chat_id', $chat->id)
-                    ->where('user_id', $user->id)
-                    ->first();
-
-                $isPinned = $pref?->is_pinned ?? false;
-                $isMuted = $pref?->is_muted ?? false;
-
-                // Active members count
-                $memberCount = $project->roleAssignments->pluck('user_id')
-                    ->concat($project->coChairDesignations->whereNull('committee_id')->pluck('user_id'))
-                    ->push($project->created_by)
-                    ->unique()
-                    ->count();
-
-                // Format preview text
-                $latestMsg = $chat->latestMessage;
-                $preview = 'No messages yet';
-                $previewTime = null;
-                $isDeleted = false;
-
-                if ($latestMsg) {
-                    $isDeleted = $latestMsg->trashed();
-                    $previewTime = $latestMsg->created_at->toISOString();
-
-                    if ($isDeleted) {
-                        $preview = 'This message was deleted';
-                    } elseif ($latestMsg->type === Message::TYPE_SYSTEM || !$latestMsg->sender_id) {
-                        $body = $latestMsg->body;
-                        if (str_starts_with($body, 'Project chat created')) {
-                            $body = 'Group chat created. Everyone in this event can message here.';
+                            $chat->load('latestMessage');
+                            $project->setRelation('chat', $chat);
                         }
-                        $preview = $body;
-                    } elseif ($latestMsg->type === Message::TYPE_TASK || $latestMsg->task_id) {
-                        $taskTitle = $latestMsg->task?->title ?? 'New Task';
-                        $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
-                        $preview = "{$senderName} assigned task: {$taskTitle}";
-                    } elseif ($latestMsg->attachment_name) {
-                        $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
-                        $preview = "{$senderName} shared a file: {$latestMsg->attachment_name}";
-                    } else {
-                        $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
-                        $preview = "{$senderName}: {$latestMsg->body}";
+                        $chatIds->push($chat->id);
                     }
-                }
 
-                $isArchived = $project->status === Project::STATUS_ARCHIVED || $chat->archived_at !== null;
+                    // Batch preferences and unread counts in 2 queries instead of 3*N queries
+                    $prefsByChatId = $chatIds->isNotEmpty()
+                        ? ChatUserPreference::where('user_id', $user->id)
+                            ->whereIn('chat_id', $chatIds)
+                            ->get()
+                            ->keyBy('chat_id')
+                        : collect();
 
-                return [
-                    'id' => $chat->id,
-                    'chat_id' => $chat->id,
-                    'conversation_id' => $chat->id,
-                    'project_id' => $project->id,
-                    'title' => $project->title,
-                    'name' => $project->title,
-                    'type' => 'project',
-                    'is_archived' => $isArchived,
-                    'is_pinned' => $isPinned,
-                    'is_muted' => $isMuted,
-                    'member_count' => $memberCount,
-                    'unread_count' => max(0, $unreadCount),
-                    'preview' => $preview,
-                    'preview_time' => $previewTime,
-                    'updated_at' => $latestMsg?->created_at?->toISOString() ?? $project->updated_at->toISOString(),
-                ];
-            });
+                    $unreadCountsByChatId = $chatIds->isNotEmpty()
+                        ? DB::table('messages as m')
+                            ->leftJoin('chat_read_states as crs', function ($join) use ($user) {
+                                $join->on('crs.chat_id', '=', 'm.chat_id')
+                                    ->where('crs.user_id', '=', $user->id);
+                            })
+                            ->whereIn('m.chat_id', $chatIds)
+                            ->where(function ($mq) use ($user) {
+                                $mq->where('m.sender_id', '!=', $user->id)
+                                    ->orWhereNull('m.sender_id');
+                            })
+                            ->whereNull('m.deleted_at')
+                            ->where(function ($q) {
+                                $q->where(function ($inner) {
+                                    $inner->whereNotNull('crs.last_read_message_id')
+                                        ->whereColumn('m.id', '>', 'crs.last_read_message_id');
+                                })
+                                ->orWhere(function ($inner) {
+                                    $inner->whereNull('crs.last_read_message_id')
+                                        ->whereNotNull('crs.read_at')
+                                        ->whereColumn('m.created_at', '>', 'crs.read_at');
+                                })
+                                ->orWhereNull('crs.chat_id')
+                                ->orWhere(function ($inner) {
+                                    $inner->whereNull('crs.last_read_message_id')
+                                        ->whereNull('crs.read_at');
+                                });
+                            })
+                            ->selectRaw('m.chat_id, COUNT(*) as unread_count')
+                            ->groupBy('m.chat_id')
+                            ->pluck('unread_count', 'm.chat_id')
+                        : collect();
 
-            // Split into active and archived chats
-            $activeChats = $chatItems->filter(fn($c) => !$c['is_archived'])
-                ->sort(function ($a, $b) {
-                    if ($a['is_pinned'] !== $b['is_pinned']) {
-                        return $b['is_pinned'] ? 1 : -1;
-                    }
-                    return strcmp($b['updated_at'], $a['updated_at']);
-                })
-                ->values();
+                    // 2. Map items cleanly in memory
+                    $chatItems = $projects->map(function (Project $project) use ($user, $prefsByChatId, $unreadCountsByChatId) {
+                        $chat = $project->chat;
+                        $pref = $prefsByChatId->get($chat->id);
+                        $unreadCount = (int) ($unreadCountsByChatId->get($chat->id) ?? 0);
 
-            $archivedChats = $chatItems->filter(fn($c) => $c['is_archived'])
-                ->sortByDesc('updated_at')
-                ->values();
+                        $isPinned = (bool) ($pref?->is_pinned ?? false);
+                        $isMuted = (bool) ($pref?->is_muted ?? false);
 
-            $totalUnreadMessages = $chatItems->sum('unread_count');
+                        // Active members count
+                        $memberCount = $project->roleAssignments->pluck('user_id')
+                            ->concat($project->coChairDesignations->whereNull('committee_id')->pluck('user_id'))
+                            ->push($project->created_by)
+                            ->unique()
+                            ->count();
 
-            $sidebarData = [
-                'activeChats' => $activeChats,
-                'archivedChats' => $archivedChats,
-                'totalUnreadCount' => $totalUnreadMessages,
-            ];
+                        // Format preview text
+                        $latestMsg = $chat->latestMessage;
+                        $preview = 'No messages yet';
+                        $previewTime = null;
+
+                        if ($latestMsg) {
+                            $isDeleted = $latestMsg->trashed();
+                            $previewTime = $latestMsg->created_at->toISOString();
+
+                            if ($isDeleted) {
+                                $preview = 'This message was deleted';
+                            } elseif ($latestMsg->type === Message::TYPE_SYSTEM || ! $latestMsg->sender_id) {
+                                $body = $latestMsg->body;
+                                if (str_starts_with($body, 'Project chat created')) {
+                                    $body = 'Group chat created. Everyone in this event can message here.';
+                                }
+                                $preview = $body;
+                            } elseif ($latestMsg->type === Message::TYPE_TASK || $latestMsg->task_id) {
+                                $taskTitle = $latestMsg->task?->title ?? 'New Task';
+                                $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
+                                $preview = "{$senderName} assigned task: {$taskTitle}";
+                            } elseif ($latestMsg->attachment_name) {
+                                $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
+                                $preview = "{$senderName} shared a file: {$latestMsg->attachment_name}";
+                            } else {
+                                $senderName = (int) $latestMsg->sender_id === (int) $user->id ? 'You' : ($latestMsg->sender?->name ?? 'Teammate');
+                                $preview = "{$senderName}: {$latestMsg->body}";
+                            }
+                        }
+
+                        $isArchived = $project->status === Project::STATUS_ARCHIVED || $chat->archived_at !== null;
+
+                        return [
+                            'id' => $chat->id,
+                            'chat_id' => $chat->id,
+                            'conversation_id' => $chat->id,
+                            'project_id' => $project->id,
+                            'title' => $project->title,
+                            'name' => $project->title,
+                            'type' => 'project',
+                            'is_archived' => $isArchived,
+                            'is_pinned' => $isPinned,
+                            'is_muted' => $isMuted,
+                            'member_count' => $memberCount,
+                            'unread_count' => max(0, $unreadCount),
+                            'preview' => $preview,
+                            'preview_time' => $previewTime,
+                            'updated_at' => $latestMsg?->created_at?->toISOString() ?? $project->updated_at->toISOString(),
+                        ];
+                    });
+
+                    // Split into active and archived chats
+                    $activeChats = $chatItems->filter(fn ($c) => ! $c['is_archived'])
+                        ->sort(function ($a, $b) {
+                            if ($a['is_pinned'] !== $b['is_pinned']) {
+                                return $b['is_pinned'] ? 1 : -1;
+                            }
+
+                            return strcmp($b['updated_at'], $a['updated_at']);
+                        })
+                        ->values();
+
+                    $archivedChats = $chatItems->filter(fn ($c) => $c['is_archived'])
+                        ->sortByDesc('updated_at')
+                        ->values();
+
+                    $totalUnreadMessages = $chatItems->sum('unread_count');
+
+                    return [
+                        'activeChats' => $activeChats,
+                        'archivedChats' => $archivedChats,
+                        'totalUnreadCount' => $totalUnreadMessages,
+                    ];
+                },
+                'legacy_sidebar'
+            );
 
             return $sidebarData;
         };
@@ -226,15 +258,23 @@ class ChatController extends Controller
                     ->orWhereHas('roleAssignments', fn ($rq) => $rq->where('user_id', $user->id))
                     ->orWhereHas('coChairDesignations', fn ($cq) => $cq->where('user_id', $user->id));
             })
-            ->with(['committees:id,project_id,name', 'chats:id,project_id,committee_id,type'])
+            ->with([
+                'committees:id,project_id,name',
+                'chats:id,project_id,committee_id,type',
+                'roleAssignments.user:id,name,email',
+                'coChairDesignations:id,project_id,committee_id,user_id',
+                'creator:id,name,email',
+            ])
             ->orderByDesc('updated_at')
             ->get();
 
         // Provision missing event/committee chats only when not already present
+        $provisionedAny = false;
         foreach ($userProjects as $proj) {
             $hasEventChat = $proj->chats->contains('type', Chat::TYPE_EVENT);
             if (! $hasEventChat) {
                 $this->provisioningService->getOrCreateEventChat($proj);
+                $provisionedAny = true;
             }
             $existingCommitteeIds = $proj->chats
                 ->where('type', Chat::TYPE_COMMITTEE)
@@ -243,9 +283,16 @@ class ChatController extends Controller
             foreach ($proj->committees as $committee) {
                 if (! in_array($committee->id, $existingCommitteeIds, true)) {
                     $this->provisioningService->getOrCreateCommitteeChat($proj, $committee);
+                    $provisionedAny = true;
                 }
             }
         }
+        if ($provisionedAny) {
+            ChatConversationListService::forgetForUser($user->id);
+        }
+
+        // Reuse cached conversation list across all user projects before selecting default chat
+        $allEventConversationsData = $this->conversationListService->getCachedAllEventConversationsPayload($user, $userProjects);
 
         $explicitConversationParam = $request->query('conversation');
         $targetProjectParam = $projectId ?? $request->query('project');
@@ -254,10 +301,10 @@ class ChatController extends Controller
         if ($explicitConversationParam) {
             $candidateChat = Chat::query()
                 ->where('id', $explicitConversationParam)
-                ->with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
+                ->with(['project.creator', 'project.roleAssignments.user', 'project.coChairDesignations', 'committee', 'directUser1', 'directUser2'])
                 ->first();
 
-            if (!$candidateChat || !$this->authService->canAccessChat($user, $candidateChat)) {
+            if (! $candidateChat || ! $this->authService->canAccessChat($user, $candidateChat)) {
                 abort(404, "This chat isn't available. You may have been removed from the project.");
             }
 
@@ -266,33 +313,48 @@ class ChatController extends Controller
             $candidateChat = Chat::query()
                 ->where('project_id', $targetProjectParam)
                 ->where('type', Chat::TYPE_EVENT)
-                ->with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
+                ->with(['project.creator', 'project.roleAssignments.user', 'project.coChairDesignations', 'committee', 'directUser1', 'directUser2'])
                 ->first();
 
-            if (!$candidateChat) {
+            if (! $candidateChat) {
                 $candidateChat = Chat::query()
                     ->where('id', $targetProjectParam)
-                    ->with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
+                    ->with(['project.creator', 'project.roleAssignments.user', 'project.coChairDesignations', 'committee', 'directUser1', 'directUser2'])
                     ->first();
             }
 
-            if (!$candidateChat || !$this->authService->canAccessChat($user, $candidateChat)) {
+            if (! $candidateChat || ! $this->authService->canAccessChat($user, $candidateChat)) {
                 abort(404, "This chat isn't available. You may have been removed from the project.");
             }
 
             $selectedChat = $candidateChat;
         } else {
-            // Find the first accessible chat for the user across their active events
-            foreach ($userProjects as $proj) {
-                $grouped = $this->authService->getAccessibleConversationsForUser($user, $proj);
-                $firstAccessible = $grouped['event_chat']
-                    ?? $grouped['committee_chats']->first()
-                    ?? $grouped['direct_chats']->first();
-                if ($firstAccessible) {
-                    $selectedChat = Chat::with(['project.creator', 'project.roleAssignments.user', 'committee', 'directUser1', 'directUser2'])
-                        ->find($firstAccessible->id);
+            // Find the first accessible chat ID directly from the cached conversation list (0 extra queries)
+            $firstAccessibleChatId = null;
+            foreach ($allEventConversationsData as $entry) {
+                $convs = $entry['conversations'] ?? [];
+                $eventChat = $convs['event_chat'] ?? null;
+                if (! empty($eventChat['id'])) {
+                    $firstAccessibleChatId = $eventChat['id'];
                     break;
                 }
+                $committeeChats = $convs['committee_chats'] ?? [];
+                $firstComm = is_iterable($committeeChats) ? collect($committeeChats)->first() : null;
+                if (! empty($firstComm['id'])) {
+                    $firstAccessibleChatId = $firstComm['id'];
+                    break;
+                }
+                $directChats = $convs['direct_chats'] ?? [];
+                $firstDirect = is_iterable($directChats) ? collect($directChats)->first() : null;
+                if (! empty($firstDirect['id'])) {
+                    $firstAccessibleChatId = $firstDirect['id'];
+                    break;
+                }
+            }
+
+            if ($firstAccessibleChatId) {
+                $selectedChat = Chat::with(['project.creator', 'project.roleAssignments.user', 'project.coChairDesignations', 'committee', 'directUser1', 'directUser2'])
+                    ->find($firstAccessibleChatId);
             }
         }
 
@@ -321,12 +383,15 @@ class ChatController extends Controller
                 }
             }
 
-            $messages = $messagesQuery->get()->map(function (Message $m) use ($user) {
+            $messages = $messagesQuery->get()->map(function (Message $m) use ($user, $project) {
                 $isDeleted = $m->trashed();
                 $taskData = null;
 
                 if (!$isDeleted && $m->task) {
                     $t = $m->task;
+                    if ($t->activity && (int) $t->activity->project_id === (int) $project->id) {
+                        $t->activity->setRelation('project', $project);
+                    }
                     if (\Illuminate\Support\Facades\Gate::forUser($user)->allows('view', $t)) {
                         $assignees = $t->assignees->isNotEmpty()
                             ? $t->assignees->map(fn($u) => ['id' => $u->id, 'name' => $u->name])->values()
@@ -487,10 +552,18 @@ class ChatController extends Controller
                         $q->where('committee_id', $selectedChat->committee_id);
                     }
                 })
-                ->with(['assignee:id,name', 'activity.committee.project', 'activity.committee.roleAssignments', 'activity.committee.coChairDesignations'])
+                ->with(['assignee:id,name', 'activity.committee.roleAssignments', 'activity.committee.coChairDesignations'])
                 ->latest()
                 ->take(15)
                 ->get()
+                ->each(function (Task $t) use ($project) {
+                    if ($t->activity) {
+                        $t->activity->setRelation('project', $project);
+                        if ($t->activity->committee) {
+                            $t->activity->committee->setRelation('project', $project);
+                        }
+                    }
+                })
                 ->filter(fn (Task $t) => \Illuminate\Support\Facades\Gate::forUser($user)->allows('view', $t))
                 ->take(5)
                 ->map(fn($t) => [
@@ -561,7 +634,6 @@ class ChatController extends Controller
             'id' => $p->id,
             'title' => $p->title,
         ])->values();
-        $allEventConversationsData = $this->conversationListService->getCachedAllEventConversationsPayload($user, $userProjects);
         $eventConversationsData = $activeProject
             ? ($allEventConversationsData->firstWhere('project.id', $activeProject->id)['conversations']
                 ?? $this->conversationListService->buildEventConversationsPayload($user, $activeProject))

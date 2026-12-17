@@ -343,21 +343,56 @@ class SharedPropsService
     }
 
     /**
-     * Return the user's primary system role (memoised per request).
+     * Return the user's primary system role (cached across requests and invalidated on role mutations).
      */
     public function primaryRole(User $user): string
     {
-        return $this->authService->getPrimaryRole($user);
+        return $this->getRoleSummary($user)['primary_role'];
     }
 
     /**
-     * Return all roles held by the user (memoised per request).
+     * Return all roles held by the user (cached across requests and invalidated on role mutations).
      *
      * @return string[]
      */
     public function userRoles(User $user): array
     {
-        return $this->authService->getUserRoles($user);
+        return $this->getRoleSummary($user)['user_roles'];
+    }
+
+    /**
+     * @return array{primary_role: string, user_roles: string[]}
+     */
+    private function getRoleSummary(User $user): array
+    {
+        if ($this->authService->isAdmin($user)) {
+            return [
+                'primary_role' => \App\Services\Authorization\RoleRegistry::ROLE_SYSTEM_ADMIN,
+                'user_roles' => [\App\Services\Authorization\RoleRegistry::ROLE_SYSTEM_ADMIN],
+            ];
+        }
+
+        return once(fn () => Cache::remember(
+            "shared_roles_user_{$user->id}",
+            900,
+            function () use ($user) {
+                $roles = $this->authService->getUserRoles($user);
+                $primary = \App\Services\Authorization\RoleRegistry::ROLE_MEMBER;
+
+                if (in_array(\App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON, $roles, true)) {
+                    $primary = \App\Services\Authorization\RoleRegistry::ROLE_CHAIRPERSON;
+                } elseif (in_array(\App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR, $roles, true)) {
+                    $primary = \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR;
+                } elseif (in_array(\App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR, $roles, true)) {
+                    $primary = \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR;
+                }
+
+                return [
+                    'primary_role' => $primary,
+                    'user_roles' => $roles,
+                ];
+            }
+        ));
     }
 
     /**
@@ -443,11 +478,17 @@ class SharedPropsService
         Cache::forget("shared_work_counts_user_{$userId}");
     }
 
+    public static function forgetRolesCache(int|string $userId): void
+    {
+        Cache::forget("shared_roles_user_{$userId}");
+    }
+
     public static function forgetAllForUser(int|string $userId): void
     {
         self::forgetNotificationCache($userId);
         self::forgetMessageCountCache($userId);
         self::forgetWorkCountsCache($userId);
+        self::forgetRolesCache($userId);
     }
 
     /**

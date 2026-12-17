@@ -185,7 +185,7 @@ function SidebarNavItem({
     const linkContent = (
         <Link
             href={item.href}
-            prefetch
+            prefetch="click"
             onClick={onClick}
             className={`${baseClass} ${isActive ? activeClass : inactiveClass} focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2`}
             aria-label={item.name}
@@ -887,7 +887,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
-                            prefetch
+                            prefetch="click"
                             className="md:hidden flex items-center justify-center w-9 h-9 rounded-[8px] bg-[color:var(--accent)] text-white shrink-0"
                             aria-label="ITASK Home"
                         >
@@ -1219,7 +1219,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         <Link
                             key={`mobile-${item.name}`}
                             href={item.href}
-                            prefetch
+                            prefetch="click"
                             aria-current={isActive ? 'page' : undefined}
                             className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-[8px] transition-colors ${isActive
                                 ? 'text-white font-semibold'

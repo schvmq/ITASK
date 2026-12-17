@@ -1,6 +1,7 @@
 import React, { InputHTMLAttributes, forwardRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check } from 'lucide-react';
+import { DURATION, EASE_OUT } from '@/animations';
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
     label?: string;
@@ -51,15 +52,16 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
                                 ? 'bg-[color:var(--primary)] border-[color:var(--primary)] text-white'
                                 : 'border-[color:var(--border)] bg-[color:var(--background)] group-hover:border-[color:var(--primary)]'
                         } peer-focus-visible:outline-3 peer-focus-visible:outline-[color:var(--primary)] peer-focus-visible:outline-offset-2 ${className}`}
-                        whileTap={!disabled ? { scale: 0.92 } : undefined}
+                        whileTap={!disabled ? { scale: 0.94 } : undefined}
+                        transition={{ duration: DURATION.fast, ease: EASE_OUT }}
                     >
                         <AnimatePresence>
                             {isChecked && (
                                 <motion.div
-                                    initial={{ scale: 0 }}
-                                    animate={{ scale: 1 }}
-                                    exit={{ scale: 0 }}
-                                    transition={{ type: 'spring', damping: 15 }}
+                                    initial={{ scale: 0.6, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    exit={{ scale: 0.6, opacity: 0 }}
+                                    transition={{ duration: DURATION.fast, ease: EASE_OUT }}
                                     className="flex items-center justify-center"
                                 >
                                     <Check className="w-3 h-3 stroke-[3] text-white" />

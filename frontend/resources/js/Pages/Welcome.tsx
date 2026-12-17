@@ -539,7 +539,7 @@ export default function Welcome({
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <Link
                             href="/my-tasks"
-                            prefetch
+                            prefetch="click"
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
                             <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
@@ -552,7 +552,7 @@ export default function Welcome({
 
                         <Link
                             href="/projects"
-                            prefetch
+                            prefetch="click"
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
                             <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
@@ -565,7 +565,7 @@ export default function Welcome({
 
                         <Link
                             href="/my-tasks?status=Under+Review"
-                            prefetch
+                            prefetch="click"
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
                             <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
@@ -751,7 +751,7 @@ export default function Welcome({
                                                 Create Event
                                             </Button>
                                         )}
-                                        <Link href="/my-tasks" prefetch>
+                                        <Link href="/my-tasks" prefetch="click">
                                             <Button
                                                 variant="secondary"
                                                 size="sm"

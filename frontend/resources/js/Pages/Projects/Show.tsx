@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
+import axios from 'axios';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import { staggerContainer, cardVariant, rowVariant } from '@/animations';
@@ -557,7 +558,26 @@ export default function ProjectShow({
     };
 
     const pageProps = usePage().props as any;
-    const globalAvailableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
+    const sharedAvailableUsers: Array<{ id: number; name: string; email: string }> = pageProps?.available_users || [];
+    const [lazyAvailableUsers, setLazyAvailableUsers] = useState<Array<{ id: number; name: string; email: string }>>([]);
+    const globalAvailableUsers = sharedAvailableUsers.length > 0 ? sharedAvailableUsers : lazyAvailableUsers;
+
+    useEffect(() => {
+        const needsUsers = isInlineAddingCommittee || isEditCommitteeModalOpen;
+        if (!needsUsers || sharedAvailableUsers.length > 0 || lazyAvailableUsers.length > 0) return;
+        let cancelled = false;
+        axios
+            .get('/api/users/available')
+            .then((res) => {
+                if (!cancelled && Array.isArray(res.data?.users)) {
+                    setLazyAvailableUsers(res.data.users);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [isInlineAddingCommittee, isEditCommitteeModalOpen, sharedAvailableUsers.length, lazyAvailableUsers.length]);
 
     // Eligible candidates for Committee Chairperson and Co-Chair (Overall Chair is excluded)
     const committeeCandidates = useMemo(() => {

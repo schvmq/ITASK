@@ -243,7 +243,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
 
                             <Link
                                 href="/projects/smart-import"
-                                prefetch
+                                prefetch="click"
                                 data-testid="events-smart-so-import"
                                 className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[#F3D3C1] bg-[#FFF8F4] hover:bg-[#FFF0E8] text-xs font-semibold text-[#C94A0C] transition-colors"
                             >

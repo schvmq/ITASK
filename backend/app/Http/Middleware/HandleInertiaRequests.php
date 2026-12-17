@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Services\SharedPropsService;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -76,7 +77,7 @@ class HandleInertiaRequests extends Middleware
             'userRoles'              => $user ? $this->sharedProps->userRoles($user)             : [],
             'active_projects_count'  => $user ? $this->sharedProps->activeProjectsCount($user)  : 0,
             'pending_reviews_count'  => $user ? $this->sharedProps->pendingReviewsCount($user)  : 0,
-            'available_users'        => fn () => $user ? $this->sharedProps->availableUsers($user) : [],
+            'available_users'        => Inertia::optional(fn () => $user ? $this->sharedProps->availableUsers($user) : []),
         ];
     }
 }

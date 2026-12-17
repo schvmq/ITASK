@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
 import { motion, HTMLMotionProps } from 'motion/react';
 import { ButtonVariant, ButtonSize } from '@/types';
+import { DURATION, EASE_OUT } from '@/animations';
 
 export interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
     variant?: ButtonVariant;
@@ -49,12 +50,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ) => {
         const isDisabled = disabled || isLoading;
 
-        const defaultHover = !isDisabled
-            ? variant === 'primary'
-                ? { scale: 1.02 }
-                : { scale: 1.01 }
-            : undefined;
-
         const defaultTap = !isDisabled ? { scale: 0.98 } : undefined;
 
         return (
@@ -62,9 +57,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
                 ref={ref}
                 disabled={isDisabled}
                 aria-busy={isLoading ? true : undefined}
-                whileHover={whileHover !== undefined ? whileHover : defaultHover}
+                whileHover={whileHover}
                 whileTap={whileTap !== undefined ? whileTap : defaultTap}
-                transition={{ type: 'spring', damping: 20, stiffness: 400 }}
+                transition={{ duration: DURATION.fast, ease: EASE_OUT }}
                 className={`inline-flex items-center justify-center transition-colors duration-150 select-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
                 {...props}
             >

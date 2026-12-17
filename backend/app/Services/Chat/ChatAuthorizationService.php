@@ -30,16 +30,26 @@ class ChatAuthorizationService
         }
 
         // Check if user has any active role assignment in the event
-        $hasRole = ProjectRoleAssignment::query()
-            ->where('project_id', $project->id)
-            ->where('user_id', $user->id)
-            ->exists();
+        if ($project->relationLoaded('roleAssignments')) {
+            if ($project->roleAssignments->where('user_id', $user->id)->isNotEmpty()) {
+                return true;
+            }
+        } else {
+            $hasRole = ProjectRoleAssignment::query()
+                ->where('project_id', $project->id)
+                ->where('user_id', $user->id)
+                ->exists();
 
-        if ($hasRole) {
-            return true;
+            if ($hasRole) {
+                return true;
+            }
         }
 
         // Check if user has an event-level or committee-level co-chair designation
+        if ($project->relationLoaded('coChairDesignations')) {
+            return $project->coChairDesignations->where('user_id', $user->id)->isNotEmpty();
+        }
+
         return CoChairDesignation::query()
             ->where('project_id', $project->id)
             ->where('user_id', $user->id)
@@ -51,6 +61,25 @@ class ChatAuthorizationService
      */
     public function getEffectiveOverallChair(Project $project): ?User
     {
+        if ($project->relationLoaded('roleAssignments')) {
+            $leaderAssignment = $project->roleAssignments->first(
+                fn ($a) => $a->committee_id === null
+                    && in_array($a->role, [RoleRegistry::ROLE_CHAIRPERSON, 'Project Leader'], true)
+            );
+
+            if ($leaderAssignment) {
+                return $leaderAssignment->relationLoaded('user')
+                    ? $leaderAssignment->user
+                    : User::find($leaderAssignment->user_id);
+            }
+
+            if ($project->roleAssignments->isEmpty() && $project->created_by) {
+                return $project->relationLoaded('creator') ? $project->creator : User::find($project->created_by);
+            }
+
+            return null;
+        }
+
         $leaderAssignment = ProjectRoleAssignment::query()
             ->with('user')
             ->where('project_id', $project->id)
@@ -99,6 +128,13 @@ class ChatAuthorizationService
             return false;
         }
 
+        if ($project->relationLoaded('coChairDesignations')) {
+            return $project->coChairDesignations
+                ->where('user_id', $user->id)
+                ->whereNull('committee_id')
+                ->isNotEmpty();
+        }
+
         return CoChairDesignation::query()
             ->where('project_id', $project->id)
             ->where('user_id', $user->id)
@@ -113,6 +149,17 @@ class ChatAuthorizationService
     {
         if (!$user || $user->isAdmin()) {
             return false;
+        }
+
+        if ($project->relationLoaded('roleAssignments')) {
+            return $project->roleAssignments
+                ->where('user_id', $user->id)
+                ->whereIn('role', [
+                    RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                    'Project Committee',
+                    'Project Staff',
+                ])
+                ->isNotEmpty();
         }
 
         return ProjectRoleAssignment::query()
@@ -135,6 +182,17 @@ class ChatAuthorizationService
             return false;
         }
 
+        if ($committee->relationLoaded('roleAssignments')) {
+            return $committee->roleAssignments
+                ->where('user_id', $user->id)
+                ->whereIn('role', [
+                    RoleRegistry::ROLE_COMMITTEE_CHAIR,
+                    'Project Committee',
+                    'Project Staff',
+                ])
+                ->isNotEmpty();
+        }
+
         return ProjectRoleAssignment::query()
             ->where('committee_id', $committee->id)
             ->where('user_id', $user->id)
@@ -155,6 +213,12 @@ class ChatAuthorizationService
             return false;
         }
 
+        if ($committee->relationLoaded('coChairDesignations')) {
+            return $committee->coChairDesignations
+                ->where('user_id', $user->id)
+                ->isNotEmpty();
+        }
+
         return CoChairDesignation::query()
             ->where('committee_id', $committee->id)
             ->where('user_id', $user->id)
@@ -168,6 +232,17 @@ class ChatAuthorizationService
     {
         if (!$user || $user->isAdmin()) {
             return false;
+        }
+
+        if ($committee->relationLoaded('roleAssignments')) {
+            return $committee->roleAssignments
+                ->where('user_id', $user->id)
+                ->whereIn('role', [
+                    RoleRegistry::ROLE_MEMBER,
+                    'Committee Staff',
+                    'Project Member',
+                ])
+                ->isNotEmpty();
         }
 
         return ProjectRoleAssignment::query()
