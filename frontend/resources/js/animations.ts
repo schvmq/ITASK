@@ -1,48 +1,61 @@
-import type { Variants } from 'motion/react';
+import type { Transition, Variants } from 'motion/react';
 
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
+export const SPRING_UI: Transition = {
+    type: 'spring',
+    stiffness: 260,
+    damping: 26,
+};
+
+export const FADE_EASE: Transition = {
+    duration: 0.25,
+    ease: 'easeOut',
+};
+
 export const DURATION = {
-    fast: 0.15,
-    overlay: 0.2,
-    enter: 0.28,
-    progress: 0.32,
+    fast: 0.18,
+    overlay: 0.25,
+    enter: 0.32,
+    progress: 0.35,
 } as const;
 
-// Container variant for staggered child reveals
+// Orchestrated single entrance per page (60-80ms stagger)
 export const staggerContainer: Variants = {
     hidden: { opacity: 0 },
     visible: {
         opacity: 1,
         transition: {
-            staggerChildren: 0.04,
+            staggerChildren: 0.07,
             delayChildren: 0.02,
         },
     },
 };
 
-// Card entrance variant (gentle upward glide into view)
-export const cardVariant: Variants = {
-    hidden: { opacity: 0, y: 8 },
+// Surface entrance: fade + rise 12px (transform + opacity only)
+export const surfaceRiseVariant: Variants = {
+    hidden: { opacity: 0, y: 12 },
     visible: {
         opacity: 1,
         y: 0,
         transition: {
             duration: DURATION.enter,
-            ease: EASE_OUT,
+            ease: 'easeOut',
         },
     },
 };
 
-// Row item variant for lists and checklists
+// Alias preserved for existing callers
+export const cardVariant: Variants = surfaceRiseVariant;
+
 export const rowVariant: Variants = {
-    hidden: { opacity: 0, y: 6 },
+    hidden: { opacity: 0, y: 8 },
     visible: {
         opacity: 1,
         y: 0,
         transition: {
             duration: DURATION.overlay,
-            ease: EASE_OUT,
+            ease: 'easeOut',
         },
     },
     exit: {
@@ -50,12 +63,11 @@ export const rowVariant: Variants = {
         y: -4,
         transition: {
             duration: DURATION.fast,
-            ease: EASE_OUT,
+            ease: 'easeOut',
         },
     },
 };
 
-// Subtle fade+scale reveal for badges and numbers
 export const badgePopVariant: Variants = {
     hidden: { scale: 0.96, opacity: 0 },
     visible: {
@@ -63,7 +75,7 @@ export const badgePopVariant: Variants = {
         opacity: 1,
         transition: {
             duration: DURATION.fast,
-            ease: EASE_OUT,
+            ease: 'easeOut',
         },
     },
 };
@@ -72,26 +84,24 @@ export const modalOverlayVariant: Variants = {
     hidden: { opacity: 0 },
     visible: {
         opacity: 1,
-        transition: { duration: DURATION.fast, ease: EASE_OUT },
+        transition: { duration: 0.2, ease: 'easeOut' },
     },
     exit: {
         opacity: 0,
-        transition: { duration: DURATION.fast, ease: EASE_OUT },
+        transition: { duration: 0.18, ease: 'easeOut' },
     },
 };
 
 export const modalPanelVariant: Variants = {
-    hidden: { opacity: 0, scale: 0.97, y: 6 },
+    hidden: { opacity: 0, scale: 0.96 },
     visible: {
         opacity: 1,
         scale: 1,
-        y: 0,
-        transition: { duration: DURATION.overlay, ease: EASE_OUT },
+        transition: { duration: 0.24, ease: 'easeOut' },
     },
     exit: {
         opacity: 0,
-        scale: 0.98,
-        y: 4,
-        transition: { duration: DURATION.fast, ease: EASE_OUT },
+        scale: 0.96,
+        transition: { duration: 0.18, ease: 'easeOut' },
     },
 };

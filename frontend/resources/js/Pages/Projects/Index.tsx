@@ -1,7 +1,10 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { motion } from 'motion/react';
 import { AppLayout, openCreateProjectModal, openEventPopup } from '@/Layouts/AppLayout';
+import { staggerContainer, surfaceRiseVariant, SPRING_UI } from '@/animations';
 import { Button } from '@/Components/Button';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { Card } from '@/Components/Card';
 import { Pagination } from '@/Components/Pagination';
 import { EmptyState } from '@/Components/EmptyState';
@@ -80,6 +83,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
 
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [roleFilter, setRoleFilter] = useState<string>(initialRole);
+    const roleTabUnderline = useSlidingIndicator<HTMLDivElement>(roleFilter);
     const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
     const [currentPage, setCurrentPage] = useState<number>(Number.isInteger(initialPage) && initialPage > 0 ? initialPage : 1);
     const [pageSize, setPageSize] = useState<number>([5, 10, 25].includes(initialSize) ? initialSize : 5);
@@ -217,15 +221,24 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="projects">
             <Head title="Events" />
+            <div className="itask-home-dotfield" aria-hidden="true" />
 
-            <div className="space-y-4">
+            <motion.div
+                variants={staggerContainer}
+                initial="hidden"
+                animate="visible"
+                className="relative z-10 space-y-5 pt-2"
+            >
                 {/* ══ 1. Page Header ══ */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <motion.div
+                    variants={surfaceRiseVariant}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
                     <div>
-                        <h1 className="font-heading text-2xl font-bold text-[color:var(--text)] tracking-tight leading-tight">
+                        <h1 className="font-heading text-2xl sm:text-[1.75rem] font-bold text-[color:var(--text)] tracking-[-0.03em] leading-tight">
                             Events
                         </h1>
-                        <p className="text-[0.8125rem] text-[color:var(--muted)] mt-0.5">
+                        <p className="text-[0.84375rem] text-[color:var(--muted)] mt-1 max-w-[72ch]">
                             Select an event to manage committees, team assignments, and deliverables.
                         </p>
                     </div>
@@ -235,7 +248,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             <button
                                 type="button"
                                 onClick={() => setIsJoinCodeOpen(true)}
-                                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-xs font-medium text-[color:var(--text)] cursor-pointer transition-colors"
+                                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] shadow-[var(--shadow-2xs)] text-xs font-medium text-[color:var(--text)] cursor-pointer transition-colors"
                             >
                                 <KeyRound className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                 <span>Join code</span>
@@ -245,16 +258,16 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                 href="/projects/smart-import"
                                 prefetch="click"
                                 data-testid="events-smart-so-import"
-                                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[#F3D3C1] bg-[#FFF8F4] hover:bg-[#FFF0E8] text-xs font-semibold text-[#C94A0C] transition-colors"
+                                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] hover:border-[color:var(--border-strong)] shadow-[var(--shadow-2xs)] text-xs font-medium text-[color:var(--text)] transition-colors"
                             >
-                                <FileText className="w-3.5 h-3.5 shrink-0" />
+                                <FileText className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
                                 <span>Smart S.O. Import</span>
                             </Link>
 
                             <Button
                                 variant="primary"
                                 size="sm"
-                                className="!min-h-0 h-9 px-3.5 cursor-pointer"
+                                className="!min-h-0 h-9 px-4 cursor-pointer"
                                 onClick={() => openCreateProjectModal()}
                                 leftIcon={<Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />}
                             >
@@ -262,79 +275,87 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             </Button>
                         </div>
                     )}
-                </div>
+                </motion.div>
 
-                {/* ══ 2. Search & Segmented Role Tabs ══ */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="relative flex-1 min-w-[200px] max-w-xs">
-                        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
-                        <input
-                            type="text"
-                            placeholder="Search events..."
-                            value={searchTerm}
-                            onChange={(e) => handleSearchChange(e.target.value)}
-                            className="w-full h-9 pl-8 pr-8 text-xs bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
-                        />
-                        {searchTerm && (
-                            <button
-                                type="button"
-                                onClick={() => handleSearchChange('')}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
-                                aria-label="Clear search"
-                            >
-                                <X className="w-3.5 h-3.5" />
-                            </button>
-                        )}
-                    </div>
-
-                    <div
-                        className="inline-flex items-center p-0.5 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)]"
-                        role="tablist"
-                        aria-label="Filter events by role"
-                    >
-                        {[
-                            { id: 'ALL', label: 'All' },
-                            { id: 'Chairing', label: 'Chairing' },
-                            { id: 'Committee', label: 'Committee' },
-                        ].map((tab) => {
-                            const isSelected =
-                                roleFilter === tab.id ||
-                                (tab.id === 'Chairing' && roleFilter === 'Leader') ||
-                                (tab.id === 'Committee' && roleFilter === 'Staff');
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={isSelected}
-                                    onClick={() => handleRoleFilterChange(tab.id)}
-                                    className={`px-3 h-8 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
-                                        isSelected
-                                            ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                            : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
-                                    }`}
-                                >
-                                    {tab.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => handleStatusFilterChange(e.target.value)}
-                        className="h-9 py-1 px-2.5 text-xs bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
-                        aria-label="Filter by event status"
-                    >
-                        <option value="ALL">All statuses</option>
-                        <option value="Active">Active only</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Archived">Archived</option>
-                    </select>
-                </div>
-
-                {/* ══ 3. Clean 4-Column Events Card ══ */}
+                {/* ══ 2. Single Crisp White Events Card with Inline Underlined Filter Strip ══ */}
+                <motion.div variants={surfaceRiseVariant}>
                 <Card padding="none" className="overflow-hidden">
+                    <div className="px-5 pt-3.5 pb-0 border-b border-[color:var(--border)] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-5">
+                            <div
+                                ref={roleTabUnderline.containerRef}
+                                className="relative inline-flex items-center gap-5"
+                                role="tablist"
+                                aria-label="Filter events by role"
+                            >
+                                <SlidingIndicator
+                                    rect={roleTabUnderline.rect}
+                                    variant="underline"
+                                    className="bg-[color:var(--accent)]"
+                                />
+                                {[
+                                    { id: 'ALL', label: 'All' },
+                                    { id: 'Chairing', label: 'Chairing' },
+                                    { id: 'Committee', label: 'Committee' },
+                                ].map((tab) => {
+                                    const isSelected =
+                                        roleFilter === tab.id ||
+                                        (tab.id === 'Chairing' && roleFilter === 'Leader') ||
+                                        (tab.id === 'Committee' && roleFilter === 'Staff');
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isSelected}
+                                            data-pill-active={isSelected ? 'true' : undefined}
+                                            onClick={() => handleRoleFilterChange(tab.id)}
+                                            className={`relative pb-3 text-[0.8125rem] transition-colors cursor-pointer ${
+                                                isSelected
+                                                    ? 'text-[color:var(--text)] font-semibold'
+                                                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
+                                            }`}
+                                        >
+                                            <span>{tab.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => handleStatusFilterChange(e.target.value)}
+                                className="mb-2.5 h-8 py-0.5 pl-2.5 pr-7 text-xs bg-transparent hover:bg-[color:var(--soft-surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent hover:border-[color:var(--border)] rounded-[8px] cursor-pointer font-medium"
+                                aria-label="Filter by event status"
+                            >
+                                <option value="ALL">All statuses</option>
+                                <option value="Active">Active only</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Archived">Archived</option>
+                            </select>
+                        </div>
+
+                        <div className="relative mb-2.5 w-full sm:w-56">
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
+                            <input
+                                type="text"
+                                placeholder="Search events..."
+                                value={searchTerm}
+                                onChange={(e) => handleSearchChange(e.target.value)}
+                                className="w-full h-8 pl-8 pr-7 text-xs bg-[color:var(--card-surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] placeholder:text-[color:var(--muted)] focus:bg-[color:var(--surface)] focus-visible:outline-2 focus-visible:outline-[color:var(--accent)] transition-colors"
+                            />
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleSearchChange('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[color:var(--muted)] hover:text-[color:var(--text)] cursor-pointer"
+                                    aria-label="Clear search"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
                     {totalItems === 0 ? (
                         <div className="p-8">
                             <EmptyState
@@ -373,7 +394,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
+                                        <tr className="border-b border-[color:var(--border)] bg-[color:var(--glass-bg-subtle)] font-mono text-[0.6875rem] font-semibold text-[color:var(--muted)] uppercase tracking-wider">
                                             <th className="py-2.5 pl-4 pr-3">Event</th>
                                             <th className="py-2.5 px-3">Structure</th>
                                             <th className="py-2.5 px-3">Progress</th>
@@ -410,8 +431,11 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                                                 aria-hidden="true"
                                                                 className={`w-1 rounded-full shrink-0 ${getRoleAccentColor(project.role)}`}
                                                             />
-                                                            <div className="min-w-0">
-                                                                <span className="font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors block leading-snug">
+                                                            <div className="min-w-0 max-w-[26rem]">
+                                                                <span
+                                                                    title={project.title}
+                                                                    className="font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent-text)] transition-colors block leading-snug truncate"
+                                                                >
                                                                     {project.title}
                                                                 </span>
                                                                 <span className="text-xs text-[color:var(--muted)]">
@@ -508,7 +532,7 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                                 </table>
                             </div>
 
-                            <div className="px-4 py-2 border-t border-[color:var(--border)] bg-[color:var(--soft-surface)]/25">
+                            <div className="px-4 py-2.5 border-t border-[color:var(--border)] bg-[color:var(--glass-bg-subtle)]">
                                 <Pagination
                                     compact
                                     currentPage={safePage}
@@ -523,7 +547,8 @@ export default function ProjectsIndex({ projects = [] }: ProjectsIndexProps) {
                         </>
                     )}
                 </Card>
-            </div>
+                </motion.div>
+            </motion.div>
 
             <JoinProjectModal
                 isOpen={isJoinCodeOpen}

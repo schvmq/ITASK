@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
-import { motion, HTMLMotionProps } from 'motion/react';
+import { AnimatePresence, motion, HTMLMotionProps } from 'motion/react';
 import { ButtonVariant, ButtonSize } from '@/types';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import { DURATION, EASE_OUT } from '@/animations';
 
 export interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
@@ -14,21 +15,21 @@ export interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'>
 
 const variantStyles: Record<ButtonVariant, string> = {
     primary:
-        'bg-[color:var(--primary-btn)] hover:opacity-90 text-white font-semibold border border-transparent',
+        'bg-[color:var(--primary-btn)] hover:bg-[color:var(--primary-btn-hover)] text-[color:var(--primary-btn-text)] font-semibold border border-transparent shadow-[var(--shadow-xs)]',
     secondary:
-        'bg-[color:var(--soft-surface)] hover:bg-[color:color-mix(in_srgb,var(--text)_9%,var(--background))] text-[color:var(--text)] border border-[color:var(--border)] font-medium',
+        'bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--border-strong)] font-medium shadow-[var(--shadow-2xs)]',
     outline:
-        'bg-transparent hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] font-medium',
+        'bg-[color:var(--surface)] hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-[color:var(--border)] hover:border-[color:var(--border-strong)] font-medium',
     danger:
-        'bg-[color:var(--primary)] hover:opacity-90 text-white font-semibold border border-transparent',
+        'bg-[color:var(--status-danger)] hover:opacity-90 text-white font-semibold border border-transparent shadow-[var(--shadow-xs)]',
     ghost:
         'bg-transparent hover:bg-[color:var(--soft-surface)] text-[color:var(--text)] border border-transparent font-medium',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-    sm: 'text-xs px-3 py-2 min-h-[44px] rounded-[8px] gap-1.5',
-    md: 'text-sm px-4 py-2 min-h-[44px] rounded-[8px] gap-2',
-    lg: 'text-[0.9375rem] px-5 py-2.5 min-h-[44px] rounded-[8px] gap-2.5',
+    sm: 'text-xs px-3.5 py-2 min-h-[38px] rounded-[10px] gap-1.5',
+    md: 'text-sm px-4 py-2 min-h-[42px] rounded-[10px] gap-2',
+    lg: 'text-[0.9375rem] px-5 py-2.5 min-h-[46px] rounded-[12px] gap-2.5',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -49,8 +50,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref
     ) => {
         const isDisabled = disabled || isLoading;
-
-        const defaultTap = !isDisabled ? { scale: 0.98 } : undefined;
+        const defaultTap = !isDisabled ? { scale: 0.97 } : undefined;
+        const loaderColor =
+            variant === 'primary' || variant === 'danger' ? '#FFFFFF' : '#C94A0C';
 
         return (
             <motion.button
@@ -63,34 +65,42 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
                 className={`inline-flex items-center justify-center transition-colors duration-150 select-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2 ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
                 {...props}
             >
-                {isLoading ? (
-                    <svg
-                        className="animate-spin h-4 w-4 shrink-0 text-current"
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                    >
-                        <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                        />
-                        <path
-                            className="opacity-75"
-                            fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        />
-                    </svg>
-                ) : (
-                    leftIcon && <span className="inline-flex shrink-0 items-center justify-center">{leftIcon}</span>
-                )}
-                {typeof children === 'string' ? <span>{children}</span> : children}
-                {!isLoading && rightIcon && (
-                    <span className="inline-flex shrink-0 items-center justify-center">{rightIcon}</span>
-                )}
+                <AnimatePresence mode="wait" initial={false}>
+                    {isLoading ? (
+                        <motion.span
+                            key="btn-loading"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                            className="inline-flex items-center justify-center"
+                        >
+                            <LoaderGooeyBlobs size={7} color={loaderColor} />
+                            <span className="sr-only">Loading</span>
+                        </motion.span>
+                    ) : (
+                        <motion.span
+                            key="btn-label"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                            className="inline-flex items-center justify-center gap-1.5"
+                        >
+                            {leftIcon && (
+                                <span className="inline-flex shrink-0 items-center justify-center">
+                                    {leftIcon}
+                                </span>
+                            )}
+                            {typeof children === 'string' ? <span>{children}</span> : children}
+                            {rightIcon && (
+                                <span className="inline-flex shrink-0 items-center justify-center">
+                                    {rightIcon}
+                                </span>
+                            )}
+                        </motion.span>
+                    )}
+                </AnimatePresence>
             </motion.button>
         );
     }

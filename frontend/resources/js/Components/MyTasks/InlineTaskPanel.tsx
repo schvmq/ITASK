@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
 import {
     AlertTriangle,
     Calendar,
@@ -868,10 +870,35 @@ export const InlineTaskPanel: React.FC<InlineTaskPanelProps> = ({
                                 type="button"
                                 disabled={isUploading}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="px-2 py-0.5 rounded-[6px] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--accent)] text-[0.6875rem] font-medium text-[color:var(--text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                                className="glass-subtle !rounded-full px-3 py-1 hover:border-[color:var(--accent)] text-[0.6875rem] font-medium text-[color:var(--text)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[28px]"
                             >
-                                <Paperclip className="w-3 h-3 shrink-0" />
-                                <span>{isUploading ? 'Uploading...' : 'Attach MOV'}</span>
+                                <AnimatePresence mode="wait" initial={false}>
+                                    {isUploading ? (
+                                        <motion.span
+                                            key="mov-uploading"
+                                            initial={{ opacity: 0 }}
+                                            animate={{ opacity: 1 }}
+                                            exit={{ opacity: 0 }}
+                                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                                            className="inline-flex items-center gap-1.5"
+                                        >
+                                            <LoaderGooeyBlobs size={6} color="#C94A0C" />
+                                            <span className="sr-only">Uploading</span>
+                                        </motion.span>
+                                    ) : (
+                                        <motion.span
+                                            key="mov-attach"
+                                            initial={{ opacity: 0 }}
+                                            animate={{ opacity: 1 }}
+                                            exit={{ opacity: 0 }}
+                                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                                            className="inline-flex items-center gap-1"
+                                        >
+                                            <Paperclip className="w-3 h-3 shrink-0" />
+                                            <span>Attach MOV</span>
+                                        </motion.span>
+                                    )}
+                                </AnimatePresence>
                             </button>
                         </>
                     )}

@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { AnimatePresence, motion } from 'motion/react';
 import { CalendarDays, GanttChartSquare } from 'lucide-react';
 import { WorkspaceCalendarPanel, type WorkspaceCalendarEvent } from '@/Components/WorkspaceCalendarPanel';
 import { GanttTimeline } from '@/Components/GanttTimeline';
-import { Spinner } from '@/Components/LoadingState';
+import { LoaderGooeyBlobs } from '@/Components/ui/loaders-gooey-blobs';
+import { SlidingIndicator, useSlidingIndicator } from '@/Components/SlidingPillTrack';
 import { EmptyState } from '@/Components/EmptyState';
 import { Card } from '@/Components/Card';
+import { FADE_EASE, SPRING_UI, staggerContainer, surfaceRiseVariant } from '@/animations';
 import { type ProjectTimelineData } from '@/types';
 
 export interface TimelineProjectSummary {
@@ -38,6 +41,7 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
     initialTimelines,
 }) => {
     const [mode, setMode] = useState<'calendar' | 'timeline'>(initialMode);
+    const modeUnderline = useSlidingIndicator<HTMLDivElement>(mode);
 
     // Calendar data state
     const [calendarEvents, setCalendarEvents] = useState<WorkspaceCalendarEvent[]>(
@@ -172,63 +176,113 @@ export const UnifiedScheduleView: React.FC<UnifiedScheduleViewProps> = ({
                 </div>
 
                 <div
-                    className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0 self-start sm:self-auto"
+                    ref={modeUnderline.containerRef}
+                    className="relative inline-flex items-center gap-5 border-b border-[color:var(--border)] shrink-0 self-start sm:self-auto"
                     role="tablist"
                     aria-label="Schedule view switcher"
                 >
+                    <SlidingIndicator
+                        rect={modeUnderline.rect}
+                        variant="underline"
+                        className="bg-[color:var(--accent)]"
+                    />
                     <button
                         type="button"
                         role="tab"
                         aria-selected={mode === 'calendar'}
+                        data-pill-active={mode === 'calendar' ? 'true' : undefined}
                         onClick={() => setMode('calendar')}
-                        className={`px-3.5 min-h-[34px] rounded-[6px] text-[0.8125rem] font-medium transition-colors cursor-pointer ${
+                        className={`relative pb-2.5 text-[0.875rem] transition-colors cursor-pointer ${
                             mode === 'calendar'
-                                ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                ? 'text-[color:var(--text)] font-semibold'
+                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                         }`}
                     >
-                        Calendar
+                        <span>Calendar</span>
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={mode === 'timeline'}
+                        data-pill-active={mode === 'timeline' ? 'true' : undefined}
                         onClick={() => setMode('timeline')}
-                        className={`px-3.5 min-h-[34px] rounded-[6px] text-[0.8125rem] font-medium transition-colors cursor-pointer ${
+                        className={`relative pb-2.5 text-[0.875rem] transition-colors cursor-pointer ${
                             mode === 'timeline'
-                                ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
+                                ? 'text-[color:var(--text)] font-semibold'
+                                : 'text-[color:var(--muted)] hover:text-[color:var(--text)] font-medium'
                         }`}
                     >
-                        Timeline
+                        <span>Timeline</span>
                     </button>
                 </div>
             </div>
 
             {/* ══ Active Content ══ */}
-            {mode === 'calendar' ? (
-                loadingCalendar ? (
-                    <Card className="p-8 flex items-center justify-center gap-3 text-[0.8125rem] text-[color:var(--muted)]">
-                        <Spinner size="md" />
-                        <span>Loading calendar deadlines...</span>
-                    </Card>
+            <AnimatePresence mode="wait">
+                {mode === 'calendar' ? (
+                    loadingCalendar ? (
+                        <motion.div
+                            key="calendar-loading"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={FADE_EASE}
+                        >
+                            <Card className="p-10 flex flex-col items-center justify-center gap-3.5 text-[0.8125rem] text-[color:var(--muted)]">
+                                <LoaderGooeyBlobs size={14} color="#C94A0C" />
+                                <span className="font-mono text-xs">Loading calendar deadlines...</span>
+                            </Card>
+                        </motion.div>
+                    ) : (
+                        <motion.div
+                            key="calendar-content"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={FADE_EASE}
+                        >
+                            <WorkspaceCalendarPanel events={calendarEvents} />
+                        </motion.div>
+                    )
+                ) : loadingTimeline ? (
+                    <motion.div
+                        key="timeline-loading"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={FADE_EASE}
+                    >
+                        <Card className="p-10 flex flex-col items-center justify-center gap-3.5 text-[0.8125rem] text-[color:var(--muted)]">
+                            <LoaderGooeyBlobs size={14} color="#C94A0C" />
+                            <span className="font-mono text-xs">Loading Gantt schedule...</span>
+                        </Card>
+                    </motion.div>
+                ) : effectiveTimelines.length === 0 ? (
+                    <motion.div
+                        key="timeline-empty"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={FADE_EASE}
+                    >
+                        <EmptyState
+                            icon={<GanttChartSquare className="w-6 h-6" />}
+                            title="No timeline data available"
+                            description="Events with scheduled start dates and deadlines will appear on the Gantt timeline."
+                        />
+                    </motion.div>
                 ) : (
-                    <WorkspaceCalendarPanel events={calendarEvents} />
-                )
-            ) : loadingTimeline ? (
-                <Card className="p-8 flex items-center justify-center gap-3 text-[0.8125rem] text-[color:var(--muted)]">
-                    <Spinner size="md" />
-                    <span>Loading Gantt schedule...</span>
-                </Card>
-            ) : effectiveTimelines.length === 0 ? (
-                <EmptyState
-                    icon={<GanttChartSquare className="w-6 h-6" />}
-                    title="No timeline data available"
-                    description="Events with scheduled start dates and deadlines will appear on the Gantt timeline."
-                />
-            ) : (
-                <GanttTimeline timelines={effectiveTimelines} isGlobal={true} />
-            )}
+                    <motion.div
+                        key="timeline-content"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={FADE_EASE}
+                    >
+                        <GanttTimeline timelines={effectiveTimelines} isGlobal={true} />
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 };

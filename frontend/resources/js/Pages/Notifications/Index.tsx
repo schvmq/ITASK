@@ -251,10 +251,11 @@ export default function NotificationsIndex({
                         variant="secondary"
                         size="sm"
                         disabled={localUnreadCount === 0 || markingAll}
+                        isLoading={markingAll}
                         onClick={handleMarkAllRead}
+                        leftIcon={<Check className="w-3.5 h-3.5" strokeWidth={2} />}
                         className="self-start sm:self-auto"
                     >
-                        <Check className="w-3.5 h-3.5 mr-1.5" strokeWidth={2} />
                         <span>Mark all as read</span>
                     </Button>
                 </div>
@@ -269,9 +270,9 @@ export default function NotificationsIndex({
                                     key={cat}
                                     type="button"
                                     onClick={() => handleCategoryChange(cat)}
-                                    className={`px-3 min-h-[34px] rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                                    className={`px-3.5 min-h-[34px] rounded-full text-xs font-medium transition-colors cursor-pointer ${
                                         isActive
-                                            ? 'bg-[color:var(--accent)] text-white'
+                                            ? 'bg-[#16130F] text-white dark:bg-[#F5F3EF] dark:text-[#16130F] font-semibold'
                                             : 'text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)]'
                                     }`}
                                 >
@@ -284,10 +285,10 @@ export default function NotificationsIndex({
                     <button
                         type="button"
                         onClick={handleUnreadToggle}
-                        className={`self-start sm:self-auto px-3 min-h-[34px] rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                        className={`self-start sm:self-auto px-3.5 min-h-[34px] rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                             unreadOnly
-                                ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)]'
-                                : 'border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] bg-[color:var(--surface)]'
+                                ? 'bg-[#16130F] text-white dark:bg-[#F5F3EF] dark:text-[#16130F] border-transparent font-semibold'
+                                : 'glass-subtle !rounded-full text-[color:var(--muted)] hover:text-[color:var(--text)]'
                         }`}
                     >
                         Unread only{localUnreadCount > 0 ? ` (${localUnreadCount})` : ''}

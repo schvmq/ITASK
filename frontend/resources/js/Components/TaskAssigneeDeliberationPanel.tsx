@@ -19,6 +19,7 @@ export interface MatchedSkillDetail {
     rating: number | null;
     disqualified?: boolean;
     missing?: boolean;
+    met?: boolean;
     explicit?: boolean;
 }
 

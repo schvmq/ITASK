@@ -25,8 +25,8 @@ export default function Register() {
         >
             <Head title="Register" />
 
-            <div className="mb-5 p-3 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] text-xs text-[color:var(--text)] flex items-start gap-2.5">
-                <Info className="w-4 h-4 text-[color:var(--primary)] shrink-0 mt-0.5" />
+            <div className="glass-subtle mb-5 p-3.5 text-xs text-[color:var(--text)] flex items-start gap-2.5">
+                <Info className="w-4 h-4 text-[color:var(--accent-text)] shrink-0 mt-0.5" />
                 <span>
                     <strong>Requirement:</strong> Registration is restricted to
                     university personnel with an active{' '}
@@ -105,7 +105,7 @@ export default function Register() {
                     Already registered?{' '}
                     <Link
                         href="/login"
-                        className="font-semibold text-[color:var(--primary)] hover:underline"
+                        className="font-semibold text-[color:var(--accent-text)] hover:underline"
                     >
                         Sign in here
                     </Link>

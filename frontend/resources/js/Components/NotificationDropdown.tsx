@@ -156,14 +156,14 @@ export function NotificationDropdown() {
                 <button
                     type="button"
                     data-testid="topbar-notifications-button"
-                    className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--soft-surface)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
+                    className="relative inline-flex items-center justify-center w-9 h-9 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[var(--shadow-2xs)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:border-[color:var(--border-strong)] transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--primary)] focus-visible:outline-offset-2"
                     aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
                     title="Notifications & deadline reminders"
                 >
                     <Bell className="w-[18px] h-[18px] stroke-[2px]" />
                     {unreadCount > 0 && (
                         <span
-                            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[color:var(--primary)] text-white text-[0.625rem] font-bold leading-none flex items-center justify-center ring-2 ring-[color:var(--card)] tabular-nums"
+                            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[color:var(--primary)] text-[color:var(--primary-btn-text)] text-[0.625rem] font-mono font-bold leading-none flex items-center justify-center ring-2 ring-[color:var(--canvas)] tabular-nums"
                             title={`${unreadCount} unread`}
                         >
                             {unreadCount > 99 ? '99+' : unreadCount}
@@ -174,8 +174,7 @@ export function NotificationDropdown() {
 
             <DropdownMenuContent
                 align="end"
-                className="w-80 sm:w-96 p-0 border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] rounded-[12px] overflow-hidden"
-                style={{ boxShadow: 'none' }}
+                className="w-80 sm:w-96 p-0 rounded-[16px] border border-[color:var(--border)] bg-[color:var(--popover)] shadow-[var(--shadow-popover)] text-[color:var(--text)] overflow-hidden"
             >
                 {/* ── Header ── */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-[color:var(--border)] bg-[color:var(--soft-surface)]">
@@ -184,7 +183,7 @@ export function NotificationDropdown() {
                             Notifications
                         </span>
                         {unreadCount > 0 && (
-                            <span className="px-2 py-0.5 text-[0.6875rem] font-semibold bg-[color:var(--status-danger-bg)] text-[color:var(--primary)] border border-[color:var(--status-danger-border)] rounded-full tabular-nums">
+                            <span className="px-2 py-0.5 text-[0.6875rem] font-mono font-semibold bg-[color:var(--status-primary-bg)] text-[color:var(--accent-text)] border border-[color:var(--status-primary-border)] rounded-full tabular-nums">
                                 {unreadCount} new
                             </span>
                         )}

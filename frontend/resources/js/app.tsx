@@ -64,7 +64,7 @@ try {
 const appName = import.meta.env.VITE_APP_NAME || 'ITASK';
 
 // Track active foreground Inertia navigations globally (skip prefetches & S.O. import card)
-// Delay showing the full-screen blur spinner by 220ms so fast tab transitions feel instant
+// Delay full-screen overlay by 220ms so fast navbar tab switches feel instant with zero flash
 if (typeof window !== 'undefined') {
     const SPINNER_DELAY_MS = 220;
     const trackedVisits = new WeakMap<object, { timer: number | null; shown: boolean }>();
@@ -77,39 +77,41 @@ if (typeof window !== 'undefined') {
         const urlStr = String(visit.url ?? '');
         if (
             urlStr.includes('/projects/smart-import/confirm') ||
+            urlStr.includes('/messages') ||
+            urlStr.includes('/chat') ||
+            Boolean((window as any).__itaskInboxMorphActive) ||
             ExtractionProgress.getSnapshot().isOpen
         ) {
             return;
         }
         if (!trackedVisits.has(visit)) {
-            const state: { timer: number | null; shown: boolean } = {
-                timer: null,
-                shown: false,
-            };
-            state.timer = window.setTimeout(() => {
-                state.timer = null;
-                state.shown = true;
+            const entry: { timer: number | null; shown: boolean } = { timer: null, shown: false };
+            entry.timer = window.setTimeout(() => {
+                entry.timer = null;
+                entry.shown = true;
                 GlobalSpinner.show('Loading...');
             }, SPINNER_DELAY_MS);
-            trackedVisits.set(visit, state);
+            trackedVisits.set(visit, entry);
         }
     });
 
-    router.on('finish', (event: any) => {
+    const clearVisit = (event: any) => {
         const visit = event?.detail?.visit;
-        if (visit && typeof visit === 'object') {
-            const state = trackedVisits.get(visit);
-            if (state) {
-                trackedVisits.delete(visit);
-                if (state.timer !== null) {
-                    window.clearTimeout(state.timer);
-                }
-                if (state.shown) {
-                    GlobalSpinner.hide();
-                }
-            }
+        if (!visit || typeof visit !== 'object') return;
+        const entry = trackedVisits.get(visit);
+        if (!entry) return;
+        if (entry.timer !== null) {
+            window.clearTimeout(entry.timer);
+            entry.timer = null;
         }
-    });
+        if (entry.shown) {
+            GlobalSpinner.hide();
+        }
+        trackedVisits.delete(visit);
+    };
+
+    router.on('finish', clearVisit);
+    router.on('error', clearVisit);
 }
 
 createInertiaApp({

@@ -103,7 +103,7 @@ export function CvUploadCard({
             className={
                 embedded
                     ? 'pt-4 border-t border-[color:var(--border)] space-y-3'
-                    : 'rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] p-4 sm:p-5 space-y-3.5'
+                    : 'glass p-4 sm:p-6 space-y-3.5'
             }
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -134,7 +134,7 @@ export function CvUploadCard({
                 </div>
             )}
 
-            <div className="px-3.5 py-2.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="glass-subtle px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                     {profile.has_resume ? (
                         <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -165,10 +165,11 @@ export function CvUploadCard({
                     size="sm"
                     onClick={() => cvInputRef.current?.click()}
                     disabled={isUploadingCv || !currentUserId}
+                    isLoading={isUploadingCv}
+                    leftIcon={<UploadCloud className="w-3.5 h-3.5" />}
                     className="shrink-0 self-start sm:self-auto cursor-pointer"
                 >
-                    <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
-                    {isUploadingCv ? 'Uploading...' : profile.has_resume ? 'Replace CV' : 'Upload CV'}
+                    {profile.has_resume ? 'Replace CV' : 'Upload CV'}
                 </Button>
             </div>
 

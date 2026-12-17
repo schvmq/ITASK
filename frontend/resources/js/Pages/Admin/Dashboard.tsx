@@ -619,12 +619,10 @@ export default function AdminDashboard({
                                                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
                                         }`}
                                     >
-                                        {/* Fluid Sliding Background Indicator */}
                                         {isActive && (
-                                            <motion.div
-                                                layoutId="userViewActivePill"
-                                                className="absolute inset-0 bg-[color:var(--card)] rounded-[8px] shadow-xs border border-[color:var(--border)]"
-                                                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                                            <div
+                                                aria-hidden="true"
+                                                className="absolute inset-0 bg-[color:var(--card)] rounded-[8px] shadow-xs border border-[color:var(--border)] pointer-events-none"
                                             />
                                         )}
                                         <span className="relative z-10">{tab.label}</span>

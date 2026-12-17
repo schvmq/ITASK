@@ -111,8 +111,8 @@
 
 .messaging-root .msg-bubble-sent::selection,
 .messaging-root .msg-bubble-sent *::selection {
-    background-color: #ffffff !important;
-    color: var(--primary, #ea580c) !important;
+    background-color: var(--primary, #C94A0C) !important;
+    color: #ffffff !important;
 }
 
 /* High-contrast selection for incoming received bubbles (primary orange on card surface) */
