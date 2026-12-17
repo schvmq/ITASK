@@ -415,6 +415,32 @@ class SkillProfileService
     }
 
     /**
+     * Retrieve the skill catalog grouped by category for frontend pickers (cached for 1 hour).
+     *
+     * @return array<int, array{id: int, name: string, skills: array<int, array{id: int, code: string, name: string, statement: ?string}>}>
+     */
+    public function getCatalogForPicker(): array
+    {
+        return Cache::remember('skill_catalog_picker_v1', 3600, function () {
+            return SkillCategory::with(['skills' => fn ($q) => $q->orderBy('display_order')])
+                ->orderBy('display_order')
+                ->get()
+                ->map(fn (SkillCategory $cat) => [
+                    'id' => $cat->id,
+                    'name' => $cat->name,
+                    'skills' => $cat->skills->map(fn (Skill $skill) => [
+                        'id' => $skill->id,
+                        'code' => $skill->code,
+                        'name' => $skill->name,
+                        'statement' => $skill->statement,
+                    ])->values()->all(),
+                ])
+                ->values()
+                ->all();
+        });
+    }
+
+    /**
      * Replace explicit skill requirements for a deliverable (Activity).
      *
      * @param array<int|string> $skillIds

@@ -122,8 +122,13 @@ class TabCache
             foreach ($committeeIds as $cid) {
                 self::forgetUser(self::TIMELINE, $uid, "project:{$project->id}:committee:{$cid}");
                 self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}");
+                self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}:calendar");
+                self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}:files");
+                self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}:avail_members");
+                self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}:avail_staff");
             }
             self::forgetUser(self::PROJECT_DETAIL, $uid, "project:{$project->id}");
+            self::forgetUser(self::PROJECT_DETAIL, $uid, "project:{$project->id}:calendar");
             self::forgetUser(self::PROJECT_API, $uid, "project:{$project->id}");
             SharedPropsService::forgetWorkCountsCache($uid);
             SharedPropsService::forgetRolesCache($uid);

@@ -10,6 +10,8 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Authorization\RoleRegistry;
 use App\Services\Cache\TabCache;
+use App\Services\ProjectProgressService;
+use App\Services\SharedPropsService;
 use Illuminate\Support\Facades\DB;
 
 class CommitteeMembershipService

@@ -114,7 +114,7 @@ function CursorGlowTile({ href, value, label, tone }: CursorGlowTileProps) {
     return (
         <Link
             href={href}
-            prefetch
+            prefetch="click"
             onMouseEnter={(e) => {
                 setIsHovered(true);
                 handleMove(e);
@@ -979,7 +979,7 @@ export default function Welcome({
                                     </span>
                                     <Link
                                         href="/projects"
-                                        prefetch
+                                        prefetch="click"
                                         className="text-xs font-semibold text-[color:var(--accent-text)] hover:underline"
                                     >
                                         View all
@@ -1002,7 +1002,7 @@ export default function Welcome({
                                                 <Link
                                                     key={p.id}
                                                     href={`/projects/${p.id}`}
-                                                    prefetch
+                                                    prefetch="click"
                                                     title={p.title}
                                                     className="px-4 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[color:var(--soft-surface)]/75 transition-colors group"
                                                 >
@@ -1122,7 +1122,7 @@ export default function Welcome({
                                     </button>
                                     <Link
                                         href="/projects/smart-import"
-                                        prefetch
+                                        prefetch="click"
                                         className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--accent)]/50 hover:-translate-y-[2px] hover:shadow-[var(--shadow-xs)] transition-all duration-150"
                                     >
                                         <p className="text-xs font-semibold text-[color:var(--text)]">Smart S.O. Import</p>
@@ -1130,7 +1130,7 @@ export default function Welcome({
                                     </Link>
                                     <Link
                                         href="/my-tasks"
-                                        prefetch
+                                        prefetch="click"
                                         className="p-3 text-left rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card-surface)] hover:bg-[color:var(--surface)] hover:border-[color:var(--accent)]/50 hover:-translate-y-[2px] hover:shadow-[var(--shadow-xs)] transition-all duration-150"
                                     >
                                         <p className="text-xs font-semibold text-[color:var(--text)]">My tasks</p>
@@ -1216,7 +1216,7 @@ export default function Welcome({
                                 <span className="font-mono text-[0.65625rem] font-semibold uppercase tracking-[0.09em] text-[color:var(--muted)]">
                                     NEXT 7 DAYS
                                 </span>
-                                <Link href="/calendar" prefetch>
+                                <Link href="/calendar" prefetch="click">
                                     <Button variant="primary" size="sm" className="!min-h-0 h-8 px-3.5 text-xs">
                                         Full schedule →
                                     </Button>

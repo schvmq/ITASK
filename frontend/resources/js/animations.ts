@@ -14,33 +14,33 @@ export const FADE_EASE: Transition = {
 };
 
 export const DURATION = {
-    fast: 0.18,
-    overlay: 0.25,
-    enter: 0.32,
-    progress: 0.35,
+    fast: 0.12,
+    overlay: 0.16,
+    enter: 0.2,
+    progress: 0.28,
 } as const;
 
-// Orchestrated single entrance per page (60-80ms stagger)
+// Orchestrated single entrance per page (snappy 30ms stagger)
 export const staggerContainer: Variants = {
     hidden: { opacity: 0 },
     visible: {
         opacity: 1,
         transition: {
-            staggerChildren: 0.07,
-            delayChildren: 0.02,
+            staggerChildren: 0.03,
+            delayChildren: 0,
         },
     },
 };
 
-// Surface entrance: fade + rise 12px (transform + opacity only)
+// Surface entrance: fade + rise 8px (transform + opacity only)
 export const surfaceRiseVariant: Variants = {
-    hidden: { opacity: 0, y: 12 },
+    hidden: { opacity: 0, y: 8 },
     visible: {
         opacity: 1,
         y: 0,
         transition: {
             duration: DURATION.enter,
-            ease: 'easeOut',
+            ease: EASE_OUT,
         },
     },
 };

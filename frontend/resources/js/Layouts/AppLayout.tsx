@@ -630,22 +630,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     useEffect(() => {
         if (!currentUserId || isAdmin) return;
-        if (
-            sidebarDashboardCache &&
-            sidebarDashboardCache.userId === currentUserId &&
-            sidebarDashboardCache.projects.length > 0
-        ) {
-            setSidebarDashboardData({
-                projects: sidebarDashboardCache.projects,
-                committees: sidebarDashboardCache.committees,
-            });
-            return;
-        }
-        if (Array.isArray(projects) && projects.length > 0 && sidebarDashboardData.projects.length === 0) {
+        if (Array.isArray(projects) && projects.length > 0) {
+            sidebarDashboardCache = {
+                userId: currentUserId,
+                projects,
+                committees: sidebarDashboardCache?.userId === currentUserId ? sidebarDashboardCache.committees : [],
+            };
             setSidebarDashboardData((prev) => ({ ...prev, projects }));
         }
-        refreshSidebarLists();
-    }, [currentUserId, isAdmin]);
+    }, [currentUserId, isAdmin, projects]);
 
     const [rawPinnedEvents, setRawPinnedEvents] = useState<PinnedEventEntry[]>(() =>
         getPinnedEvents(currentUserId)
@@ -855,7 +848,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         {/* Left: iTasks Brand Mark (icon.svg + logo_itasks) */}
                         <Link
                             href={isAdmin ? '/admin/dashboard' : '/dashboard'}
-                            prefetch
+                            prefetch="click"
                             className="justify-self-start inline-flex items-center gap-2 min-h-[2.5rem] rounded-[10px] shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2"
                             aria-label="iTasks Home"
                         >
@@ -908,7 +901,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                     <Link
                                         key={`top-${item.name}`}
                                         href={item.href}
-                                        prefetch
+                                        prefetch="click"
                                         aria-current={isActive ? 'page' : undefined}
                                         data-pill-active={isActive ? 'true' : undefined}
                                         className={`relative z-10 px-3.5 lg:px-4 py-1.5 min-h-[2.125rem] rounded-full text-[0.8125rem] leading-none inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap select-none cursor-pointer shrink-0 focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-2 ${

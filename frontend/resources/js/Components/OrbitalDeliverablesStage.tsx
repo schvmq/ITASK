@@ -517,7 +517,7 @@ export function OrbitalDeliverablesStage({
                     >
                         <Link
                             href="/calendar"
-                            prefetch
+                            prefetch="click"
                             className="relative w-full h-full rounded-full flex items-center justify-center shrink-0 group cursor-pointer focus-visible:outline-3 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-4"
                             aria-label={`${dueTodayCount} due today — open schedule`}
                         >

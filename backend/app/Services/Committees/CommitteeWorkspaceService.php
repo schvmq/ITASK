@@ -64,12 +64,30 @@ class CommitteeWorkspaceService
         $needsAvailableMembers = $partialProps === null || in_array('availableMembers', $partialProps, true);
         $needsAvailableStaff = $partialProps === null || in_array('availableStaff', $partialProps, true);
 
+        $isExplicitMembersRefresh = $partialProps !== null && in_array('availableMembers', $partialProps, true);
         $availableMembers = ($canManage && $needsAvailableMembers)
-            ? $this->buildAvailableMembersPayload($project, $committee, $user, $eventCoChairUserIds)
+            ? ($isExplicitMembersRefresh || ! $user
+                ? $this->buildAvailableMembersPayload($project, $committee, $user, $eventCoChairUserIds)
+                : TabCache::rememberUser(
+                    TabCache::COMMITTEE_DETAIL,
+                    $user->id,
+                    TabCache::DEFAULT_TTL_SECONDS,
+                    fn () => $this->buildAvailableMembersPayload($project, $committee, $user, $eventCoChairUserIds),
+                    "project:{$project->id}:committee:{$committee->id}:avail_members"
+                ))
             : [];
 
+        $isExplicitStaffRefresh = $partialProps !== null && in_array('availableStaff', $partialProps, true);
         $availableStaff = ($canManage && $needsAvailableStaff)
-            ? $this->buildAvailableStaffPayload($project, $eventCoChairUserIds)
+            ? ($isExplicitStaffRefresh || ! $user
+                ? $this->buildAvailableStaffPayload($project, $eventCoChairUserIds)
+                : TabCache::rememberUser(
+                    TabCache::COMMITTEE_DETAIL,
+                    $user->id,
+                    TabCache::DEFAULT_TTL_SECONDS,
+                    fn () => $this->buildAvailableStaffPayload($project, $eventCoChairUserIds),
+                    "project:{$project->id}:committee:{$committee->id}:avail_staff"
+                ))
             : [];
 
         $ensureCommitteeTreeLoaded = function () use ($project, $committee): void {
@@ -91,8 +109,40 @@ class CommitteeWorkspaceService
 
         // Fast path for deferred-only partial reloads (e.g., timeline/calendarEvents/committeeFiles)
         if ($partialProps !== null && ! count(array_intersect($partialProps, ['committee', 'tasks', 'committeeRole', 'eligibleAssignees', 'committeeChat', 'project']))) {
-            if ($needsCalendar || $needsFiles) {
-                $ensureCommitteeTreeLoaded();
+            $calendarEventsResult = [];
+            if ($user && $needsCalendar) {
+                $calendarEventsResult = TabCache::rememberUser(
+                    TabCache::COMMITTEE_DETAIL,
+                    $user->id,
+                    TabCache::DEFAULT_TTL_SECONDS,
+                    function () use ($project, $committee, $user, $ensureCommitteeTreeLoaded) {
+                        $ensureCommitteeTreeLoaded();
+
+                        return $this->buildCommitteeCalendarEvents($project, $committee, $user);
+                    },
+                    "project:{$project->id}:committee:{$committee->id}:calendar"
+                );
+            }
+
+            $filesResult = [];
+            if ($needsFiles) {
+                $filesResult = $user
+                    ? TabCache::rememberUser(
+                        TabCache::COMMITTEE_DETAIL,
+                        $user->id,
+                        TabCache::DEFAULT_TTL_SECONDS,
+                        function () use ($project, $committee, $user, $ensureCommitteeTreeLoaded) {
+                            $ensureCommitteeTreeLoaded();
+
+                            return $this->buildCommitteeFiles($project, $committee, $user);
+                        },
+                        "project:{$project->id}:committee:{$committee->id}:files"
+                    )
+                    : (function () use ($project, $committee, $user, $ensureCommitteeTreeLoaded) {
+                        $ensureCommitteeTreeLoaded();
+
+                        return $this->buildCommitteeFiles($project, $committee, $user);
+                    })();
             }
 
             return [
@@ -102,8 +152,8 @@ class CommitteeWorkspaceService
                 'tasks' => [],
                 'eligibleAssignees' => [],
                 'timeline' => ($user && $needsTimeline) ? $this->safeCommitteeTimeline($project, $committee, $user) : null,
-                'calendarEvents' => ($user && $needsCalendar) ? $this->buildCommitteeCalendarEvents($project, $committee, $user) : [],
-                'committeeFiles' => $needsFiles ? $this->buildCommitteeFiles($project, $committee, $user) : [],
+                'calendarEvents' => $calendarEventsResult,
+                'committeeFiles' => $filesResult,
                 'committeeChat' => null,
                 'initialTab' => $initialTab,
                 'availableMembers' => $availableMembers,
@@ -136,23 +186,25 @@ class CommitteeWorkspaceService
                 : Inertia::defer(fn () => $this->safeCommitteeTimeline($project, $committee, $user)))
             : null;
 
+        $loadCommitteeCalendar = fn () => TabCache::rememberUser(
+            TabCache::COMMITTEE_DETAIL,
+            $user->id,
+            TabCache::DEFAULT_TTL_SECONDS,
+            function () use ($project, $committee, $user, $ensureCommitteeTreeLoaded) {
+                $ensureCommitteeTreeLoaded();
+
+                return $this->buildCommitteeCalendarEvents($project, $committee, $user);
+            },
+            "project:{$project->id}:committee:{$committee->id}:calendar"
+        );
+
         $calendarProp = $user
             ? ($initialTab === 'calendar'
-                ? (function () use ($project, $committee, $user, $ensureCommitteeTreeLoaded) {
-                    $ensureCommitteeTreeLoaded();
-
-                    return $this->buildCommitteeCalendarEvents($project, $committee, $user);
-                })()
-                : Inertia::defer(function () use ($project, $committee, $user, $ensureCommitteeTreeLoaded) {
-                    $ensureCommitteeTreeLoaded();
-
-                    return $this->buildCommitteeCalendarEvents($project, $committee, $user);
-                }))
+                ? $loadCommitteeCalendar()
+                : Inertia::defer($loadCommitteeCalendar))
             : [];
 
-        $filesProp = $initialTab === 'files'
-            ? $coreBundle['files']
-            : Inertia::defer(fn () => $coreBundle['files']);
+        $filesProp = $coreBundle['files'];
 
         return [
             'project' => $coreBundle['project'],

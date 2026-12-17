@@ -59,7 +59,13 @@ class ProjectWorkspaceService
                     ? $this->timelineService->getTimelineData($lightProject, $user)
                     : null,
                 'calendarEvents' => ($user && in_array('calendarEvents', $partialProps, true))
-                    ? $this->buildProjectCalendarEvents($lightProject, $user)
+                    ? TabCache::rememberUser(
+                        TabCache::PROJECT_DETAIL,
+                        $user->id,
+                        TabCache::DEFAULT_TTL_SECONDS,
+                        fn () => $this->buildProjectCalendarEvents($lightProject, $user),
+                        "project:{$lightProject->id}:calendar"
+                    )
                     : [],
                 'initialTab' => $currentTab,
                 'skillCatalog' => in_array('skillCatalog', $partialProps, true)
@@ -93,9 +99,17 @@ class ProjectWorkspaceService
                 ? $this->timelineService->getTimelineData($lightAuthProject, $user)
                 : Inertia::defer(fn () => $this->timelineService->getTimelineData($lightAuthProject, $user));
 
+            $loadCalendar = fn () => TabCache::rememberUser(
+                TabCache::PROJECT_DETAIL,
+                $user->id,
+                TabCache::DEFAULT_TTL_SECONDS,
+                fn () => $this->buildProjectCalendarEvents($lightAuthProject, $user),
+                "project:{$lightAuthProject->id}:calendar"
+            );
+
             $calendarEvents = ($currentTab === 'calendar')
-                ? $this->buildProjectCalendarEvents($lightAuthProject, $user)
-                : Inertia::defer(fn () => $this->buildProjectCalendarEvents($lightAuthProject, $user));
+                ? $loadCalendar()
+                : Inertia::defer($loadCalendar);
 
             return [
                 'projectId' => $project,
