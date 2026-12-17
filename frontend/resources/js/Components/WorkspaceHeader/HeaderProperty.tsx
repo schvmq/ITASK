@@ -14,15 +14,25 @@ export const HeaderProperty = React.memo(function HeaderProperty({ item }: Heade
             ? String(item.value)
             : undefined);
 
+    const rowClass = item.multiline
+        ? WORKSPACE_HEADER_TOKENS.propertyRowMultiline
+        : WORKSPACE_HEADER_TOKENS.propertyRow;
+    const labelGroupClass = item.multiline
+        ? WORKSPACE_HEADER_TOKENS.propertyLabelGroupMultiline
+        : WORKSPACE_HEADER_TOKENS.propertyLabelGroup;
+    const valueClass = item.multiline
+        ? WORKSPACE_HEADER_TOKENS.propertyValueMultiline
+        : WORKSPACE_HEADER_TOKENS.propertyValue;
+
     return (
-        <div className={WORKSPACE_HEADER_TOKENS.propertyRow}>
-            <span className={WORKSPACE_HEADER_TOKENS.propertyLabelGroup}>
+        <div className={rowClass}>
+            <span className={labelGroupClass}>
                 <Icon className={WORKSPACE_HEADER_TOKENS.propertyIcon} />
                 <span className={WORKSPACE_HEADER_TOKENS.propertyLabel}>
                     {item.label}
                 </span>
             </span>
-            <div title={tooltip} className={WORKSPACE_HEADER_TOKENS.propertyValue}>
+            <div title={tooltip} className={valueClass}>
                 {item.value}
             </div>
         </div>

@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Button } from '@/Components/Button';
 import { DropdownMenu, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
-import { ListTodo, MoreHorizontal, User, UserPlus, Users } from 'lucide-react';
+import { BadgeCheck, FileText, ListTodo, MoreHorizontal, User, UserPlus, Users } from 'lucide-react';
 import { WorkspaceHeader } from '@/Components/WorkspaceHeader/WorkspaceHeader';
 import { useStatusCounts } from '@/Components/WorkspaceHeader/useStatusCounts';
 import type { WorkspaceHeaderBadge, WorkspaceHeaderPropertyItem } from '@/Components/WorkspaceHeader/types';
@@ -86,18 +86,19 @@ const CommitteeHeader = React.memo(function CommitteeHeader({
 
     const statusSegments = useStatusCounts(committee.activities, 'deliverables');
     const progVal = Math.round(committee.progress ?? 0);
-    const badge = useMemo(() => getCommitteeRoleBadge(committeeRole), [committeeRole]);
+    const roleBadge = useMemo(() => getCommitteeRoleBadge(committeeRole), [committeeRole]);
 
     const properties = useMemo<WorkspaceHeaderPropertyItem[]>(
         () => [
             {
                 key: 'chair',
+                column: 'left',
                 icon: User,
                 label: 'Committee Chair',
                 title: committee.head ? committee.head.name : 'Unassigned',
                 value: committee.head ? (
                     <span className="inline-flex items-center gap-1.5 min-w-0">
-                        <span className="w-4 h-4 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.5625rem] inline-flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.625rem] inline-flex items-center justify-center shrink-0">
                             {getInitials(committee.head.name)}
                         </span>
                         <span className="truncate">{committee.head.name}</span>
@@ -107,19 +108,51 @@ const CommitteeHeader = React.memo(function CommitteeHeader({
                 ),
             },
             {
+                key: 'your-role',
+                column: 'left',
+                icon: BadgeCheck,
+                label: 'Your Role',
+                title: committeeRole,
+                value: (
+                    <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border leading-snug ${roleBadge.pillClassName}`}
+                    >
+                        {roleBadge.dotClassName && (
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${roleBadge.dotClassName}`} />
+                        )}
+                        <span>{committeeRole}</span>
+                    </span>
+                ),
+            },
+            ...(committee.description
+                ? [
+                      {
+                          key: 'description',
+                          column: 'left' as const,
+                          icon: FileText,
+                          label: 'Description',
+                          value: committee.description,
+                          title: committee.description,
+                          multiline: true,
+                      },
+                  ]
+                : []),
+            {
                 key: 'members',
+                column: 'right',
                 icon: Users,
                 label: 'Members',
                 value: committee.members.length,
             },
             {
                 key: 'deliverables',
+                column: 'right',
                 icon: ListTodo,
                 label: 'Deliverables',
                 value: (committee.activities || []).length,
             },
         ],
-        [committee.head, committee.members.length, committee.activities]
+        [committee.head, committeeRole, roleBadge, committee.description, committee.members.length, committee.activities]
     );
 
     const primaryAction =
@@ -173,11 +206,9 @@ const CommitteeHeader = React.memo(function CommitteeHeader({
     return (
         <WorkspaceHeader
             title={committee.name}
-            badge={badge}
             primaryAction={primaryAction}
             overflowMenu={overflowMenu}
             properties={properties}
-            description={committee.description}
             progress={{
                 label: 'Deliverable Progress',
                 percentage: progVal,

@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { DropdownMenu, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
-import { ArrowRightLeft, Clock, FolderKanban, MoreHorizontal, Upload, User, Users } from 'lucide-react';
+import { ArrowRightLeft, Clock, FileText, FolderKanban, MoreHorizontal, Upload, User, Users } from 'lucide-react';
 import { WorkspaceHeader } from '@/Components/WorkspaceHeader/WorkspaceHeader';
 import { useStatusCounts } from '@/Components/WorkspaceHeader/useStatusCounts';
 import type { WorkspaceHeaderBadge, WorkspaceHeaderPropertyItem } from '@/Components/WorkspaceHeader/types';
@@ -31,7 +31,7 @@ interface ProjectHeaderProps {
     onOpenDeleteModal: () => void;
 }
 
-function getEventStatusBadge(status: string): WorkspaceHeaderBadge {
+function getEventStatusBadge(status: string): WorkspaceHeaderBadge | null {
     if (status === 'Completed') {
         return {
             label: status,
@@ -48,12 +48,7 @@ function getEventStatusBadge(status: string): WorkspaceHeaderBadge {
             dotClassName: 'bg-slate-400',
         };
     }
-    return {
-        label: status || 'Active',
-        pillClassName:
-            'bg-blue-50 dark:bg-blue-950/35 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/50',
-        dotClassName: 'bg-blue-500',
-    };
+    return null;
 }
 
 /**
@@ -94,31 +89,48 @@ const ProjectHeader = React.memo(function ProjectHeader({
         () => [
             {
                 key: 'chairperson',
+                column: 'left',
                 icon: User,
                 label: 'Chairperson',
                 value: project.leader?.name || 'Unassigned',
             },
             {
                 key: 'co-chairs',
+                column: 'left',
                 icon: Users,
                 label: 'Co-Chair(s)',
                 value: coChairNames || 'None assigned',
                 title: coChairNames || 'None assigned',
             },
+            ...(project.description
+                ? [
+                      {
+                          key: 'description',
+                          column: 'left' as const,
+                          icon: FileText,
+                          label: 'Description',
+                          value: project.description,
+                          title: project.description,
+                          multiline: true,
+                      },
+                  ]
+                : []),
             {
                 key: 'committees',
+                column: 'right',
                 icon: FolderKanban,
                 label: 'Committees',
                 value: scopedCommitteesCount,
             },
             {
                 key: 'deadline',
+                column: 'right',
                 icon: Clock,
                 label: 'Deadline',
                 value: project.end_date || 'No deadline',
             },
         ],
-        [project.leader?.name, coChairNames, scopedCommitteesCount, project.end_date]
+        [project.leader?.name, coChairNames, project.description, scopedCommitteesCount, project.end_date]
     );
 
     const topBanners = useMemo(() => {
@@ -244,7 +256,6 @@ const ProjectHeader = React.memo(function ProjectHeader({
             overflowMenu={overflowMenu}
             topBanners={topBanners}
             properties={properties}
-            description={project.description}
             progress={{
                 label: 'Overall Deliverable Progress',
                 percentage: progVal,

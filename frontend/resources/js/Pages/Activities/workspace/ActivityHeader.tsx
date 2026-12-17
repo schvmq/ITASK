@@ -1,9 +1,9 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { DropdownMenu, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
-import { Calendar, CircleDot, Clock, ListTodo, MoreHorizontal, User } from 'lucide-react';
+import { Calendar, CircleDot, Clock, FileText, ListTodo, MoreHorizontal, User } from 'lucide-react';
 import { WorkspaceHeader } from '@/Components/WorkspaceHeader/WorkspaceHeader';
 import { useStatusCounts } from '@/Components/WorkspaceHeader/useStatusCounts';
-import type { WorkspaceHeaderBadge, WorkspaceHeaderPropertyItem } from '@/Components/WorkspaceHeader/types';
+import type { WorkspaceHeaderPropertyItem } from '@/Components/WorkspaceHeader/types';
 import {
     getActivityStatusBadgeClass,
     getInitials,
@@ -49,12 +49,12 @@ const ActivityHeader = React.memo(function ActivityHeader({
 
     const statusSegments = useStatusCounts(tasksList, 'tasks');
 
-    const badge = useMemo<WorkspaceHeaderBadge>(
-        () => ({
-            label: activity.status,
-            pillClassName: getActivityStatusBadgeClass(activity.status),
-            dotClassName: getStatusDotClass(activity.status),
-        }),
+    const statusPillClass = useMemo(
+        () => getActivityStatusBadgeClass(activity.status),
+        [activity.status]
+    );
+    const statusDotClass = useMemo(
+        () => getStatusDotClass(activity.status),
         [activity.status]
     );
 
@@ -62,24 +62,28 @@ const ActivityHeader = React.memo(function ActivityHeader({
         () => [
             {
                 key: 'status',
+                column: 'left',
                 icon: CircleDot,
                 label: 'Status',
                 title: activity.status,
                 value: (
-                    <span className="inline-flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${getStatusDotClass(activity.status)}`} />
+                    <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border leading-snug ${statusPillClass}`}
+                    >
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotClass}`} />
                         <span>{activity.status}</span>
                     </span>
                 ),
             },
             {
                 key: 'chair',
+                column: 'left',
                 icon: User,
                 label: 'Committee Chair',
                 title: committee.head ? committee.head.name : 'Unassigned',
                 value: committee.head ? (
                     <span className="inline-flex items-center gap-1.5 min-w-0">
-                        <span className="w-4 h-4 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.5625rem] inline-flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[0.625rem] inline-flex items-center justify-center shrink-0">
                             {getInitials(committee.head.name)}
                         </span>
                         <span className="truncate">{committee.head.name}</span>
@@ -88,26 +92,42 @@ const ActivityHeader = React.memo(function ActivityHeader({
                     <span className="text-[color:var(--muted)] font-normal italic">Unassigned</span>
                 ),
             },
+            ...(activity.description
+                ? [
+                      {
+                          key: 'description',
+                          column: 'left' as const,
+                          icon: FileText,
+                          label: 'Description',
+                          value: activity.description,
+                          title: activity.description,
+                          multiline: true,
+                      },
+                  ]
+                : []),
             {
                 key: 'start',
+                column: 'right',
                 icon: Calendar,
-                label: 'Start',
+                label: 'Start date',
                 value: activity.start_date || 'Not set',
             },
             {
                 key: 'due',
+                column: 'right',
                 icon: Clock,
-                label: 'Due',
+                label: 'Due date',
                 value: activity.due_date || 'No deadline',
             },
             {
                 key: 'tasks',
+                column: 'right',
                 icon: ListTodo,
                 label: 'Tasks',
                 value: tasksList.length,
             },
         ],
-        [activity.status, activity.start_date, activity.due_date, committee.head, tasksList.length]
+        [activity.status, statusPillClass, statusDotClass, activity.description, activity.start_date, activity.due_date, committee.head, tasksList.length]
     );
 
     const showOverflowMenu = Boolean(
@@ -146,10 +166,8 @@ const ActivityHeader = React.memo(function ActivityHeader({
     return (
         <WorkspaceHeader
             title={activity.title}
-            badge={badge}
             overflowMenu={overflowMenu}
             properties={properties}
-            description={activity.description}
             progress={{
                 label: 'Deliverable Progress',
                 percentage: taskProgressPercent,

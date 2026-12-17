@@ -42,9 +42,28 @@ export const SegmentedProgressBar = React.memo(function SegmentedProgressBar({
                 <span className={WORKSPACE_HEADER_TOKENS.progressLabel}>
                     {label}
                 </span>
-                <span className={WORKSPACE_HEADER_TOKENS.progressPercentage}>
-                    {safePct}%
-                </span>
+
+                <div className={WORKSPACE_HEADER_TOKENS.progressRightGroup}>
+                    {segments && segments.total > 0 && (
+                        <div className={WORKSPACE_HEADER_TOKENS.progressLegend}>
+                            <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
+                                <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-emerald-500`} />
+                                <span>Completed</span>
+                            </span>
+                            <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
+                                <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-amber-500`} />
+                                <span>Under Review</span>
+                            </span>
+                            <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
+                                <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-blue-500`} />
+                                <span>In Progress</span>
+                            </span>
+                        </div>
+                    )}
+                    <span className={WORKSPACE_HEADER_TOKENS.progressPercentage}>
+                        {safePct}%
+                    </span>
+                </div>
             </div>
 
             <div
@@ -73,23 +92,6 @@ export const SegmentedProgressBar = React.memo(function SegmentedProgressBar({
                     />
                 )}
             </div>
-
-            {segments && segments.total > 0 && (
-                <div className={WORKSPACE_HEADER_TOKENS.progressLegend}>
-                    <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
-                        <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-emerald-500`} />
-                        <span>Completed</span>
-                    </span>
-                    <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
-                        <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-amber-500`} />
-                        <span>Under Review</span>
-                    </span>
-                    <span className={WORKSPACE_HEADER_TOKENS.progressLegendItem}>
-                        <span className={`${WORKSPACE_HEADER_TOKENS.progressLegendDot} bg-blue-500`} />
-                        <span>In Progress</span>
-                    </span>
-                </div>
-            )}
 
             {showTooltip && segments && (
                 <Suspense fallback={null}>

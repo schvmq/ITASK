@@ -16,23 +16,35 @@ export const HeaderProperties = React.memo(function HeaderProperties({
         return null;
     }
 
-    const gridClass =
-        properties.length === 3 || properties.length >= 5
-            ? WORKSPACE_HEADER_TOKENS.propertiesGridThreeCol
-            : WORKSPACE_HEADER_TOKENS.propertiesGridTwoCol;
+    const hasExplicitColumns = properties.some((item) => item.column !== undefined);
+    const leftItems = hasExplicitColumns
+        ? properties.filter((item) => item.column !== 'right')
+        : properties.filter((_, idx) => idx % 2 === 0);
+    const rightItems = hasExplicitColumns
+        ? properties.filter((item) => item.column === 'right')
+        : properties.filter((_, idx) => idx % 2 === 1);
 
     return (
         <div className={WORKSPACE_HEADER_TOKENS.propertiesBlock}>
             {properties.length > 0 && (
-                <div className={gridClass}>
-                    {properties.map((item) => (
-                        <HeaderProperty key={item.key} item={item} />
-                    ))}
+                <div className={WORKSPACE_HEADER_TOKENS.propertiesGrid}>
+                    <div className={WORKSPACE_HEADER_TOKENS.propertyColumn}>
+                        {leftItems.map((item) => (
+                            <HeaderProperty key={item.key} item={item} />
+                        ))}
+                    </div>
+                    {rightItems.length > 0 && (
+                        <div className={WORKSPACE_HEADER_TOKENS.propertyColumn}>
+                            {rightItems.map((item) => (
+                                <HeaderProperty key={item.key} item={item} />
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
             {description && (
-                <p title={description} className={WORKSPACE_HEADER_TOKENS.description}>
+                <p title={description} className={WORKSPACE_HEADER_TOKENS.descriptionFallback}>
                     {description}
                 </p>
             )}

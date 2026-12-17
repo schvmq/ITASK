@@ -775,7 +775,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         };
     }, [isAdmin]);
 
-    // Collapsed sidebar state (Tablets & manual toggle; auto-compressed inside workspaces)
+    // Persisted sidebar collapse state (respects user's open/closed preference across all pages & workspaces)
     const [isCollapsed, setIsCollapsed] = useState(() => {
         if (typeof window !== 'undefined') {
             try {
@@ -786,14 +786,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         }
         return false;
     });
-    const [workspaceSidebarOverride, setWorkspaceSidebarOverride] = useState<boolean | null>(null);
-    const effectiveCollapsed = isWorkspaceFocus ? (workspaceSidebarOverride ?? true) : isCollapsed;
+    const effectiveCollapsed = isCollapsed;
 
     const toggleCollapse = () => {
-        if (isWorkspaceFocus) {
-            setWorkspaceSidebarOverride((prev) => !(prev ?? true));
-            return;
-        }
         setIsCollapsed((prev) => {
             const next = !prev;
             if (typeof window !== 'undefined') {
@@ -849,7 +844,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 Skip to main content
             </a>
 
-            {/* ══ Desktop / Tablet Dark Ink Sidebar (Auto-compressed inside workspaces, hidden on < 768px) ════════ */}
+            {/* ══ Desktop / Tablet Dark Ink Sidebar (Hidden on < 768px) ════════ */}
             <aside
                 aria-label="Primary sidebar"
                 className={`hidden md:flex md:flex-col shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-200 ease-in-out border-r border-white/10 bg-[color:var(--ink)] ${effectiveCollapsed ? 'w-[4.5rem]' : 'w-64'

@@ -9,7 +9,6 @@ import {
     FolderOpen,
     Lock,
     MessageSquare,
-    Plus,
     Trash2,
     Users,
     AlertTriangle,
@@ -132,14 +131,6 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
     const [timelineCommittees, setTimelineCommittees] = useState<CommitteeNode[]>([]);
     const [canManage, setCanManage] = useState<{ update?: boolean; archive?: boolean; createTask?: boolean }>({});
 
-    // Inline Assign Task state
-    const [newTaskTitle, setNewTaskTitle] = useState('');
-    const [selectedActivityKey, setSelectedActivityKey] = useState(''); // "committeeId:activityId"
-    const [newTaskAssigneeId, setNewTaskAssigneeId] = useState('');
-    const [newTaskDueDate, setNewTaskDueDate] = useState('');
-    const [isAssigning, setIsAssigning] = useState(false);
-    const [assignError, setAssignError] = useState<string | null>(null);
-
     // Inline Delete Confirmation
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -149,24 +140,12 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         if (!projectId) return;
         setError(null);
         setConfirmDelete(false);
-        setAssignError(null);
 
-            const cached = !forceRefresh ? getCachedEventPopup(projectId) : null;
+        const cached = !forceRefresh ? getCachedEventPopup(projectId) : null;
         if (cached) {
             setEventData(cached.project);
             setCanManage(cached.can || {});
             setTimelineCommittees(cached.timelineCommittees || []);
-            const creatableIds = new Set(
-                (cached.project?.committees || [])
-                    .filter((c: CommitteeNode) => c.can?.createTask === true)
-                    .map((c: CommitteeNode) => String(c.id))
-            );
-            for (const comm of cached.timelineCommittees || []) {
-                if (creatableIds.has(String(comm.id)) && comm.activities && comm.activities.length > 0) {
-                    setSelectedActivityKey(`${comm.id}:${comm.activities[0].id}`);
-                    break;
-                }
-            }
             setLoading(false);
             return;
         }
@@ -195,19 +174,6 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
             setEventData(proj);
             setCanManage(nextCan);
             setTimelineCommittees(tCommittees);
-
-            // Default activity selection strictly within committees where user is Committee Chair
-            const creatableIds = new Set(
-                (proj.committees || [])
-                    .filter((c) => c.can?.createTask === true)
-                    .map((c) => String(c.id))
-            );
-            for (const comm of tCommittees) {
-                if (creatableIds.has(String(comm.id)) && comm.activities && comm.activities.length > 0) {
-                    setSelectedActivityKey(`${comm.id}:${comm.activities[0].id}`);
-                    break;
-                }
-            }
         } catch (err: any) {
             setError(err?.response?.data?.message || 'Unable to load event details.');
         } finally {
@@ -222,97 +188,21 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
         } else if (!isOpen) {
             setEventData(null);
             setTimelineCommittees([]);
-            setNewTaskTitle('');
-            setAssignError(null);
             setConfirmDelete(false);
             setShowAllTeam(false);
         }
     }, [isOpen, projectId, loadEvent]);
 
-    const creatableCommitteeIds = React.useMemo(() => {
-        const ids = new Set<string>();
-        (eventData?.committees || []).forEach((c) => {
-            if (c.can?.createTask === true) {
-                ids.add(String(c.id));
-            }
-        });
-        return ids;
-    }, [eventData?.committees]);
-
-    // Assignable deliverables strictly scoped to committees where user is owning Committee Chair
-    const deliverableOptions = React.useMemo(() => {
-        const list: Array<{ key: string; committeeId: string; activityId: string; label: string }> = [];
-        timelineCommittees.forEach((c) => {
-            if (!creatableCommitteeIds.has(String(c.id))) return;
-            (c.activities || []).forEach((a) => {
-                list.push({
-                    key: `${c.id}:${a.id}`,
-                    committeeId: String(c.id),
-                    activityId: String(a.id),
-                    label: `${c.name} — ${a.title}`,
-                });
-            });
-        });
-        return list;
-    }, [timelineCommittees, creatableCommitteeIds]);
-
-    const selectedQuickCommitteeId = selectedActivityKey ? selectedActivityKey.split(':')[0] : '';
-
-    // Filter assignee candidates to members/co-chairs within the target committee
     const uniqueTeam = React.useMemo(() => {
         if (!eventData?.personnel) return [];
         const seen = new Set<number>();
         return eventData.personnel.filter((p) => {
-            if (
-                selectedQuickCommitteeId &&
-                String(p.committee_id) !== String(selectedQuickCommitteeId)
-            ) {
-                return false;
-            }
             if (p.role === 'Chairperson' || p.role === 'Committee Chair') return false;
             if (seen.has(p.user_id)) return false;
             seen.add(p.user_id);
             return true;
         });
-    }, [eventData?.personnel, selectedQuickCommitteeId]);
-
-    const canQuickAssignTask = Boolean(canManage.createTask) && deliverableOptions.length > 0;
-
-    const handleQuickAssignTask = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!eventData || !newTaskTitle.trim() || !selectedActivityKey || isAssigning) return;
-
-        const [committeeId, activityId] = selectedActivityKey.split(':');
-        if (!committeeId || !activityId) return;
-
-        setIsAssigning(true);
-        setAssignError(null);
-        try {
-            await axios.post(
-                `/api/projects/${eventData.id}/committees/${committeeId}/activities/${activityId}/tasks`,
-                {
-                    title: newTaskTitle.trim(),
-                    assigned_to: newTaskAssigneeId ? Number(newTaskAssigneeId) : null,
-                    due_date: newTaskDueDate || null,
-                    requires_review: true,
-                }
-            );
-            setNewTaskTitle('');
-            setNewTaskAssigneeId('');
-            setNewTaskDueDate('');
-            clearEventPopupCache(eventData.id);
-            await loadEvent(true);
-            onMutated?.();
-        } catch (err: any) {
-            const msg =
-                err?.response?.data?.message ||
-                (err?.response?.data?.errors ? Object.values(err.response.data.errors).flat().join(' ') : null) ||
-                'Unable to assign task.';
-            setAssignError(msg);
-        } finally {
-            setIsAssigning(false);
-        }
-    };
+    }, [eventData?.personnel]);
 
     const handleDeleteEvent = async () => {
         if (!eventData || isDeleting) return;
@@ -666,80 +556,6 @@ export const EventPopupModal: React.FC<EventPopupModalProps> = ({
                             ))}
                         </div>
                     </div>
-
-                    {/* Inline Quick Assign Task (Owning Committee Chair only) */}
-                    {canQuickAssignTask && (
-                        <form
-                            onSubmit={handleQuickAssignTask}
-                            className="p-3.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--soft-surface)] space-y-2.5"
-                        >
-                            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[color:var(--muted)] flex items-center gap-1.5">
-                                <Plus className="w-3.5 h-3.5 text-[color:var(--primary)]" />
-                                <span>Assign new task</span>
-                            </p>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <input
-                                    type="text"
-                                    value={newTaskTitle}
-                                    onChange={(e) => setNewTaskTitle(e.target.value)}
-                                    placeholder="Task title..."
-                                    required
-                                    className="min-h-[44px] px-3 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
-                                />
-                                <select
-                                    value={selectedActivityKey}
-                                    onChange={(e) => setSelectedActivityKey(e.target.value)}
-                                    className="min-h-[44px] px-3 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
-                                    aria-label="Target deliverable"
-                                >
-                                    {deliverableOptions.map((opt) => (
-                                        <option key={opt.key} value={opt.key}>
-                                            {opt.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                                <select
-                                    value={newTaskAssigneeId}
-                                    onChange={(e) => setNewTaskAssigneeId(e.target.value)}
-                                    className="flex-1 min-w-[160px] min-h-[44px] px-3 py-2 text-[0.8125rem] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] cursor-pointer"
-                                    aria-label="Assign member"
-                                >
-                                    <option value="">-- Assign to member --</option>
-                                    {uniqueTeam.map((m) => (
-                                        <option key={m.user_id} value={m.user_id}>
-                                            {m.user_name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <input
-                                    type="date"
-                                    value={newTaskDueDate}
-                                    onChange={(e) => setNewTaskDueDate(e.target.value)}
-                                    className="min-h-[44px] px-3 py-2 text-[0.8125rem] font-mono rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"
-                                    aria-label="Due date"
-                                />
-                                <Button
-                                    type="submit"
-                                    variant="primary"
-                                    size="sm"
-                                    isLoading={isAssigning}
-                                    disabled={isAssigning || !newTaskTitle.trim()}
-                                >
-                                    Assign
-                                </Button>
-                            </div>
-
-                            {assignError && (
-                                <p className="text-xs text-[color:var(--status-danger-text)] font-medium">
-                                    {assignError}
-                                </p>
-                            )}
-                        </form>
-                    )}
                 </div>
             ) : null}
         </Modal>

@@ -117,7 +117,7 @@ export function calculateTaskCompletionPercentage({
     }
 
     if (norm === 'under review') return 85;
-    if (norm === 'in progress') return 55;
+    if (norm === 'in progress') return 50;
     if (norm === 'returned') return 35;
-    return 10;
+    return 0;
 }

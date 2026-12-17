@@ -22,6 +22,8 @@ export interface WorkspaceHeaderPropertyItem {
     label: string;
     value: React.ReactNode;
     title?: string;
+    column?: 'left' | 'right';
+    multiline?: boolean;
 }
 
 export interface WorkspaceHeaderTabItem {
