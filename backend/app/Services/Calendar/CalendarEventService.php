@@ -75,6 +75,18 @@ class CalendarEventService
             ->unique()
             ->values();
 
+        $managedCommitteeIds = $userRoleAssignments
+            ->filter(fn ($a) => $a->committee_id && \App\Services\Authorization\RoleRegistry::normalizeRole($a->role) === \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR)
+            ->pluck('committee_id')
+            ->merge(
+                $coChairDesignations
+                    ->whereNotNull('committee_id')
+                    ->pluck('committee_id')
+            )
+            ->filter()
+            ->unique()
+            ->values();
+
         $events = collect();
 
         // 1. Event (Project) deadlines only
@@ -113,9 +125,10 @@ class CalendarEventService
         // 2. Deliverable (Activity) due dates only
         if ($leaderProjectIds->isNotEmpty() || $allAccessibleCommitteeIds->isNotEmpty()) {
             $activities = Activity::query()
-                ->with(['project:id,title', 'committee:id,name'])
+                ->with(['project:id,title', 'committee:id,name', 'tasks:id,activity_id,assigned_to', 'tasks.assignees:id'])
                 ->whereHas('project')
                 ->whereNotNull('due_date')
+                ->where('status', '!=', Activity::STATUS_COMPLETED)
                 ->where(function ($q) use ($leaderProjectIds, $allAccessibleCommitteeIds) {
                     if ($leaderProjectIds->isNotEmpty()) {
                         $q->whereIn('project_id', $leaderProjectIds);
@@ -129,6 +142,19 @@ class CalendarEventService
             foreach ($activities as $activity) {
                 if (! $activity->project || ! $activity->committee) {
                     continue;
+                }
+
+                $hasActivityWideVisibility = $leaderProjectIds->contains($activity->project_id)
+                    || $managedCommitteeIds->contains($activity->committee_id);
+
+                if (! $hasActivityWideVisibility) {
+                    $hasAssignedTask = $activity->tasks->contains(function ($task) use ($userId) {
+                        return (int) $task->assigned_to === (int) $userId
+                            || $task->assignees->contains('id', $userId);
+                    });
+                    if (! $hasAssignedTask) {
+                        continue;
+                    }
                 }
 
                 $events->push([
@@ -167,6 +193,7 @@ class CalendarEventService
             ])
             ->whereHas('activity.project')
             ->whereNotNull('due_date')
+            ->where('status', '!=', Task::STATUS_COMPLETED)
             ->where(function ($q) use ($leaderProjectIds, $allAccessibleCommitteeIds, $userId) {
                 $q->where('assigned_to', $userId)
                     ->orWhereHas('assignees', fn ($uq) => $uq->where('user_id', $userId));

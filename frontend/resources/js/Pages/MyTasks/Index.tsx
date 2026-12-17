@@ -1,21 +1,19 @@
-import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import { Head, router } from '@inertiajs/react';
 import { AppLayout, openCreateTaskModal } from '@/Layouts/AppLayout';
-import { Search, X, ChevronLeft, ChevronRight, ChevronDown, Calendar } from 'lucide-react';
-import { Badge } from '@/Components/Badge';
+import { Search, Calendar, X } from 'lucide-react';
 import { Card } from '@/Components/Card';
 import { EmptyState } from '@/Components/EmptyState';
-import { Pagination } from '@/Components/Pagination';
 import { calculateProgressPercentage } from '@/lib/progress';
+import { getTaskActiveFirstRank } from '@/lib/filters';
 import { clearEventPopupCache } from '@/lib/popupCache';
 import { MyTask, MyTasksIndexProps } from '@/Components/MyTasks/types';
 import { MyTasksListView } from '@/Components/MyTasks/MyTasksListView';
 import { MyTasksBoardView } from '@/Components/MyTasks/MyTasksBoardView';
-import { InlineTaskPanel } from '@/Components/MyTasks/InlineTaskPanel';
+import { MyTasksCalendarView } from '@/Components/MyTasks/MyTasksCalendarView';
 
 type ViewMode = 'board' | 'list' | 'calendar';
-type ScopeMode = 'all' | 'mine';
 type DueFilterMode = 'ALL' | 'WITHIN' | 'OVERDUE';
 
 export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexProps) {
@@ -35,13 +33,10 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const initialView: ViewMode =
         rawView === 'board' || rawView === 'calendar' || rawView === 'list' ? rawView : 'board';
     const initialSearch = searchParams.get('q') || '';
-    const initialScope: ScopeMode =
-        searchParams.get('scope') === 'all' ? 'all' : tasks.some((t) => t.is_mine) ? 'mine' : 'all';
     const initialPage = parseInt(searchParams.get('page') || '1', 10);
     const initialSize = parseInt(searchParams.get('size') || '5', 10);
 
     const [viewMode, setViewMode] = useState<ViewMode>(initialView);
-    const [scopeMode, setScopeMode] = useState<ScopeMode>(initialScope);
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
     const [projectFilter, setProjectFilter] = useState<string>(initialProject);
     const [dueMode, setDueMode] = useState<DueFilterMode>(initialDueMode);
@@ -54,20 +49,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         [5, 10, 25].includes(initialSize) ? initialSize : 5
     );
 
-    const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
-        const d = new Date();
-        d.setDate(1);
-        d.setHours(0, 0, 0, 0);
-        return d;
-    });
-
-    // Calendar inline hover/pin state (zero popup modals)
-    const [hoveredCalTaskId, setHoveredCalTaskId] = useState<string | null>(null);
-    const [pinnedCalTaskId, setPinnedCalTaskId] = useState<string | null>(null);
-    const [focusedCalTaskId, setFocusedCalTaskId] = useState<string | null>(null);
-    const [lockedCalTaskId, setLockedCalTaskId] = useState<string | null>(null);
-    const calHoverTimerRef = useRef<number | null>(null);
-
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
     const [locallyCompletedTaskIds, setLocallyCompletedTaskIds] = useState<Set<string>>(new Set());
     const [locallyUncompletedTaskIds, setLocallyUncompletedTaskIds] = useState<Set<string>>(
@@ -78,47 +59,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const [listGateError, setListGateError] = useState<{ task: MyTask; message: string } | null>(
         null
     );
-
-    useEffect(() => {
-        return () => {
-            if (calHoverTimerRef.current) window.clearTimeout(calHoverTimerRef.current);
-        };
-    }, []);
-
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                if (calHoverTimerRef.current) window.clearTimeout(calHoverTimerRef.current);
-                if (document.activeElement instanceof HTMLElement) {
-                    document.activeElement.blur();
-                }
-                setPinnedCalTaskId(null);
-                setHoveredCalTaskId(null);
-                setFocusedCalTaskId(null);
-                setLockedCalTaskId(null);
-            }
-        };
-        const onDocMouseDown = (e: MouseEvent) => {
-            const clickedCalId =
-                (e.target as HTMLElement | null)
-                    ?.closest('[data-cal-task]')
-                    ?.getAttribute('data-cal-task') ?? null;
-            if (clickedCalId !== pinnedCalTaskId) {
-                setPinnedCalTaskId(null);
-                setLockedCalTaskId(null);
-            }
-            if (!clickedCalId) {
-                setFocusedCalTaskId(null);
-                setHoveredCalTaskId(null);
-            }
-        };
-        window.addEventListener('keydown', onKeyDown);
-        document.addEventListener('mousedown', onDocMouseDown);
-        return () => {
-            window.removeEventListener('keydown', onKeyDown);
-            document.removeEventListener('mousedown', onDocMouseDown);
-        };
-    }, [pinnedCalTaskId]);
 
     const effectiveTasks = useMemo(
         () =>
@@ -144,7 +84,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const updateUrlParams = useCallback(
         (
             newView: ViewMode,
-            newScope: ScopeMode,
             newStatus: string,
             newProject: string,
             newQuery: string,
@@ -157,8 +96,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             const url = new URL(window.location.href);
             if (newView !== 'board') url.searchParams.set('view', newView);
             else url.searchParams.delete('view');
-            if (newScope !== 'mine') url.searchParams.set('scope', newScope);
-            else url.searchParams.delete('scope');
+            url.searchParams.delete('scope');
             if (newStatus !== 'ALL') url.searchParams.set('status', newStatus);
             else url.searchParams.delete('status');
             if (newProject !== 'ALL') url.searchParams.set('project', newProject);
@@ -186,25 +124,19 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
     const handleViewToggle = (mode: ViewMode) => {
         setViewMode(mode);
         setCurrentPage(1);
-        updateUrlParams(mode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
-    };
-
-    const handleScopeToggle = (scope: ScopeMode) => {
-        setScopeMode(scope);
-        setCurrentPage(1);
-        updateUrlParams(viewMode, scope, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
+        updateUrlParams(mode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleStatusFilterChange = (status: string) => {
         setStatusFilter(status);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, status, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
+        updateUrlParams(viewMode, status, projectFilter, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleProjectFilterChange = (proj: string) => {
         setProjectFilter(proj);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, proj, searchTerm, 1, pageSize, dueMode, dueDaysInput);
+        updateUrlParams(viewMode, statusFilter, proj, searchTerm, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handleDueModeChange = (nextMode: DueFilterMode) => {
@@ -212,31 +144,31 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         setCurrentPage(1);
         const nextDays = nextMode === 'WITHIN' && dueDaysInput.trim() === '' ? '3' : dueDaysInput;
         if (nextDays !== dueDaysInput) setDueDaysInput(nextDays);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, nextMode, nextDays);
+        updateUrlParams(viewMode, statusFilter, projectFilter, searchTerm, 1, pageSize, nextMode, nextDays);
     };
 
     const handleDueDaysChange = (raw: string) => {
         const cleaned = raw.replace(/[^\d]/g, '').slice(0, 3);
         setDueDaysInput(cleaned);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, cleaned);
+        updateUrlParams(viewMode, statusFilter, projectFilter, searchTerm, 1, pageSize, dueMode, cleaned);
     };
 
     const handleSearchChange = (query: string) => {
         setSearchTerm(query);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, query, 1, pageSize, dueMode, dueDaysInput);
+        updateUrlParams(viewMode, statusFilter, projectFilter, query, 1, pageSize, dueMode, dueDaysInput);
     };
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, page, pageSize, dueMode, dueDaysInput);
+        updateUrlParams(viewMode, statusFilter, projectFilter, searchTerm, page, pageSize, dueMode, dueDaysInput);
     };
 
     const handlePageSizeChange = (size: number) => {
         setPageSize(size);
         setCurrentPage(1);
-        updateUrlParams(viewMode, scopeMode, statusFilter, projectFilter, searchTerm, 1, size, dueMode, dueDaysInput);
+        updateUrlParams(viewMode, statusFilter, projectFilter, searchTerm, 1, size, dueMode, dueDaysInput);
     };
 
     const handleMoveTaskStatus = useCallback(
@@ -438,9 +370,6 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
         todayMidnight.setHours(0, 0, 0, 0);
 
         return effectiveTasks.filter((task) => {
-            if (scopeMode === 'mine' && !task.is_mine) {
-                return false;
-            }
             if (projectFilter !== 'ALL' && task.project.id !== projectFilter) {
                 return false;
             }
@@ -482,58 +411,32 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
             }
 
             return true;
+        }).sort((a, b) => {
+            const aDone = isTaskCompleted(a.id, a.status) ? 1 : 0;
+            const bDone = isTaskCompleted(b.id, b.status) ? 1 : 0;
+            if (aDone !== bDone) return aDone - bDone;
+
+            const projCmp = a.project.title.localeCompare(b.project.title);
+            if (projCmp !== 0) return projCmp;
+
+            return getTaskActiveFirstRank(isTaskCompleted(a.id, a.status) ? 'Completed' : a.status) -
+                getTaskActiveFirstRank(isTaskCompleted(b.id, b.status) ? 'Completed' : b.status);
         });
-    }, [effectiveTasks, scopeMode, projectFilter, statusFilter, dueMode, parsedDueDays, searchTerm, isTaskCompleted]);
+    }, [effectiveTasks, projectFilter, statusFilter, dueMode, parsedDueDays, searchTerm, isTaskCompleted]);
 
     const scopedStats = useMemo(() => {
-        const scoped = scopeMode === 'mine' ? effectiveTasks.filter((t) => t.is_mine) : effectiveTasks;
-        const done = scoped.filter((t) => isTaskCompleted(t.id, t.status)).length;
+        const done = effectiveTasks.filter((t) => isTaskCompleted(t.id, t.status)).length;
         return {
             done,
-            total: scoped.length,
-            pct: calculateProgressPercentage(done, scoped.length),
+            total: effectiveTasks.length,
+            pct: calculateProgressPercentage(done, effectiveTasks.length),
         };
-    }, [effectiveTasks, scopeMode, isTaskCompleted]);
+    }, [effectiveTasks, isTaskCompleted]);
 
     const totalItems = filteredTasks.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const safePage = Math.min(currentPage, totalPages);
     const paginatedTasks = filteredTasks.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-    const calendarCells = useMemo(() => {
-        const year = calendarMonth.getFullYear();
-        const month = calendarMonth.getMonth();
-        const firstDayOfWeek = new Date(year, month, 1).getDay();
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const todayIso = new Date().toISOString().slice(0, 10);
-
-        const cells: Array<{
-            key: string;
-            dateNum: number | null;
-            iso: string | null;
-            isToday: boolean;
-            tasks: MyTask[];
-        }> = [];
-
-        for (let i = 0; i < firstDayOfWeek; i++) {
-            cells.push({ key: `pad-${i}`, dateNum: null, iso: null, isToday: false, tasks: [] });
-        }
-
-        for (let d = 1; d <= daysInMonth; d++) {
-            const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            cells.push({
-                key: iso,
-                dateNum: d,
-                iso,
-                isToday: iso === todayIso,
-                tasks: filteredTasks.filter((t) => t.due_date === iso),
-            });
-        }
-
-        return cells;
-    }, [calendarMonth, filteredTasks]);
-
-    const activeCalTaskId = pinnedCalTaskId ?? focusedCalTaskId ?? lockedCalTaskId ?? hoveredCalTaskId;
 
     return (
         <AppLayout hidePageHeadingBanner={true} pageKey="my-tasks">
@@ -582,42 +485,9 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                 </div>
 
                 {/* ══ 2. Compact ClickUp Filter & Progress Toolbar ══ */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-                        <div
-                            className="inline-flex items-center p-1 rounded-[8px] bg-[color:var(--soft-surface)] border border-[color:var(--border)] shrink-0"
-                            role="tablist"
-                            aria-label="Task scope"
-                        >
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={scopeMode === 'mine'}
-                                onClick={() => handleScopeToggle('mine')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
-                                    scopeMode === 'mine'
-                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
-                                }`}
-                            >
-                                Assigned to me
-                            </button>
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={scopeMode === 'all'}
-                                onClick={() => handleScopeToggle('all')}
-                                className={`px-3 min-h-[30px] rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
-                                    scopeMode === 'all'
-                                        ? 'bg-[color:var(--surface)] text-[color:var(--text)] font-semibold border border-[color:var(--border)]'
-                                        : 'text-[color:var(--muted)] hover:text-[color:var(--text)] border border-transparent'
-                                }`}
-                            >
-                                All team tasks
-                            </button>
-                        </div>
-
-                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                        <div className="relative flex-1 min-w-[160px] max-w-[220px]">
                             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--muted)] pointer-events-none" />
                             <input
                                 type="text"
@@ -641,13 +511,18 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={projectFilter}
                             onChange={(e) => handleProjectFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            title={
+                                projectFilter === 'ALL'
+                                    ? 'All events'
+                                    : projectOptions.find((p) => p.id === projectFilter)?.title || 'Filter by event'
+                            }
+                            className="min-h-[38px] w-[165px] max-w-[175px] truncate py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer shrink-0"
                             aria-label="Filter by event"
                         >
                             <option value="ALL">All events</option>
                             {projectOptions.map((proj) => (
-                                <option key={proj.id} value={proj.id}>
-                                    {proj.title}
+                                <option key={proj.id} value={proj.id} title={proj.title}>
+                                    {proj.title.length > 32 ? `${proj.title.slice(0, 30)}...` : proj.title}
                                 </option>
                             ))}
                         </select>
@@ -655,7 +530,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         <select
                             value={statusFilter}
                             onChange={(e) => handleStatusFilterChange(e.target.value)}
-                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer"
+                            className="min-h-[38px] py-1 px-2.5 text-[0.78125rem] bg-[color:var(--surface)] text-[color:var(--text)] border border-[color:var(--border)] rounded-[8px] cursor-pointer shrink-0"
                             aria-label="Filter by status"
                         >
                             <option value="ALL">All statuses</option>
@@ -713,7 +588,7 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         </span>
                         <div className="w-16 h-1.5 rounded-full bg-[color:var(--soft-surface)] overflow-hidden">
                             <div
-                                className="h-full rounded-full bg-[color:var(--status-success)] transition-all duration-300"
+                                className="h-full rounded-full bg-[color:var(--primary)] transition-all duration-300"
                                 style={{ width: `${scopedStats.pct}%` }}
                             />
                         </div>
@@ -744,13 +619,12 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                                     : undefined
                             }
                             onAction={() => {
-                                setScopeMode('all');
                                 setStatusFilter('ALL');
                                 setProjectFilter('ALL');
                                 setDueMode('ALL');
                                 setDueDaysInput('3');
                                 setSearchTerm('');
-                                updateUrlParams(viewMode, 'all', 'ALL', 'ALL', '', 1, pageSize, 'ALL', '3');
+                                updateUrlParams(viewMode, 'ALL', 'ALL', '', 1, pageSize, 'ALL', '3');
                             }}
                         />
                     </Card>
@@ -764,266 +638,16 @@ export default function MyTasksIndex({ tasks = [], roleContext }: MyTasksIndexPr
                         onAddTask={roleContext !== 'member' ? () => openCreateTaskModal() : undefined}
                     />
                 ) : viewMode === 'calendar' ? (
-                    <Card className="p-5 space-y-5">
-                        <div className="flex items-center justify-between gap-3">
-                            <h2 className="font-heading text-base font-bold text-[color:var(--text)]">
-                                {calendarMonth.toLocaleDateString('en-US', {
-                                    month: 'long',
-                                    year: 'numeric',
-                                })}
-                            </h2>
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setCalendarMonth(
-                                            new Date(
-                                                calendarMonth.getFullYear(),
-                                                calendarMonth.getMonth() - 1,
-                                                1
-                                            )
-                                        )
-                                    }
-                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
-                                    aria-label="Previous month"
-                                >
-                                    <ChevronLeft className="w-4 h-4" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        const d = new Date();
-                                        d.setDate(1);
-                                        setCalendarMonth(d);
-                                    }}
-                                    className="px-3 min-h-[36px] rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] text-xs font-semibold cursor-pointer"
-                                >
-                                    Today
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setCalendarMonth(
-                                            new Date(
-                                                calendarMonth.getFullYear(),
-                                                calendarMonth.getMonth() + 1,
-                                                1
-                                            )
-                                        )
-                                    }
-                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[8px] border border-[color:var(--border)] hover:bg-[color:var(--soft-surface)] cursor-pointer"
-                                    aria-label="Next month"
-                                >
-                                    <ChevronRight className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-7 gap-1.5">
-                            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-                                <div
-                                    key={d}
-                                    className="py-1.5 text-center text-[0.6875rem] font-mono font-semibold uppercase text-[color:var(--muted)]"
-                                >
-                                    {d}
-                                </div>
-                            ))}
-                            {calendarCells.map((cell) => (
-                                <div
-                                    key={cell.key}
-                                    className={`min-h-[88px] p-1.5 rounded-[8px] border flex flex-col gap-1 ${
-                                        cell.dateNum === null
-                                            ? 'border-transparent bg-transparent'
-                                            : cell.isToday
-                                                ? 'border-[color:var(--accent)] bg-[color:var(--status-primary-bg)]'
-                                                : 'border-[color:var(--border)] bg-[color:var(--surface)]'
-                                    }`}
-                                >
-                                    {cell.dateNum !== null && (
-                                        <>
-                                            <span
-                                                className={`text-[0.6875rem] font-mono font-bold ${
-                                                    cell.isToday
-                                                        ? 'text-[color:var(--accent)]'
-                                                        : 'text-[color:var(--text)]'
-                                                }`}
-                                            >
-                                                {cell.dateNum}
-                                            </span>
-                                            <div className="space-y-1">
-                                                {cell.tasks.slice(0, 2).map((t) => (
-                                                    <button
-                                                        key={`cal-${t.id}`}
-                                                        type="button"
-                                                        data-cal-task={t.id}
-                                                        onMouseEnter={() => {
-                                                            if (calHoverTimerRef.current)
-                                                                window.clearTimeout(calHoverTimerRef.current);
-                                                            calHoverTimerRef.current = window.setTimeout(
-                                                                () => setHoveredCalTaskId(t.id),
-                                                                75
-                                                            );
-                                                        }}
-                                                        onMouseLeave={() => {
-                                                            if (calHoverTimerRef.current)
-                                                                window.clearTimeout(calHoverTimerRef.current);
-                                                            calHoverTimerRef.current = window.setTimeout(
-                                                                () =>
-                                                                    setHoveredCalTaskId((curr) =>
-                                                                        curr === t.id ? null : curr
-                                                                    ),
-                                                                180
-                                                            );
-                                                        }}
-                                                        onClick={() => {
-                                                            const next = pinnedCalTaskId === t.id ? null : t.id;
-                                                            setPinnedCalTaskId(next);
-                                                            if (next) {
-                                                                setTimeout(() => {
-                                                                    document
-                                                                        .getElementById(`cal-agenda-${t.id}`)
-                                                                        ?.scrollIntoView({
-                                                                            behavior: 'smooth',
-                                                                            block: 'nearest',
-                                                                        });
-                                                                }, 60);
-                                                            }
-                                                        }}
-                                                        className={`w-full text-left px-1.5 py-0.5 rounded border text-[0.6875rem] font-medium truncate cursor-pointer transition-colors ${
-                                                            activeCalTaskId === t.id
-                                                                ? 'border-[color:var(--accent)] bg-[color:var(--status-primary-bg)] text-[color:var(--text)]'
-                                                                : 'bg-[color:var(--soft-surface)] border-[color:var(--border)] hover:border-[color:var(--accent)] text-[color:var(--text)]'
-                                                        }`}
-                                                    >
-                                                        {t.title}
-                                                    </button>
-                                                ))}
-                                                {cell.tasks.length > 2 && (
-                                                    <span className="text-[0.625rem] font-mono text-[color:var(--muted)] block px-1">
-                                                        +{cell.tasks.length - 2} more
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-
-                        {/* Inline Expandable Calendar Task Agenda (Zero Modal) */}
-                        <div className="pt-4 border-t border-[color:var(--border)] space-y-2">
-                            <div className="divide-y divide-[color:var(--border)]">
-                                {paginatedTasks.map((t) => {
-                                    const isExpanded = activeCalTaskId === t.id;
-                                    const isPinned = pinnedCalTaskId === t.id;
-                                    return (
-                                        <div
-                                            key={`cal-row-${t.id}`}
-                                            id={`cal-agenda-${t.id}`}
-                                            data-cal-task={t.id}
-                                            onMouseEnter={() => {
-                                                if (calHoverTimerRef.current)
-                                                    window.clearTimeout(calHoverTimerRef.current);
-                                                calHoverTimerRef.current = window.setTimeout(
-                                                    () => setHoveredCalTaskId(t.id),
-                                                    75
-                                                );
-                                            }}
-                                            onMouseLeave={() => {
-                                                if (calHoverTimerRef.current)
-                                                    window.clearTimeout(calHoverTimerRef.current);
-                                                calHoverTimerRef.current = window.setTimeout(
-                                                    () =>
-                                                        setHoveredCalTaskId((curr) =>
-                                                            curr === t.id ? null : curr
-                                                        ),
-                                                    180
-                                                );
-                                            }}
-                                            onFocusCapture={() => setFocusedCalTaskId(t.id)}
-                                            onBlurCapture={(e) => {
-                                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                                    setFocusedCalTaskId((curr) =>
-                                                        curr === t.id ? null : curr
-                                                    );
-                                                }
-                                            }}
-                                            className={`py-2.5 px-2.5 rounded-[8px] transition-colors ${
-                                                isExpanded ? 'bg-[color:var(--soft-surface)]/50' : ''
-                                            }`}
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setPinnedCalTaskId((curr) =>
-                                                        curr === t.id ? null : t.id
-                                                    )
-                                                }
-                                                className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
-                                            >
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    {isExpanded ? (
-                                                        <ChevronDown className="w-3.5 h-3.5 text-[color:var(--accent)] shrink-0" />
-                                                    ) : (
-                                                        <ChevronRight className="w-3.5 h-3.5 text-[color:var(--muted)] shrink-0" />
-                                                    )}
-                                                    <div className="min-w-0">
-                                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
-                                                            {t.title}
-                                                        </p>
-                                                        <p className="text-[0.71875rem] text-[color:var(--muted)] truncate">
-                                                            {t.project.title} · {t.committee.name}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    {t.status === 'Returned' && (
-                                                        <Badge variant="danger">Returned</Badge>
-                                                    )}
-                                                    <span className="font-mono text-[0.6875rem] text-[color:var(--muted)]">
-                                                        {t.due_date_formatted || t.due_date || 'No date'}
-                                                    </span>
-                                                    {isPinned && (
-                                                        <X className="w-3.5 h-3.5 text-[color:var(--muted)]" />
-                                                    )}
-                                                </div>
-                                            </button>
-
-                                            {isExpanded && (
-                                                <div className="mt-2">
-                                                    <InlineTaskPanel
-                                                        task={t}
-                                                        onInteractionLockChange={(locked) => {
-                                                            setLockedCalTaskId((curr) =>
-                                                                locked
-                                                                    ? t.id
-                                                                    : curr === t.id
-                                                                        ? null
-                                                                        : curr
-                                                            );
-                                                        }}
-                                                    />
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            <div className="pt-2.5 border-t border-[color:var(--border)] w-full">
-                                <Pagination
-                                    compact
-                                    currentPage={safePage}
-                                    totalPages={totalPages}
-                                    totalItems={totalItems}
-                                    pageSize={pageSize}
-                                    onPageChange={handlePageChange}
-                                    onPageSizeChange={handlePageSizeChange}
-                                    pageSizeOptions={[5, 10, 25]}
-                                />
-                            </div>
-                        </div>
-                    </Card>
+                    <MyTasksCalendarView
+                        filteredTasks={filteredTasks}
+                        paginatedTasks={paginatedTasks}
+                        safePage={safePage}
+                        totalPages={totalPages}
+                        totalItems={totalItems}
+                        pageSize={pageSize}
+                        onPageChange={handlePageChange}
+                        onPageSizeChange={handlePageSizeChange}
+                    />
                 ) : (
                     <MyTasksListView
                         tasks={paginatedTasks}

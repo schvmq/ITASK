@@ -4,8 +4,10 @@ namespace App\Services\SpecialOrder;
 
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 class SpecialOrderParserService
@@ -24,7 +26,8 @@ class SpecialOrderParserService
      * Post-nominal academic credentials/suffixes stripped when matching user accounts.
      */
     protected const NAME_SUFFIXES = [
-        'phd', 'ph\.?d\.?', 'dit', 'd\.?i\.?t\.?', 'edd', 'ed\.?d\.?', 'msit', 'mit',
+        'phd', 'ph\.?d\.?', 'dit', 'd\.?i\.?t\.?', 'edd', 'ed\.?d\.?', 'm\.?sc\.?', 'msc',
+        'm\.?eng\.?', 'meng', 'd\.?eng\.?', 'deng', 'msit', 'mit',
         'mcs', 'mba', 'mpa', 'lpt', 'cpa', 'pece', 'ece', 'pme', 'jr\.?', 'sr\.?',
         'ii', 'iii', 'iv',
     ];
@@ -911,25 +914,23 @@ PS1;
         // 1. S.O. / Memo Number
         [$soNumber, $soTrace] = $this->extractSoNumber($bodyLines, $cleanedText, $indexedLines, (string) ($extractionContext['embedded_text_hint'] ?? ''));
 
-        // 2. Event Title / Subject & Event Description
+        // 2. Event Title / Subject
         [$eventTitle, $titleTrace] = $this->extractEventTitle($bodyLines, $cleanedText, $originalFilename);
-        [$eventDescription, $descriptionTrace] = $this->extractEventDescription($bodyLines, $cleanedText, $soNumber, $eventTitle);
 
         // 3. Submission Deadline / Target Date
         [$deadline, $deadlineTrace] = $this->extractDeadline($cleanLines, $cleanedText);
 
-        // 4. Deliverables (extracted first so all parsers & task builders only use real document deliverables)
-        $deliverableBundle = $this->parseDeliverableBundles(! empty($deliverableLines) ? $deliverableLines : $cleanLines);
-        $deliverables = $deliverableBundle['all'];
-
-        // 5. Overall Chair, Event Co-Chairs & Committees (with exact role-label tracking & provenance)
+        // 4. Overall Chair & Event Co-Chairs (with exact role-label tracking & provenance)
         [$overallChair, $overallChairTrace, $overallChairSourceLabel] = $this->extractOverallChair($bodyLines);
         $eventCoChairs = $this->extractEventCoChairs($bodyLines);
 
+        // 5. Deliverables & Committees (with per-section/per-committee deliverable attribution)
+        $deliverableBundle = $this->parseDeliverableBundles(! empty($deliverableLines) ? $deliverableLines : $cleanLines);
+        $deliverables = $deliverableBundle['all'];
         $committees = $this->parseCommitteesFromLines($bodyLines, $soNumber, $deliverables, $overallChair, $overallChairTrace, $eventTitle);
         $committees = $this->assignDeliverablesToCommittees($committees, $deliverableBundle['sections'], $deliverables);
 
-        // 6. Prose Designation extractor (Individual / OIC designations) when no committee/team table was matched
+        // Prose Designation fallback (Individual / Officer-In-Charge designations) when no committee/team table matched
         if (empty($committees)) {
             $proseDesignations = $this->parseProseDesignations($bodyLines, $soNumber, $eventTitle, $deliverables);
             if ($proseDesignations !== null) {
@@ -978,9 +979,6 @@ PS1;
                 if (empty($eventTitle) && ! empty($aiResult['event_title'])) {
                     $eventTitle = $aiResult['event_title'];
                 }
-                if (! empty($aiResult['event_description']) && $descriptionTrace === null) {
-                    $eventDescription = $aiResult['event_description'];
-                }
                 if (! empty($aiResult['submission_deadline']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $aiResult['submission_deadline']) && $deadlineTrace === null) {
                     $deadline = $aiResult['submission_deadline'];
                 }
@@ -992,7 +990,7 @@ PS1;
                 if (empty($eventCoChairs) && ! empty($aiResult['event_co_chairs'])) {
                     $eventCoChairs = $aiResult['event_co_chairs'];
                 }
-                if (empty($deliverables) && ! empty($aiResult['deliverables'])) {
+                if (! empty($aiResult['deliverables'])) {
                     $deliverables = $aiResult['deliverables'];
                 }
                 if (! empty($aiResult['committees'])) {
@@ -1057,16 +1055,12 @@ PS1;
 
         foreach ($committees as &$committeeRef) {
             $isMultiArea = ! empty($committeeRef['_is_multi_program_area']);
-            unset($committeeRef['_is_multi_program_area']);
+            unset($committeeRef['_is_multi_program_area'], $committeeRef['_is_project_team']);
             if ($isMultiArea && empty($committeeRef['members'])) {
                 $warnings[] = "Area '{$committeeRef['name']}' had no extracted members; please verify or assign members manually.";
             }
         }
         unset($committeeRef);
-
-        if (empty($deliverables)) {
-            $warnings[] = 'No explicit deliverables or indicators table was found in this document; you can add deliverables manually below.';
-        }
 
         $meta = $this->buildExtractionMeta($pages, $method, $methodLabel, $parserMode, $warnings);
         $meta['detected_format'] = $detectedFormat;
@@ -1074,7 +1068,6 @@ PS1;
         return [
             'so_number' => $soNumber,
             'event_title' => $eventTitle,
-            'event_description' => $eventDescription,
             'submission_deadline' => $deadline,
             'overall_chair' => $overallChairEntry,
             'event_co_chairs' => $eventCoChairs,
@@ -1083,7 +1076,6 @@ PS1;
             'field_traces' => [
                 'so_number' => $soTrace,
                 'event_title' => $titleTrace,
-                'event_description' => $descriptionTrace,
                 'submission_deadline' => $deadlineTrace,
             ],
             'extraction_meta' => $meta,
@@ -1227,6 +1219,7 @@ PS1;
         $clean = preg_replace('/^[\x{2022}\*\-\.]+\s*(Subject|RE)\s*(?=(?:[:\-]|\s*\|))/iu', 'SUBJECT', $clean) ?? $clean;
         $clean = preg_replace('/\b(?:eeqaneted|deslgnated|desiqnated|de5ignated)\s+(?:as|es|os)\b/i', 'designated as', $clean) ?? $clean;
         $clean = preg_replace('/\bsh[a-z]{2,4}\s+(?:d\s*schaege|d[ßb]ch[ao]rge|disch[a-z]+)\b/iu', 'shall discharge', $clean) ?? $clean;
+        $clean = preg_replace('/\b([A-Z0-9\s]{0,30})\bDELIVERA[38B]LES\b/', '$1DELIVERABLES', $clean) ?? $clean;
         $clean = preg_replace('/\bDESIGNATION\s+DELIVERA[38B]LES\b/i', 'DESIGNATION DELIVERABLES', $clean) ?? $clean;
         $clean = preg_replace_callback('/\bOfficer[\-\s]+(?:ln|l\s*n|in)[\-\s]+Charge\b/i', function (array $m) {
             return str_starts_with($m[0], 'OFFICER') ? 'OFFICER-IN-CHARGE' : 'Officer-In-Charge';
@@ -1322,6 +1315,35 @@ PS1;
                 'system_role' => $sys,
                 'role_slot' => $fallbackScope,
                 'translation_reason' => 'Assigned by document position',
+            ];
+        }
+
+        if (preg_match('/^project\s+leader$/i', $classificationNorm)) {
+            if ($fallbackScope === 'event_co_chair') {
+                return [
+                    'source_role_label' => $clean,
+                    'system_role' => 'Event Co-Chair',
+                    'role_slot' => 'event_co_chair',
+                    'translation_reason' => "Mapped \"{$clean}\" to Event Co-Chair",
+                ];
+            }
+            if ($fallbackScope === 'committee_chair') {
+                return [
+                    'source_role_label' => $clean,
+                    'system_role' => 'Committee Chairperson',
+                    'role_slot' => 'committee_chair',
+                    'translation_reason' => "Translated \"{$clean}\" to Committee Chairperson",
+                ];
+            }
+        }
+
+        if ($fallbackScope === 'committee_co_chair'
+            && preg_match('/^project\s+staffs?(?:\s*(?:level\s*\d+|l\d+))?$/i', $classificationNorm)) {
+            return [
+                'source_role_label' => $clean,
+                'system_role' => 'Committee Co-Chair',
+                'role_slot' => 'committee_co_chair',
+                'translation_reason' => "Mapped \"{$clean}\" to Committee Co-Chair",
             ];
         }
 
@@ -1436,6 +1458,10 @@ PS1;
     {
         if ($this->hasMultiProgramAreaHeaders($cleanLines)) {
             return 'multi_program_areas';
+        }
+
+        if ($this->extractProjectTeamStructure($cleanLines) !== null) {
+            return 'project_team_constitution';
         }
 
         $pipeLines = 0;
@@ -1694,53 +1720,6 @@ PS1;
     }
 
     /**
-     * Extract an informative Event Description from Special Order preamble, mandate, objective, or scope clauses.
-     *
-     * @return array{0: string, 1: ?array}
-     */
-    protected function extractEventDescription(array $cleanLines, string $cleanedText, string $soNumber, string $eventTitle): array
-    {
-        $snippets = [];
-        $firstTrace = null;
-
-        foreach ($cleanLines as $lineObj) {
-            $line = trim($lineObj['text']);
-            if ($line === '') {
-                continue;
-            }
-
-            if (preg_match('/^(?:Description|Purpose|Objective|Objectives|Rationale|Scope)\s*[:\-]\s*(.+)$/i', $line, $m)) {
-                $val = trim($m[1]);
-                if ($val !== '') {
-                    $snippets[] = rtrim($val, '.') . '.';
-                    $firstTrace ??= $this->makeTrace($lineObj);
-                }
-                continue;
-            }
-
-            if (strlen($line) >= 35 && preg_match('/^(?:In\s+(?:preparation\s+for|the\s+interest\s+of|support\s+of|line\s+with|compliance\s+with)|Pursuant\s+to|Whereas|The\s+following\s+(?:personnel|faculty|committees?)\s+(?:are|is)\s+hereby\s+(?:designated|constituted|reconstituted)|As\s+recommended\s+by|To\s+ensure\s+(?:the\s+)?(?:smooth|effective|successful))/i', $line)) {
-                $cleanedSentence = preg_replace('/\s+/', ' ', $line) ?? $line;
-                $snippets[] = rtrim($cleanedSentence, '.') . '.';
-                $firstTrace ??= $this->makeTrace($lineObj);
-                if (count($snippets) >= 2) {
-                    break;
-                }
-            }
-        }
-
-        if (! empty($snippets)) {
-            $joined = implode(' ', array_slice($snippets, 0, 2));
-            if (strlen($joined) >= 45) {
-                return [$joined, $firstTrace];
-            }
-        }
-
-        $summary = "Official institutional mobilization under {$soNumber} for {$eventTitle}, organizing designated working committees, key deliverables, Means of Verification (MOV), and faculty task assignments.";
-
-        return [$summary, $firstTrace];
-    }
-
-    /**
      * Extract deadline, event date range, effectivity date, or issuance date.
      */
     protected function extractDeadline(array $cleanLines, string $cleanedText): array
@@ -1821,6 +1800,13 @@ PS1;
 
     protected function extractOverallChair(array $cleanLines): array
     {
+        if (($projectTeam = $this->extractProjectTeamStructure($cleanLines)) !== null
+            && $projectTeam['overall_chair']['name'] !== '') {
+            $oc = $projectTeam['overall_chair'];
+
+            return [$oc['name'], $oc['source_trace'], $oc['source_role_label']];
+        }
+
         foreach ($cleanLines as $i => $lineObj) {
             $line = $lineObj['text'];
             if (preg_match(self::OVERALL_CHAIR_ROLE_REGEX, $line, $m)) {
@@ -1852,6 +1838,26 @@ PS1;
     protected function extractEventCoChairs(array $cleanLines): array
     {
         $coChairs = [];
+        $projectTeam = $this->extractProjectTeamStructure($cleanLines);
+        $overallChairKey = ($projectTeam !== null && $projectTeam['overall_chair']['name'] !== '')
+            ? strtolower($this->normalizeName($projectTeam['overall_chair']['name']))
+            : '';
+        $seenKeys = [];
+
+        $pushCoChair = function (array $entry) use (&$coChairs, &$seenKeys, $overallChairKey): void {
+            $key = strtolower($this->normalizeName((string) ($entry['name'] ?? '')));
+            if ($key !== '' && $key !== $overallChairKey && ! isset($seenKeys[$key])) {
+                $seenKeys[$key] = true;
+                $coChairs[] = $entry;
+            }
+        };
+
+        if ($projectTeam !== null) {
+            foreach ($projectTeam['event_co_chairs'] as $entry) {
+                $pushCoChair($entry);
+            }
+        }
+
         $pendingPreCoChairs = [];
         $collecting = false;
         $seenOverallChair = false;
@@ -1871,13 +1877,13 @@ PS1;
                 $currentSourceLabel = trim($m[1]) ?: 'Event Co-Chair';
                 foreach ($pendingPreCoChairs as $pending) {
                     $pending['source_role_label'] = $currentSourceLabel;
-                    $coChairs[] = $pending;
+                    $pushCoChair($pending);
                 }
                 $pendingPreCoChairs = [];
                 $inline = trim($m[2]);
                 if ($inline !== '') {
                     foreach ($this->splitPersonnelSegment($inline) as $person) {
-                        $coChairs[] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair');
+                        $pushCoChair($this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair'));
                     }
                 }
                 continue;
@@ -1889,11 +1895,11 @@ PS1;
                 $currentSourceLabel = $rawLabel ?: 'Event Co-Chair';
                 foreach ($pendingPreCoChairs as $pending) {
                     $pending['source_role_label'] = $currentSourceLabel;
-                    $coChairs[] = $pending;
+                    $pushCoChair($pending);
                 }
                 $pendingPreCoChairs = [];
                 foreach ($this->splitPersonnelSegment($cm[2]) as $person) {
-                    $coChairs[] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair');
+                    $pushCoChair($this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair'));
                 }
                 continue;
             }
@@ -1910,7 +1916,7 @@ PS1;
                 }
                 foreach ($this->splitPersonnelSegment($line) as $person) {
                     if ($this->looksLikePersonName($person)) {
-                        $coChairs[] = $this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair');
+                        $pushCoChair($this->buildRoleEntry($person, $this->makeTrace($lineObj), $currentSourceLabel, 'event_co_chair'));
                     }
                 }
             } elseif ($seenOverallChair && ! $seenCommitteeBlock) {
@@ -1940,7 +1946,8 @@ PS1;
             $minor = ['of', 'for', 'and', 'the', 'in', 'on', 'to', 's.', 'with', 'at', 'as', 'by', 'or', 'an', 'is', 'from', 'into', 'over', 'upon', 'per'];
             $acronyms = [
                 'ITE', 'PICAB', 'PCS', 'CHED', 'COE', 'CSU', 'SO', 'SSR', 'ICT', 'QA', 'ISO',
-                'AACCUP', 'CCIS', 'OVPRDIE', 'DOST', 'PCIEERD', 'LDO', 'TBI', 'TTLO', 'OIC', 'GTS',
+                'AACCUP', 'LIKHA', 'CISCON', 'ICARES', 'STEMS', 'B2C', 'CCIS',
+                'OVPRDIE', 'DOST', 'PCIEERD', 'LDO', 'TBI', 'TTLO', 'OIC', 'GTS',
                 'IT', 'AI', 'IP', 'HR',
                 'BSCS', 'BSIS', 'BSIT', 'BSDS', 'BSED', 'BSEMC', 'BSBA', 'BSCE', 'BSEE', 'BSME', 'BSABE', 'BSF',
                 'MSCS', 'MSIT', 'MSDS', 'MAED', 'DIT', 'MIT', 'PHD',
@@ -1987,15 +1994,16 @@ PS1;
         $clean = preg_replace('/^[.:•]\s+(?=(?:Dr|Prof|Engr|For|Mr|Ms|Mrs|Atty|Hon|Dean|Instr|Asst|Assoc|[A-Z][a-z]+)\b)/', '', $clean) ?? $clean;
         $clean = preg_replace('/\s*\((?:Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|Committee\s+Head|TWG\s+(?:Head|Lead|Member)|Cluster\s+Lead|Focal\s+Person|Point\s+Person|Coordinator|Head|Lead|Member|Secretariat|Support\s+Staff|Facilitator|Documentor|Rapporteur)\)\s*$/iu', '', $clean) ?? $clean;
         $clean = preg_replace('/\s*[-–—]\s*(?:Chair(?:person)?|Co-?Chair(?:person)?|Vice[\s\-]?Chair|TWG\s+(?:Head|Lead|Member)|Cluster\s+Lead|Focal\s+Person|Coordinator|Head|Lead|Member|Secretariat)\s*$/iu', '', $clean) ?? $clean;
-        $clean = trim((string) $clean, " \t\n\r\0\x0B:;-,|");
+        $clean = trim((string) $clean, " \t\n\r\0\x0B:;-,|_");
 
         if (strlen($clean) < 3 || strlen($clean) > 95) {
             return '';
         }
 
         // Reject lowercase/sentence fragments, garbage symbols, letterhead artifacts, and event/committee/unit titles mistaken for names
+        $hasTrailingDegreeSuffix = (bool) preg_match('/,\s*(?:Jr\.?|Sr\.?|Ph\.?D\.?|Ed\.?D\.?|D\.?I\.?T\.?|M\.?Sc\.?|M\.?S\.?|M\.?A\.?|MSIT|MIT|MBA|MPA|MEng|M\.?Eng\.?|D\.?Eng\.?|LPT|CPA)\s*$/i', $clean);
         if (preg_match('/^[a-z]/', $clean)
-            || preg_match('/[a-z]{2,}\.$/', $clean)
+            || (! $hasTrailingDegreeSuffix && preg_match('/[a-z]{2,}\.$/', $clean))
             || preg_match('/[\$ß§Æ«»~]/u', $clean)
             || preg_match('/^(?:all|the|this|pursuant|none|n\/a|to\s+be|proponent|functions|area|areas|members?|subject|of|and|in|on|as|to|under|by|with|from|at)\b|^(?:committee|criterion|indicat|target|deliverable|\d+(?:st|nd|rd|th)\s+)/i', $clean)
             || preg_match('/\b(?:Republic\s+of|Repub[liI]ic|Caraga\s+State|University|Ampayon|Philippines|Bagong\s+Pilipinas|SOCOTEC|ISO\s*9001|Uprightness|Uptightness|Deliverables?|Indicators?|Targets?|Accreditation|Benchmark|Conference|Summit|Symposium|Colloquium|Compliance\s+Report|Narrative\s+Report|Committees?|Main\s+Campus|Cabadbaran\s+Campus|Officer[\-\s]+In[\-\s]+Charge|Laboratory|Laboratories|Department\s+of|College\s+of|(?:Bachelor|Master|Doctorate)\s+of|(?:is|are)\s+hereby|shall\s+(?:be|discharge|carry|act)|designated\s+as|in\s+the\s+absence\s+of|(?:Ozamiz|Butuan|Manila|Cebu|Davao)\s+City)\b/i', $clean)) {
@@ -2031,7 +2039,7 @@ PS1;
             // Detect inline comma-separated names (e.g., "Dr. A. Cruz, Prof. B. Santos, Engr. C. Reyes" or "Juan Dela Cruz, Maria Santos")
             // Do NOT split if it is clearly "SURNAME, Given Name" (2 parts, 2nd part has no space or is First + M.I.)
             if (substr_count($chunk, ',') >= 1) {
-                $protected = preg_replace('/,\s*(Jr\.?|Sr\.?|II|III|IV|Ph\.?D\.?|D\.?I\.?T\.?|Ed\.?D\.?|MSIT|MIT|CPA|LPT)\b/i', ' __SFX_$1__', $chunk) ?? $chunk;
+                $protected = preg_replace('/,\s*(Jr\.?|Sr\.?|II|III|IV|Ph\.?D\.?|D\.?I\.?T\.?|Ed\.?D\.?|M\.?Sc\.?|M\.?Eng\.?|D\.?Eng\.?|MSIT|MIT|MBA|MPA|CPA|LPT)\b/i', ' __SFX_$1__', $chunk) ?? $chunk;
                 $commaParts = array_map('trim', explode(',', $protected));
 
                 $looksLikeMultiplePeople = count($commaParts) >= 3
@@ -2520,46 +2528,113 @@ PS1;
     }
 
     /**
-     * Parse research/project team constitution blocks ("Project Leader", "Project Staff [L2/L3]", "Project Members", "Project Support Staff").
+     * Detect & extract a single-team project-constitution layout ("Project Manager", "Project Leader",
+     * "Project Staff [L2/L3]", "Project Members", "Project Support Staff") into ITASK's 1-Event + 1-Committee structure.
+     *
+     * @return array{overall_chair: array, event_co_chairs: array, chair: array, co_chairs: array, members: array, trace: ?array}|null
      */
-    protected function parseProjectTeamConstitution(array $cleanLines, string $soNumber, array $deliverables, string $eventTitle = ''): ?array
+    protected function extractProjectTeamStructure(array $cleanLines): ?array
     {
         if ($this->hasMultiProgramAreaHeaders($cleanLines)) {
             return null;
         }
 
+        $managerRoleRegex = '/^(Project\s+Manager(?:\/Leader)?)\s*(?:[:\|\-]+\s*|\s+)(.*)$/i';
+        $leaderRoleRegex = '/^(Project\s+Leader)\s*(?:[:\|\-]+\s*|\s+)(.*)$/i';
+        $staffRoleRegex = '/^(Project\s+(?:Research\s+)?Staffs?(?:\s*(?:Level\s*\d+|L\d+))?)\s*(?:[:\|\-]+\s*|\s+)(.*)$/i';
+        $memberRoleRegex = '/^(Project\s+Members?|Project\s+Support\s+Staffs?(?:\s*(?:Level\s*\d+|L\d+))?|Support\s+Staff(?:\s*(?:Level\s*\d+|L\d+))?|Faculty\s*\(Pro\s*Bono\))\s*(?:[:\|\-]+\s*|\s+)(.*)$/i';
+
+        $hasManager = false;
         $hasLeader = false;
         $hasTeamRole = false;
-        $leaderRoleRegex = '/^(Project\s+Manager(?:\/Leader)?|Project\s+Leader)\s*(?:[:\|]\s*|\s+)(.*)$/i';
-        $staffRoleRegex = '/^(Project\s+Staffs?(?:\s*(?:Level\s*\d+|L\d+))?)\s*(?:[:\|]\s*|\s+)(.*)$/i';
-        $memberRoleRegex = '/^(Project\s+Members?|Project\s+Support\s+Staff(?:\s*(?:Level\s*\d+|L\d+))?|Faculty\s*\(Pro\s*Bono\))\s*(?:[:\|]\s*|\s+)(.*)$/i';
+        $functionalHeadings = [];
+        $functionalChairs = 0;
 
         foreach ($cleanLines as $lineObj) {
             $t = $lineObj['text'];
+            if ($t === '') {
+                continue;
+            }
+            if ($this->isStopSectionLine($t)) {
+                break;
+            }
+            if (preg_match('/\b(?:shall\s+be\s+entitled|deloading|honorarium|supersedes\s+other\s+orders)\b/i', $t)) {
+                continue;
+            }
+            if (preg_match($managerRoleRegex, $t)) {
+                $hasManager = true;
+                continue;
+            }
             if (preg_match($leaderRoleRegex, $t)) {
                 $hasLeader = true;
+                continue;
             }
             if (preg_match($staffRoleRegex, $t) || preg_match($memberRoleRegex, $t)) {
                 $hasTeamRole = true;
+                continue;
+            }
+
+            if (preg_match('/^(?:SUBJECT|RE)\s*[:\-|]/i', $t)
+                || preg_match('/^(?:Pursuant|By\s+virtue|Whereas|The\s+following)\b/i', $t)) {
+                continue;
+            }
+
+            if ($dual = $this->extractDualHeadingPair($t)) {
+                $functionalHeadings[] = strtolower($dual[0]);
+                $functionalHeadings[] = strtolower($dual[1]);
+                continue;
+            }
+
+            if (preg_match(self::CHAIR_ROLE_REGEX, $t)) {
+                $functionalChairs++;
+                continue;
+            }
+
+            if ($this->looksLikeCommitteeHeading($t)
+                && ! preg_match('/^(?:Project\s+Team(?:\s+Members)?|Team\s+Members?)\s*:?$/i', $t)) {
+                $functionalHeadings[] = strtolower($this->cleanHeadingName($t));
             }
         }
 
-        if (! $hasLeader || ! $hasTeamRole) {
+        if ((! $hasManager && ! $hasLeader) || (! $hasTeamRole && ! ($hasManager && $hasLeader))) {
             return null;
         }
 
-        $chair = null;
-        $coChairs = [];
-        $members = [];
-        $activeSlot = null;
+        if (count(array_unique(array_filter($functionalHeadings))) >= 2 || $functionalChairs >= 2) {
+            return null;
+        }
+
+        $managers = [];
+        $leaders = [];
+        $staff = [];
+        $rawMembers = [];
+        $activeSlot = null; // 'manager' | 'leader' | 'staff' | 'member'
         $activeLabel = 'Project Member';
         $tableTrace = null;
 
+        $pushRaw = static function (array &$bucket, string $name, ?array $trace, string $label): void {
+            $bucket[] = ['name' => $name, 'trace' => $trace, 'label' => $label];
+        };
+
         foreach ($cleanLines as $lineObj) {
             $line = $lineObj['text'];
-            if ($line === '' || $this->isStopSectionLine($line)) {
-                if ($this->isStopSectionLine($line)) {
-                    break;
+            if ($line === '') {
+                continue;
+            }
+            if ($this->isStopSectionLine($line)) {
+                break;
+            }
+            if (preg_match('/\b(?:shall\s+be\s+entitled|deloading|honorarium|supersedes\s+other\s+orders)\b/i', $line)) {
+                continue;
+            }
+
+            if (preg_match($managerRoleRegex, $line, $m)) {
+                $tableTrace ??= $this->makeTrace($lineObj);
+                $label = trim($m[1]);
+                $activeLabel = $label;
+                $activeSlot = 'manager';
+                foreach ($this->splitPersonnelSegment($m[2]) as $p) {
+                    $pushRaw($managers, $p, $this->makeTrace($lineObj), $label);
                 }
                 continue;
             }
@@ -2570,11 +2645,7 @@ PS1;
                 $activeLabel = $label;
                 $activeSlot = 'leader';
                 foreach ($this->splitPersonnelSegment($m[2]) as $p) {
-                    if ($chair === null) {
-                        $chair = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $label, 'committee_chair');
-                    } else {
-                        $coChairs[] = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $label, 'committee_co_chair');
-                    }
+                    $pushRaw($leaders, $p, $this->makeTrace($lineObj), $label);
                 }
                 continue;
             }
@@ -2585,7 +2656,7 @@ PS1;
                 $activeLabel = $label;
                 $activeSlot = 'staff';
                 foreach ($this->splitPersonnelSegment($m[2]) as $p) {
-                    $coChairs[] = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $label, 'committee_co_chair');
+                    $pushRaw($staff, $p, $this->makeTrace($lineObj), $label);
                 }
                 continue;
             }
@@ -2596,7 +2667,7 @@ PS1;
                 $activeLabel = $label;
                 $activeSlot = 'member';
                 foreach ($this->splitPersonnelSegment($m[2]) as $p) {
-                    $members[] = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $label, 'committee_member');
+                    $pushRaw($rawMembers, $p, $this->makeTrace($lineObj), $label);
                 }
                 continue;
             }
@@ -2607,45 +2678,148 @@ PS1;
                     continue;
                 }
                 foreach ($this->splitPersonnelSegment($seg) as $p) {
-                    if ($activeSlot === 'leader') {
-                        if ($chair === null) {
-                            $chair = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $activeLabel, 'committee_chair');
-                        } else {
-                            $coChairs[] = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $activeLabel, 'committee_co_chair');
-                        }
+                    if ($activeSlot === 'manager') {
+                        $pushRaw($managers, $p, $this->makeTrace($lineObj), $activeLabel);
+                    } elseif ($activeSlot === 'leader') {
+                        $pushRaw($leaders, $p, $this->makeTrace($lineObj), $activeLabel);
                     } elseif ($activeSlot === 'staff') {
-                        $coChairs[] = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $activeLabel, 'committee_co_chair');
+                        $pushRaw($staff, $p, $this->makeTrace($lineObj), $activeLabel);
                     } else {
-                        $members[] = $this->buildRoleEntry($p, $this->makeTrace($lineObj), $activeLabel, 'committee_member');
+                        $pushRaw($rawMembers, $p, $this->makeTrace($lineObj), $activeLabel);
                     }
                 }
             }
         }
 
-        if ($chair === null && empty($coChairs) && empty($members)) {
+        if (empty($managers) && empty($leaders) && empty($staff) && empty($rawMembers)) {
             return null;
         }
 
-        $teamName = 'Project Team';
-        if (preg_match('/"([^"]{3,90})"/', $eventTitle, $qm)) {
-            $short = trim($qm[1]);
-            if (preg_match('/\(([A-Z0-9\-]{2,15})\)/', $short, $am)) {
-                $teamName = "Project Team ({$am[1]})";
-            } else {
-                $teamName = \Illuminate\Support\Str::limit($short, 80, '');
+        $personKey = fn (string $name): string => strtolower($this->normalizeName($name) ?: trim($name));
+        $overallChair = $this->buildRoleEntry('', null, 'Overall Chair', 'overall_chair');
+        $eventCoChairs = [];
+        $committeeChair = null;
+        $committeeCoChairs = [];
+        $committeeMembers = [];
+
+        $seenCommitteeKeys = [];
+        $seenEventCoKeys = [];
+
+        if (! empty($managers)) {
+            // Project Manager -> Event Chairperson; Project Leader -> Committee Chair (+ Event Co-Chair)
+            $primaryMgr = array_shift($managers);
+            $overallChair = $this->buildRoleEntry($primaryMgr['name'], $primaryMgr['trace'], $primaryMgr['label'], 'overall_chair');
+            $overallKey = $personKey($primaryMgr['name']);
+
+            foreach ($managers as $extraMgr) {
+                $k = $personKey($extraMgr['name']);
+                if ($k !== '' && $k !== $overallKey && ! isset($seenEventCoKeys[$k])) {
+                    $seenEventCoKeys[$k] = true;
+                    $eventCoChairs[] = $this->buildRoleEntry($extraMgr['name'], $extraMgr['trace'], $extraMgr['label'], 'event_co_chair');
+                }
             }
-        } elseif ($eventTitle !== '') {
-            $teamName = \Illuminate\Support\Str::limit($eventTitle, 80, '');
+
+            if (! empty($leaders)) {
+                $primaryLeader = array_shift($leaders);
+                $leaderKey = $personKey($primaryLeader['name']);
+                $committeeChair = $this->buildRoleEntry($primaryLeader['name'], $primaryLeader['trace'], $primaryLeader['label'], 'committee_chair');
+                if ($leaderKey !== '') {
+                    $seenCommitteeKeys[$leaderKey] = true;
+                    if ($leaderKey !== $overallKey && ! isset($seenEventCoKeys[$leaderKey])) {
+                        $seenEventCoKeys[$leaderKey] = true;
+                        $eventCoChairs[] = $this->buildRoleEntry($primaryLeader['name'], $primaryLeader['trace'], $primaryLeader['label'], 'event_co_chair');
+                    }
+                }
+
+                foreach ($leaders as $extraLeader) {
+                    $k = $personKey($extraLeader['name']);
+                    if ($k !== '' && $k !== $overallKey && ! isset($seenEventCoKeys[$k])) {
+                        $seenEventCoKeys[$k] = true;
+                        $eventCoChairs[] = $this->buildRoleEntry($extraLeader['name'], $extraLeader['trace'], $extraLeader['label'], 'event_co_chair');
+                    }
+                    if ($k !== '' && ! isset($seenCommitteeKeys[$k])) {
+                        $seenCommitteeKeys[$k] = true;
+                        $committeeCoChairs[] = $this->buildRoleEntry($extraLeader['name'], $extraLeader['trace'], $extraLeader['label'], 'committee_co_chair');
+                    }
+                }
+            } else {
+                // Fallback if Project Manager appears without a separate Project Leader row
+                $committeeChair = $this->buildRoleEntry($primaryMgr['name'], $primaryMgr['trace'], $primaryMgr['label'], 'committee_chair');
+                if ($overallKey !== '') {
+                    $seenCommitteeKeys[$overallKey] = true;
+                }
+            }
+
+            // Avoid adding Event Chairperson into subordinate committee roles if listed again
+            if ($overallKey !== '' && $committeeChair !== null && $personKey($committeeChair['name']) !== $overallKey) {
+                $seenCommitteeKeys[$overallKey] = true;
+            }
+        } else {
+            // Only Project Leader is present -> Event Chairperson AND Committee Chair of "Project Team"
+            $primaryLeader = array_shift($leaders);
+            $overallChair = $this->buildRoleEntry($primaryLeader['name'], $primaryLeader['trace'], $primaryLeader['label'], 'overall_chair');
+            $committeeChair = $this->buildRoleEntry($primaryLeader['name'], $primaryLeader['trace'], $primaryLeader['label'], 'committee_chair');
+            $leaderKey = $personKey($primaryLeader['name']);
+            if ($leaderKey !== '') {
+                $seenCommitteeKeys[$leaderKey] = true;
+            }
+
+            foreach ($leaders as $extraLeader) {
+                $k = $personKey($extraLeader['name']);
+                if ($k !== '' && ! isset($seenCommitteeKeys[$k])) {
+                    $seenCommitteeKeys[$k] = true;
+                    $committeeCoChairs[] = $this->buildRoleEntry($extraLeader['name'], $extraLeader['trace'], $extraLeader['label'], 'committee_co_chair');
+                }
+            }
+        }
+
+        foreach ($staff as $s) {
+            $k = $personKey($s['name']);
+            if ($k === '' || isset($seenCommitteeKeys[$k])) {
+                continue;
+            }
+            $seenCommitteeKeys[$k] = true;
+            $committeeCoChairs[] = $this->buildRoleEntry($s['name'], $s['trace'], $s['label'], 'committee_co_chair');
+        }
+
+        foreach ($rawMembers as $mem) {
+            $k = $personKey($mem['name']);
+            if ($k === '' || isset($seenCommitteeKeys[$k])) {
+                continue;
+            }
+            $seenCommitteeKeys[$k] = true;
+            $committeeMembers[] = $this->buildRoleEntry($mem['name'], $mem['trace'], $mem['label'], 'committee_member');
+        }
+
+        return [
+            'overall_chair' => $overallChair,
+            'event_co_chairs' => $eventCoChairs,
+            'chair' => $committeeChair ?? $this->buildRoleEntry('', null, 'Project Leader', 'committee_chair'),
+            'co_chairs' => $committeeCoChairs,
+            'members' => $committeeMembers,
+            'trace' => $tableTrace,
+        ];
+    }
+
+    /**
+     * Parse research/project team constitution blocks ("Project Manager", "Project Leader", "Project Staff [L2/L3]", "Project Members", "Project Support Staff").
+     */
+    protected function parseProjectTeamConstitution(array $cleanLines, string $soNumber, array $deliverables, string $eventTitle = ''): ?array
+    {
+        $structured = $this->extractProjectTeamStructure($cleanLines);
+        if ($structured === null) {
+            return null;
         }
 
         return [[
-            'name' => $teamName,
+            'name' => 'Project Team',
             'description' => "Project team constituted under {$soNumber}",
-            'source_trace' => $tableTrace,
-            'chairperson' => $chair ?? $this->buildRoleEntry('', null, 'Project Leader', 'committee_chair'),
-            'co_chairs' => $coChairs,
-            'members' => $members,
+            'source_trace' => $structured['trace'],
+            'chairperson' => $structured['chair'],
+            'co_chairs' => $structured['co_chairs'],
+            'members' => $structured['members'],
             'suggested_deliverables' => $deliverables,
+            '_is_project_team' => true,
         ]];
     }
 
@@ -2798,7 +2972,7 @@ PS1;
             }
         }
 
-        $roleLabel = $primaryRole !== '' ? \Illuminate\Support\Str::limit($primaryRole, 80, '') : 'Designated Officer';
+        $roleLabel = $primaryRole !== '' ? Str::limit($primaryRole, 80, '') : 'Designated Officer';
         $committeeName = $roleLabel;
 
         return [
@@ -3660,7 +3834,7 @@ PS1;
             return false;
         }
 
-        $trimmedNoBullet = trim((string) (preg_replace('/^[\x{2022}\-\*\s.:]+/u', '', $trimmed) ?? $trimmed));
+        $trimmedNoBullet = trim((string) (preg_replace('/^[\x{2022}\-\*\s.:]+/u', '', $trimmed) ?? $trimmed), " \t\n\r\0\x0B_");
         if ($trimmedNoBullet === '') {
             return false;
         }
@@ -3682,8 +3856,10 @@ PS1;
             return false;
         }
 
+        $trimmedNoSuffix = trim((string) (preg_replace('/,\s*(?:Jr\.?|Sr\.?|II|III|IV|Ph\.?D\.?|D\.?I\.?T\.?|Ed\.?D\.?|M\.?Sc\.?|M\.?S\.?|M\.?A\.?|MSIT|MIT|MBA|MPA|MEng|M\.?Eng\.?|D\.?Eng\.?|CPA|LPT|PECE|ECE|PME)\.?\s*$/i', '', $trimmedNoBullet) ?? $trimmedNoBullet));
+
         // "SURNAME, Firstname M." or "Firstname M. Lastname" (2 to 5 capitalized words, no numbers)
-        if (! preg_match('/\d/', $trimmedNoBullet) && preg_match('/^(?:[A-Z][a-zA-Z\'\-]+,\s+[A-Z][a-zA-Z\.\'\-\s]+|(?:[A-Z][a-zA-Z\'\-]+\s+){1,4}(?:[A-Z]\.?\s+)?[A-Z][a-zA-Z\'\-]+)$/u', $trimmedNoBullet)) {
+        if (! preg_match('/\d/', $trimmedNoSuffix) && preg_match('/^(?:[A-Z][a-zA-Z\'\-]+,\s+[A-Z][a-zA-Z\.\'\-\s]+|(?:[A-Z][a-zA-Z\'\-]+\s+){1,4}(?:[A-Z]\.?\s+)?[A-Z][a-zA-Z\'\-]+)$/u', $trimmedNoSuffix)) {
             return true;
         }
 
@@ -3714,7 +3890,7 @@ PS1;
             return strlen($line) <= 130 && ! preg_match('/[.;]\s*$/', $line);
         }
 
-        if (preg_match('/\b(?:Committee|Sub-?Committee|Working\s+Group|Task\s+Force|Secretariat|Team|Unit|Cluster|Conference|Summit|Symposium|Colloquium|Convention)\b/i', $line)
+        if (preg_match('/\b(?:Committee|Sub-?Committee|Working\s+Group|Task\s+Force|Secretariat|Team|Unit|Cluster|Conference|Summit|Symposium|Colloquium|Convention|Geo-STEMS|HuESSCon|CISCon|ICARES|B2C)\b/i', $line)
             && ! preg_match('/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d+/i', $line)
             && strlen($line) <= 130) {
             return true;
@@ -3830,6 +4006,15 @@ PS1;
             $lastAppended = '';
         };
 
+        $seenIndicatorsHeader = false;
+        $hasTwoColRowsInBlock = false;
+        foreach ($cleanLines as $scanLineObj) {
+            if (str_contains($scanLineObj['text'], '|') || ($scanLineObj['right_col'] ?? false)) {
+                $hasTwoColRowsInBlock = true;
+                break;
+            }
+        }
+
         foreach ($cleanLines as $lineIdx => $lineObj) {
             $line = $lineObj['text'];
             if ($line === '') {
@@ -3837,16 +4022,20 @@ PS1;
             }
             $nextLineText = $cleanLines[$lineIdx + 1]['text'] ?? '';
 
-            // Detect start of a scoped DELIVERABLES / DESIGNATION DELIVERABLES / EXPECTED DELIVERABLES table
-            if (preg_match('/(?:COMMITTEE|DESIGNATION|EXPECTED)\s+DELIVERABLES\b/i', $line)
-                || preg_match('/^(?:(?:[IVXLCDM]+|Ill|\d+)\.\s*)?DELIVERABLES(?:\s*:|\s*$)/', $line)) {
+            // Detect start of a scoped DELIVERABLES / DESIGNATION DELIVERABLES / Project Staffs DELIVERABLES table
+            $deliverableHeaderPattern = '(?:(?:COMMITTEE|DESIGNATION|EXPECTED|PROJECT\s+(?:TEAM|MANAGER|LEADER|STAFFS?(?:\s*(?:LEVEL\s*\d+|L\d+))?|MEMBERS?|SUPPORT\s+STAFF))\s+DELIVERABLES|[A-Z][A-Za-z0-9\s\/,\-\(\)&]{1,40}\s+DELIVERABLES)';
+            $isNamedDeliverablesHeading = (bool) preg_match('/(?:COMMITTEE|DESIGNATION|EXPECTED|PROJECT\s+(?:TEAM|MANAGER|LEADER|STAFFS?(?:\s*(?:LEVEL\s*\d+|L\d+))?|MEMBERS?|SUPPORT\s+STAFF))\s+DELIVERABLES\b/i', $line)
+                || (bool) preg_match('/^(?:(?:[IVXLCDM]+|Ill|\d+)\.\s*)?DELIVERABLES(?:\s*:|\s*$)/', $line)
+                || (bool) preg_match('/(?:^|\|\s*)[A-Za-z][A-Za-z0-9\s\/,\-\(\)&]{1,50}\s+DELIVERABLES\s*:?\s*(?:\|\s*TARGETS?)?$/', $line);
+
+            if ($isNamedDeliverablesHeading) {
                 $pushCurrent();
                 $inBlock = true;
-                if (str_contains($line, '|') || stripos($line, 'COMMITTEE DELIVERABLES') !== false) {
+                if (str_contains($line, '|') || ($lineObj['right_col'] ?? false) || $hasTwoColRowsInBlock) {
                     $inIndicatorTable = true;
                 }
-                $leftHeader = trim((string) preg_replace('/\s*\|\s*(?:COMMITTEE|DESIGNATION|EXPECTED)\s+DELIVERABLES.*$/i', '', $line));
-                if ($lineObj['right_col'] ?? false || strcasecmp($leftHeader, $line) === 0 && stripos($line, 'DELIVERABLES') !== false) {
+                $leftHeader = trim((string) preg_replace('/\s*\|\s*' . $deliverableHeaderPattern . '.*$/i', '', $line));
+                if (($lineObj['right_col'] ?? false) || (strcasecmp($leftHeader, $line) === 0 && stripos($line, 'DELIVERABLES') !== false)) {
                     $leftHeader = (! ($lineObj['right_col'] ?? false) && str_contains($line, '|'))
                         ? trim(explode('|', $line)[0])
                         : '';
@@ -3857,7 +4046,7 @@ PS1;
 
             if (! $inBlock && preg_match('/^(?:(?:[IVXLCDM]+|Ill|\d+)\.\s*)?(?:DUTIES\s+AND\s+RESPONSIBILITIES|FUNCTIONS|TERMS\s+OF\s+REFERENCE|INDICATORS\s+(?:AND\s+)?TARGETS)\b/i', $line)) {
                 $inBlock = true;
-                if (preg_match('/INDICATORS\s*\|\s*TARGET/i', $line)) {
+                if (preg_match('/INDICATORS\s*\|\s*TARGET/i', $line) || $hasTwoColRowsInBlock) {
                     $inIndicatorTable = true;
                 }
                 $startSection($line);
@@ -3868,7 +4057,7 @@ PS1;
                 continue;
             }
 
-            if (preg_match('/^(?:This\s+order\s+(?:supersedes|takes\s+effect)|For\s+(?:your\s+)?information(?:,\s*guidance)?\s+and\s+compliance|Approved\s*:)/i', $line)) {
+            if (preg_match('/^(?:These\s+designations\s+are\s+on\s+top\b|This\s+order\s+(?:supersedes|takes\s+effect)|For\s+(?:your\s+)?information(?:,\s*guidance)?\s+and\s+compliance|Approved\s*:)/i', $line)) {
                 break;
             }
 
@@ -3890,9 +4079,10 @@ PS1;
             }
 
             if (preg_match('/^(?:INDICATORS(?:\s*(?:\|\s*)?TARGETS?)?|TARGETS?)$/i', $line)) {
+                $seenIndicatorsHeader = true;
                 if (! $inIndicatorTable) {
                     $pushCurrent();
-                    if (str_contains($line, '|')) {
+                    if (str_contains($line, '|') && $hasTwoColRowsInBlock) {
                         $inIndicatorTable = true;
                     }
                 }
@@ -4003,7 +4193,7 @@ PS1;
                         $current = [
                             'title' => trim($seed),
                             'target' => $rowTarget,
-                            'description' => 'Deliverable extracted from Special Order.',
+                            'description' => '',
                             'selected' => true,
                             'source_trace' => $this->makeTrace($lineObj),
                         ];
@@ -4016,7 +4206,7 @@ PS1;
                 continue;
             }
 
-            $stripTrailingTarget = static function (string $text) use (&$rowTarget, $inIndicatorTable): string {
+            $stripTrailingTarget = static function (string $text) use (&$rowTarget, $inIndicatorTable, $seenIndicatorsHeader): string {
                 if (preg_match('/\s+(?:\|\s*)?(\d{1,3}%)\s*$/', $text, $tm)) {
                     $rowTarget ??= $tm[1];
 
@@ -4026,6 +4216,12 @@ PS1;
                     $rowTarget ??= $tm[1];
 
                     return trim((string) preg_replace('/\s+(?:\|\s*)?\d{1,3}\s*$/', '', $text));
+                }
+                if (($inIndicatorTable || $seenIndicatorsHeader)
+                    && preg_match('/^(?!.*\b(?:No\.?|Area|Level|Criterion|Phase|Part|Step|Table|Annex|Figure|Form|Batch|Cluster|Section|Article|Rule|CY|FY)\s+\d+\s*$).*[A-Za-z\)]\s+(?:\|\s*)?(100|[1-9]?\d)\s*$/', $text, $tm)) {
+                    $rowTarget ??= $tm[1];
+
+                    return trim((string) preg_replace('/\s+(?:\|\s*)?(?:100|[1-9]?\d)\s*$/', '', $text));
                 }
 
                 return trim($text);
@@ -4038,7 +4234,7 @@ PS1;
                 $current = [
                     'title' => $cleanTitle,
                     'target' => $rowTarget,
-                    'description' => 'Deliverable extracted from Special Order.',
+                    'description' => '',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
                 ];
@@ -4051,7 +4247,7 @@ PS1;
                 $current = [
                     'title' => $cleanTitle,
                     'target' => $rowTarget,
-                    'description' => 'Deliverable extracted from Special Order.',
+                    'description' => '',
                     'selected' => true,
                     'source_trace' => $this->makeTrace($lineObj),
                 ];
@@ -4091,18 +4287,18 @@ PS1;
             $scope = trim($sec['scope']);
             $hasSpecificDomain = (bool) preg_match('/\b(?:Compliance|Narrative|Technical|Venue|Hall|Finance|Procurement|Accommodation|Transportation|Stage|Decoration|Tarpaulin|Reception|Ushers|Multimedia|Social\s+Media|Documentation|Registration|Certificate|Certificates|Leis|Tokens|Plaques|Food|Evaluation|Peace|Order|International|Engagement|Resource|Sponsorship|Cultural|Performances|Subconference|Secretariat|Programs?|Invitations?|Awards?|Website|Steering|Organizing)\b/i', $scope);
 
-            if (! $hasSpecificDomain && preg_match('/\b(?:Member\s*\/?\s*s|Members?)\b/i', $scope)) {
+            if (! $hasSpecificDomain && preg_match('/\b(?:Member\s*\/?\s*s|Members?|Project\s+Support\s+Staff)\b/i', $scope)) {
                 $sec['is_shared'] = true;
             } elseif ($scope === ''
                 || preg_match('/^(?:EXPECTED\s+DELIVERABLES|DUTIES\s+AND\s+RESPONSIBILITIES|DELIVERABLES|TERMS\s+OF\s+REFERENCE|INDICATORS)/i', $scope)
-                || (! $hasSpecificDomain && preg_match('/\b(?:Overall\s+Chair|Overall\s+Co-?chair|Program\s+Chair)\b/i', $scope))) {
+                || (! $hasSpecificDomain && preg_match('/\b(?:Overall\s+Chair|Overall\s+Co-?chair|Program\s+Chair|Project\s+Manager|Project\s+Leader|Project\s+Staffs?)\b/i', $scope))) {
                 $sec['is_generic'] = true;
             }
         }
         unset($sec);
 
         $sections = array_values(array_filter($sections, fn ($s) => ! empty($s['items'])));
-        $finalAll = $allUnique;
+        $finalAll = ! empty($allUnique) ? $allUnique : $this->getDefaultDeliverables();
 
         return [
             'all' => $finalAll,
@@ -4120,6 +4316,12 @@ PS1;
      */
     protected function assignDeliverablesToCommittees(array $committees, array $sections, array $allDeliverables): array
     {
+        if (count($committees) === 1) {
+            $committees[0]['suggested_deliverables'] = ! empty($allDeliverables) ? $allDeliverables : $this->getDefaultDeliverables();
+
+            return $committees;
+        }
+
         if (empty($sections) || count($sections) === 1 && ($sections[0]['is_generic'] ?? false)) {
             return $committees;
         }
@@ -4186,7 +4388,7 @@ PS1;
                         continue;
                     }
                 } elseif (stripos($scope, 'Subconference') !== false) {
-                    if (preg_match('/\b(?:Conference|Sub-?conference|Symposium|Colloquium)\b/i', $cName)) {
+                    if (preg_match('/\b(?:Conference|Sub-?conference|Symposium|Colloquium|ICARES|HuESSCon|CISCon|Geo-STEMS|B2C)\b/i', $cName)) {
                         $score = 100;
                     } else {
                         continue;
@@ -4214,7 +4416,7 @@ PS1;
                 ? array_merge($matchedItems, $sharedItems)
                 : (! empty($sharedItems) || ! empty($genericItems)
                     ? array_merge($sharedItems, $genericItems)
-                    : (count($specificSections) >= 2 ? [] : $allDeliverables));
+                    : (count($specificSections) >= 2 ? $this->getDefaultDeliverables() : $allDeliverables));
 
             $unique = [];
             $seen = [];
@@ -4253,7 +4455,7 @@ PS1;
 
         try {
             $healthKey = 'ollama_health_' . md5($host);
-            $ollamaReady = (bool) \Illuminate\Support\Facades\Cache::remember($healthKey, 20, function () use ($host) {
+            $ollamaReady = (bool) Cache::remember($healthKey, 20, function () use ($host) {
                 try {
                     return Http::connectTimeout(0.4)->timeout(0.8)->get("{$host}/api/tags")->successful();
                 } catch (\Throwable $e) {
@@ -4264,14 +4466,13 @@ PS1;
                 return null;
             }
 
-            // Process all bounded chunks of the S.O. so multi-page orders are never truncated
+            // Build line-bounded chunks (~2000 chars) so local llama3.2 stays well inside latency limits
             $chunks = $this->chunkTextForOllama($cleanedText, 2000, 12);
             $mergedCommittees = [];
             $committeeIdxByKey = [];
             $mergedDeliverables = $preExtractedDeliverables;
             $soNumber = '';
             $eventTitle = '';
-            $eventDescription = '';
             $submissionDeadline = '';
             $overallChairEntry = null;
             $eventCoChairEntries = [];
@@ -4351,18 +4552,27 @@ PS1;
                 }
 
                 $prompt = <<<PROMPT
-Extract structured roles, teams/committees, and deliverables from this university Special Order chunk as JSON.
+Extract committees and personnel from this university Special Order chunk as JSON.
 Rules:
-1. Handle ANY Special Order layout: multi-committee task forces, research project teams (Project Leader / Project Staff / Project Members / Support Staff), unit/college/laboratory designation tables, multi-program offering tables ("<ACRONYM> <Area>"), and prose designations ("<Name> is hereby designated as <Role>").
-2. Preserve the exact source role title in "source_role_label" (e.g., "Over-all Chair", "Project Leader", "Project Staff L3", "Program Chairperson", "Officer-In-Charge", "Department Chairperson", "Secretariat").
-3. Two-column rows separated by " | " where each side has its own Chair/Members are TWO separate committees.
-4. For multi-program offering tables ("Team Members: <Program> (<ACRONYM>)" + "Area | Committee Members:"): keep "Overall Chairperson" in "overall_chair" and "Overall Co-chairperson" in "event_co_chairs" ONLY; create "<ACRONYM> <Area>" committees inheriting only that program's Program Chairperson & Co-Chair.
-5. Extract any stated indicators/targets/deliverables into "deliverables" (leave empty array if none are stated). Do NOT invent or guess any person, committee, or deliverable missing from the text.
+1. Preserve the exact source role title in "source_role_label" (e.g., "Over-all Chair", "Program Chairperson", "TWG Head", "Focal Person", "Committee Member (Administration)", "Secretariat").
+2. Two-column rows separated by " | " where each side has its own Chair/Members are TWO separate committees (Left committee and Right committee).
+3. Multi-program offering tables ("Team Members: <Program Name> (<ACRONYM>)" + "Program Chairperson" + "Co-Chair" + "Area | Committee Members:"):
+   - Keep "Overall Chairperson" in "overall_chair" and "Overall Co-chairperson" in "event_co_chairs" ONLY. NEVER repeat them onto area committees.
+   - Create ONE committee per Area row named "<ACRONYM> <Area>" (e.g., "BSDS Administration", "BSDS Faculty", "BSEMC Curriculum").
+   - Inherit ONLY that program's "Program Chairperson" into "chairperson" and "Co-Chair" into "co_chairs" on EVERY area committee of that program, and do NOT duplicate them in "members".
+Example multi-program mapping:
+Input snippet:
+Overall Chairperson: Dr. Sample Leader | Overall Co-chairperson: Prof. Sample CoLead
+Team Members: Bachelor of Science in Example Computing (BSEC)
+Program Chairperson: Ms. Alice Example | Co-Chair: Mr. Bob Sample
+Curriculum: Mr. Bob Sample, Dr. Carol Demo
+Output committees:
+[{"name":"BSEC Curriculum","chairperson":{"name":"Ms. Alice Example","source_role_label":"Program Chairperson"},"co_chairs":[{"name":"Mr. Bob Sample","source_role_label":"Co-Chair"}],"members":[{"name":"Dr. Carol Demo","source_role_label":"Committee Member (Curriculum)"}]}]
+4. Do NOT invent or guess any person or committee missing from the text.
 Return ONLY valid JSON:
 {
   "so_number": "string",
   "event_title": "string",
-  "event_description": "string",
   "submission_deadline": "YYYY-MM-DD or empty string",
   "overall_chair": {"name": "string", "source_role_label": "string"} or null,
   "event_co_chairs": [{"name": "string", "source_role_label": "string"}],
@@ -4373,9 +4583,6 @@ Return ONLY valid JSON:
       "co_chairs": [{"name": "string", "source_role_label": "string"}],
       "members": [{"name": "string", "source_role_label": "string"}]
     }
-  ],
-  "deliverables": [
-    {"title": "string", "description": "string"}
   ]
 }
 
@@ -4411,7 +4618,6 @@ PROMPT;
                 if ($chunkIdx === 0) {
                     $soNumber = trim((string) ($decoded['so_number'] ?? ''));
                     $eventTitle = trim((string) ($decoded['event_title'] ?? ''));
-                    $eventDescription = trim((string) ($decoded['event_description'] ?? ''));
                     $submissionDeadline = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($decoded['submission_deadline'] ?? '')) ? $decoded['submission_deadline'] : '';
                     $overallChairEntry = $normalizeAiPerson($decoded['overall_chair'] ?? '', 'Overall Chair', 'overall_chair');
                     $eventCoChairEntries = array_values(array_filter(array_map(
@@ -4419,24 +4625,6 @@ PROMPT;
                         (array) ($decoded['event_co_chairs'] ?? [])
                     )));
                     $rebuildExecKeys();
-                }
-
-                if (empty($preExtractedDeliverables) && ! empty($decoded['deliverables']) && is_array($decoded['deliverables'])) {
-                    foreach ($decoded['deliverables'] as $aiDeliv) {
-                        if (! is_array($aiDeliv)) {
-                            continue;
-                        }
-                        $dTitle = trim((string) ($aiDeliv['title'] ?? ''));
-                        if ($dTitle === '') {
-                            continue;
-                        }
-                        $mergedDeliverables[] = [
-                            'title' => $dTitle,
-                            'description' => trim((string) ($aiDeliv['description'] ?? '')) ?: 'Deliverable extracted from Special Order.',
-                            'selected' => true,
-                            'source_trace' => $this->findLineContaining($indexedLines, $dTitle),
-                        ];
-                    }
                 }
 
                 foreach ($decoded['committees'] ?? [] as $c) {
@@ -4572,7 +4760,7 @@ PROMPT;
                             'chairperson' => $chairEntry,
                             'co_chairs' => $coChairEntries,
                             'members' => $memberEntries,
-                            'suggested_deliverables' => $mergedDeliverables,
+                            'suggested_deliverables' => ! empty($mergedDeliverables) ? $mergedDeliverables : $this->getDefaultDeliverables(),
                         ];
                         if ($isCompositeArea) {
                             $committeeEntry['_is_multi_program_area'] = true;
@@ -4596,12 +4784,11 @@ PROMPT;
             return [
                 'so_number' => $soNumber,
                 'event_title' => $eventTitle,
-                'event_description' => $eventDescription,
                 'submission_deadline' => $submissionDeadline,
                 'overall_chair' => $overallChairEntry,
                 'event_co_chairs' => $eventCoChairEntries,
                 'committees' => $mergedCommittees,
-                'deliverables' => $mergedDeliverables,
+                'deliverables' => ! empty($mergedDeliverables) ? $mergedDeliverables : $this->getDefaultDeliverables(),
             ];
         } catch (\Throwable $e) {
             Log::debug('Ollama SO refinement skipped: ' . $e->getMessage());
@@ -4841,19 +5028,13 @@ PROMPT;
         // Pre-normalize each user once so personnel matching avoids O(P * U) regex overhead
         $precomputedUsers = $allUsers->map(function ($u) {
             $norm = $this->normalizeName($u->name);
+
             return [
                 'user' => $u,
                 'norm' => $norm,
                 'tokens' => array_values(array_filter(explode(' ', $norm))),
             ];
         })->values()->all();
-
-        if (! empty($data['event_title'])) {
-            $data['event_title'] = \Illuminate\Support\Str::limit(trim((string) $data['event_title']), 240, '');
-        }
-        if (! empty($data['so_number'])) {
-            $data['so_number'] = \Illuminate\Support\Str::limit(trim((string) $data['so_number']), 115, '');
-        }
 
         $translationsCount = 0;
         $countTranslation = function (array $matched) use (&$translationsCount): array {
@@ -4868,14 +5049,14 @@ PROMPT;
 
         // Match Overall Chair
         $data['overall_chair'] = $countTranslation(
-            $this->matchPersonnelEntry($data['overall_chair'], $precomputedUsers, [], 'overall_chair')
+            $this->matchPersonnelEntry($data['overall_chair'], $precomputedUsers, $userCandidates, 'overall_chair')
         );
 
         // Match Event Co-Chairs
         $matchedCoChairs = [];
         foreach ($data['event_co_chairs'] ?? [] as $coChair) {
             $matchedCoChairs[] = $countTranslation(
-                $this->matchPersonnelEntry($coChair, $precomputedUsers, [], 'event_co_chair')
+                $this->matchPersonnelEntry($coChair, $precomputedUsers, $userCandidates, 'event_co_chair')
             );
         }
         $data['event_co_chairs'] = $matchedCoChairs;
@@ -4884,67 +5065,35 @@ PROMPT;
         $matchedCommittees = [];
         foreach ($data['committees'] ?? [] as $committee) {
             $matchedChair = $countTranslation(
-                $this->matchPersonnelEntry($committee['chairperson'] ?? '', $precomputedUsers, [], 'committee_chair')
+                $this->matchPersonnelEntry($committee['chairperson'] ?? '', $precomputedUsers, $userCandidates, 'committee_chair')
             );
 
             $matchedCommitteeCoChairs = [];
             foreach ($committee['co_chairs'] ?? [] as $coChair) {
                 $matchedCommitteeCoChairs[] = $countTranslation(
-                    $this->matchPersonnelEntry($coChair, $precomputedUsers, [], 'committee_co_chair')
+                    $this->matchPersonnelEntry($coChair, $precomputedUsers, $userCandidates, 'committee_co_chair')
                 );
             }
 
             $matchedMembers = [];
             foreach ($committee['members'] ?? [] as $member) {
                 $matchedMembers[] = $countTranslation(
-                    $this->matchPersonnelEntry($member, $precomputedUsers, [], 'committee_member')
+                    $this->matchPersonnelEntry($member, $precomputedUsers, $userCandidates, 'committee_member')
                 );
             }
 
-            $deliverablesList = array_values(array_map(function (array $deliv) use ($committee) {
-                $committeeName = (string) $committee['name'];
-                $rawTitle = trim((string) ($deliv['title'] ?? ''));
-                $title = \Illuminate\Support\Str::limit($rawTitle, 240, '');
-                $desc = trim((string) ($deliv['description'] ?? ''));
-                if ($desc === '' || $desc === 'Deliverable extracted from Special Order.') {
-                    $desc = $rawTitle !== '' && mb_strlen($rawTitle) > 240
-                        ? $rawTitle
-                        : $this->buildDeliverableDescription($title, $committeeName, (string) ($committee['description'] ?? ''));
-                }
-
-                return [
-                    ...$deliv,
-                    'title' => $title,
-                    'description' => $desc,
-                ];
-            }, $committee['suggested_deliverables'] ?? []));
-
-            $suggestedTasks = $this->buildCommitteeInitialTasks(
-                (string) $committee['name'],
-                (string) ($committee['description'] ?? ''),
-                $deliverablesList,
-                $matchedChair,
-                $matchedCommitteeCoChairs,
-                $matchedMembers,
-                $data['submission_deadline'] ?? null
-            );
-
             $matchedCommittees[] = [
-                'name' => \Illuminate\Support\Str::limit(trim((string) $committee['name']), 240, ''),
+                'name' => $committee['name'],
                 'description' => $committee['description'] ?? "Committee formed under {$data['so_number']}",
                 'source_trace' => $committee['source_trace'] ?? null,
                 'chairperson' => $matchedChair,
                 'co_chairs' => $matchedCommitteeCoChairs,
                 'members' => $matchedMembers,
-                'suggested_deliverables' => $deliverablesList,
-                'suggested_tasks' => $suggestedTasks,
+                'suggested_deliverables' => $committee['suggested_deliverables'] ?? $this->getDefaultDeliverables(),
             ];
         }
         $data['committees'] = $matchedCommittees;
         $data['all_candidates'] = $userCandidates;
-        if (empty($data['event_description'])) {
-            $data['event_description'] = "Official institutional initiative under {$data['so_number']} for {$data['event_title']}, coordinating designated working committees, verifiable deliverables, and role-based faculty assignments.";
-        }
         if (isset($data['extraction_meta']) && is_array($data['extraction_meta'])) {
             $data['extraction_meta']['role_translations_count'] = $translationsCount;
         }
@@ -4973,7 +5122,7 @@ PROMPT;
     }
 
     /**
-     * Match a single name against pre-normalized user entries (or a raw User collection).
+     * Match a single name against the User collection.
      */
     protected function matchSingleName(string $rawName, Collection|array $allUsers, array $userCandidates): array
     {
@@ -5213,86 +5362,6 @@ PROMPT;
         ];
 
         return $this->matchPersonnelToAccounts($rawStructure);
-    }
-
-    /**
-     * Build a specific deliverable description tailored to the committee focus instead of generic boilerplate.
-     */
-    protected function buildDeliverableDescription(string $title, string $committeeName, string $committeeDescription): string
-    {
-        $cleanTitle = rtrim(trim($title), '.');
-        if ($cleanTitle === '') {
-            return "Structured output required from {$committeeName}.";
-        }
-
-        return "{$cleanTitle} — prepared by {$committeeName}" . ($committeeDescription !== '' ? " ({$committeeDescription})" : '') . ' with attached Means of Verification (MOV).';
-    }
-
-    /**
-     * Synthesize actionable initial task assignments distributed across matched members & co-chairs.
-     */
-    protected function buildCommitteeInitialTasks(
-        string $committeeName,
-        string $committeeDescription,
-        array $deliverables,
-        array $matchedChair,
-        array $matchedCoChairs,
-        array $matchedMembers,
-        ?string $deadline
-    ): array {
-        if (empty($deliverables)) {
-            return [];
-        }
-
-        $pool = [];
-        foreach ($matchedMembers as $m) {
-            if (! empty($m['user_id']) || ! empty($m['name'])) {
-                $pool[] = [
-                    'user_id' => $m['user_id'] ?? null,
-                    'name' => $m['matched_name'] ?? $m['name'] ?? 'Unassigned',
-                    'role' => $m['source_role_label'] ?? 'Committee Member',
-                ];
-            }
-        }
-        foreach ($matchedCoChairs as $cc) {
-            if (! empty($cc['user_id']) || ! empty($cc['name'])) {
-                $pool[] = [
-                    'user_id' => $cc['user_id'] ?? null,
-                    'name' => $cc['matched_name'] ?? $cc['name'] ?? 'Unassigned',
-                    'role' => $cc['source_role_label'] ?? 'Co-Chair',
-                ];
-            }
-        }
-        if (empty($pool) && (! empty($matchedChair['user_id']) || ! empty($matchedChair['name']))) {
-            $pool[] = [
-                'user_id' => $matchedChair['user_id'] ?? null,
-                'name' => $matchedChair['matched_name'] ?? $matchedChair['name'] ?? 'Committee Chair',
-                'role' => $matchedChair['source_role_label'] ?? 'Committee Chair',
-            ];
-        }
-
-        $tasks = [];
-        foreach (array_slice($deliverables, 0, 2) as $idx => $targetDeliv) {
-            $delivTitle = trim((string) ($targetDeliv['title'] ?? ''));
-            if ($delivTitle === '') {
-                continue;
-            }
-            $assignee = ! empty($pool) ? $pool[$idx % count($pool)] : ['user_id' => null, 'name' => 'Unassigned', 'role' => 'Member'];
-            $tasks[] = [
-                'title' => \Illuminate\Support\Str::limit("Prepare & verify: {$delivTitle}", 240, ''),
-                'description' => "Task derived from Special Order deliverable for {$committeeName}: {$delivTitle}.",
-                'deliverable_title' => $delivTitle,
-                'assigned_user_id' => $assignee['user_id'],
-                'assigned_name' => $assignee['name'],
-                'assignment_basis' => $assignee['role'],
-                'priority' => $idx === 0 ? 'High' : 'Medium',
-                'due_date' => $deadline,
-                'requires_review' => true,
-                'selected' => true,
-            ];
-        }
-
-        return $tasks;
     }
 
     /**

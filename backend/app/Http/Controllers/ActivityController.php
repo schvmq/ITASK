@@ -17,6 +17,7 @@ use App\Notifications\ActivityAssignedNotification;
 use App\Notifications\ActivityReminderNotification;
 use App\Notifications\ActivityReviewedNotification;
 use App\Notifications\ActivitySubmittedForReviewNotification;
+use App\Services\Cache\TabCache;
 use App\Services\ProjectProgressService;
 use App\Support\SafeNotifier;
 use Illuminate\Http\JsonResponse;
@@ -484,15 +485,24 @@ class ActivityController extends Controller
 
         $customMessage = $request->validated('message');
 
-        // 4. Resolve recipients: ONLY users explicitly assigned to Tasks under this Activity.
-        //    Activity has no direct assignment column; task-level assignment (assigned_to) is the
-        //    sole explicit assignment mechanism. Committee membership alone is NOT sufficient.
+        // 4. Resolve recipients: ONLY users explicitly assigned to incomplete Tasks under this Activity
+        //    (primary assignee or multi-assignee pivot). Committee membership alone is NOT sufficient.
         $recipients = $activity
             ->tasks()
-            ->whereNotNull('assigned_to')
-            ->with('assignee')
+            ->where('status', '!=', Task::STATUS_COMPLETED)
+            ->with(['assignee', 'assignees'])
             ->get()
-            ->pluck('assignee')
+            ->flatMap(function (Task $task) {
+                $users = collect();
+                if ($task->assignee) {
+                    $users->push($task->assignee);
+                }
+                foreach ($task->assignees as $extra) {
+                    $users->push($extra);
+                }
+
+                return $users;
+            })
             ->filter()
             ->reject(fn ($u) => (int) $u->id === (int) $request->user()->id)
             ->unique('id')
@@ -506,6 +516,7 @@ class ActivityController extends Controller
                 $request->user(),
                 $customMessage
             ));
+            TabCache::forgetUser(TabCache::NOTIFICATIONS, $recipient->id);
         }
 
         $messageCount = $recipients->count();

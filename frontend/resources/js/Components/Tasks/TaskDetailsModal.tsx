@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
     AlertTriangle,
+    Bell,
     Calendar,
     Check,
     CheckCircle2,
@@ -102,8 +103,10 @@ export interface TaskDetailsData {
         uploadEvidence?: boolean;
         submit?: boolean;
         submitReview?: boolean;
+        withdrawReview?: boolean;
         review?: boolean;
         resubmit?: boolean;
+        sendReminder?: boolean;
     };
 }
 
@@ -129,14 +132,17 @@ export interface TaskDetailsModalProps {
     onEvidenceUpload?: (task: TaskDetailsData, file: File, remarks: string) => Promise<void>;
     onEvidenceDelete?: (task: TaskDetailsData, evidence: TaskEvidenceItemData) => Promise<void> | void;
     onSubmitForReview?: (task: TaskDetailsData) => void;
+    onWithdrawReview?: (task: TaskDetailsData) => Promise<void> | void;
     onApproveTask?: (task: TaskDetailsData) => void;
     onReturnTask?: (task: TaskDetailsData, feedback?: string) => Promise<void> | void;
     useInlineReturnBox?: boolean;
     onResubmitTask?: (task: TaskDetailsData) => Promise<void> | void;
     onEditTask?: (task: TaskDetailsData) => void;
     onDeleteTask?: (task: TaskDetailsData) => void;
+    onSendReminder?: (task: TaskDetailsData) => Promise<void> | void;
     statusUpdating?: boolean;
     actionProcessing?: boolean;
+    reminderProcessing?: boolean;
     checklistProcessing?: boolean;
     checklistError?: string | null;
     evidenceProcessing?: boolean;
@@ -205,14 +211,17 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     onEvidenceUpload,
     onEvidenceDelete,
     onSubmitForReview,
+    onWithdrawReview,
     onApproveTask,
     onReturnTask,
     useInlineReturnBox = false,
     onResubmitTask,
     onEditTask,
     onDeleteTask,
+    onSendReminder,
     statusUpdating = false,
     actionProcessing = false,
+    reminderProcessing = false,
     checklistProcessing = false,
     checklistError = null,
     evidenceProcessing = false,
@@ -237,9 +246,13 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
     const [showInlineReturnBox, setShowInlineReturnBox] = useState(false);
     const [inlineReturnFeedback, setInlineReturnFeedback] = useState('');
+    const [confirmWithdrawReview, setConfirmWithdrawReview] = useState(false);
+    const [localActionError, setLocalActionError] = useState<string | null>(null);
 
     useEffect(() => {
         setConfirmReopen(false);
+        setConfirmWithdrawReview(false);
+        setLocalActionError(null);
         setNewChecklistContent('');
         setEditingChecklistId(null);
         setEditingChecklistContent('');
@@ -289,6 +302,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         !isCompleted;
     const canManageConfig = Boolean(task.can?.manageConfig ?? task.can?.editDetails) && !isUnderReview;
     const canReview = Boolean(task.can?.review) && isUnderReview;
+    const canWithdrawReview =
+        isUnderReview &&
+        requiresReview &&
+        (Boolean(task.can?.withdrawReview) || (Boolean(task.can?.submitReview ?? task.can?.submit) && isAssignedToViewer));
     const canSubmitReview =
         (task.status === 'To Do' || task.status === 'In Progress') &&
         requiresReview &&
@@ -607,49 +624,97 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                     </p>
                                 </div>
                             </div>
-                            {canReview && !showInlineReturnBox && (
-                                <div className="flex items-center gap-2 shrink-0">
-                                    {onReturnTask && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={actionProcessing}
-                                            className="text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs"
-                                            onClick={() => {
-                                                if (useInlineReturnBox) {
-                                                    setShowInlineReturnBox(true);
-                                                } else {
-                                                    onReturnTask(task);
+                            <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                {canWithdrawReview && onWithdrawReview && !confirmWithdrawReview && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={actionProcessing}
+                                        className="text-xs border-amber-300 dark:border-amber-800 bg-[color:var(--card)] hover:bg-amber-100/60 dark:hover:bg-amber-900/30"
+                                        onClick={() => setConfirmWithdrawReview(true)}
+                                    >
+                                        <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                        <span>Cancel Submission</span>
+                                    </Button>
+                                )}
+                                {canReview && !showInlineReturnBox && (
+                                    <>
+                                        {onReturnTask && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={actionProcessing}
+                                                className="text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs"
+                                                onClick={() => {
+                                                    if (useInlineReturnBox) {
+                                                        setShowInlineReturnBox(true);
+                                                    } else {
+                                                        onReturnTask(task);
+                                                    }
+                                                }}
+                                            >
+                                                <AlertTriangle className="w-3.5 h-3.5 mr-1 text-rose-600 dark:text-rose-400" />
+                                                <span>Return for Revision</span>
+                                            </Button>
+                                        )}
+                                        {onApproveTask && (
+                                            <Button
+                                                type="button"
+                                                variant="primary"
+                                                size="sm"
+                                                disabled={actionProcessing || hasIncompleteChecklist}
+                                                isLoading={actionProcessing}
+                                                title={
+                                                    hasIncompleteChecklist
+                                                        ? 'Complete all checklist items before approving this task'
+                                                        : 'Approve and mark task Completed'
                                                 }
-                                            }}
-                                        >
-                                            <AlertTriangle className="w-3.5 h-3.5 mr-1 text-rose-600 dark:text-rose-400" />
-                                            <span>Return for Revision</span>
-                                        </Button>
-                                    )}
-                                    {onApproveTask && (
-                                        <Button
-                                            type="button"
-                                            variant="primary"
-                                            size="sm"
-                                            disabled={actionProcessing || hasIncompleteChecklist}
-                                            isLoading={actionProcessing}
-                                            title={
-                                                hasIncompleteChecklist
-                                                    ? 'Complete all checklist items before approving this task'
-                                                    : 'Approve and mark task Completed'
-                                            }
-                                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs disabled:opacity-60 disabled:cursor-not-allowed"
-                                            onClick={() => onApproveTask(task)}
-                                        >
-                                            <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                                            <span>Approve Task</span>
-                                        </Button>
-                                    )}
-                                </div>
-                            )}
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs disabled:opacity-60 disabled:cursor-not-allowed"
+                                                onClick={() => onApproveTask(task)}
+                                            >
+                                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                                                <span>Approve Task</span>
+                                            </Button>
+                                        )}
+                                    </>
+                                )}
+                            </div>
                         </div>
+
+                        {canWithdrawReview && onWithdrawReview && confirmWithdrawReview && (
+                            <div className="pt-2.5 border-t border-amber-200/80 dark:border-amber-800/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                <span className="text-xs text-amber-900 dark:text-amber-200 font-medium">
+                                    Cancel review submission and return this task to In Progress so you can make updates?
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setConfirmWithdrawReview(false)}
+                                        disabled={actionProcessing}
+                                    >
+                                        Keep Under Review
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="primary"
+                                        size="sm"
+                                        isLoading={actionProcessing}
+                                        disabled={actionProcessing}
+                                        onClick={async () => {
+                                            await onWithdrawReview(task);
+                                            setConfirmWithdrawReview(false);
+                                        }}
+                                    >
+                                        <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                        <span>Yes, Cancel Submission</span>
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
 
                         {useInlineReturnBox && showInlineReturnBox && onReturnTask && (
                             <div className="pt-2 border-t border-amber-200/70 dark:border-amber-800/50 space-y-2">
@@ -1167,6 +1232,26 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </div>
                 )}
 
+                {localActionError && (
+                    <div
+                        role="alert"
+                        className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300 flex items-start justify-between gap-2"
+                    >
+                        <div className="flex items-start gap-2 min-w-0">
+                            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <span>{localActionError}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setLocalActionError(null)}
+                            aria-label="Dismiss error"
+                            className="text-rose-500 hover:text-rose-700 cursor-pointer shrink-0"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                )}
+
                 {/* Modal Footer */}
                 <div className="pt-3 border-t border-[color:var(--border)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -1193,6 +1278,20 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap justify-end">
+                        {task.can?.sendReminder && task.status !== 'Completed' && onSendReminder && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={reminderProcessing || actionProcessing}
+                                isLoading={reminderProcessing}
+                                onClick={() => onSendReminder(task)}
+                                title="Send reminder notification to task assignees"
+                            >
+                                <Bell className="w-3.5 h-3.5 mr-1.5" />
+                                <span>Send Reminder</span>
+                            </Button>
+                        )}
                         {task.can?.update && task.can?.delete && onEditTask && (
                             <Button type="button" variant="outline" size="sm" onClick={() => onEditTask(task)}>
                                 <Edit3 className="w-3.5 h-3.5 mr-1" />
@@ -1200,7 +1299,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                             </Button>
                         )}
 
-                        {task.status === 'In Progress' &&
+                        {(task.status === 'To Do' || task.status === 'In Progress') &&
                             !requiresReview &&
                             canUpdateStatus &&
                             isAssignedToViewer &&
@@ -1209,15 +1308,22 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                     type="button"
                                     variant="primary"
                                     size="sm"
-                                    disabled={statusUpdating || hasIncompleteChecklist}
+                                    disabled={statusUpdating}
                                     isLoading={statusUpdating}
                                     title={
                                         hasIncompleteChecklist
-                                            ? 'Complete all checklist items above before marking Completed'
+                                            ? 'Complete all subtasks above before marking Completed'
                                             : 'Mark task as Completed'
                                     }
                                     className="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60 disabled:cursor-not-allowed"
-                                    onClick={() => onStatusChange(task, 'Completed')}
+                                    onClick={() => {
+                                        if (hasIncompleteChecklist) {
+                                            setLocalActionError('Complete all subtasks above before marking this task Completed.');
+                                            return;
+                                        }
+                                        setLocalActionError(null);
+                                        onStatusChange(task, 'Completed');
+                                    }}
                                 >
                                     <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                                     <span>Mark as Completed</span>
@@ -1229,15 +1335,35 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                 type="button"
                                 variant="primary"
                                 size="sm"
-                                disabled={evidences.length === 0 || hasIncompleteChecklist || actionProcessing}
+                                disabled={actionProcessing}
+                                isLoading={actionProcessing}
                                 title={
-                                    hasIncompleteChecklist
-                                        ? 'Complete all checklist items above before submitting for review'
-                                        : evidences.length === 0
-                                          ? 'Attach at least 1 Evidence / MOV file above before submitting'
-                                          : 'Submit task for Committee Chair review'
+                                    hasIncompleteChecklist && evidences.length === 0
+                                        ? 'Complete all subtasks and attach at least 1 Evidence / MOV file before submitting'
+                                        : hasIncompleteChecklist
+                                          ? 'Complete all subtasks above before submitting for review'
+                                          : evidences.length === 0
+                                            ? 'Attach at least 1 Evidence / MOV file above before submitting'
+                                            : 'Submit task for Committee Chair review'
                                 }
-                                onClick={() => onSubmitForReview(task)}
+                                onClick={() => {
+                                    if (hasIncompleteChecklist && evidences.length === 0) {
+                                        setLocalActionError(
+                                            'Complete all subtasks and attach at least 1 Evidence / MOV file before submitting for review.'
+                                        );
+                                        return;
+                                    }
+                                    if (hasIncompleteChecklist) {
+                                        setLocalActionError('Complete all subtasks before submitting for review.');
+                                        return;
+                                    }
+                                    if (evidences.length === 0) {
+                                        setLocalActionError('Attach at least 1 Evidence / MOV file before submitting for review.');
+                                        return;
+                                    }
+                                    setLocalActionError(null);
+                                    onSubmitForReview(task);
+                                }}
                             >
                                 <Send className="w-3.5 h-3.5 mr-1.5" />
                                 <span>Submit for Review</span>

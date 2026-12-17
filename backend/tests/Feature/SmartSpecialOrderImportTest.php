@@ -1288,6 +1288,54 @@ TXT;
                     'global_deliverables_count' => 10,
                 ],
             ],
+            'so_project_manager_leader_single_team' => [
+                'fixture' => 'so_anonymized_project_manager_team.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 964, s. 2026',
+                    'detected_format' => 'project_team_constitution',
+                    'overall_chair' => 'Dr. Elena M. Navarro',
+                    'event_co_chairs_count' => 1,
+                    'committees_count' => 1,
+                    'committee_names' => [
+                        'Project Team',
+                    ],
+                    'co_chair_counts' => [3],
+                    'member_counts' => [0],
+                    'global_deliverables' => [
+                        '1 No. of publication in Scopus-indexed Journal',
+                        '1 No. of extension-related seminar/workshop to be conducted',
+                        '1 No. of paper/study to be presented in Conferences (poster/oral)',
+                    ],
+                ],
+            ],
+            'so_project_team_multitable_deliverables' => [
+                'fixture' => 'so_anonymized_project_team_multitable_deliverables.txt',
+                'expect' => [
+                    'so_number' => 'S.O. No. 973, s. 2026',
+                    'detected_format' => 'project_team_constitution',
+                    'overall_chair' => 'Dr. Marco L. Navarro',
+                    'event_co_chairs_count' => 0,
+                    'committees_count' => 1,
+                    'committee_names' => [
+                        'Project Team',
+                    ],
+                    'co_chair_counts' => [2],
+                    'member_counts' => [1],
+                    'global_deliverables' => [
+                        '1 No. of active partnerships, collaborations, and engagements in research, faculty development, etc.',
+                        '3 Number of Plantilla faculty involved.',
+                        '90% Utilization rate of allocated funds.',
+                        '1 Number of Scopus-indexed journal article from an affiliated faculty member.',
+                        '2 Number of student to be involved in the project.',
+                        '1 Number of research outputs completed within the year.',
+                        '40% Percentage of Research outputs published in internationally refereed or CHED-recognized journals within the year.',
+                        '1 Number of system modules/components tested and validated.',
+                        '1 Number of technical documentation/manuals prepared.',
+                        '1 Number of project progress/accomplishment reports prepared and submitted.',
+                        '1 Number of system demonstrations, presentations, or deployment activities conducted.',
+                    ],
+                ],
+            ],
         ];
     }
 
@@ -1517,6 +1565,7 @@ TXT;
         $this->assertCount(1, $parsed['committees']);
 
         $team = $parsed['committees'][0];
+        $this->assertSame('Project Team', $team['name']);
         $this->assertSame('Dr. Riah E. Encarnacion', $team['chairperson']['name']);
         $this->assertSame(['Dr. Gleen A. Dalaorao', 'Mr. Edsel Matt O. Morales'], array_column($team['co_chairs'], 'name'));
         $this->assertSame('Project Staff L3', $team['co_chairs'][0]['source_role_label']);
@@ -1697,6 +1746,88 @@ TXT;
         $this->assertSame('2026-12-15', $parsed['submission_deadline']);
         $this->assertSame('Infrastructure Steering', $parsed['committees'][0]['name']);
         $this->assertSame('Deploy cluster monitoring dashboard', $parsed['suggested_deliverables'][0]['title']);
+    }
+
+    public function test_single_team_project_constitution_role_mapping_designation_deliverables_and_functional_guard(): void
+    {
+        $service = new SpecialOrderParserService();
+
+        // 1. Project Manager + Project Leader + Staff L2/L3 + Project Support Staff + DESIGNATION DELIVERABLES
+        $rawMgr = $service->parseFile(
+            base_path('tests/Fixtures/so/so_anonymized_project_manager_team.txt'),
+            'so_anonymized_project_manager_team.txt'
+        );
+        $matchedMgr = $service->matchPersonnelToAccounts($rawMgr);
+
+        $this->assertSame('Dr. Elena M. Navarro', $matchedMgr['overall_chair']['name']);
+        $this->assertSame('Event Chairperson', $matchedMgr['overall_chair']['system_role']);
+        $this->assertCount(1, $matchedMgr['event_co_chairs']);
+        $this->assertSame('Samuel P. Alvarez, MSc.', $matchedMgr['event_co_chairs'][0]['name']);
+        $this->assertSame('Event Co-Chair', $matchedMgr['event_co_chairs'][0]['system_role']);
+
+        $projectTeam = $matchedMgr['committees'][0];
+        $this->assertSame('Project Team', $projectTeam['name']);
+        $this->assertSame('Samuel P. Alvarez, MSc.', $projectTeam['chairperson']['name']);
+        $this->assertSame('Committee Chairperson', $projectTeam['chairperson']['system_role']);
+        $this->assertSame(
+            ['Eduardo V. Pascual', 'Regina B. Castro', 'Paolo D. Villanueva'],
+            array_column($projectTeam['co_chairs'], 'name')
+        );
+        $this->assertSame(['Committee Co-Chair', 'Committee Co-Chair', 'Committee Co-Chair'], array_column($projectTeam['co_chairs'], 'system_role'));
+        $this->assertNotContains('Samuel P. Alvarez, MSc.', array_column($projectTeam['co_chairs'], 'name'));
+        $this->assertSame(
+            array_column($matchedMgr['suggested_deliverables'], 'title'),
+            array_column($projectTeam['suggested_deliverables'], 'title')
+        );
+
+        // 2. Multi-table DELIVERABLES (COMMITTEE + Project Staffs DELIVERABLES) must ALL attach to Project Team
+        $multiDeliv = $service->parseFile(
+            base_path('tests/Fixtures/so/so_anonymized_project_team_multitable_deliverables.txt'),
+            'so_anonymized_project_team_multitable_deliverables.txt'
+        );
+        $this->assertCount(11, $multiDeliv['committees'][0]['suggested_deliverables']);
+        $this->assertSame('Ms. Irene Y. Alcantara', $multiDeliv['committees'][0]['members'][0]['name']);
+
+        // 3. Single-team Project Leader + Project Staff L3 + Project Support Staff + DESIGNATION DELIVERABLES
+        $raw612Style = implode("\n", [
+            'Special Order No. 912, s. 2026',
+            'Subject: CONSTITUTION OF THE PROJECT MEMBERS FOR CHEMICAL MANAGEMENT SYSTEM',
+            'Project Leader : Dr. Elena M. Navarro',
+            'Project Staff L3 : Prof. Samuel P. Alvarez',
+            '| Mr. Eduardo V. Pascual',
+            'Project Members : Ms. Regina B. Castro',
+            'Project Support Staff : Mr. Paolo D. Villanueva',
+            'As Project Leader, she shall discharge | DESIGNATION DELIVERABLES',
+            'following functions: | INDICATORS | TARGET',
+            '1. Strategic Leadership | 1. No. of publication in Scopus-indexed Journal | 1',
+            '2. Project Planning | 2. No. of research outputs utilized | 1',
+            'This order shall take effect immediately from April 16, 2026 until April 16, 2027.',
+        ]);
+        $parsed612 = $service->matchPersonnelToAccounts($service->parseText($raw612Style, 'so_912_project.pdf'));
+        $this->assertSame('Dr. Elena M. Navarro', $parsed612['overall_chair']['name']);
+        $this->assertEmpty($parsed612['event_co_chairs']);
+        $this->assertSame('Project Team', $parsed612['committees'][0]['name']);
+        $this->assertSame('Dr. Elena M. Navarro', $parsed612['committees'][0]['chairperson']['name']);
+        $this->assertSame(['Prof. Samuel P. Alvarez', 'Mr. Eduardo V. Pascual'], array_column($parsed612['committees'][0]['co_chairs'], 'name'));
+        $this->assertSame(['Ms. Regina B. Castro', 'Mr. Paolo D. Villanueva'], array_column($parsed612['committees'][0]['members'], 'name'));
+        $this->assertSame('2027-04-16', $parsed612['submission_deadline']);
+        $this->assertCount(2, $parsed612['committees'][0]['suggested_deliverables']);
+
+        // 4. Functional committees guard: Project Leader + multiple distinct functional committees must NOT collapse to Project Team
+        $mixedFunctionalRaw = implode("\n", [
+            'Special Order No. 995, s. 2026',
+            'SUBJECT: UNIVERSITY SUMMIT WORKING COMMITTEES',
+            'Project Leader: Dr. Elena M. Navarro',
+            'Steering Committee',
+            'Chair: Prof. Samuel P. Alvarez',
+            'Members: Ms. Regina B. Castro',
+            'Finance Committee',
+            'Chair: Mr. Eduardo V. Pascual',
+            'Members: Mr. Paolo D. Villanueva',
+        ]);
+        $mixedParsed = $service->parseText($mixedFunctionalRaw, 'so_995_functional.txt');
+        $this->assertCount(2, $mixedParsed['committees']);
+        $this->assertSame(['Steering Committee', 'Finance Committee'], array_column($mixedParsed['committees'], 'name'));
     }
 }
 

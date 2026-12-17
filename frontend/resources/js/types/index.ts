@@ -175,6 +175,33 @@ export interface DashboardTask {
     requires_review: boolean;
     is_overdue: boolean;
     is_approaching: boolean;
+    checklist_items?: Array<{
+        id: string;
+        content: string;
+        is_completed: boolean;
+    }>;
+    evidences?: Array<{
+        id: string;
+        original_name: string;
+        file_size?: number;
+        remarks?: string | null;
+    }>;
+    can?: {
+        update?: boolean;
+        updateStatus?: boolean;
+        manageConfig?: boolean;
+        editDetails?: boolean;
+        assign?: boolean;
+        assistAssignment?: boolean;
+        delete?: boolean;
+        manageChecklist?: boolean;
+        uploadEvidence?: boolean;
+        submit?: boolean;
+        submitReview?: boolean;
+        withdrawReview?: boolean;
+        review?: boolean;
+        resubmit?: boolean;
+    };
     project: { id: string; title: string };
     committee: { id: string; name: string };
     activity: { id: string; title: string };

@@ -160,4 +160,139 @@ class CalendarTest extends TestCase
             })
         );
     }
+
+    public function test_completed_tasks_and_deliverables_are_excluded_from_all_calendar_views(): void
+    {
+        $leader = $this->createVerifiedUser(['name' => 'Calendar Chair']);
+        $member = $this->createVerifiedUser(['name' => 'Calendar Member']);
+
+        $project = Project::create([
+            'created_by'  => $leader->id,
+            'title'       => 'Annual Summit Event',
+            'description' => 'Calendar filtering verification',
+            'status'      => Project::STATUS_ACTIVE,
+            'start_date'  => '2026-10-01',
+            'end_date'    => '2026-10-31',
+        ]);
+
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'user_id'    => $leader->id,
+            'role'       => ProjectRoleAssignment::ROLE_PROJECT_LEADER,
+        ]);
+
+        $committee = Committee::create([
+            'project_id'  => $project->id,
+            'name'        => 'Technical Committee',
+            'description' => 'Handles AV',
+        ]);
+
+        ProjectRoleAssignment::create([
+            'project_id'   => $project->id,
+            'committee_id' => $committee->id,
+            'user_id'      => $member->id,
+            'role'         => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+        ]);
+
+        $activeActivity = Activity::create([
+            'project_id'   => $project->id,
+            'committee_id' => $committee->id,
+            'title'        => 'Open Deliverable',
+            'status'       => Activity::STATUS_IN_PROGRESS,
+            'start_date'   => '2026-10-02',
+            'due_date'     => '2026-10-12',
+            'created_by'   => $leader->id,
+        ]);
+
+        $completedActivity = Activity::create([
+            'project_id'   => $project->id,
+            'committee_id' => $committee->id,
+            'title'        => 'Done Deliverable',
+            'status'       => Activity::STATUS_COMPLETED,
+            'start_date'   => '2026-10-02',
+            'due_date'     => '2026-10-08',
+            'created_by'   => $leader->id,
+        ]);
+
+        Task::create([
+            'activity_id' => $activeActivity->id,
+            'title'       => 'Pending Setup Task',
+            'status'      => Task::STATUS_IN_PROGRESS,
+            'due_date'    => '2026-10-10',
+            'created_by'  => $leader->id,
+            'assigned_to' => $member->id,
+        ]);
+
+        Task::create([
+            'activity_id' => $activeActivity->id,
+            'title'       => 'Finished Setup Task',
+            'status'      => Task::STATUS_COMPLETED,
+            'due_date'    => '2026-10-09',
+            'created_by'  => $leader->id,
+            'assigned_to' => $member->id,
+        ]);
+
+        Task::create([
+            'activity_id' => $completedActivity->id,
+            'title'       => 'Task Under Done Deliverable',
+            'status'      => Task::STATUS_COMPLETED,
+            'due_date'    => '2026-10-07',
+            'created_by'  => $leader->id,
+            'assigned_to' => $member->id,
+        ]);
+
+        $assertFiltered = function ($events, bool $expectProjectDeadline): void {
+            $titles = collect($events)->pluck('title')->all();
+            $this->assertContains('Open Deliverable', $titles);
+            $this->assertContains('Pending Setup Task', $titles);
+            $this->assertNotContains('Done Deliverable', $titles);
+            $this->assertNotContains('Finished Setup Task', $titles);
+            $this->assertNotContains('Task Under Done Deliverable', $titles);
+            if ($expectProjectDeadline) {
+                $this->assertContains('Annual Summit Event', $titles);
+            }
+        };
+
+        foreach ([$leader, $member] as $viewer) {
+            // 1. Global Schedule (/calendar)
+            $this->actingAs($viewer)
+                ->get(route('calendar.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Calendar/Index')
+                    ->where('events', function ($events) use ($assertFiltered) {
+                        $assertFiltered($events, true);
+                        return true;
+                    })
+                );
+
+            // 2. Event Calendar Tab (/projects/{id}?tab=calendar)
+            $this->actingAs($viewer)
+                ->get(route('projects.show', ['project' => $project->id, 'tab' => 'calendar']))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Projects/Show')
+                    ->where('calendarEvents', function ($events) use ($assertFiltered) {
+                        $assertFiltered($events, true);
+                        return true;
+                    })
+                );
+
+            // 3. Committee Calendar Tab (/projects/{id}/committees/{committee}?tab=calendar)
+            $this->actingAs($viewer)
+                ->get(route('projects.committees.show', [
+                    'project'   => $project->id,
+                    'committee' => $committee->id,
+                    'tab'       => 'calendar',
+                ]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Committees/Show')
+                    ->where('calendarEvents', function ($events) use ($assertFiltered) {
+                        $assertFiltered($events, false);
+                        return true;
+                    })
+                );
+        }
+    }
 }

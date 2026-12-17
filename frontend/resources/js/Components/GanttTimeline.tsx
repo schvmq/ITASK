@@ -18,7 +18,14 @@ import {
 import { Button } from '@/Components/Button';
 import { Card } from '@/Components/Card';
 import { FilterPopover } from '@/Components/FilterPopover';
-import { matchesMultiProgress } from '@/lib/filters';
+import {
+    buildProgressFilterOptions,
+    matchesMultiProgress,
+    PROGRESS_SORT_OPTIONS,
+    resolveEffectiveProgressSort,
+    sortByProgressOrder,
+    type ProgressSortOrder,
+} from '@/lib/filters';
 
 export interface GanttTimelineProps {
     timeline?: ProjectTimelineData | null;
@@ -153,6 +160,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
     const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
     const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
     const [selectedProgresses, setSelectedProgresses] = useState<string[]>([]);
+    const [progressSortOrder, setProgressSortOrder] = useState<ProgressSortOrder>('all');
     const [scale, setScale] = useState<TimelineScale>('week');
     const [remindingTaskId, setRemindingTaskId] = useState<string | null>(null);
     const [remindedTaskIds, setRemindedTaskIds] = useState<Record<string, boolean>>({});
@@ -239,7 +247,8 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
     // 4. Filtered dataset based on status & progress filters (prune non-matching committees/activities)
     const filteredProjects = useMemo(() => {
-        const hasItemFilters = selectedStatuses.length > 0 || selectedProgresses.length > 0;
+        const effectiveSortOrder = resolveEffectiveProgressSort(progressSortOrder, selectedProgresses);
+        const hasItemFilters = selectedStatuses.length > 0 || selectedProgresses.length > 0 || effectiveSortOrder !== null;
         return allProjects
             .filter((p) => {
                 if (selectedProjectIds.length > 0 && !selectedProjectIds.includes(String(p.id))) {
@@ -281,23 +290,21 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         if (filteredActivities.length === 0) {
                             return null;
                         }
-                        const sortedActivities =
-                            selectedProgresses.length > 0
-                                ? [...filteredActivities].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
-                                : filteredActivities;
+                        const sortedActivities = effectiveSortOrder
+                            ? sortByProgressOrder(filteredActivities, (a) => a.progress, effectiveSortOrder, (a) => a.title)
+                            : filteredActivities;
 
                         return { ...c, activities: sortedActivities };
                     })
                     .filter((c): c is CommitteeTimelineItem => c !== null);
 
-                const sortedCommittees =
-                    selectedProgresses.length > 0
-                        ? [...filteredCommittees].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
-                        : filteredCommittees;
+                const sortedCommittees = effectiveSortOrder
+                    ? sortByProgressOrder(filteredCommittees, (c) => c.progress, effectiveSortOrder, (c) => c.name)
+                    : filteredCommittees;
 
                 return { ...p, committees: sortedCommittees };
             });
-    }, [allProjects, selectedProjectIds, selectedStatuses, selectedProgresses]);
+    }, [allProjects, selectedProjectIds, selectedStatuses, selectedProgresses, progressSortOrder]);
 
     // 5. Timeline Date Range & Column Calculations adapting to Day / Week / Month
     const { gridStart, gridEnd, totalMs, timeColumns, timelineTotalWidthPx } = useMemo(() => {
@@ -500,6 +507,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                 setSelectedProjectIds([]);
                                 setSelectedStatuses([]);
                                 setSelectedProgresses([]);
+                                setProgressSortOrder('all');
                             }}
                             groups={[
                                 ...(isGlobal || allProjects.length > 1
@@ -539,14 +547,15 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                                     label: 'Progress',
                                     values: selectedProgresses,
                                     onMultiChange: setSelectedProgresses,
-                                    options: [
-                                        { value: 'all', label: 'All Progress' },
-                                        { value: '0', label: '0% (Not Started)' },
-                                        { value: '25', label: '25%+ Progress' },
-                                        { value: '50', label: '50%+ Progress' },
-                                        { value: '75', label: '75%+ Progress' },
-                                        { value: '100', label: '100% (Completed)' },
-                                    ],
+                                    options: buildProgressFilterOptions(),
+                                },
+                                {
+                                    key: 'progress-sort',
+                                    label: 'Sort Progress',
+                                    multiple: false,
+                                    value: progressSortOrder,
+                                    onChange: (val) => setProgressSortOrder((val as ProgressSortOrder) || 'all'),
+                                    options: PROGRESS_SORT_OPTIONS,
                                 },
                             ]}
                         />

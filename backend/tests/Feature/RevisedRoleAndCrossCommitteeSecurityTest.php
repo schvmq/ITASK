@@ -701,7 +701,7 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             ]
         );
 
-        // 6: Unassigned Member in same committee -> sees deliverables in committee, ONLY their own assigned tasks (0 here)
+        // 6: Unassigned Member in same committee -> sees only deliverables they are assigned to (0 here) and ONLY their own assigned tasks (0 here)
         $unassignedActResp = $this->actingAs($unassignedMemberA)->get($activityUrl)->assertOk();
         $this->assertSame([], $unassignedActResp->original->getData()['page']['props']['activity']['tasks']);
 
@@ -709,7 +709,7 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             ->get(route('projects.committees.show', [$this->project, $this->committeeA]))
             ->assertOk();
         $this->assertSame([], $unassignedCommResp->original->getData()['page']['props']['tasks']);
-        $this->assertCount(1, $unassignedCommResp->original->getData()['page']['props']['committee']['activities']);
+        $this->assertCount(0, $unassignedCommResp->original->getData()['page']['props']['committee']['activities']);
 
         $this->assertFalse(app(\App\Services\Authorization\AuthorizationService::class)->canViewTask($unassignedMemberA, $inProgressTask));
         $this->assertFalse(app(\App\Services\Authorization\AuthorizationService::class)->canViewTask($unassignedMemberA, $this->taskA));
@@ -762,8 +762,10 @@ class RevisedRoleAndCrossCommitteeSecurityTest extends TestCase
             'uploadEvidence' => true,
             'submit' => false,
             'submitReview' => false,
+            'withdrawReview' => false,
             'review' => false,
             'resubmit' => true,
+            'sendReminder' => false,
         ], $myTaskReturned['can']);
 
         $dashboardPage = $this->actingAs($this->memberA)->get('/dashboard')->assertOk();

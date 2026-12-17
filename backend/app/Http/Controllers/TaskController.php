@@ -321,6 +321,7 @@ class TaskController extends Controller
 
         if ($hasAssignmentChange) {
             $task->assignees()->sync($newAssigneeIds);
+            TabCache::forgetForTask($task);
         }
 
         if ($request->has('required_skill_ids') && $canManageConfig) {
@@ -481,11 +482,54 @@ class TaskController extends Controller
             abort(403, 'Only the Committee Chair or Committee Co-Chair may send committee task reminders.');
         }
 
-        $tasks = Task::query()
+        $hasScopedSelection = $request->has('activity_ids') || $request->has('task_ids');
+        $validated = $request->validate([
+            'activity_ids' => ['nullable', 'array'],
+            'activity_ids.*' => ['integer'],
+            'task_ids' => ['nullable', 'array'],
+            'task_ids.*' => ['integer'],
+        ]);
+
+        $selectedActivityIds = collect($validated['activity_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $selectedTaskIds = collect($validated['task_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($hasScopedSelection && empty($selectedActivityIds) && empty($selectedTaskIds)) {
+            $message = 'Select at least one deliverable or task to send reminders.';
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return back()->withErrors(['task_ids' => $message]);
+        }
+
+        $tasksQuery = Task::query()
             ->whereHas('activity', fn ($q) => $q->where('committee_id', $committee->id)->where('project_id', $project->id))
             ->whereIn('status', [Task::STATUS_TO_DO, Task::STATUS_IN_PROGRESS])
-            ->with(['activity', 'assignee', 'assignees'])
-            ->get();
+            ->with(['activity', 'assignee', 'assignees']);
+
+        if (! empty($selectedActivityIds) && ! empty($selectedTaskIds)) {
+            $tasksQuery->where(function ($q) use ($selectedActivityIds, $selectedTaskIds) {
+                $q->whereIn('activity_id', $selectedActivityIds)
+                    ->orWhereIn('id', $selectedTaskIds);
+            });
+        } elseif (! empty($selectedActivityIds)) {
+            $tasksQuery->whereIn('activity_id', $selectedActivityIds);
+        } elseif (! empty($selectedTaskIds)) {
+            $tasksQuery->whereIn('id', $selectedTaskIds);
+        }
+
+        $tasks = $tasksQuery->get();
 
         $tasksReminded = 0;
         $notifiedUserIds = [];
@@ -631,7 +675,46 @@ class TaskController extends Controller
             }
         });
 
+        TabCache::forgetForTask($task);
+
         return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Task submitted for review successfully.');
+    }
+
+    /**
+     * Cancel/withdraw a pending review submission and return the task to In Progress.
+     */
+    public function withdrawReview(Request $request, Project $project, Committee $committee, Activity $activity, Task $task): RedirectResponse
+    {
+        if ((int) $committee->project_id !== (int) $project->id) {
+            abort(404, 'Committee not found in this project.');
+        }
+
+        if ((int) $activity->committee_id !== (int) $committee->id || (int) $activity->project_id !== (int) $project->id) {
+            abort(404, 'Activity not found in this committee.');
+        }
+
+        if ((int) $task->activity_id !== (int) $activity->id) {
+            abort(404, 'Task not found in this activity.');
+        }
+
+        Gate::authorize('withdrawReview', $task);
+
+        if ($task->status !== Task::STATUS_UNDER_REVIEW) {
+            return back()->withErrors([
+                'status' => 'Only tasks currently under review can have their review submission canceled.',
+            ]);
+        }
+
+        DB::transaction(function () use ($task, $activity) {
+            $task->update([
+                'status' => Task::STATUS_IN_PROGRESS,
+            ]);
+            $activity->reopenToInProgressIfIncomplete();
+        });
+
+        TabCache::forgetForTask($task);
+
+        return $this->redirectAfterTaskAction($request, $project, $committee, $activity, 'Review submission canceled. Task moved back to In Progress.');
     }
 
     /**
@@ -904,7 +987,16 @@ class TaskController extends Controller
     protected function redirectAfterTaskAction($request, Project $project, Committee $committee, Activity $activity, string $statusMessage): RedirectResponse
     {
         $referer = $request->header('referer');
-        if ($referer && str_contains($referer, '/my-tasks')) {
+        $refererPath = $referer ? (parse_url($referer, PHP_URL_PATH) ?: '') : '';
+        if (
+            $referer &&
+            (
+                $refererPath === '/' ||
+                str_contains($referer, '/dashboard') ||
+                str_contains($referer, '/my-tasks') ||
+                (str_contains($referer, '/committees/') && ! str_contains($referer, '/activities/'))
+            )
+        ) {
             return redirect()->back()->with('status', $statusMessage);
         }
 

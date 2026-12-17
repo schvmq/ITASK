@@ -20,6 +20,7 @@ class ProjectTimelineController extends Controller
      */
     public function show(Request $request, Project $project): JsonResponse|Response
     {
+        $project->loadMissing(['roleAssignments', 'coChairDesignations']);
         Gate::authorize('view', $project);
 
         $timelineData = $this->timelineService->getTimelineData($project, $request->user());

@@ -164,6 +164,67 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_bulk_personnel_assignment_adds_multiple_members_at_once(): void
+    {
+        $first = User::factory()->create(['name' => 'Bulk Member One']);
+        $second = User::factory()->create(['name' => 'Bulk Member Two']);
+        $third = User::factory()->create(['name' => 'Bulk Event CoChair']);
+
+        $this->actingAs($this->leader);
+        $response = $this->post("/projects/{$this->project->id}/personnel", [
+            'entries' => [
+                ['user_id' => $first->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER],
+                ['user_id' => $second->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR],
+                ['user_id' => $third->id, 'role' => \App\Services\Authorization\RoleRegistry::ROLE_CO_CHAIR],
+            ],
+        ]);
+
+        $response->assertStatus(302);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $first->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $second->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_COMMITTEE_CHAIR,
+        ]);
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $this->project->id,
+            'user_id' => $third->id,
+            'role' => \App\Services\Authorization\RoleRegistry::ROLE_MEMBER,
+        ]);
+        $this->assertDatabaseHas('co_chair_designations', [
+            'project_id' => $this->project->id,
+            'committee_id' => null,
+            'user_id' => $third->id,
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Member One joined the event',
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Member Two joined the event',
+        ]);
+        $this->assertDatabaseHas('messages', [
+            'chat_id' => $this->chat->id,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Bulk Event CoChair joined the event',
+        ]);
+
+        // Removing the Co-Chair participant from the event also cleans up event-level CoChairDesignation
+        $this->delete("/projects/{$this->project->id}/personnel/{$third->id}")->assertStatus(302);
+        $this->assertDatabaseMissing('co_chair_designations', [
+            'project_id' => $this->project->id,
+            'committee_id' => null,
+            'user_id' => $third->id,
+        ]);
+    }
+
     /**
      * 4. Test new members see full history (NEW_MEMBERS_SEE_HISTORY = true).
      */
@@ -494,5 +555,56 @@ class ChatMessageAndTaskWorkflowTest extends TestCase
                 ->has('chats', 0)
                 ->where('totalUnreadCount', 0);
         });
+    }
+
+    /**
+     * 11. Committee Chat tab overview shows only the 3 most recent non-system, non-deleted messages.
+     */
+    public function test_committee_chat_tab_shows_only_most_recent_messages_overview(): void
+    {
+        $committeeChat = Chat::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'type' => Chat::TYPE_COMMITTEE,
+            'name' => 'Development Committee Chat',
+        ]);
+
+        $committeeChat->messages()->create([
+            'sender_id' => null,
+            'type' => Message::TYPE_SYSTEM,
+            'body' => 'Group chat created.',
+        ]);
+
+        for ($i = 1; $i <= 6; $i++) {
+            $committeeChat->messages()->create([
+                'sender_id' => $this->member1->id,
+                'type' => Message::TYPE_TEXT,
+                'body' => "Msg {$i}",
+            ]);
+        }
+
+        $deletedMsg = $committeeChat->messages()->create([
+            'sender_id' => $this->member2->id,
+            'type' => Message::TYPE_TEXT,
+            'body' => 'Deleted Msg',
+        ]);
+        $deletedMsg->delete();
+
+        $this->actingAs($this->member1)
+            ->get(route('projects.committees.show', [
+                'project' => $this->project->id,
+                'committee' => $this->committee->id,
+                'tab' => 'chat',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Committees/Show')
+                ->where('committeeChat.can_access', true)
+                ->where('committeeChat.total_messages', 6)
+                ->has('committeeChat.recent_messages', 3)
+                ->where('committeeChat.recent_messages.0.body', 'Msg 6')
+                ->where('committeeChat.recent_messages.1.body', 'Msg 5')
+                ->where('committeeChat.recent_messages.2.body', 'Msg 4')
+            );
     }
 }

@@ -23,6 +23,8 @@ class TabCache
     public const MY_TASKS = 'my_tasks';
     public const EVENTS = 'events';
     public const PROJECT_DETAIL = 'project_detail';
+    public const PROJECT_API = 'project_api';
+    public const COMMITTEE_DETAIL = 'committee_detail';
     public const TIMELINE = 'timeline';
     public const CALENDAR = 'calendar';
     public const MESSAGES = 'messages';
@@ -101,6 +103,10 @@ class TabCache
             ->unique()
             ->values();
 
+        $committeeIds = $project->relationLoaded('committees')
+            ? $project->committees->pluck('id')->all()
+            : $project->committees()->pluck('id')->all();
+
         foreach ($userIds as $uid) {
             self::forgetUserTabs($uid, [
                 self::HOME,
@@ -113,7 +119,12 @@ class TabCache
             ]);
             self::forgetUser(self::MESSAGES, $uid, 'legacy_sidebar');
             self::forgetUser(self::TIMELINE, $uid, "project:{$project->id}");
+            foreach ($committeeIds as $cid) {
+                self::forgetUser(self::TIMELINE, $uid, "project:{$project->id}:committee:{$cid}");
+                self::forgetUser(self::COMMITTEE_DETAIL, $uid, "project:{$project->id}:committee:{$cid}");
+            }
             self::forgetUser(self::PROJECT_DETAIL, $uid, "project:{$project->id}");
+            self::forgetUser(self::PROJECT_API, $uid, "project:{$project->id}");
             SharedPropsService::forgetWorkCountsCache($uid);
             SharedPropsService::forgetRolesCache($uid);
         }

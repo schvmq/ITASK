@@ -138,6 +138,82 @@ class CommitteeBulkReminderAndMultiAssigneeTest extends TestCase
         Notification::assertNotSentTo($member3, TaskReminderNotification::class);
     }
 
+    public function test_committee_chair_can_scope_reminders_by_deliverable_or_specific_task(): void
+    {
+        Notification::fake();
+
+        ['project' => $project, 'committee' => $committee, 'activity' => $deliverableOne, 'chair' => $chair, 'member1' => $member1, 'member2' => $member2, 'member3' => $member3] = $this->seedCommittee();
+
+        $deliverableTwo = Activity::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'created_by' => $chair->id,
+            'title' => 'Secondary Deliverable',
+            'status' => Activity::STATUS_IN_PROGRESS,
+        ]);
+
+        $d1Task1 = Task::create([
+            'activity_id' => $deliverableOne->id,
+            'assigned_to' => $member1->id,
+            'title' => 'D1 Pending Task',
+            'status' => Task::STATUS_TO_DO,
+        ]);
+        $d1Task1->assignees()->sync([$member1->id]);
+
+        $d1Task2 = Task::create([
+            'activity_id' => $deliverableOne->id,
+            'assigned_to' => $member2->id,
+            'title' => 'D1 Second Pending Task',
+            'status' => Task::STATUS_IN_PROGRESS,
+        ]);
+        $d1Task2->assignees()->sync([$member2->id]);
+
+        $d2Task1 = Task::create([
+            'activity_id' => $deliverableTwo->id,
+            'assigned_to' => $member3->id,
+            'title' => 'D2 Pending Task',
+            'status' => Task::STATUS_TO_DO,
+        ]);
+        $d2Task1->assignees()->sync([$member3->id]);
+
+        // 1. Scope by deliverable (only deliverableOne -> member1 & member2 reminded, not member3)
+        $delivRes = $this->actingAs($chair)
+            ->postJson(route('projects.committees.tasks.remind-incomplete', [$project, $committee]), [
+                'activity_ids' => [$deliverableOne->id],
+            ]);
+
+        $delivRes->assertOk()
+            ->assertJsonPath('tasks_reminded', 2)
+            ->assertJsonPath('recipients_notified', 2);
+
+        Notification::assertSentTo($member1, TaskReminderNotification::class);
+        Notification::assertSentTo($member2, TaskReminderNotification::class);
+        Notification::assertNotSentTo($member3, TaskReminderNotification::class);
+
+        // 2. Scope by specific task (only d2Task1 -> only member3 reminded)
+        Notification::fake();
+        $taskRes = $this->actingAs($chair)
+            ->postJson(route('projects.committees.tasks.remind-incomplete', [$project, $committee]), [
+                'task_ids' => [$d2Task1->id],
+            ]);
+
+        $taskRes->assertOk()
+            ->assertJsonPath('tasks_reminded', 1)
+            ->assertJsonPath('recipients_notified', 1);
+
+        Notification::assertSentTo($member3, TaskReminderNotification::class);
+        Notification::assertNotSentTo($member1, TaskReminderNotification::class);
+        Notification::assertNotSentTo($member2, TaskReminderNotification::class);
+
+        // 3. Explicit empty selection returns 422
+        $emptyRes = $this->actingAs($chair)
+            ->postJson(route('projects.committees.tasks.remind-incomplete', [$project, $committee]), [
+                'task_ids' => [],
+            ]);
+
+        $emptyRes->assertStatus(422);
+    }
+
     public function test_committee_chair_can_create_and_update_task_with_multiple_assignees(): void
     {
         Notification::fake();

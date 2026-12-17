@@ -17,6 +17,7 @@ use App\Notifications\TaskDeadlineApproachingNotification;
 use App\Notifications\TaskReviewedNotification;
 use App\Notifications\TaskSubmittedForReviewNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -954,10 +955,12 @@ class NotificationWorkflowTest extends TestCase
         ]);
 
         $sharedProps = app(\App\Services\SharedPropsService::class);
+        Mail::fake();
         $sent = $sharedProps->ensureClosingDeadlineNotifications($this->member1);
 
         $this->assertSame(2, $sent);
         $this->assertSame(2, $this->member1->notifications()->count());
+        Mail::assertNothingSent();
 
         $taskIds = $this->member1->notifications()
             ->get()

@@ -373,11 +373,12 @@ class CommitteeManagementTest extends TestCase
         ]);
     }
 
-    public function test_user_from_another_project_cannot_be_assigned_as_a_committee_member(): void
+    public function test_committee_chair_can_assign_verified_user_from_outside_event_to_own_committee(): void
     {
         $leader = $this->createVerifiedUser();
         $staff = $this->createVerifiedUser();
         $projectA = $this->createProjectWithLeader($leader);
+        $this->assignProjectRole($projectA, $staff, ProjectRoleAssignment::ROLE_PROJECT_STAFF);
         $committeeA = $this->createCommitteeWithHead($projectA, $staff);
 
         $otherLeader = $this->createVerifiedUser();
@@ -385,27 +386,46 @@ class CommitteeManagementTest extends TestCase
         $memberProjectB = $this->createVerifiedUser();
         $this->assignProjectRole($projectB, $memberProjectB, ProjectRoleAssignment::ROLE_PROJECT_MEMBER);
 
-        $response = $this->actingAs($leader)->post(route('projects.committees.members.store', [$projectA, $committeeA]), [
+        $response = $this->actingAs($staff)->post(route('projects.committees.members.store', [$projectA, $committeeA]), [
             'user_id' => $memberProjectB->id,
         ]);
 
-        $response->assertSessionHasErrors(['user_id']);
+        $response->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $projectA->id,
+            'committee_id' => $committeeA->id,
+            'user_id' => $memberProjectB->id,
+            'role' => ProjectRoleAssignment::ROLE_MEMBER,
+        ]);
     }
 
-    public function test_unassigned_user_cannot_be_assigned_as_a_committee_member(): void
+    public function test_committee_chair_can_assign_unassigned_verified_user_and_unverified_user_is_rejected(): void
     {
         $leader = $this->createVerifiedUser();
         $staff = $this->createVerifiedUser();
         $project = $this->createProjectWithLeader($leader);
+        $this->assignProjectRole($project, $staff, ProjectRoleAssignment::ROLE_PROJECT_STAFF);
         $committee = $this->createCommitteeWithHead($project, $staff);
 
-        $unassignedUser = $this->createVerifiedUser();
+        $verifiedOutsider = $this->createVerifiedUser();
+        $unverifiedOutsider = User::factory()->create(['email_verified_at' => null]);
 
-        $response = $this->actingAs($leader)->post(route('projects.committees.members.store', [$project, $committee]), [
-            'user_id' => $unassignedUser->id,
+        $this->actingAs($staff)->post(route('projects.committees.members.store', [$project, $committee]), [
+            'user_id' => $verifiedOutsider->id,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('project_role_assignments', [
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'user_id' => $verifiedOutsider->id,
+            'role' => ProjectRoleAssignment::ROLE_MEMBER,
         ]);
 
-        $response->assertSessionHasErrors(['user_id']);
+        $badRes = $this->actingAs($staff)->post(route('projects.committees.members.store', [$project, $committee]), [
+            'user_id' => $unverifiedOutsider->id,
+        ]);
+
+        $badRes->assertSessionHasErrors(['user_id']);
     }
 
     public function test_duplicate_committee_membership_is_rejected_or_prevented(): void

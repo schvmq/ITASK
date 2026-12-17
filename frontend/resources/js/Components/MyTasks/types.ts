@@ -73,6 +73,7 @@ export interface MyTask {
         uploadEvidence?: boolean;
         submit?: boolean;
         submitReview?: boolean;
+        withdrawReview?: boolean;
         review?: boolean;
         resubmit?: boolean;
     };

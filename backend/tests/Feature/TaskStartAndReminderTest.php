@@ -130,5 +130,36 @@ class TaskStartAndReminderTest extends TestCase
         $this->actingAs($member)
             ->postJson(route('projects.committees.activities.tasks.remind', [$project, $committee, $activity, $todoTask]))
             ->assertForbidden();
+
+        // Designated Committee Co-Chair gets can.sendReminder ONLY on incomplete tasks and can send reminder
+        $coChair = User::factory()->create(['email_verified_at' => now()]);
+        ProjectRoleAssignment::create([
+            'project_id' => $project->id,
+            'user_id' => $coChair->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+            'committee_id' => $committee->id,
+        ]);
+        \App\Models\CoChairDesignation::create([
+            'project_id' => $project->id,
+            'committee_id' => $committee->id,
+            'user_id' => $coChair->id,
+            'designated_by' => $committeeChair->id,
+        ]);
+
+        $authService = app(\App\Services\Authorization\AuthorizationService::class);
+        $this->assertTrue($authService->getTaskCapabilities($committeeChair, $todoTask)['sendReminder']);
+        $this->assertTrue($authService->getTaskCapabilities($coChair, $todoTask)['sendReminder']);
+        $this->assertFalse($authService->getTaskCapabilities($coChair, $completedTask)['sendReminder']);
+        $this->assertFalse($authService->getTaskCapabilities($chairperson, $todoTask)['sendReminder']);
+        $this->assertFalse($authService->getTaskCapabilities($member, $todoTask)['sendReminder']);
+
+        \Illuminate\Support\Facades\Cache::flush();
+        Notification::fake();
+        $this->actingAs($coChair)
+            ->postJson(route('projects.committees.activities.tasks.remind', [$project, $committee, $activity, $todoTask]))
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        Notification::assertSentTo($member, TaskReminderNotification::class);
     }
 }

@@ -493,5 +493,85 @@ class ManualActivityReminderTest extends TestCase
             ->where('activity.can.sendReminder', false)
         );
     }
+
+    /**
+     * 15. Deliverable reminders notify multi-assignees (pivot), skip Completed tasks,
+     *     and Committee Show props expose sendReminder for Committee Co-Chair.
+     */
+    public function test_deliverable_reminder_supports_multi_assignees_and_co_chair_props(): void
+    {
+        Notification::fake();
+
+        $coChair = $this->committeeOnlyMember;
+        \App\Models\CoChairDesignation::create([
+            'project_id' => $this->project->id,
+            'committee_id' => $this->committee->id,
+            'user_id' => $coChair->id,
+            'designated_by' => $this->staff->id,
+        ]);
+
+        // Multi-assignee task via pivot table without assigned_to
+        $pivotAssignee = User::factory()->create([
+            'name' => 'Pivot Assignee',
+            'email' => 'pivot@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+        ProjectRoleAssignment::create([
+            'project_id' => $this->project->id,
+            'user_id' => $pivotAssignee->id,
+            'role' => ProjectRoleAssignment::ROLE_PROJECT_MEMBER,
+            'committee_id' => $this->committee->id,
+        ]);
+        $pivotTask = Task::create([
+            'activity_id' => $this->activity->id,
+            'assigned_to' => null,
+            'title' => 'Coordinate Backup Audio',
+            'status' => Task::STATUS_IN_PROGRESS,
+            'due_date' => '2026-10-14',
+            'requires_review' => false,
+        ]);
+        $pivotTask->assignees()->attach($pivotAssignee->id);
+
+        // Completed task assignee should be skipped when sending deliverable reminder
+        $doneAssignee = User::factory()->create([
+            'name' => 'Done Assignee',
+            'email' => 'done@carsu.edu.ph',
+            'email_verified_at' => now(),
+        ]);
+        Task::create([
+            'activity_id' => $this->activity->id,
+            'assigned_to' => $doneAssignee->id,
+            'title' => 'Completed Setup',
+            'status' => Task::STATUS_COMPLETED,
+            'due_date' => '2026-10-12',
+            'requires_review' => false,
+        ]);
+
+        $this->actingAs($coChair)
+            ->postJson(route('projects.committees.activities.remind', [$this->project, $this->committee, $this->activity]), [
+                'message' => 'Please update progress.',
+            ])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        Notification::assertSentTo($this->taskAssignee1, ActivityReminderNotification::class);
+        Notification::assertSentTo($this->taskAssignee2, ActivityReminderNotification::class);
+        Notification::assertSentTo($pivotAssignee, ActivityReminderNotification::class);
+        Notification::assertNotSentTo($doneAssignee, ActivityReminderNotification::class);
+
+        $committeeResponse = $this->actingAs($coChair)
+            ->get(route('projects.committees.show', [$this->project, $this->committee]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Committees/Show')
+                ->where('committee.can.remindIncompleteTasks', true)
+                ->where('committee.activities.0.can.sendReminder', true)
+            );
+
+        $propsTasks = collect($committeeResponse->inertiaProps('tasks'));
+        $this->assertTrue($propsTasks->firstWhere('id', (string) $pivotTask->id)['can']['sendReminder']);
+        $this->assertTrue($propsTasks->firstWhere('id', (string) $this->task1->id)['can']['sendReminder']);
+        $this->assertFalse($propsTasks->firstWhere('title', 'Completed Setup')['can']['sendReminder']);
+    }
 }
 

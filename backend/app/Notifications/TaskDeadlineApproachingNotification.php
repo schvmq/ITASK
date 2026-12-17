@@ -19,7 +19,8 @@ class TaskDeadlineApproachingNotification extends Notification
         public Activity $activity,
         public Committee $committee,
         public Project $project,
-        public int $daysRemaining
+        public int $daysRemaining,
+        public bool $includeMail = true
     ) {}
 
     /**
@@ -29,7 +30,7 @@ class TaskDeadlineApproachingNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database', 'mail'];
+        return $this->includeMail ? ['database', 'mail'] : ['database'];
     }
 
     /**

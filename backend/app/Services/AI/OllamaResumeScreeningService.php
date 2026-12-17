@@ -390,7 +390,7 @@ class OllamaResumeScreeningService
         bool $useOllama = false,
         ?array $explicitSkillIds = null
     ): array {
-        $committee->loadMissing(['activities.tasks', 'activities.deliverableSkillRequirements.skill']);
+        $committee->loadMissing(['activities.deliverableSkillRequirements.skill']);
         $activities = $committee->activities;
         $explicitRequirements = [];
 
@@ -417,16 +417,12 @@ class OllamaResumeScreeningService
 
         $deliverableContext = '';
         if ($activities->isNotEmpty()) {
+            // Only include committee metadata and deliverable titles/descriptions — do NOT fold child task titles
+            // so individual task keywords cannot bleed into committee-level competency screening.
             $activityParts = $activities->map(function ($activity) {
                 $parts = [trim($activity->title ?? '')];
                 if (! empty(trim($activity->description ?? ''))) {
                     $parts[] = trim($activity->description);
-                }
-                if ($activity->tasks && $activity->tasks->isNotEmpty()) {
-                    $taskTitles = $activity->tasks->pluck('title')->filter()->map(fn ($t) => trim($t))->filter()->values()->all();
-                    if (! empty($taskTitles)) {
-                        $parts[] = implode('. ', $taskTitles);
-                    }
                 }
                 return implode('. ', array_filter($parts));
             })->filter()->values()->implode('. ');

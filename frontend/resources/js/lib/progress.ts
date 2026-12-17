@@ -16,7 +16,7 @@ export function getProgressBarStyles(
 
     if (isCompleted || normStatus === 'completed' || val >= 100) {
         return {
-            barFill: 'bg-[#126B46]',
+            barFill: 'bg-[color:var(--primary)]',
             badgeBg: 'bg-[color:var(--status-success-bg)]',
             badgeText: 'text-[color:var(--status-success-text)]',
             badgeBorder: 'border-[color:var(--status-success-border)]',
@@ -26,7 +26,7 @@ export function getProgressBarStyles(
 
     if (normStatus === 'returned') {
         return {
-            barFill: 'bg-[#B42318]',
+            barFill: 'bg-[color:var(--primary)]',
             badgeBg: 'bg-[color:var(--status-danger-bg)]',
             badgeText: 'text-[color:var(--status-danger-text)]',
             badgeBorder: 'border-[color:var(--status-danger-border)]',
@@ -36,7 +36,7 @@ export function getProgressBarStyles(
 
     if (normStatus === 'under review' || val >= 75) {
         return {
-            barFill: 'bg-[#1D4ED8]',
+            barFill: 'bg-[color:var(--primary)]',
             badgeBg: 'bg-[color:var(--status-info-bg)]',
             badgeText: 'text-[color:var(--status-info-text)]',
             badgeBorder: 'border-[color:var(--status-info-border)]',
@@ -46,7 +46,7 @@ export function getProgressBarStyles(
 
     if (val >= 35 || normStatus === 'in progress') {
         return {
-            barFill: 'bg-[color:var(--accent)]',
+            barFill: 'bg-[color:var(--primary)]',
             badgeBg: 'bg-[color:var(--status-neutral-bg)]',
             badgeText: 'text-[color:var(--status-neutral-text)]',
             badgeBorder: 'border-[color:var(--status-neutral-border)]',
@@ -55,7 +55,7 @@ export function getProgressBarStyles(
     }
 
     return {
-        barFill: 'bg-[#D97706]',
+        barFill: 'bg-[color:var(--primary)]',
         badgeBg: 'bg-[color:var(--soft-surface)]',
         badgeText: 'text-[color:var(--text-secondary)]',
         badgeBorder: 'border-[color:var(--border)]',
@@ -117,7 +117,7 @@ export function calculateTaskCompletionPercentage({
     }
 
     if (norm === 'under review') return 85;
-    if (norm === 'in progress') return 55;
+    if (norm === 'in progress') return 50;
     if (norm === 'returned') return 35;
-    return 10;
+    return 0;
 }

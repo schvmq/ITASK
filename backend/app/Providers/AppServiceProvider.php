@@ -132,5 +132,9 @@ class AppServiceProvider extends ServiceProvider
             TabCache::forgetForTask($evidence->task);
             AdminDashboardController::forgetDashboardCache();
         });
+        ProjectApprovalDocument::saved(fn (ProjectApprovalDocument $document) => TabCache::forgetForProject($document->project));
+        ProjectApprovalDocument::deleted(fn (ProjectApprovalDocument $document) => TabCache::forgetForProject($document->project));
+        ProjectLeaderTransfer::saved(fn (ProjectLeaderTransfer $transfer) => TabCache::forgetForProject($transfer->project, [$transfer->initiated_by, $transfer->recipient_id]));
+        ProjectLeaderTransfer::deleted(fn (ProjectLeaderTransfer $transfer) => TabCache::forgetForProject($transfer->project, [$transfer->initiated_by, $transfer->recipient_id]));
     }
 }

@@ -93,6 +93,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
     const [viewYear, setViewYear] = useState(() => today.getFullYear());
     const [viewMonth, setViewMonth] = useState(() => today.getMonth());
     const [selectedDate, setSelectedDate] = useState<string | null>(todayStr);
+    const [showAllDayEvents, setShowAllDayEvents] = useState(false);
     const [filterType, setFilterType] = useState<
         'all' | 'task_due' | 'activity_due' | 'project_deadline'
     >('all');
@@ -296,7 +297,10 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                 <button
                                     key={`current-${dayNumber}`}
                                     type="button"
-                                    onClick={() => setSelectedDate(dateStr)}
+                                    onClick={() => {
+                                        setSelectedDate(dateStr);
+                                        setShowAllDayEvents(false);
+                                    }}
                                     className={`min-h-[78px] sm:min-h-[92px] p-2 text-left flex flex-col justify-start gap-1.5 transition-colors cursor-pointer ${
                                         isSelected
                                             ? 'bg-[color:var(--status-primary-bg)]/50 ring-1 ring-inset ring-[color:var(--accent)]'
@@ -314,7 +318,7 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                     </span>
 
                                     <div className="space-y-1 w-full overflow-hidden">
-                                        {dayEvents.slice(0, 2).map((ev) => (
+                                        {dayEvents.slice(0, 3).map((ev) => (
                                             <div
                                                 key={ev.id}
                                                 className="text-[0.6875rem] font-medium px-1.5 py-0.5 rounded-[4px] bg-[color:var(--soft-surface)] text-[color:var(--text)] flex items-center gap-1.5 min-w-0"
@@ -326,9 +330,9 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                                 <span className="truncate">{ev.title}</span>
                                             </div>
                                         ))}
-                                        {dayEvents.length > 2 && (
+                                        {dayEvents.length > 3 && (
                                             <span className="text-[0.625rem] font-mono text-[color:var(--muted)] block">
-                                                +{dayEvents.length - 2} more
+                                                +{dayEvents.length - 3} more
                                             </span>
                                         )}
                                     </div>
@@ -361,23 +365,36 @@ export const WorkspaceCalendarPanel: React.FC<WorkspaceCalendarPanelProps> = ({
                                 {emptyTitle}
                             </p>
                         ) : (
-                            <div className="divide-y divide-[color:var(--border)]">
-                                {selectedEvents.map((ev) => (
-                                    <Link
-                                        key={ev.id}
-                                        href={ev.url}
-                                        className="px-4 py-3 block hover:bg-[color:var(--soft-surface)]/50 transition-colors"
-                                    >
-                                        <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
-                                            {ev.title}
-                                        </p>
-                                        <p className="text-[0.71875rem] text-[color:var(--muted)] truncate mt-0.5">
-                                            {ev.label}
-                                            {ev.project?.title ? ` · ${ev.project.title}` : ''}
-                                        </p>
-                                    </Link>
-                                ))}
-                            </div>
+                            <>
+                                <div className="divide-y divide-[color:var(--border)]">
+                                    {(showAllDayEvents ? selectedEvents : selectedEvents.slice(0, 12)).map((ev) => (
+                                        <Link
+                                            key={ev.id}
+                                            href={ev.url}
+                                            className="px-4 py-3 block hover:bg-[color:var(--soft-surface)]/50 transition-colors"
+                                        >
+                                            <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] truncate">
+                                                {ev.title}
+                                            </p>
+                                            <p className="text-[0.71875rem] text-[color:var(--muted)] truncate mt-0.5">
+                                                {ev.label}
+                                                {ev.project?.title ? ` · ${ev.project.title}` : ''}
+                                            </p>
+                                        </Link>
+                                    ))}
+                                </div>
+                                {selectedEvents.length > 12 && (
+                                    <div className="px-4 py-2 border-t border-[color:var(--border)] text-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowAllDayEvents((v) => !v)}
+                                            className="text-xs font-semibold text-[color:var(--primary)] hover:underline cursor-pointer"
+                                        >
+                                            {showAllDayEvents ? 'Show fewer' : `Show all ${selectedEvents.length} items`}
+                                        </button>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </Card>
 

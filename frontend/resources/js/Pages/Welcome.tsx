@@ -3,7 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AppLayout,
     openCreateProjectModal,
-    openJoinProjectModal,
+    openEventPopup,
     openTaskPopup,
 } from '@/Layouts/AppLayout';
 import { can } from '@/lib/permissions';
@@ -27,11 +27,14 @@ import {
     CalendarDays,
     ShieldCheck,
     ChevronRight,
+    AlertTriangle,
+    RotateCcw,
+    X,
 } from 'lucide-react';
 import { Button } from '@/Components/Button';
 import { Badge } from '@/Components/Badge';
 import { Card } from '@/Components/Card';
-import { Checkbox } from '@/Components/Checkbox';
+import { JoinProjectModal } from '@/Components/JoinProjectModal';
 import { StatusProgressBar } from '@/Components/StatusProgressBar';
 import { calculateProgressPercentage, calculateTaskCompletionPercentage } from '@/lib/progress';
 
@@ -80,7 +83,7 @@ function formatDueRelativeChip(dueDate?: string | null, isOverdue?: boolean): st
 }
 
 export default function Welcome({
-    primaryRole = 'Project Member',
+    primaryRole = 'Member',
     stats,
     projects = [],
     assignedTasks = [],
@@ -91,7 +94,10 @@ export default function Welcome({
 }: DashboardPageProps) {
     const page = usePage<PageProps>();
     const { auth } = page.props;
+    const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
     const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
+    const [taskActionError, setTaskActionError] = useState<{ taskId: string; message: string } | null>(null);
+    const [confirmWithdrawTaskId, setConfirmWithdrawTaskId] = useState<string | null>(null);
 
     const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
     const todayFormatted = useMemo(
@@ -138,6 +144,66 @@ export default function Welcome({
         (task: DashboardTask) => {
             const taskIdStr = String(task.id);
             const isDone = isTaskCompleted(taskIdStr, task.status);
+            setTaskActionError(null);
+
+            if (task.status === 'Under Review') {
+                setConfirmWithdrawTaskId(taskIdStr);
+                return;
+            }
+
+            if (task.status === 'Returned' && task.requires_review) {
+                setCompletingTaskIds((prev) => new Set(prev).add(`task-${taskIdStr}`));
+                router.post(
+                    `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/resubmit`,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onError: (errs) => {
+                            setTaskActionError({
+                                taskId: taskIdStr,
+                                message: String(Object.values(errs)[0] || 'Unable to continue work on returned task.'),
+                            });
+                        },
+                        onFinish: () => {
+                            setCompletingTaskIds((prev) => {
+                                const updated = new Set(prev);
+                                updated.delete(`task-${taskIdStr}`);
+                                return updated;
+                            });
+                        },
+                    }
+                );
+                return;
+            }
+
+            if (!isDone) {
+                const hasIncompleteChecklist = (task.checklist_items ?? []).some((i) => !i.is_completed);
+                const missingEvidence = Boolean(task.requires_review) && (task.evidences?.length ?? 0) === 0;
+
+                if (task.requires_review && hasIncompleteChecklist && missingEvidence) {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: 'Complete all subtasks and attach at least 1 Evidence / MOV file before submitting for review.',
+                    });
+                    return;
+                }
+                if (hasIncompleteChecklist) {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: task.requires_review
+                            ? 'Complete all subtasks before submitting for review.'
+                            : 'Complete all subtasks before marking this task complete.',
+                    });
+                    return;
+                }
+                if (missingEvidence) {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: 'Attach at least 1 Evidence / MOV file before submitting for review.',
+                    });
+                    return;
+                }
+            }
 
             if (isDone) {
                 setLocallyCompletedTaskIds((prev) => {
@@ -157,12 +223,38 @@ export default function Welcome({
 
             setCompletingTaskIds((prev) => new Set(prev).add(`task-${taskIdStr}`));
 
+            const revertOptimistic = () => {
+                if (isDone) {
+                    setLocallyUncompletedTaskIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(taskIdStr);
+                        return next;
+                    });
+                } else {
+                    setLocallyCompletedTaskIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(taskIdStr);
+                        return next;
+                    });
+                }
+            };
+
             if (!isDone && task.requires_review) {
                 router.post(
                     `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/submit`,
                     {},
                     {
                         preserveScroll: true,
+                        onError: (errs) => {
+                            revertOptimistic();
+                            setTaskActionError({
+                                taskId: taskIdStr,
+                                message: String(
+                                    Object.values(errs)[0] ||
+                                        'Complete all subtasks and attach required Evidence / MOV before submitting for review.'
+                                ),
+                            });
+                        },
                         onFinish: () => {
                             setCompletingTaskIds((prev) => {
                                 const updated = new Set(prev);
@@ -179,6 +271,13 @@ export default function Welcome({
                     { status: nextStatus },
                     {
                         preserveScroll: true,
+                        onError: (errs) => {
+                            revertOptimistic();
+                            setTaskActionError({
+                                taskId: taskIdStr,
+                                message: String(Object.values(errs)[0] || 'Unable to update task status.'),
+                            });
+                        },
                         onFinish: () => {
                             setCompletingTaskIds((prev) => {
                                 const updated = new Set(prev);
@@ -192,6 +291,35 @@ export default function Welcome({
         },
         [isTaskCompleted]
     );
+
+    const handleWithdrawTaskReview = useCallback((task: DashboardTask) => {
+        const taskIdStr = String(task.id);
+        setTaskActionError(null);
+        setCompletingTaskIds((prev) => new Set(prev).add(`task-${taskIdStr}`));
+        router.post(
+            `/projects/${task.project.id}/committees/${task.committee.id}/activities/${task.activity.id}/tasks/${task.id}/withdraw-review`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setConfirmWithdrawTaskId(null);
+                },
+                onError: (errs) => {
+                    setTaskActionError({
+                        taskId: taskIdStr,
+                        message: String(Object.values(errs)[0] || 'Unable to cancel review submission.'),
+                    });
+                },
+                onFinish: () => {
+                    setCompletingTaskIds((prev) => {
+                        const updated = new Set(prev);
+                        updated.delete(`task-${taskIdStr}`);
+                        return updated;
+                    });
+                },
+            }
+        );
+    }, []);
 
     // Hierarchy ordered tasks for "Do this next"
     const hierarchyOrderedTasks = useMemo(() => {
@@ -236,19 +364,8 @@ export default function Welcome({
             .sort((a, b) => (a.due_date || '9999-99-99').localeCompare(b.due_date || '9999-99-99'));
     }, [assignedTasks, todayStr]);
 
-    // Compact attention items (overdue, returned, 3-day closing deadlines, reviews, alerts)
-    const attentionItems = useMemo(() => {
-        const items: Array<{
-            id: string;
-            title: string;
-            subtitle: string;
-            actionLabel: string;
-            actionUrl: string;
-            urgency: 'overdue' | 'approaching' | 'review' | 'info';
-            rawTask?: DashboardTask;
-            projectId?: string;
-        }> = [];
-
+    // Needs attention divided cleanly into: (1) Due in 3 days, (2) Needs review
+    const { dueIn3DaysItems, needsReviewItems } = useMemo(() => {
         const describeClosingDeadline = (dueDate?: string | null, daysUntilDue?: number | null) => {
             if (typeof daysUntilDue === 'number') {
                 if (daysUntilDue === 0) return 'is due today';
@@ -259,92 +376,58 @@ export default function Welcome({
             return 'deadline is within 3 days';
         };
 
-        overdueTasks.forEach((task) => {
-            items.push({
-                id: `task-${task.id}`,
-                title: `${task.title} is past its deadline`,
+        const dueSoon: Array<{
+            id: string;
+            title: string;
+            subtitle: string;
+            actionLabel: string;
+            actionUrl: string;
+            sortDate: string;
+            rawTask?: DashboardTask;
+        }> = [];
+
+        approachingTasks.forEach((task) => {
+            dueSoon.push({
+                id: `closing-task-${task.id}`,
+                title: `${task.title} ${describeClosingDeadline(task.due_date, task.days_until_due)}`,
                 subtitle: `${task.project.title} · ${task.committee.name}`,
                 actionLabel: 'Open',
                 actionUrl: task.action_url,
-                urgency: 'overdue',
+                sortDate: task.due_date || '9999-99-99',
                 rawTask: task,
             });
         });
 
-        assignedTasks
-            .filter((t) => t.status === 'Returned' && !overdueTasks.some((o) => o.id === t.id))
-            .forEach((task) => {
-                items.push({
-                    id: `ret-${task.id}`,
-                    title: `${task.title} was returned for revision`,
-                    subtitle: `${task.project.title} · ${task.committee.name}`,
-                    actionLabel: 'Revise',
-                    actionUrl: task.action_url,
-                    urgency: 'overdue',
-                    rawTask: task,
-                });
-            });
-
-        approachingTasks
-            .filter((t) => !items.some((i) => i.rawTask?.id === t.id))
-            .forEach((task) => {
-                items.push({
-                    id: `closing-task-${task.id}`,
-                    title: `${task.title} ${describeClosingDeadline(task.due_date, task.days_until_due)}`,
-                    subtitle: `${task.project.title} · ${task.committee.name}`,
-                    actionLabel: 'Open',
-                    actionUrl: task.action_url,
-                    urgency: 'approaching',
-                    rawTask: task,
-                });
-            });
-
         upcomingDeliverables.forEach((deliv) => {
-            if (deliv.is_overdue) {
-                items.push({
-                    id: `deliv-overdue-${deliv.id}`,
-                    title: `Deliverable: ${deliv.title} is past its deadline`,
-                    subtitle: `${deliv.project.title} · ${deliv.committee.name}`,
-                    actionLabel: 'Open',
-                    actionUrl: deliv.action_url,
-                    urgency: 'overdue',
-                });
-            } else if (deliv.is_approaching) {
-                items.push({
+            if (!deliv.is_overdue && deliv.is_approaching) {
+                dueSoon.push({
                     id: `deliv-closing-${deliv.id}`,
                     title: `Deliverable: ${deliv.title} ${describeClosingDeadline(deliv.due_date, deliv.days_until_due)}`,
                     subtitle: `${deliv.project.title} · ${deliv.committee.name}`,
                     actionLabel: 'Open',
                     actionUrl: deliv.action_url,
-                    urgency: 'approaching',
+                    sortDate: deliv.due_date || '9999-99-99',
                 });
             }
         });
 
-        pendingReviews.forEach((review) => {
-            items.push({
-                id: `rev-${review.type}-${review.id}`,
-                title: `${review.title} awaiting review`,
-                subtitle: `${review.project.title} · ${review.committee.name}`,
-                actionLabel: 'Review',
-                actionUrl: review.action_url,
-                urgency: 'review',
-            });
-        });
+        dueSoon.sort((a, b) => a.sortDate.localeCompare(b.sortDate));
 
-        if (unreadNotificationsCount > 0 && items.length < 5) {
-            items.push({
-                id: 'notif-unread',
-                title: `${unreadNotificationsCount} unread ${unreadNotificationsCount === 1 ? 'notification' : 'notifications'}`,
-                subtitle: 'Task, deliverable, and committee updates in your inbox.',
-                actionLabel: 'View all',
-                actionUrl: '/notifications',
-                urgency: 'info',
-            });
-        }
+        const reviews = pendingReviews.map((review) => ({
+            id: `rev-${review.type}-${review.id}`,
+            title: review.title,
+            subtitle: `${review.project.title} · ${review.committee.name}`,
+            actionLabel: 'Review',
+            actionUrl: review.action_url,
+        }));
 
-        return items.slice(0, 5);
-    }, [overdueTasks, assignedTasks, approachingTasks, upcomingDeliverables, pendingReviews, unreadNotificationsCount, todayStr]);
+        return {
+            dueIn3DaysItems: dueSoon,
+            needsReviewItems: reviews,
+        };
+    }, [approachingTasks, upcomingDeliverables, pendingReviews, todayStr]);
+
+    const totalAttentionCount = dueIn3DaysItems.length + needsReviewItems.length;
 
     const createProjectPerm = useMemo(() => {
         return can(
@@ -539,7 +622,7 @@ export default function Welcome({
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <Link
                             href="/my-tasks"
-                            prefetch="click"
+                            prefetch
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
                             <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
@@ -552,7 +635,7 @@ export default function Welcome({
 
                         <Link
                             href="/projects"
-                            prefetch="click"
+                            prefetch
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
                             <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
@@ -565,7 +648,7 @@ export default function Welcome({
 
                         <Link
                             href="/my-tasks?status=Under+Review"
-                            prefetch="click"
+                            prefetch
                             className="p-3.5 sm:p-4 rounded-[12px] bg-[color:var(--card)] border border-[color:var(--border)] hover:border-[color:var(--accent)] transition-[border-color,background-color] flex flex-col justify-between"
                         >
                             <p className="text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300">
@@ -637,7 +720,7 @@ export default function Welcome({
                                 <Button
                                     variant="secondary"
                                     size="sm"
-                                    onClick={() => openJoinProjectModal()}
+                                    onClick={() => setIsJoinCodeOpen(true)}
                                 >
                                     Join with code
                                 </Button>
@@ -717,7 +800,7 @@ export default function Welcome({
                                 {topPriorityTask && (
                                     <button
                                         type="button"
-                                        onClick={() => router.visit(`/projects/${topPriorityTask.project.id}`)}
+                                        onClick={() => openEventPopup(topPriorityTask.project.id)}
                                         title={`${topPriorityTask.project.title} · ${topPriorityTask.committee.name}`}
                                         className="text-xs font-medium text-[color:var(--muted)] hover:text-[color:var(--accent)] truncate min-w-0 cursor-pointer transition-colors"
                                     >
@@ -751,7 +834,7 @@ export default function Welcome({
                                                 Create Event
                                             </Button>
                                         )}
-                                        <Link href="/my-tasks" prefetch="click">
+                                        <Link href="/my-tasks" prefetch>
                                             <Button
                                                 variant="secondary"
                                                 size="sm"
@@ -765,27 +848,17 @@ export default function Welcome({
                             ) : (
                                 <div className="p-4 space-y-3">
                                     <div className="space-y-2 min-w-0">
-                                        <div className="flex items-start gap-2.5 min-w-0">
-                                            <div className="pt-0.5 shrink-0">
-                                                <Checkbox
-                                                    checked={isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)}
-                                                    disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                                    onChange={() => handleToggleAssignedTask(topPriorityTask)}
-                                                    aria-label={`Toggle completion for ${topPriorityTask.title}`}
-                                                />
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenTaskInPopup(topPriorityTask)}
-                                                className="text-left min-w-0 flex-1 cursor-pointer group"
-                                            >
-                                                <h3 className="font-heading text-base sm:text-[1.0625rem] font-bold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors leading-snug break-words">
-                                                    {topPriorityTask.title}
-                                                </h3>
-                                            </button>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleOpenTaskInPopup(topPriorityTask)}
+                                            className="w-full text-left cursor-pointer group block"
+                                        >
+                                            <h3 className="font-heading text-base sm:text-[1.0625rem] font-bold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors leading-snug break-words">
+                                                {topPriorityTask.title}
+                                            </h3>
+                                        </button>
 
-                                        <div className="flex items-center gap-2 flex-wrap text-xs pl-7">
+                                        <div className="flex items-center gap-2 flex-wrap text-xs">
                                             <span
                                                 className={`px-2 py-0.5 rounded-[6px] text-[0.6875rem] font-semibold shrink-0 ${
                                                     topPriorityTask.is_overdue
@@ -805,7 +878,7 @@ export default function Welcome({
                                             </Link>
                                         </div>
 
-                                        <div className="pt-0.5 pl-7">
+                                        <div className="pt-0.5">
                                             <StatusProgressBar
                                                 progress={calculateTaskCompletionPercentage({
                                                     status: isTaskCompleted(String(topPriorityTask.id), topPriorityTask.status)
@@ -825,16 +898,85 @@ export default function Welcome({
                                         </div>
                                     </div>
 
-                                    <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center gap-2 flex-wrap">
-                                        <Button
-                                            variant="primary"
-                                            size="sm"
-                                            className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
-                                            isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
-                                            onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                    {taskActionError && taskActionError.taskId === String(topPriorityTask.id) && (
+                                        <div
+                                            role="alert"
+                                            className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300 flex items-start justify-between gap-2"
                                         >
-                                            {topPriorityTask.requires_review ? 'Submit for review' : 'Mark complete'}
-                                        </Button>
+                                            <div className="flex items-start gap-2 min-w-0">
+                                                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                                                <span>{taskActionError.message}</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTaskActionError(null)}
+                                                aria-label="Dismiss error"
+                                                className="text-rose-500 hover:text-rose-700 cursor-pointer shrink-0"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    <div className="pt-2.5 border-t border-[color:var(--border)] flex items-center gap-2 flex-wrap">
+                                        {topPriorityTask.status === 'Under Review' ? (
+                                            confirmWithdrawTaskId === String(topPriorityTask.id) ? (
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className="text-xs text-[color:var(--muted)]">
+                                                        Cancel review submission &amp; move back to In Progress?
+                                                    </span>
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="!min-h-0 h-8 px-2.5 text-xs cursor-pointer"
+                                                        onClick={() => setConfirmWithdrawTaskId(null)}
+                                                        disabled={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                    >
+                                                        Keep
+                                                    </Button>
+                                                    <Button
+                                                        variant="primary"
+                                                        size="sm"
+                                                        className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                        isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                        onClick={() => handleWithdrawTaskReview(topPriorityTask)}
+                                                    >
+                                                        Yes, Cancel Submission
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                    onClick={() => setConfirmWithdrawTaskId(String(topPriorityTask.id))}
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                    <span>Cancel submission</span>
+                                                </Button>
+                                            )
+                                        ) : topPriorityTask.status === 'Returned' && topPriorityTask.requires_review ? (
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                <span>Continue work</span>
+                                            </Button>
+                                        ) : topPriorityTask.requires_review ? (
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                className="!min-h-0 h-8 px-3 text-xs cursor-pointer"
+                                                isLoading={completingTaskIds.has(`task-${topPriorityTask.id}`)}
+                                                onClick={() => handleToggleAssignedTask(topPriorityTask)}
+                                            >
+                                                Submit for review
+                                            </Button>
+                                        ) : null}
                                         <Button
                                             variant="secondary"
                                             size="sm"
@@ -848,67 +990,126 @@ export default function Welcome({
                             )}
                         </Card>
 
-                        {/* Right: Needs attention (Clean hairline clickable rows) */}
+                        {/* Right: Needs attention divided into Due in 3 days + Needs review */}
                         <Card padding="none" className="min-w-0 overflow-hidden">
                             <div className="px-4 py-2.5 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
                                 <h2 className="text-sm font-bold text-[color:var(--text)]">
                                     Needs attention
                                 </h2>
-                                {attentionItems.length > 0 && (
+                                {totalAttentionCount > 0 && (
                                     <span className="px-2 py-0.5 text-xs font-semibold rounded-[6px] bg-[color:var(--status-danger-bg)] text-[color:var(--status-danger-text)]">
-                                        {attentionItems.length}
+                                        {totalAttentionCount}
                                     </span>
                                 )}
                             </div>
 
-                            {attentionItems.length === 0 ? (
+                            {totalAttentionCount === 0 ? (
                                 <div className="p-4 text-center text-[0.8125rem] text-slate-600 dark:text-slate-300">
                                     Nothing urgent flagged right now.
                                 </div>
                             ) : (
                                 <div className="divide-y divide-[color:var(--border)]">
-                                    {attentionItems.map((item) => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => {
-                                                if (item.rawTask) {
-                                                    handleOpenTaskInPopup(item.rawTask);
-                                                } else {
-                                                    router.visit(item.actionUrl);
-                                                }
-                                            }}
-                                            title={`${item.title} — ${item.subtitle}`}
-                                            className="w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/55 transition-colors cursor-pointer group min-w-0"
-                                        >
-                                            <div className="min-w-0 flex-1 flex items-start gap-2.5 overflow-hidden">
-                                                <span
-                                                    aria-hidden="true"
-                                                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                                                        item.urgency === 'approaching'
-                                                            ? 'bg-orange-500'
-                                                            : item.urgency === 'overdue'
-                                                                ? 'bg-rose-500'
-                                                                : item.urgency === 'review'
-                                                                    ? 'bg-amber-500'
-                                                                    : 'bg-slate-400'
-                                                    }`}
-                                                />
-                                                <div className="min-w-0 flex-1 overflow-hidden">
-                                                    <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate">
-                                                        {item.title}
-                                                    </p>
-                                                    <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
-                                                        {item.subtitle}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[color:var(--muted)] group-hover:text-[color:var(--accent)] shrink-0 transition-colors">
-                                                <span>{item.actionLabel}</span>
-                                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                    {/* Section 1: Due in 3 days */}
+                                    <div>
+                                        <div className="px-4 py-1.5 bg-[color:var(--soft-surface)]/55 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
+                                            <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                                Due in 3 days
                                             </span>
-                                        </button>
-                                    ))}
+                                            <span className="text-[0.6875rem] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                                                {dueIn3DaysItems.length}
+                                            </span>
+                                        </div>
+                                        {dueIn3DaysItems.length === 0 ? (
+                                            <p className="px-4 py-2.5 text-xs text-[color:var(--muted)]">
+                                                No tasks or deliverables due in the next 3 days.
+                                            </p>
+                                        ) : (
+                                            <div className="divide-y divide-[color:var(--border)] max-h-48 overflow-y-auto">
+                                                {dueIn3DaysItems.map((item) => (
+                                                    <button
+                                                        key={item.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            if (item.rawTask) {
+                                                                handleOpenTaskInPopup(item.rawTask);
+                                                            } else {
+                                                                router.visit(item.actionUrl);
+                                                            }
+                                                        }}
+                                                        title={`${item.title} — ${item.subtitle}`}
+                                                        className="w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/55 transition-colors cursor-pointer group min-w-0"
+                                                    >
+                                                        <div className="min-w-0 flex-1 flex items-start gap-2.5 overflow-hidden">
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className="mt-1.5 w-2 h-2 rounded-full shrink-0 bg-orange-500"
+                                                            />
+                                                            <div className="min-w-0 flex-1 overflow-hidden">
+                                                                <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate">
+                                                                    {item.title}
+                                                                </p>
+                                                                <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
+                                                                    {item.subtitle}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[color:var(--muted)] group-hover:text-[color:var(--accent)] shrink-0 transition-colors">
+                                                            <span>{item.actionLabel}</span>
+                                                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Section 2: Needs review */}
+                                    <div>
+                                        <div className="px-4 py-1.5 bg-[color:var(--soft-surface)]/55 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
+                                            <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                                Needs review
+                                            </span>
+                                            <span className="text-[0.6875rem] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                                                {needsReviewItems.length}
+                                            </span>
+                                        </div>
+                                        {needsReviewItems.length === 0 ? (
+                                            <p className="px-4 py-2.5 text-xs text-[color:var(--muted)]">
+                                                No submissions awaiting review.
+                                            </p>
+                                        ) : (
+                                            <div className="divide-y divide-[color:var(--border)] max-h-48 overflow-y-auto">
+                                                {needsReviewItems.map((item) => (
+                                                    <button
+                                                        key={item.id}
+                                                        type="button"
+                                                        onClick={() => router.visit(item.actionUrl)}
+                                                        title={`${item.title} — ${item.subtitle}`}
+                                                        className="w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[color:var(--soft-surface)]/55 transition-colors cursor-pointer group min-w-0"
+                                                    >
+                                                        <div className="min-w-0 flex-1 flex items-start gap-2.5 overflow-hidden">
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className="mt-1.5 w-2 h-2 rounded-full shrink-0 bg-amber-500"
+                                                            />
+                                                            <div className="min-w-0 flex-1 overflow-hidden">
+                                                                <p className="text-[0.8125rem] font-semibold text-[color:var(--text)] group-hover:text-[color:var(--accent)] transition-colors truncate">
+                                                                    {item.title}
+                                                                </p>
+                                                                <p className="text-xs text-[color:var(--muted)] truncate mt-0.5">
+                                                                    {item.subtitle}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[color:var(--muted)] group-hover:text-[color:var(--accent)] shrink-0 transition-colors">
+                                                            <span>{item.actionLabel}</span>
+                                                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </Card>
@@ -989,7 +1190,7 @@ export default function Welcome({
                                                 <button
                                                     key={`wev-${ev.id}`}
                                                     type="button"
-                                                    onClick={() => router.visit(`/projects/${ev.id}`)}
+                                                    onClick={() => openEventPopup(ev.id)}
                                                     className="w-full text-left px-2 py-1 rounded-[6px] bg-emerald-500/10 hover:bg-emerald-500/15 text-xs font-medium text-emerald-800 dark:text-emerald-300 truncate cursor-pointer transition-colors"
                                                 >
                                                     {ev.title}
@@ -1006,6 +1207,11 @@ export default function Welcome({
                     </Card>
                 )}
             </div>
+
+            <JoinProjectModal
+                isOpen={isJoinCodeOpen}
+                onClose={() => setIsJoinCodeOpen(false)}
+            />
         </AppLayout>
     );
 }
