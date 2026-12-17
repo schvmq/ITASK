@@ -277,7 +277,7 @@ export interface ProjectShowProps {
     skillCatalog?: SkillCategoryOption[];
 }
 
-export type TabKey = 'overview' | 'committees' | 'members' | 'gantt' | 'calendar' | 'files' | 'chat';
+export type TabKey = 'overview' | 'committees' | 'members' | 'gantt' | 'calendar' | 'files';
 
 export interface EventParticipantItem {
     id: number;

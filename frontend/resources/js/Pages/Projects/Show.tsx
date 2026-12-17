@@ -27,7 +27,6 @@ export type {
 
 const MembersTab = lazy(() => import('./workspace/MembersTab'));
 const FilesTab = lazy(() => import('./workspace/FilesTab'));
-const ChatTab = lazy(() => import('./workspace/ChatTab'));
 const GanttTimeline = lazy(() =>
     import('@/Components/GanttTimeline').then((m) => ({ default: m.GanttTimeline }))
 );
@@ -59,7 +58,7 @@ export default function ProjectShow({
         if (!hasEventWideView && (!initialTab || initialTab === 'overview' || initialTab === 'members')) {
             return 'committees';
         }
-        const validTabs: TabKey[] = ['overview', 'committees', 'members', 'gantt', 'calendar', 'files', 'chat'];
+        const validTabs: TabKey[] = ['overview', 'committees', 'members', 'gantt', 'calendar', 'files'];
         return validTabs.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'overview';
     });
 
@@ -111,7 +110,6 @@ export default function ProjectShow({
 
     const normalizedRole = (initialProject.role || '').toLowerCase();
     const isLeader = normalizedRole === 'chairperson' || normalizedRole.includes('leader');
-    const isStaff = normalizedRole === 'committee chair' || normalizedRole.includes('staff');
     const canCreateCommittee = Boolean(initialProject.can?.createCommittee || isLeader);
     const canViewMembers = Boolean(initialProject.can?.viewMembers || isLeader || initialProject.is_event_co_chair);
     const allCommittees = Array.isArray(initialProject.committees) ? initialProject.committees : [];
@@ -219,7 +217,6 @@ export default function ProjectShow({
         ...(canViewGantt ? [{ key: 'gantt' as TabKey, label: 'Gantt' }] : []),
         { key: 'calendar', label: 'Calendar', count: safeCalendarEvents.length > 0 ? safeCalendarEvents.length : undefined },
         { key: 'files', label: 'Files', count: allDocuments.length + sharedFiles.length },
-        { key: 'chat', label: 'Chat' },
     ];
 
     return (
@@ -282,12 +279,6 @@ export default function ProjectShow({
                             isLeader={isLeader}
                             globalAvailableUsers={globalAvailableUsers}
                         />
-                    )}
-
-                    {effectiveTab === 'chat' && (
-                        <Suspense fallback={TAB_FALLBACK}>
-                            <ChatTab projectId={initialProject.id} canOpenProjectChat={isLeader || isStaff} />
-                        </Suspense>
                     )}
 
                     {initialProject.can?.uploadDocument && (
