@@ -209,27 +209,31 @@ export default function AdminDashboard({
 
     // ── Counts computation ──
     const counts = useMemo(() => {
-        const total = users.length;
-        const pending = users.filter((u) => !u.email_verified_at).length;
-        const verified = users.filter((u) => Boolean(u.email_verified_at)).length;
+        const members = users.filter((u) => !u.is_admin);
+        const total = members.length;
+        const pending = members.filter((u) => !u.email_verified_at).length;
+        const verified = members.filter((u) => Boolean(u.email_verified_at)).length;
         const admins = users.filter((u) => u.is_admin).length;
 
         return {
-            total: stats?.total_users ?? total,
-            pending: stats?.pending_verifications ?? pending,
-            verified: stats?.verified_users ?? verified,
-            admins: stats?.total_admins ?? admins,
+            total,
+            pending,
+            verified,
+            admins,
         };
-    }, [users, stats]);
+    }, [users]);
 
     // ── Client-side reactive filtering for instant 60fps interaction ──
     const filteredUsers = useMemo(() => {
         return users.filter((u) => {
-            // 1. Status / View Tab filter
-            if (currentView === 'pending' && u.email_verified_at !== null) {
+            // 1. Status / View Tab filter (All Accounts excludes admins; Administrators tab shows only admins)
+            if (currentView === 'all' && u.is_admin) {
                 return false;
             }
-            if (currentView === 'verified' && u.email_verified_at === null) {
+            if (currentView === 'pending' && (u.is_admin || u.email_verified_at !== null)) {
+                return false;
+            }
+            if (currentView === 'verified' && (u.is_admin || u.email_verified_at === null)) {
                 return false;
             }
             if (currentView === 'admins' && !u.is_admin) {
@@ -671,7 +675,10 @@ export default function AdminDashboard({
                         <div className="flex items-center gap-2 text-xs text-[color:var(--muted)] font-medium">
                             <span>
                                 Showing <strong className="text-[color:var(--text)]">{filteredUsers.length}</strong> of{' '}
-                                <strong className="text-[color:var(--text)]">{counts.total}</strong> accounts
+                                <strong className="text-[color:var(--text)]">
+                                    {currentView === 'admins' ? counts.admins : counts.total}
+                                </strong>{' '}
+                                {currentView === 'admins' ? 'administrators' : 'accounts'}
                             </span>
                             {(searchTerm || selectedRoleFilter !== 'all') && (
                                 <button
@@ -781,13 +788,12 @@ export default function AdminDashboard({
                                 <table className="w-full text-left border-collapse">
                                     <thead>
                                         <tr className="border-b border-[color:var(--border)] bg-[color:var(--soft-surface)] text-[0.6875rem] font-bold text-[color:var(--muted)] uppercase tracking-wider">
-                                            <th className="py-3 px-4">User</th>
-                                            <th className="py-3 px-4">Institutional Email</th>
-                                            <th className="py-3 px-4">Registration Status</th>
-                                            <th className="py-3 px-4">System Role</th>
-                                            <th className="py-3 px-4">Event Assignments</th>
-                                            <th className="py-3 px-4">Workload</th>
-                                            <th className="py-3 px-4 text-right">Admin Decisions & Actions</th>
+                                            <th className="py-3 px-3">User & Email</th>
+                                            <th className="py-3 px-3 whitespace-nowrap">Status</th>
+                                            <th className="py-3 px-3 whitespace-nowrap">System Role</th>
+                                            <th className="py-3 px-3">Event Assignments</th>
+                                            <th className="py-3 px-3 whitespace-nowrap">Workload</th>
+                                            <th className="py-3 px-3 text-right whitespace-nowrap">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[color:var(--border)] text-[0.8125rem]">
@@ -803,12 +809,12 @@ export default function AdminDashboard({
                                                         isPending ? 'bg-amber-500/[0.03]' : ''
                                                     }`}
                                                 >
-                                                    {/* User Identity */}
-                                                    <td className="py-3.5 px-4">
-                                                        <div className="flex items-center gap-3">
-                                                            <Avatar size="sm" className="w-8 h-8 shrink-0">
+                                                    {/* User Identity + Institutional Email */}
+                                                    <td className="py-3.5 px-3">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <Avatar size="sm" className="w-9 h-9 shrink-0">
                                                                 <AvatarFallback
-                                                                    className={`text-[0.6875rem] font-bold text-white ${
+                                                                    className={`text-xs font-bold text-white ${
                                                                         u.is_admin
                                                                             ? 'bg-purple-600'
                                                                             : isPending
@@ -819,72 +825,73 @@ export default function AdminDashboard({
                                                                     {getInitials(u.name) || 'U'}
                                                                 </AvatarFallback>
                                                             </Avatar>
-                                                            <div className="min-w-0">
-                                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                                    <span className="font-semibold text-[color:var(--text)] truncate max-w-[170px]">
+                                                            <div className="min-w-0 max-w-[185px]">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="font-semibold text-[color:var(--text)] truncate">
                                                                         {u.name}
                                                                     </span>
                                                                     {isCurrentUser && (
-                                                                        <span className="px-1.5 py-0.2 rounded text-[0.625rem] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">
+                                                                        <span className="px-1.5 py-0.5 rounded text-[0.625rem] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20 shrink-0">
                                                                             You
                                                                         </span>
                                                                     )}
                                                                 </div>
-                                                                <div className="text-[0.6875rem] text-[color:var(--muted)] mt-0.5">
-                                                                    <span>Joined {u.created_at_formatted}</span>
+                                                                <div
+                                                                    className="font-mono text-[0.71875rem] text-[color:var(--muted)] truncate mt-0.5"
+                                                                    title={u.email}
+                                                                >
+                                                                    {u.email}
+                                                                </div>
+                                                                <div className="text-[0.65625rem] text-[color:var(--muted)] opacity-80 whitespace-nowrap">
+                                                                    Joined {u.created_at_formatted}
                                                                 </div>
                                                             </div>
                                                         </div>
                                                     </td>
 
-                                                    {/* Email */}
-                                                    <td className="py-3.5 px-4 font-mono text-xs text-[color:var(--muted)]">
-                                                        {u.email}
-                                                    </td>
-
                                                     {/* Registration Status (Verified vs Pending) */}
-                                                    <td className="py-3.5 px-4">
+                                                    <td className="py-3.5 px-3 whitespace-nowrap">
                                                         {isPending ? (
-                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                                                                <Clock className="w-3 h-3 stroke-[2.5] animate-pulse" />
-                                                                Pending Approval
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap">
+                                                                <Clock className="w-3 h-3 stroke-[2.5] shrink-0" />
+                                                                <span>Pending Approval</span>
                                                             </span>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                                                                <CheckCircle2 className="w-3 h-3 stroke-[2.5]" />
-                                                                Verified Active
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
+                                                                <CheckCircle2 className="w-3 h-3 stroke-[2.5] shrink-0" />
+                                                                <span>Verified Active</span>
                                                             </span>
                                                         )}
                                                     </td>
 
                                                     {/* System Role */}
-                                                    <td className="py-3.5 px-4">
+                                                    <td className="py-3.5 px-3 whitespace-nowrap">
                                                         {u.is_admin ? (
-                                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30">
-                                                                <ShieldCheck className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30 whitespace-nowrap">
+                                                                <ShieldCheck className="w-3 h-3 stroke-[2.5] shrink-0" />
                                                                 <span>Administrator</span>
                                                             </div>
                                                         ) : (
-                                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)]">
-                                                                <Shield className="w-3.5 h-3.5 stroke-[2px]" />
+                                                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[color:var(--soft-surface)] text-[color:var(--muted)] border border-[color:var(--border)] whitespace-nowrap">
+                                                                <Shield className="w-3 h-3 stroke-[2px] shrink-0" />
                                                                 <span>Standard User</span>
                                                             </div>
                                                         )}
                                                     </td>
 
-                                                    {/* Project Roles */}
-                                                    <td className="py-3.5 px-4">
-                                                        <div className="flex flex-wrap gap-1.5 max-w-xs">
+                                                    {/* Project Roles (Highest Role Per Event, Single-Line Badges) */}
+                                                    <td className="py-3.5 px-3">
+                                                        <div className="flex flex-col items-start gap-1.5 w-[230px] max-w-[230px] min-w-0">
                                                             {u.project_role_assignments.length === 0 && u.created_projects_count === 0 ? (
-                                                                <span className="text-[0.6875rem] text-[color:var(--muted)] italic">
+                                                                <span className="text-[0.6875rem] text-[color:var(--muted)] italic whitespace-nowrap">
                                                                     No Event Roles
                                                                 </span>
                                                             ) : (
                                                                 <>
                                                                     {u.created_projects_count > 0 && (
-                                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[0.6875rem] font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
-                                                                            <Crown className="w-3 h-3 text-indigo-500" />
-                                                                            Chairperson ({u.created_projects_count})
+                                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[5px] text-[0.6875rem] font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">
+                                                                            <Crown className="w-3 h-3 text-indigo-500 shrink-0" />
+                                                                            <span>Chairperson ({u.created_projects_count})</span>
                                                                         </span>
                                                                     )}
                                                                     {getHighestRolesPerEvent(u.project_role_assignments).map((pra) => {
@@ -892,7 +899,7 @@ export default function AdminDashboard({
                                                                         return (
                                                                             <span
                                                                                 key={pra.id}
-                                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[0.6875rem] font-medium border ${
+                                                                                className={`inline-flex items-center gap-1.5 max-w-full px-2.5 py-0.5 rounded-[5px] text-[0.6875rem] font-medium border ${
                                                                                     roleLabel === 'Chairperson'
                                                                                         ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
                                                                                         : roleLabel === 'Committee Chair'
@@ -901,10 +908,10 @@ export default function AdminDashboard({
                                                                                         ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
                                                                                         : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)]'
                                                                                 }`}
-                                                                                title={`Highest role in ${pra.project_title}`}
+                                                                                title={`${roleLabel} @ ${pra.project_title}`}
                                                                             >
-                                                                                <span className="font-semibold shrink-0">{roleLabel}</span>
-                                                                                <span className="text-[0.625rem] opacity-75">
+                                                                                <span className="font-semibold shrink-0 whitespace-nowrap">{roleLabel}</span>
+                                                                                <span className="text-[0.6875rem] opacity-75 truncate min-w-0">
                                                                                     @{pra.project_title}
                                                                                 </span>
                                                                             </span>
@@ -916,8 +923,8 @@ export default function AdminDashboard({
                                                     </td>
 
                                                     {/* Workload */}
-                                                    <td className="py-3.5 px-4 text-xs text-[color:var(--muted)]">
-                                                        <div className="flex items-center gap-2">
+                                                    <td className="py-3.5 px-3 text-xs text-[color:var(--muted)] whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
                                                             <span>
                                                                 <strong className="text-[color:var(--text)]">
                                                                     {u.assigned_tasks_count}
@@ -935,8 +942,8 @@ export default function AdminDashboard({
                                                     </td>
 
                                                     {/* Admin Decision Actions */}
-                                                    <td className="py-3.5 px-4 text-right">
-                                                        <div className="inline-flex items-center gap-2">
+                                                    <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center justify-end gap-1.5">
                                                             {/* IF PENDING: Direct Verify and Deny Buttons */}
                                                             {isPending ? (
                                                                 <>
@@ -944,13 +951,13 @@ export default function AdminDashboard({
                                                                         type="button"
                                                                         onClick={() => handleVerifyUser(u)}
                                                                         disabled={isVerifying}
-                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                                                         title="Verify and approve new registration"
                                                                     >
                                                                         {isVerifying ? (
-                                                                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                                                            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
                                                                         ) : (
-                                                                            <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                                            <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                                                                         )}
                                                                         <span>Verify</span>
                                                                     </button>
@@ -958,10 +965,10 @@ export default function AdminDashboard({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setDenyModalUser(u)}
-                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-[6px] bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 hover:border-transparent transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-[6px] bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 hover:border-transparent transition-colors cursor-pointer whitespace-nowrap"
                                                                         title="Deny and reject new registration"
                                                                     >
-                                                                        <XCircle className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                                        <XCircle className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                                                                         <span>Deny</span>
                                                                     </button>
                                                                 </>
@@ -971,10 +978,10 @@ export default function AdminDashboard({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => openRoleModal(u)}
-                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)] transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[6px] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)] hover:border-[color:var(--primary)] hover:text-[color:var(--primary)] transition-colors cursor-pointer whitespace-nowrap"
                                                                         title="Configure system privileges & event roles"
                                                                     >
-                                                                        <UserCog className="w-3.5 h-3.5 stroke-[2px]" />
+                                                                        <UserCog className="w-3.5 h-3.5 stroke-[2px] shrink-0" />
                                                                         <span>Manage Roles</span>
                                                                     </button>
 
