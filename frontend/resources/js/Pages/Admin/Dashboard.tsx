@@ -113,6 +113,30 @@ function getInitials(name: string): string {
         .join('');
 }
 
+function getEventRoleRank(role: string): number {
+    const label = formatRole(role);
+    if (label === 'Chairperson') return 4;
+    if (label === 'Committee Chair') return 3;
+    if (label === 'Co-Chair') return 2;
+    return 1;
+}
+
+function getHighestRolesPerEvent(assignments: ProjectRoleItem[]): ProjectRoleItem[] {
+    const byProject = new Map<string, ProjectRoleItem>();
+    for (const pra of assignments) {
+        const key = String(pra.project_id ?? pra.project_title);
+        const existing = byProject.get(key);
+        if (!existing || getEventRoleRank(pra.role) > getEventRoleRank(existing.role)) {
+            byProject.set(key, pra);
+        }
+    }
+    return Array.from(byProject.values()).sort((a, b) => {
+        const rankDiff = getEventRoleRank(b.role) - getEventRoleRank(a.role);
+        if (rankDiff !== 0) return rankDiff;
+        return a.project_title.localeCompare(b.project_title);
+    });
+}
+
 type UserViewTab = 'all' | 'pending' | 'verified' | 'admins';
 
 export default function AdminDashboard({
@@ -863,24 +887,29 @@ export default function AdminDashboard({
                                                                             Chairperson ({u.created_projects_count})
                                                                         </span>
                                                                     )}
-                                                                    {u.project_role_assignments.map((pra) => (
-                                                                        <span
-                                                                            key={pra.id}
-                                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[0.6875rem] font-medium border ${
-                                                                                pra.role === 'Chairperson' || pra.role === 'Project Leader'
-                                                                                    ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
-                                                                                    : pra.role === 'Committee Chair' || pra.role === 'Project Staff' || pra.role === 'Project Committee'
-                                                                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
-                                                                                    : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)]'
-                                                                            }`}
-                                                                            title={`Role in ${pra.project_title}`}
-                                                                        >
-                                                                            <span className="font-semibold">{formatRole(pra.role)}</span>
-                                                                            <span className="text-[0.625rem] opacity-75">
-                                                                                @{pra.project_title}
+                                                                    {getHighestRolesPerEvent(u.project_role_assignments).map((pra) => {
+                                                                        const roleLabel = formatRole(pra.role);
+                                                                        return (
+                                                                            <span
+                                                                                key={pra.id}
+                                                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[0.6875rem] font-medium border ${
+                                                                                    roleLabel === 'Chairperson'
+                                                                                        ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
+                                                                                        : roleLabel === 'Committee Chair'
+                                                                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
+                                                                                        : roleLabel === 'Co-Chair'
+                                                                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                                                                                        : 'bg-[color:var(--soft-surface)] text-[color:var(--text)] border-[color:var(--border)]'
+                                                                                }`}
+                                                                                title={`Highest role in ${pra.project_title}`}
+                                                                            >
+                                                                                <span className="font-semibold shrink-0">{roleLabel}</span>
+                                                                                <span className="text-[0.625rem] opacity-75">
+                                                                                    @{pra.project_title}
+                                                                                </span>
                                                                             </span>
-                                                                        </span>
-                                                                    ))}
+                                                                        );
+                                                                    })}
                                                                 </>
                                                             )}
                                                         </div>
